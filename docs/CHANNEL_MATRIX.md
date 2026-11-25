@@ -1,0 +1,38 @@
+# Channel qualification matrix
+
+All user-listed channels remain in scope. None is live-connected or production accepted in this checkout. Native support below means an implementation candidate confirmed in documentation/source, not that credentials, settings, bidirectional behavior or the complete requested feature set have been tested.
+
+| Channel/integration | Starting point | What must be built or verified | External prerequisites |
+| --- | --- | --- | --- |
+| Website chat | Zammad native widget | Offline contact, persistent identity, consent, attachments, chat-to-ticket history, recovery, optional call controls | Controlled website, HTTPS, widget allowlist, staffing |
+| Mobile-app chat | Custom SDK/embedded entry | Signed app identity, notifications, conversation persistence, uploads and reconnect | iOS/Android application integration and push credentials |
+| IMAP/SMTP email | Native | Threading, spoofing/loop handling, attachment limits, delivery and recovery | Mailbox credentials, SMTP identity, SPF/DKIM/DMARC |
+| Gmail/Google Workspace | Native Google email integration | OAuth scopes, consent configuration, refresh/revocation and mail round trip | Organization-owned Google project and mailbox |
+| Microsoft Outlook/M365 | Native Graph/IMAP options | Tenant consent, least scopes, token refresh and inbound/outbound verification | Microsoft tenant/app/mailbox |
+| WhatsApp | Native Cloud API driver | Current 24-hour/template policy, templates, media, receipts, failed deliveries, identity and rate limits | Meta business/app, eligible phone number, webhooks, provider charges |
+| Facebook feed posts/comments | Native Facebook channel | Page permission review, supported comment types, permissions, media and lifecycle | Meta Page/app and review |
+| Facebook Messenger | Custom official adapter | DM subscription, two-way dispatch, allowed messaging windows, reply composer integration and receipts | Meta Page/app and required permissions/review |
+| Instagram DMs/comments | Custom official adapter | Supported professional-account DM/comment events, media, identity and reply limitations | Eligible account, Meta app and relevant permissions |
+| SMS | Native driver candidates include Twilio/MessageBird and massenversand | Country sender rules, number provisioning, encoding/segments, STOP/consent, inbound signatures and delivery receipts | SMS provider account and approved sender |
+| Telegram | Native bot driver | Bot chat behavior, media, group/scope requirements, webhook verification/reconnect | Bot token, public HTTPS webhook |
+| LINE | Custom official adapter | Messaging API events, signature, two-way replies/push quotas/media/identity | LINE official account/channel and approved access |
+| WeChat | Custom official adapter | Exact account/product eligibility, event encryption/signature, session windows, messaging scope | Eligible official account and region/provider approvals |
+| WeCom | Custom official adapter | Separate enterprise/customer-service product selection, encrypted callbacks, user mapping and scopes | Enterprise/WeCom account, application access |
+| X | Conditional official API adapter | Current approved DM/post use case, commercial access, subscriptions/rate limits and privacy | Approved developer application and applicable API plan |
+| Discord | Custom official bot adapter | Guild/channel access, DM limitations, permitted intents, moderation, attachments and thread mapping | Controlled bot installation and required permissions |
+| Twilio voice | Native CTI/call-log integration candidate plus provider media | Call control vs logging, routing, consent/recording, callback, transcript and ticket linkage | Voice account/number, regulatory and recording settings |
+| SIP/PBX | Generic CTI/call events plus chosen PBX integration | CDR ingestion, call state, transfer/recording permissions and provider signaling | PBX/SIP trunk, network and telephony operations |
+| Browser audio/video | Separate qualified WebRTC integration | Invite/accept/reject/end, TURN, device permissions, transfer, recording and interrupted sessions | Media service/server, TURN networking and storage |
+| Screen sharing/cobrowsing | Browser capture plus dedicated session integration | Separate explicit consent, sensitive-area masking, revoke/disconnect and activity logs | Browser/device permission and controlled app integration |
+| Remote device control | Separate implementation and explicit authorization | Scope, consent, revocation, OS limits, audit, isolation; browser screen sharing does not confer remote control | Supported host agent, security review and user opt-in |
+| Custom channel | Versioned adapter contract | Idempotent ingress/outbox, identity, provider message IDs, delivery reconciliation, permissions and media | Documented supported provider API |
+
+## Business and productivity integrations
+
+The catalogue also names internal systems, Google Sheets, Notion, Confluence, SharePoint, Zapier, Make and n8n. These are not chat channels. Implement connectors using supported APIs/webhooks and permission-scoped access. Provider installation alone does not provide data synchronization. Confirm exact objects, direction, consent/retention, change detection, replay and reconciliation before implementation. No external account access or plugin installation has been performed merely because a service appears in the catalogue.
+
+## Acceptance template for each adapter
+
+Record provider/account/test environment, API version, scopes, review status and test timestamp. Run real inbound and outbound plain text, Unicode/Bengali text, each supported media type, identity reconnection, repeated delivery, revoked credentials, rate limiting, retry/ambiguous timeout, delivery/read events, private-note exclusion, reply-in-history and customer-to-agent handoff. Add unsupported operations with the exact provider reason. Every accepted operation links to evidence; “configured” is not “accepted.”
+
+First-party starting references: [Zammad channel index](https://admin-docs.zammad.org/en/latest/), [WhatsApp limitations](https://admin-docs.zammad.org/en/latest/channels/whatsapp/limitations.html), [Facebook feed behavior](https://admin-docs.zammad.org/en/latest/channels/facebook.html), [article types](https://docs.zammad.org/en/latest/api/ticket/articles.html). Detailed implementation of custom providers must consult their current official API documentation at that time; this matrix deliberately does not invent their changing limits or approval outcomes.

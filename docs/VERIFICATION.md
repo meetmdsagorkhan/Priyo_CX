@@ -1,0 +1,47 @@
+# Verification record
+
+Date: 25 November 2026 (Asia/Dhaka). This records observed checks for the implemented foundation and operations workflows, not commercial acceptance of the complete product.
+
+## Passed
+
+| Check | Observed result |
+| --- | --- |
+| Catalogue traceability | All 34 modules and 568 bullet requirements preserved; generated IDs link to exact original source lines. No feature is marked accepted without evidence. |
+| General/local test suite | 46 passed; 3 PostgreSQL-only tests skipped locally and exercised in the separate PostgreSQL suite. |
+| PostgreSQL bridge suite | 36 passed on PostgreSQL 17.12, including 4 workers processing 40 events without double claiming, out-of-order events, expired leases, bounded retries, replay, exact-role checks, additive migration preservation, concurrent approvals, overlapping shifts and duplicate incident links. |
+| PostgreSQL application role | The official upstream initialization hook creates a separate application database/role. Tests operate without SUPERUSER, CREATEDB, CREATEROLE, REPLICATION or BYPASSRLS. |
+| Signature and ingress | Invalid/missing/SHA1-only signatures rejected; exact SHA256 verified; oversize and invalid payload rejected; duplicate deliveries deduplicated after durable commit. |
+| Data minimization | Persisted payload excludes customer contact data, subjects, bodies, private notes and media. Operator listing returns bounded metadata. |
+| Native bootstrap contract | Dry-run performs no writes; repeated apply does not duplicate managed groups/webhook/triggers; JSON placeholder template parses before interpolation. Also exercised against a real disposable Zammad 7.3.0 instance, including repeated apply without duplicate managed webhook/triggers. |
+| Upstream provenance | Vendored official Compose, license, README and commit provenance are checksum verified. |
+| Compose configuration | Both official baseline and Priyo override render successfully; only HTTPS edge ports are published. Migration ordering, worker heartbeat, separate database roles and read-only bridge filesystems verified in rendered config. |
+| Registry manifests | All 8 selected public release image references resolve. Exact multi-platform manifest digests recorded in deploy/images.lock.json; example deployment settings and bridge base image use those digests. Zammad image layers were subsequently pulled for native runtime qualification. |
+| Bridge container build | Python 3.13 image built successfully with the locked production dependencies, compiled React workspace, bundled font/licenses and UID 10001. |
+| Packaged HTTP smoke | Actual image runs with no network, read-only root and dropped capabilities. Explicit migration, HTTP readiness, compiled workspace/source download with per-file manifest validation, signed ingress and worker projection pass. |
+| HTTPS proxy configuration | Caddy 2.10.2 validates the formatted Caddyfile; WebSocket-capable reverse proxy and stripped identity headers configured. This does not prove certificate issuance for the user's domain. |
+| Workspace workflows | Scoped incidents, sequential approvals, conditional form submissions, frozen guided sessions, computed QA reviews and timezone-aware conflict-safe shifts pass API tests. |
+| Real Zammad integration | Fresh native setup/login, packaged bridge session authorization across containers and actual role permission shapes, supervisor search, linked incident creation, anonymous/customer denial, repeated bootstrap, native signed ticket-create webhook and projection worker passed on an isolated disposable stack. |
+| Browser review | Sample incident creation and approval advancement checked; desktop and 390px phone captures reviewed. Overlay keyboard trap, Escape, focus restoration, no phone document overflow and UTC/local-time consistency verified. Finish verdict: **ship**, scoped only to four scored UI fixes. |
+| Exact extension source | The image includes its source archive, development status and per-file SHA256 manifest at `/priyo/workspace/source.tar.gz`; bundled notices retain dependency licenses. Production secrets and customer databases are excluded. |
+| Source compilation | Python source compiles successfully. |
+
+The local development suite emits one upstream deprecation warning: Starlette's current test client recommends `httpx2` instead of its supported `httpx` fallback. It is a test dependency warning, not a demonstrated runtime failure; migration remains a small development follow-up.
+
+The first container build encountered Docker bridge DNS failure. Rebuilding with host networking **for the build only** succeeded. Runtime containers are not configured with host networking. The stricter application-role test harness initially needed Compose's serialized `$$` escapes converted back to `$` when mounting its extracted init script directly; the corrected harness passed the real non-superuser tests. These environment/harness issues did not require modifying upstream files or other running services.
+
+## Not yet verified or implemented
+
+- Full production Zammad topology, native agent/customer UI acceptance, MFA/SSO, password recovery and the complete native permission boundary matrix. Cookie login and customer exclusion have been exercised.
+- Native ticket-update event qualification, provider channel events, WebSocket/scheduler/search operation under production conditions. The ticket-create metadata path has been exercised end to end.
+- Public DNS/TLS issuance, mail deliverability, provider accounts/permissions, and real two-way channel deliveries/media/receipts.
+- Remaining advanced catalogue implementations and complete per-requirement acceptance. The six working workflow areas do not complete their corresponding catalogue modules; see IMPLEMENTATION_STATUS.md.
+- Native and extension end-to-end restore, encrypted off-host backup scheduling and failure alerts.
+- Load/capacity qualification, accessibility/browser/device QA, penetration testing, attachment scanning, data retention and privacy acceptance.
+- Real-domain production deployment, high availability, uptime guarantees or compliance certifications.
+- CI execution on a remote GitHub repository. Workflow source exists; local equivalents were executed where noted above.
+
+The complete production topology was not started on this laptop. Native runtime qualification used a separate resource-capped stack with Elasticsearch disabled, no general scheduler and only synthetic records; the test selectively executes its own webhook jobs and removes only its own containers/volumes. Initialization logged unavailable external calendar/GeoIP lookups; these third-party services were not qualified. The user's future production server is not constrained by this; no catalogue features were removed to accommodate the laptop.
+
+## Commercial release status
+
+**Not approved.** This delivery includes the researched foundation and six tested operations workflow areas. Full product completion requires the work packages in DELIVERY_PLAN.md, individual feature acceptance, actual provider onboarding, operational recovery and production qualification. Container startup or a passing bridge test suite is not evidence that the 568 requirements are complete.

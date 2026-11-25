@@ -1,0 +1,10 @@
+{
+  "product_name": "Priyo CX",
+  "groups": [
+    {"name": "Customer support", "note": "General customer conversations and cases."},
+    {"name": "Escalations", "note": "Specialist investigations and escalated cases."},
+    {"name": "Back office", "note": "Internal case work. Configure and verify access before use."}
+  ],
+  "webhook_name": "Priyo CX - case metadata",
+  "webhook_endpoint": "http://priyo-bridge:8100/webhooks/zammad"
+}

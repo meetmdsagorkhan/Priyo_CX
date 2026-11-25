@@ -1,0 +1,132 @@
+#!/usr/bin/env python3
+"""Disposable real-Zammad qualification. Requires Docker and development dependencies.
+
+No production configuration, credentials, database or provider accounts are used.
+The complete production topology is deliberately separate from this isolated test.
+"""
+import json
+from pathlib import Path
+import secrets
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(ROOT/'services/bridge'), str(ROOT/'scripts')]
+import httpx
+from fastapi.testclient import TestClient
+from priyo_bridge.api import create_app
+from priyo_bridge.settings import Settings
+from priyo_bridge.db import connect
+from priyo_bridge.migrate import migrate
+from bootstrap_zammad import configure
+
+
+def free_port():
+    with socket.socket() as sock:
+        sock.bind(('127.0.0.1', 0))
+        return sock.getsockname()[1]
+
+
+def main():
+    project = 'priyo-native-test-'+secrets.token_hex(5)
+    with tempfile.TemporaryDirectory(prefix=project+'-') as directory:
+        folder=Path(directory);folder.chmod(0o700)
+        port,bridge_port=free_port(),free_port()
+        password=secrets.token_urlsafe(24)+'aA1!';secret=secrets.token_hex(32);operator=secrets.token_hex(32)
+        locked=json.loads((ROOT/'deploy/images.lock.json').read_text())['images']
+        upstream=json.loads(subprocess.check_output(['docker','compose','-f',str(ROOT/'deploy/upstream/compose.yml'),'config','--format','json'],stderr=subprocess.DEVNULL))
+        (folder/'init.sh').write_text(upstream['configs']['postgresql-initdb']['content'].replace('$$','$'))
+        env={'POSTGRESQL_HOST':'db','POSTGRESQL_DB':'zammad_test','POSTGRESQL_USER':'zammad','POSTGRESQL_PASS':password,'POSTGRESQL_DB_CREATE':'false','REDIS_URL':'redis://redis:6379','MEMCACHE_SERVERS':'cache:11211','ELASTICSEARCH_ENABLED':'false','TZ':'Asia/Dhaka','ZAMMAD_WEB_CONCURRENCY':'0','ZAMMAD_FQDN':f'localhost:{port}','ZAMMAD_HTTP_TYPE':'http'}
+        app={'image':locked['zammad']['locked'],'environment':env,'volumes':['storage:/opt/zammad/storage'],'mem_limit':'1200m','memswap_limit':'2400m'}
+        services={
+            'db':{'image':locked['postgresql']['locked'],'environment':{'POSTGRES_USER':'postgres','POSTGRES_PASSWORD':password,'ZAMMAD_DB':'zammad_test','ZAMMAD_DB_USER':'zammad','ZAMMAD_DB_PASS':password},'volumes':['db:/var/lib/postgresql/data',str(folder/'init.sh')+':/docker-entrypoint-initdb.d/10-init.sh:ro'],'mem_limit':'256m'},
+            'redis':{'image':locked['redis']['locked'],'mem_limit':'96m'},
+            'cache':{'image':locked['memcached']['locked'],'command':['memcached','-m','32'],'mem_limit':'64m'},
+            'init':{**app,'command':['zammad-init'],'user':'0:0'},
+            'rails':{**app,'command':['zammad-railsserver']},
+            'nginx':{**app,'environment':{**env,'ZAMMAD_RAILSSERVER_HOST':'rails'},'command':['zammad-nginx'],'ports':[f'127.0.0.1:{port}:8080'],'mem_limit':'96m'},
+            'priyo-bridge':{'image':'priyo-cx/bridge:0.3.0','environment':{'BRIDGE_DATABASE_URL':'sqlite:////tmp/native-test.db','BRIDGE_WEBHOOK_SECRET':secret,'BRIDGE_OPERATOR_TOKEN':operator,'BRIDGE_ZAMMAD_URL':'http://nginx:8080','BRIDGE_PUBLIC_ORIGIN':'http://testserver'},'command':['sh','-c','python -m priyo_bridge.migrate && exec uvicorn priyo_bridge.api:app --host 0.0.0.0 --port 8100 --no-access-log'],'read_only':True,'tmpfs':['/tmp:uid=10001,gid=10001'],'ports':[f'127.0.0.1:{bridge_port}:8100'],'mem_limit':'192m','cap_drop':['ALL'],'security_opt':['no-new-privileges:true']},
+        }
+        compose=folder/'compose.json';compose.write_text(json.dumps({'name':project,'services':services,'volumes':{'db':{},'storage':{}}}));compose.chmod(0o600)
+        command=['docker','compose','-f',str(compose)]
+        def run(*args):
+            return subprocess.run([*command,*args],check=True,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True).stdout
+        try:
+            print('Starting isolated native dependencies…',flush=True)
+            run('up','-d','db','redis','cache','priyo-bridge');run('run','--rm','init');run('up','-d','rails','nginx')
+            print('Native database initialized; checking real sessions…',flush=True)
+            base=f'http://127.0.0.1:{port}'
+            c=httpx.Client(base_url=base,timeout=45,trust_env=False,headers={'X-Browser-Fingerprint':'priyo-disposable-qualification'})
+            for attempt in range(120):
+                try:
+                    r=c.get('/api/v1/signshow')
+                    if r.status_code==200:break
+                except httpx.HTTPError:pass
+                time.sleep(1)
+            else:raise RuntimeError('Native server did not become ready.')
+            r=c.post('/api/v1/users',headers={'X-CSRF-Token':r.headers['csrf-token']},json={'firstname':'Synthetic','lastname':'Supervisor','email':'supervisor@priyo-test.invalid','password':password});assert r.status_code==201, 'First administrator setup failed.'
+            r=c.get('/api/v1/signshow');r=c.post('/api/v1/signin',headers={'X-CSRF-Token':r.headers['csrf-token']},json={'username':'supervisor@priyo-test.invalid','password':password});assert r.status_code==201, 'Native sign-in failed.'
+            class Native:
+                def request(self,method,path,data=None):
+                    if method!='GET':c.headers['X-CSRF-Token']=c.get('/api/v1/users/me').headers['csrf-token']
+                    result=c.request(method,path,json=data) if data is not None else c.request(method,path)
+                    if result.status_code>=400:raise RuntimeError(f'Native {method} {path.split("?")[0]} failed: HTTP {result.status_code}')
+                    return result.json()
+                def all(self,resource):
+                    result=[]
+                    for page in range(1,100):
+                        rows=self.request('GET',f'/api/v1/{resource}?per_page=100&page={page}');result+=rows
+                        if len(rows)<100:return result
+                    raise RuntimeError('Native pagination exceeded limit.')
+            native=Native();config=json.loads((ROOT/'config/bootstrap.json').read_text())
+            configure(native,config,secret);configure(native,config,secret,True,'Synthetic Priyo');configure(native,config,secret,True,'Synthetic Priyo')
+            hooks=native.all('webhooks');assert sum(row['name']==config['webhook_name'] for row in hooks)==1
+            assert all(sum(row['name']==f'Priyo CX - ticket {event} metadata' for row in native.all('triggers'))==1 for event in ('create','update'))
+            print('Native login and repeated bootstrap passed; checking access and events…',flush=True)
+            roles={row['name']:row['id'] for row in native.all('roles')}
+            customer=native.request('POST','/api/v1/users',{'firstname':'Synthetic','lastname':'Customer','email':'customer@priyo-test.invalid','password':password,'role_ids':[roles['Customer']],'active':True})
+            ticket=native.request('POST','/api/v1/tickets',{'title':'Synthetic native qualification','group_id':1,'customer_id':customer['id'],'state':'new','priority':'2 normal','article':{'subject':'Synthetic test','body':'No real customer data. Qualification only.','type':'note','internal':True}})
+            settings=Settings(database_url='sqlite:///'+str(folder/'workspace.db'),webhook_secret=secret,operator_token=operator,zammad_url=base,public_origin='http://testserver')
+            engine,sessions=connect(settings.database_url.get_secret_value());migrate(engine)
+            with TestClient(create_app(settings,engine,sessions)) as workspace:
+                workspace.cookies.update(dict(c.cookies));me=workspace.get('/cx/me');assert me.status_code==200 and me.json()['manager']
+                assert workspace.get('/cx/people?q=Synthetic&supervisors=true').status_code==200
+                packaged=httpx.get(f'http://127.0.0.1:{bridge_port}/cx/me',cookies=dict(c.cookies),timeout=55,trust_env=False)
+                assert packaged.status_code==200 and packaged.json()['manager'], 'Packaged native session authorization failed.'
+                headers={'Origin':'http://testserver','X-Priyo-Request':'1'}
+                created=workspace.post('/cx/records/incidents',headers=headers,json={'group_id':1,'ticket_id':ticket['id'],'data':{'title':'Synthetic incident','summary':'Native ticket/session qualification','severity':'minor','status':'investigating','coordinator_id':me.json()['id']}})
+                assert created.status_code==201, f'Native authorized write failed: {created.status_code}'
+                assert workspace.get('/cx/desk/options').status_code==200
+                queue=workspace.get('/cx/desk/tickets?view=all');assert queue.status_code==200 and any(r['id']==ticket['id'] for r in queue.json()['items']), 'Native queue search failed.'
+                context=workspace.get('/cx/desk/tickets/'+str(ticket['id']));assert context.status_code==200, 'Native conversation failed.'
+                from uuid import uuid4
+                action={'request_id':str(uuid4()),'mode':'note','body':'Synthetic desk private note. No real customer data.'}
+                note=workspace.post('/cx/desk/tickets/'+str(ticket['id'])+'/messages',headers=headers,json=action);assert note.status_code==200, f'Native private note failed: {note.status_code}'
+                duplicate=workspace.post('/cx/desk/tickets/'+str(ticket['id'])+'/messages',headers=headers,json=action);assert duplicate.status_code==200 and duplicate.json()['duplicate']
+                context=workspace.get('/cx/desk/tickets/'+str(ticket['id'])).json();assert any(r['id']==note.json()['article_id'] and r['internal'] for r in context['messages'])
+                changed=workspace.put('/cx/desk/tickets/'+str(ticket['id']),headers=headers,json={'updated_at':context['ticket']['updated_at'],'priority_id':3});assert changed.status_code==200, f'Native priority update failed: {changed.status_code}'
+                assert workspace.get('/cx/desk/reports').status_code==200, 'Native reporting counts failed.'
+                assert workspace.get('/cx/desk/knowledge').status_code==200, 'Native knowledge initialization failed.'
+                workspace.cookies.clear();assert workspace.get('/cx/me').status_code==401
+                with httpx.Client(base_url=base,timeout=45,trust_env=False,headers={'X-Browser-Fingerprint':'priyo-synthetic-customer'}) as account:
+                    token=account.get('/api/v1/signshow').headers['csrf-token']
+                    result=account.post('/api/v1/signin',headers={'X-CSRF-Token':token},json={'username':'customer@priyo-test.invalid','password':password});assert result.status_code==201
+                    workspace.cookies.update(dict(account.cookies));assert workspace.get('/cx/me').status_code==403
+            engine.dispose()
+            # Execute only the synthetic webhook jobs, never unrelated scheduled jobs/mail.
+            run('exec','-T','rails','bundle','exec','rails','runner','Delayed::Job.where("handler LIKE ?", "%TriggerWebhookJob%").limit(20).each { |job| job.invoke_job; job.destroy! }')
+            ops={'Authorization':'Bearer '+operator};events=httpx.get(f'http://127.0.0.1:{bridge_port}/ops/events',headers=ops,trust_env=False).json();assert any(row['ticket_id']==ticket['id'] for row in events), 'Native signed webhook was not accepted.'
+            run('exec','-T','priyo-bridge','python','-c','from priyo_bridge.settings import settings; from priyo_bridge.db import connect; from priyo_bridge.worker import run_once; c=settings();e,s=connect(c.database_url.get_secret_value());assert run_once(s,c);e.dispose()')
+            events=httpx.get(f'http://127.0.0.1:{bridge_port}/ops/events',headers=ops,trust_env=False).json();assert any(row['ticket_id']==ticket['id'] and row['status']=='processed' for row in events)
+            print('PASS: real native setup/login, roles, supervisor lookup, repeated bootstrap, linked incident, ticket search/conversation/private note/idempotency/priority/reporting/knowledge initialization, anonymous/customer denial, signed ticket webhook and worker projection.',flush=True)
+        finally:
+            run('down','--volumes','--remove-orphans')
+            print('Removed only this test project and its disposable volumes.',flush=True)
+
+
+if __name__=='__main__':
+    try:main()
+    except (AssertionError, RuntimeError, subprocess.CalledProcessError) as error:raise SystemExit(str(error))

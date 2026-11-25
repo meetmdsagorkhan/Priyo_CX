@@ -1,0 +1,144 @@
+import hashlib
+import hmac
+import json
+import secrets
+from contextlib import asynccontextmanager
+from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse
+from pydantic import ValidationError
+from sqlalchemy import func, select, text
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
+from . import __version__
+from .db import InboxEvent, Operation, SchemaRevision, connect, utcnow
+from .events import normalize
+from .migrate import REVISION
+from .settings import settings
+
+
+def create_app(config=None, engine=None, session_factory=None):
+    @asynccontextmanager
+    async def lifespan(app):
+        app.state.config = config or settings()
+        owned = engine is None
+        app.state.engine, app.state.sessions = (engine, session_factory) if engine is not None else connect(app.state.config.database_url.get_secret_value())
+        yield
+        if owned:
+            app.state.engine.dispose()
+
+    app = FastAPI(title='Priyo CX Bridge', version=__version__, lifespan=lifespan, docs_url=None, redoc_url=None)
+
+    from .body_limit import BodyLimitMiddleware
+    app.add_middleware(BodyLimitMiddleware)
+
+    @app.middleware('http')
+    async def security_headers(request, call_next):
+        response = await call_next(request)
+        response.headers['Cache-Control'] = 'no-store'
+        response.headers['X-Content-Type-Options'] = 'nosniff'
+        response.headers['Referrer-Policy'] = 'strict-origin-when-cross-origin'
+        response.headers['Content-Security-Policy'] = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'; object-src 'none'"
+        response.headers['Cross-Origin-Resource-Policy'] = 'same-origin'
+        return response
+
+    @app.exception_handler(SQLAlchemyError)
+    async def db_error(request, error):
+        # Never return database URLs, queries, credentials or raw webhook content.
+        return JSONResponse({'detail': 'Storage is unavailable. Retry this request.'}, status_code=503)
+
+    def operator(request: Request):
+        expected = 'Bearer ' + request.app.state.config.operator_token.get_secret_value()
+        supplied = request.headers.get('authorization', '')
+        if not hmac.compare_digest(supplied.encode(), expected.encode()):
+            raise HTTPException(401, 'An operator token is required.')
+
+    @app.get('/health/live')
+    def live():
+        return {'status': 'alive', 'version': __version__}
+
+    @app.get('/health/ready')
+    def ready(request: Request):
+        with request.app.state.sessions() as db:
+            revision = list(db.scalars(select(SchemaRevision.version)))
+            if revision != [REVISION]:
+                raise HTTPException(503, 'Database migration is required.')
+        return {'status': 'ready', 'schema_revision': REVISION}
+
+    @app.post('/webhooks/zammad', status_code=202)
+    async def webhook(request: Request):
+        config = request.app.state.config
+        parts, size = [], 0
+        async for chunk in request.stream():
+            size += len(chunk)
+            if size > config.max_body_bytes:
+                raise HTTPException(413, 'Webhook payload exceeds the configured limit.')
+            parts.append(chunk)
+        raw = b''.join(parts)
+        expected = 'sha256=' + hmac.new(config.webhook_secret.get_secret_value().encode(), raw, hashlib.sha256).hexdigest()
+        if not hmac.compare_digest(request.headers.get('x-hub-signature-256', '').encode(), expected.encode()):
+            raise HTTPException(401, 'Invalid webhook signature.')
+        try:
+            event_id, ticket = normalize(json.loads(raw))
+        except (ValueError, ValidationError, RecursionError):
+            raise HTTPException(422, 'A ticket with a valid id and timezone-aware updated_at is required.')
+        with request.app.state.sessions() as db:
+            event = InboxEvent(id=event_id, ticket_id=ticket['id'], source_updated_at=ticket['updated_at'], metadata_json=ticket)
+            db.add(event)
+            try:
+                db.commit()
+            except IntegrityError:
+                db.rollback()
+                if db.get(InboxEvent, event_id) is None:
+                    raise
+                return {'event_id': event_id, 'duplicate': True}
+        return {'event_id': event_id, 'duplicate': False}
+
+    @app.get('/ops/queue', dependencies=[Depends(operator)])
+    def queue(request: Request):
+        with request.app.state.sessions() as db:
+            counts = dict(db.execute(select(InboxEvent.status, func.count()).group_by(InboxEvent.status)).all())
+            oldest = db.scalar(select(func.min(InboxEvent.received_at)).where(InboxEvent.status.in_(['pending', 'processing'])))
+            return {'counts': counts, 'oldest_outstanding_received_at': oldest}
+
+    @app.get('/ops/events', dependencies=[Depends(operator)])
+    def events(request: Request, status: str | None = None, limit: int = 50):
+        if limit < 1 or limit > 200 or status not in (None, 'pending', 'processing', 'processed', 'dead'):
+            raise HTTPException(422, 'Use a valid status and a limit between 1 and 200.')
+        query = select(InboxEvent).order_by(InboxEvent.received_at.desc()).limit(limit)
+        if status:
+            query = query.where(InboxEvent.status == status)
+        with request.app.state.sessions() as db:
+            return [{'id': e.id, 'ticket_id': e.ticket_id, 'status': e.status, 'attempts': e.attempts, 'received_at': e.received_at, 'error_code': e.error_code} for e in db.scalars(query)]
+
+    @app.post('/ops/events/{event_id}/replay', dependencies=[Depends(operator)])
+    def replay(event_id: str, request: Request):
+        with request.app.state.sessions() as db:
+            event = db.scalar(select(InboxEvent).where(InboxEvent.id == event_id).with_for_update())
+            if event is None:
+                raise HTTPException(404, 'Event not found.')
+            if event.status not in ('dead', 'processed'):
+                raise HTTPException(409, 'Only dead or processed events can be replayed.')
+            event.status, event.attempts, event.error_code = 'pending', 0, None
+            event.available_at, event.lease_until, event.lease_owner, event.processed_at = utcnow(), None, None, None
+            db.add(Operation(id=secrets.token_hex(16), action='event.replay', event_id=event_id))
+            db.commit()
+        return {'event_id': event_id, 'status': 'pending'}
+
+    from .workspace import router
+    app.include_router(router)
+    from .inbox import router as inbox_router
+    app.include_router(inbox_router)
+    from pathlib import Path
+    static = Path(__file__).parent / "static"
+    if static.is_dir():
+        from fastapi.staticfiles import StaticFiles
+        app.mount("/workspace", StaticFiles(directory=static, html=True), name="workspace")
+    from fastapi.responses import FileResponse
+    license_path = Path(__file__).parent.parent / "LICENSE"
+    if license_path.is_file():
+        @app.get("/license")
+        def license_text():
+            return FileResponse(license_path, media_type="text/plain")
+    return app
+
+
+app = create_app()

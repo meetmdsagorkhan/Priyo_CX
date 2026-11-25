@@ -1,0 +1,576 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-25T17:05:39.774953+00:00",
+  "title": "Design System: Priyo CX",
+  "extensions": {
+    "colorMeta": {
+      "primary": {
+        "role": "primary",
+        "displayName": "Primary",
+        "tonalRamp": [
+          "oklch(15% 0.0228 164.9)",
+          "oklch(26% 0.0456 164.9)",
+          "oklch(38% 0.0647 164.9)",
+          "oklch(49% 0.0761 164.9)",
+          "oklch(61% 0.0761 164.9)",
+          "oklch(72% 0.0647 164.9)",
+          "oklch(84% 0.0418 164.9)",
+          "oklch(95% 0.0152 164.9)"
+        ]
+      },
+      "primary-hover": {
+        "role": "primary",
+        "displayName": "Primary Hover",
+        "tonalRamp": [
+          "oklch(15% 0.0203 164.0)",
+          "oklch(26% 0.0405 164.0)",
+          "oklch(38% 0.0574 164.0)",
+          "oklch(49% 0.0675 164.0)",
+          "oklch(61% 0.0675 164.0)",
+          "oklch(72% 0.0574 164.0)",
+          "oklch(84% 0.0371 164.0)",
+          "oklch(95% 0.0135 164.0)"
+        ]
+      },
+      "navigation": {
+        "role": "primary",
+        "displayName": "Navigation",
+        "tonalRamp": [
+          "oklch(15% 0.0148 174.4)",
+          "oklch(26% 0.0295 174.4)",
+          "oklch(38% 0.0418 174.4)",
+          "oklch(49% 0.0492 174.4)",
+          "oklch(61% 0.0492 174.4)",
+          "oklch(72% 0.0418 174.4)",
+          "oklch(84% 0.0271 174.4)",
+          "oklch(95% 0.0098 174.4)"
+        ]
+      },
+      "navigation-active": {
+        "role": "primary",
+        "displayName": "Navigation Active",
+        "tonalRamp": [
+          "oklch(15% 0.0071 125.2)",
+          "oklch(26% 0.0142 125.2)",
+          "oklch(38% 0.0202 125.2)",
+          "oklch(49% 0.0237 125.2)",
+          "oklch(61% 0.0237 125.2)",
+          "oklch(72% 0.0202 125.2)",
+          "oklch(84% 0.0130 125.2)",
+          "oklch(95% 0.0047 125.2)"
+        ]
+      },
+      "navigation-active-text": {
+        "role": "primary",
+        "displayName": "Navigation Active Text",
+        "tonalRamp": [
+          "oklch(15% 0.0202 157.7)",
+          "oklch(26% 0.0404 157.7)",
+          "oklch(38% 0.0572 157.7)",
+          "oklch(49% 0.0673 157.7)",
+          "oklch(61% 0.0673 157.7)",
+          "oklch(72% 0.0572 157.7)",
+          "oklch(84% 0.0370 157.7)",
+          "oklch(95% 0.0135 157.7)"
+        ]
+      },
+      "canvas": {
+        "role": "neutral",
+        "displayName": "Canvas",
+        "tonalRamp": [
+          "oklch(15% 0.0007 165.1)",
+          "oklch(26% 0.0015 165.1)",
+          "oklch(38% 0.0021 165.1)",
+          "oklch(49% 0.0025 165.1)",
+          "oklch(61% 0.0025 165.1)",
+          "oklch(72% 0.0021 165.1)",
+          "oklch(84% 0.0014 165.1)",
+          "oklch(95% 0.0005 165.1)"
+        ]
+      },
+      "surface": {
+        "role": "neutral",
+        "displayName": "Surface",
+        "tonalRamp": [
+          "oklch(15% 0.0000 89.9)",
+          "oklch(26% 0.0000 89.9)",
+          "oklch(38% 0.0000 89.9)",
+          "oklch(49% 0.0000 89.9)",
+          "oklch(61% 0.0000 89.9)",
+          "oklch(72% 0.0000 89.9)",
+          "oklch(84% 0.0000 89.9)",
+          "oklch(95% 0.0000 89.9)"
+        ]
+      },
+      "inspector": {
+        "role": "neutral",
+        "displayName": "Inspector",
+        "tonalRamp": [
+          "oklch(15% 0.0008 128.5)",
+          "oklch(26% 0.0017 128.5)",
+          "oklch(38% 0.0024 128.5)",
+          "oklch(49% 0.0028 128.5)",
+          "oklch(61% 0.0028 128.5)",
+          "oklch(72% 0.0024 128.5)",
+          "oklch(84% 0.0016 128.5)",
+          "oklch(95% 0.0006 128.5)"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "tonalRamp": [
+          "oklch(15% 0.0071 169.6)",
+          "oklch(26% 0.0143 169.6)",
+          "oklch(38% 0.0202 169.6)",
+          "oklch(49% 0.0238 169.6)",
+          "oklch(61% 0.0238 169.6)",
+          "oklch(72% 0.0202 169.6)",
+          "oklch(84% 0.0131 169.6)",
+          "oklch(95% 0.0048 169.6)"
+        ]
+      },
+      "muted": {
+        "role": "neutral",
+        "displayName": "Muted",
+        "tonalRamp": [
+          "oklch(15% 0.0060 164.2)",
+          "oklch(26% 0.0119 164.2)",
+          "oklch(38% 0.0169 164.2)",
+          "oklch(49% 0.0199 164.2)",
+          "oklch(61% 0.0199 164.2)",
+          "oklch(72% 0.0169 164.2)",
+          "oklch(84% 0.0109 164.2)",
+          "oklch(95% 0.0040 164.2)"
+        ]
+      },
+      "line": {
+        "role": "neutral",
+        "displayName": "Line",
+        "tonalRamp": [
+          "oklch(15% 0.0025 157.1)",
+          "oklch(26% 0.0050 157.1)",
+          "oklch(38% 0.0071 157.1)",
+          "oklch(49% 0.0083 157.1)",
+          "oklch(61% 0.0083 157.1)",
+          "oklch(72% 0.0071 157.1)",
+          "oklch(84% 0.0046 157.1)",
+          "oklch(95% 0.0017 157.1)"
+        ]
+      },
+      "field-border": {
+        "role": "neutral",
+        "displayName": "Field Border",
+        "tonalRamp": [
+          "oklch(15% 0.0053 153.5)",
+          "oklch(26% 0.0107 153.5)",
+          "oklch(38% 0.0151 153.5)",
+          "oklch(49% 0.0178 153.5)",
+          "oklch(61% 0.0178 153.5)",
+          "oklch(72% 0.0151 153.5)",
+          "oklch(84% 0.0098 153.5)",
+          "oklch(95% 0.0036 153.5)"
+        ]
+      },
+      "focus": {
+        "role": "neutral",
+        "displayName": "Focus",
+        "tonalRamp": [
+          "oklch(15% 0.0257 158.6)",
+          "oklch(26% 0.0513 158.6)",
+          "oklch(38% 0.0727 158.6)",
+          "oklch(49% 0.0856 158.6)",
+          "oklch(61% 0.0856 158.6)",
+          "oklch(72% 0.0727 158.6)",
+          "oklch(84% 0.0471 158.6)",
+          "oklch(95% 0.0171 158.6)"
+        ]
+      },
+      "selected-row": {
+        "role": "neutral",
+        "displayName": "Selected Row",
+        "tonalRamp": [
+          "oklch(15% 0.0040 134.9)",
+          "oklch(26% 0.0081 134.9)",
+          "oklch(38% 0.0114 134.9)",
+          "oklch(49% 0.0135 134.9)",
+          "oklch(61% 0.0135 134.9)",
+          "oklch(72% 0.0114 134.9)",
+          "oklch(84% 0.0074 134.9)",
+          "oklch(95% 0.0027 134.9)"
+        ]
+      },
+      "amber-bg": {
+        "role": "secondary",
+        "displayName": "Amber Bg",
+        "tonalRamp": [
+          "oklch(15% 0.0106 85.4)",
+          "oklch(26% 0.0211 85.4)",
+          "oklch(38% 0.0299 85.4)",
+          "oklch(49% 0.0352 85.4)",
+          "oklch(61% 0.0352 85.4)",
+          "oklch(72% 0.0299 85.4)",
+          "oklch(84% 0.0194 85.4)",
+          "oklch(95% 0.0070 85.4)"
+        ]
+      },
+      "amber-text": {
+        "role": "secondary",
+        "displayName": "Amber Text",
+        "tonalRamp": [
+          "oklch(15% 0.0295 76.1)",
+          "oklch(26% 0.0589 76.1)",
+          "oklch(38% 0.0835 76.1)",
+          "oklch(49% 0.0982 76.1)",
+          "oklch(61% 0.0982 76.1)",
+          "oklch(72% 0.0835 76.1)",
+          "oklch(84% 0.0540 76.1)",
+          "oklch(95% 0.0196 76.1)"
+        ]
+      },
+      "blue-bg": {
+        "role": "secondary",
+        "displayName": "Blue Bg",
+        "tonalRamp": [
+          "oklch(15% 0.0048 262.8)",
+          "oklch(26% 0.0097 262.8)",
+          "oklch(38% 0.0137 262.8)",
+          "oklch(49% 0.0161 262.8)",
+          "oklch(61% 0.0161 262.8)",
+          "oklch(72% 0.0137 262.8)",
+          "oklch(84% 0.0089 262.8)",
+          "oklch(95% 0.0032 262.8)"
+        ]
+      },
+      "blue-text": {
+        "role": "secondary",
+        "displayName": "Blue Text",
+        "tonalRamp": [
+          "oklch(15% 0.0264 258.5)",
+          "oklch(26% 0.0528 258.5)",
+          "oklch(38% 0.0748 258.5)",
+          "oklch(49% 0.0880 258.5)",
+          "oklch(61% 0.0880 258.5)",
+          "oklch(72% 0.0748 258.5)",
+          "oklch(84% 0.0484 258.5)",
+          "oklch(95% 0.0176 258.5)"
+        ]
+      },
+      "success-bg": {
+        "role": "secondary",
+        "displayName": "Success Bg",
+        "tonalRamp": [
+          "oklch(15% 0.0049 142.6)",
+          "oklch(26% 0.0098 142.6)",
+          "oklch(38% 0.0139 142.6)",
+          "oklch(49% 0.0163 142.6)",
+          "oklch(61% 0.0163 142.6)",
+          "oklch(72% 0.0139 142.6)",
+          "oklch(84% 0.0090 142.6)",
+          "oklch(95% 0.0033 142.6)"
+        ]
+      },
+      "success-text": {
+        "role": "secondary",
+        "displayName": "Success Text",
+        "tonalRamp": [
+          "oklch(15% 0.0267 141.4)",
+          "oklch(26% 0.0535 141.4)",
+          "oklch(38% 0.0758 141.4)",
+          "oklch(49% 0.0891 141.4)",
+          "oklch(61% 0.0891 141.4)",
+          "oklch(72% 0.0758 141.4)",
+          "oklch(84% 0.0490 141.4)",
+          "oklch(95% 0.0178 141.4)"
+        ]
+      },
+      "danger-bg": {
+        "role": "secondary",
+        "displayName": "Danger Bg",
+        "tonalRamp": [
+          "oklch(15% 0.0052 17.5)",
+          "oklch(26% 0.0104 17.5)",
+          "oklch(38% 0.0148 17.5)",
+          "oklch(49% 0.0174 17.5)",
+          "oklch(61% 0.0174 17.5)",
+          "oklch(72% 0.0148 17.5)",
+          "oklch(84% 0.0096 17.5)",
+          "oklch(95% 0.0035 17.5)"
+        ]
+      },
+      "danger-text": {
+        "role": "secondary",
+        "displayName": "Danger Text",
+        "tonalRamp": [
+          "oklch(15% 0.0360 23.5)",
+          "oklch(26% 0.0720 23.5)",
+          "oklch(38% 0.1020 23.5)",
+          "oklch(49% 0.1200 23.5)",
+          "oklch(61% 0.1200 23.5)",
+          "oklch(72% 0.1020 23.5)",
+          "oklch(84% 0.0660 23.5)",
+          "oklch(95% 0.0240 23.5)"
+        ]
+      },
+      "neutral-badge-bg": {
+        "role": "neutral",
+        "displayName": "Neutral Badge Bg",
+        "tonalRamp": [
+          "oklch(15% 0.0013 134.8)",
+          "oklch(26% 0.0027 134.8)",
+          "oklch(38% 0.0038 134.8)",
+          "oklch(49% 0.0045 134.8)",
+          "oklch(61% 0.0045 134.8)",
+          "oklch(72% 0.0038 134.8)",
+          "oklch(84% 0.0025 134.8)",
+          "oklch(95% 0.0009 134.8)"
+        ]
+      },
+      "neutral-badge-text": {
+        "role": "neutral",
+        "displayName": "Neutral Badge Text",
+        "tonalRamp": [
+          "oklch(15% 0.0067 147.6)",
+          "oklch(26% 0.0133 147.6)",
+          "oklch(38% 0.0189 147.6)",
+          "oklch(49% 0.0222 147.6)",
+          "oklch(61% 0.0222 147.6)",
+          "oklch(72% 0.0189 147.6)",
+          "oklch(84% 0.0122 147.6)",
+          "oklch(95% 0.0044 147.6)"
+        ]
+      },
+      "error-bg": {
+        "role": "secondary",
+        "displayName": "Error Bg",
+        "tonalRamp": [
+          "oklch(15% 0.0051 35.3)",
+          "oklch(26% 0.0103 35.3)",
+          "oklch(38% 0.0146 35.3)",
+          "oklch(49% 0.0172 35.3)",
+          "oklch(61% 0.0172 35.3)",
+          "oklch(72% 0.0146 35.3)",
+          "oklch(84% 0.0094 35.3)",
+          "oklch(95% 0.0034 35.3)"
+        ]
+      },
+      "error-text": {
+        "role": "secondary",
+        "displayName": "Error Text",
+        "tonalRamp": [
+          "oklch(15% 0.0360 27.9)",
+          "oklch(26% 0.0720 27.9)",
+          "oklch(38% 0.1020 27.9)",
+          "oklch(49% 0.1200 27.9)",
+          "oklch(61% 0.1200 27.9)",
+          "oklch(72% 0.1020 27.9)",
+          "oklch(84% 0.0660 27.9)",
+          "oklch(95% 0.0240 27.9)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Workspace page heading."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Section and editor heading."
+      },
+      "detail-title": {
+        "displayName": "Detail Title",
+        "purpose": "Selected record heading."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Working text and records."
+      },
+      "record-title": {
+        "displayName": "Record Title",
+        "purpose": "Wrapping queue record title."
+      },
+      "prose": {
+        "displayName": "Prose",
+        "purpose": "Longer record content."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Compact action label."
+      },
+      "metadata": {
+        "displayName": "Metadata",
+        "purpose": "Secondary record context."
+      }
+    },
+    "shadows": [
+      {
+        "name": "editor",
+        "value": "-10px 0 40px #153a2522",
+        "purpose": "Modal editor overlap."
+      },
+      {
+        "name": "inspector-overlay",
+        "value": "-8px 0 36px #1534261f",
+        "purpose": "Inspector at compact widths."
+      },
+      {
+        "name": "person-picker",
+        "value": "0 5px 15px #193c2520",
+        "purpose": "Person suggestions."
+      },
+      {
+        "name": "notification",
+        "value": "0 5px 20px #14362422",
+        "purpose": "Transient feedback."
+      }
+    ],
+    "motion": [
+      {
+        "name": "control-transition",
+        "value": "background-color 120ms ease, color 120ms ease",
+        "purpose": "Button and link state changes."
+      },
+      {
+        "name": "notification-arrival",
+        "value": "150ms ease-out; opacity .65 to 1; translate 0 4px to 0 0",
+        "purpose": "Notification appearance."
+      },
+      {
+        "name": "loading-spin",
+        "value": "1s linear infinite",
+        "purpose": "Loading icon rotation."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "animation:none!important; transition:none!important; scroll-behavior:auto!important",
+        "purpose": "Respect prefers-reduced-motion: reduce."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "wide-min",
+        "value": "1500px"
+      },
+      {
+        "name": "inspector-column-max",
+        "value": "1300px"
+      },
+      {
+        "name": "compact-max",
+        "value": "1200px"
+      },
+      {
+        "name": "overlay-max",
+        "value": "900px"
+      },
+      {
+        "name": "mobile-max",
+        "value": "640px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The main action in a working context.",
+      "html": "<button class=\"ds-primary\">Save changes</button>",
+      "css": ".ds-primary{font-family:-apple-system,BlinkMacSystemFont,\"Segoe UI\",sans-serif;background:var(--green,#24634b);color:#fff;padding:10px 14px;border:0;border-radius:7px;min-height:38px;font-size:13px;font-weight:600;cursor:pointer;transition:background-color 120ms ease,color 120ms ease}.ds-primary:hover{background:#194f3a}.ds-primary:focus-visible{outline:2px solid #65a17c;outline-offset:3px;}.ds-primary:disabled{opacity:.5;cursor:not-allowed}@media(prefers-reduced-motion:reduce){.ds-primary,.ds-secondary,.ds-nav a{transition:none}}"
+    },
+    {
+      "name": "Secondary button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "A supporting action or explicit cancel.",
+      "html": "<button class=\"ds-secondary\">Cancel</button>",
+      "css": ".ds-secondary{font-family:-apple-system,BlinkMacSystemFont,\"Segoe UI\",sans-serif;background:#fff;color:#3f5848;padding:10px 14px;border:1px solid #cfd9d1;border-radius:7px;min-height:38px;font-size:13px;font-weight:600;cursor:pointer;transition:background-color 120ms ease,color 120ms ease}.ds-secondary:hover{background:#f0f5f0}.ds-secondary:focus-visible{outline:2px solid #65a17c;outline-offset:3px;}@media(prefers-reduced-motion:reduce){.ds-primary,.ds-secondary,.ds-nav a{transition:none}}"
+    },
+    {
+      "name": "Text field",
+      "kind": "input",
+      "refersTo": "field",
+      "description": "Visible label and contextual hint.",
+      "html": "<label class=\"ds-field\"><span>Title</span><input placeholder=\"Give this a descriptive name\"><small>Keep the details clear for the next person.</small></label>",
+      "css": ".ds-field{font-family:-apple-system,BlinkMacSystemFont,\"Segoe UI\",sans-serif;display:flex;flex-direction:column;gap:7px;color:#496044;font-size:14px}.ds-field>span{font-weight:550}.ds-field input{font:inherit;min-width:0;color:var(--ink,#23332d);background:#fff;border:1px solid #cbd7ce;border-radius:7px;padding:10px 11px}.ds-field input::placeholder{color:#637168;opacity:1}.ds-field input:focus{outline:2px solid #41815f;outline-offset:1px}.ds-field small{font-size:12px;color:#63745e}@media(prefers-reduced-motion:reduce){.ds-primary,.ds-secondary,.ds-nav a{transition:none}}"
+    },
+    {
+      "name": "Active navigation",
+      "kind": "nav",
+      "refersTo": "navigation-active",
+      "description": "Selected workflow in the forest rail.",
+      "html": "<nav class=\"ds-nav\"><a href=\"#incidents\" aria-current=\"page\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\"><path d=\"m10.3 3.9-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.7-3.1l-8-14a2 2 0 0 0-3.4 0Z\"/><path d=\"M12 9v4m0 4h.01\"/></svg>Incidents</a></nav>",
+      "css": ".ds-nav{font-family:-apple-system,BlinkMacSystemFont,\"Segoe UI\",sans-serif;background:var(--nav,#143d33);padding:16px}.ds-nav a{display:flex;gap:11px;align-items:center;min-height:43px;padding:10px 12px;border-radius:7px;color:#204f36;background:#e9f0df;font-size:14px;font-weight:600;text-decoration:none;transition:background-color 120ms ease,color 120ms ease}.ds-nav a:hover{background:#e9f0df;color:#204f36}.ds-nav a:focus-visible{outline:2px solid #65a17c;outline-offset:3px;}@media(prefers-reduced-motion:reduce){.ds-primary,.ds-secondary,.ds-nav a{transition:none}}"
+    },
+    {
+      "name": "Pending status",
+      "kind": "chip",
+      "refersTo": "status-amber",
+      "description": "A labeled pending or investigation state.",
+      "html": "<span class=\"ds-badge\">Pending</span>",
+      "css": ".ds-badge{font-family:-apple-system,BlinkMacSystemFont,\"Segoe UI\",sans-serif;display:inline-flex;white-space:nowrap;font-size:12px;font-weight:550;line-height:1.2;border-radius:4px;background:#fff3da;color:#8d641f;padding:5px 7px}@media(prefers-reduced-motion:reduce){.ds-primary,.ds-secondary,.ds-nav a{transition:none}}"
+    },
+    {
+      "name": "Action container",
+      "kind": "card",
+      "description": "A focused decision form within record context.",
+      "html": "<section class=\"ds-action\"><h3>Record your decision</h3><p>Your response stays with this approval step.</p></section>",
+      "css": ".ds-action{font-family:-apple-system,BlinkMacSystemFont,\"Segoe UI\",sans-serif;background:#f2f7ee;border:1px solid #dce8d4;border-radius:12px;padding:17px;color:#496044}.ds-action h3{font-family:\"Manrope Variable\",sans-serif;font-size:14px;font-weight:650;margin:0 0 11px}.ds-action p{font-size:13px;line-height:1.7;color:#63745e;margin:0}@media(prefers-reduced-motion:reduce){.ds-primary,.ds-secondary,.ds-nav a{transition:none}}"
+    },
+    {
+      "name": "Record row",
+      "kind": "custom",
+      "description": "The selected record keeps context readable.",
+      "html": "<button class=\"ds-row\"><strong>Investigate service interruption</strong><small>Ticket #1024</small></button>",
+      "css": ".ds-row{font-family:-apple-system,BlinkMacSystemFont,\"Segoe UI\",sans-serif;display:block;text-align:left;width:100%;background:#f0f6ed;border:0;border-bottom:1px solid #edf1ec;padding:15px 28px;cursor:pointer}.ds-row strong{display:block;max-width:36ch;overflow-wrap:anywhere;color:#205b3a;font-size:14px;font-weight:550;line-height:1.5}.ds-row small{display:block;font-size:12px;color:#64725e;margin-top:4px}.ds-row:hover{background:#f9fbf8}.ds-row:focus-visible{outline:2px solid #65a17c;outline-offset:3px;}@media(prefers-reduced-motion:reduce){.ds-primary,.ds-secondary,.ds-nav a{transition:none}}"
+    },
+    {
+      "name": "Current approval step",
+      "kind": "custom",
+      "description": "A visible current step in a numbered approval chain.",
+      "html": "<div class=\"ds-step\"><span>2</span><div><strong>Supervisor review</strong><small>Current step</small></div></div>",
+      "css": ".ds-step{font-family:-apple-system,BlinkMacSystemFont,\"Segoe UI\",sans-serif;display:flex;gap:12px;align-items:flex-start;padding:0 0 22px;color:#23332d}.ds-step>span{width:27px;height:27px;display:grid;place-items:center;background:#e8f1dd;color:#446f31;outline:2px solid #bbd3a5;outline-offset:2px;border-radius:50%;font-size:11px;flex-shrink:0}.ds-step strong{font-size:14px;display:block;padding-top:3px}.ds-step small{display:block;font-size:12px;margin-top:4px;color:#63745e}@media(prefers-reduced-motion:reduce){.ds-primary,.ds-secondary,.ds-nav a{transition:none}}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Working Operations Desk",
+    "overview": "A calm operations desk for sustained reading and repeated decisions. Forest navigation anchors the application while white queues and a lightly tinted record inspector keep the work legible. Ruled rows, compact controls, and explicit status labels carry the information.\n\nSelf-hosted Manrope gives headings and the Priyo CX wordmark a distinct voice; platform typography keeps working text familiar. Depth is reserved for overlapping panels and feedback. The current implementation covers six operations areas; this visual system does not assert completion of the wider feature catalogue.",
+    "keyCharacteristics": [
+      "Forest navigation with light working surfaces.",
+      "Queue-first rows and a persistent record inspector.",
+      "Named statuses with restrained semantic color.",
+      "Manrope headings paired with platform reading text."
+    ],
+    "rules": [
+      {
+        "name": "The Work Surface Rule",
+        "body": "Use forest for navigation and primary actions; keep queues and record reading surfaces light.",
+        "section": "colors"
+      },
+      {
+        "name": "The Reading Roles Rule",
+        "body": "Use Manrope for headings and brand; retain the platform stack for records, controls, and body text.",
+        "section": "typography"
+      },
+      {
+        "name": "The Overlap Rule",
+        "body": "Keep the queue flat. Use shadows where panels, pickers, or notifications overlap another surface.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do keep textual status labels alongside semantic color.",
+      "Do preserve the visible current step and recorded decisions in approval chains.",
+      "Do place errors with the queue or action that failed and expose a retry where available.",
+      "Do retain visible keyboard focus and the reduced-motion override.",
+      "Do let long record titles and prose wrap instead of concealing the record context."
+    ],
+    "donts": [
+      "Don't use forest backgrounds for long-form queue or inspector reading.",
+      "Don't apply display typography to table data or form controls.",
+      "Don't give ordinary table rows floating-card shadows.",
+      "Don't remove status text in favor of color alone."
+    ]
+  }
+}

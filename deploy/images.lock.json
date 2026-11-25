@@ -1,0 +1,45 @@
+{
+  "resolved_at": "2026-11-25T16:14:10.491308+00:00",
+  "images": {
+    "zammad": {
+      "tag": "ghcr.io/zammad/zammad:7.3.0-0001",
+      "digest": "sha256:4208261ceecd31b70ba28ce03c5c7250af75ba8dd4f04d5ba4a3958087b3bd8d",
+      "locked": "ghcr.io/zammad/zammad:7.3.0-0001@sha256:4208261ceecd31b70ba28ce03c5c7250af75ba8dd4f04d5ba4a3958087b3bd8d"
+    },
+    "elasticsearch": {
+      "tag": "elasticsearch:9.5.5",
+      "digest": "sha256:8baa90f33c54cbe3c964401d8263c696e7ce2f2a74b12143d7e9e51d5e931168",
+      "locked": "elasticsearch:9.5.5@sha256:8baa90f33c54cbe3c964401d8263c696e7ce2f2a74b12143d7e9e51d5e931168"
+    },
+    "postgresql": {
+      "tag": "postgres:17.12-alpine",
+      "digest": "sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73",
+      "locked": "postgres:17.12-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73"
+    },
+    "redis": {
+      "tag": "redis:8.12-alpine",
+      "digest": "sha256:5af80107c1eeecb484a2269b80a26d12bfa6521787da4663bd9f19f60a163483",
+      "locked": "redis:8.12-alpine@sha256:5af80107c1eeecb484a2269b80a26d12bfa6521787da4663bd9f19f60a163483"
+    },
+    "memcached": {
+      "tag": "memcached:1.6.45-alpine",
+      "digest": "sha256:084fb554292d1447bc2c68b80c2331b98834514f56c866bc21a61be3c2ee376d",
+      "locked": "memcached:1.6.45-alpine@sha256:084fb554292d1447bc2c68b80c2331b98834514f56c866bc21a61be3c2ee376d"
+    },
+    "caddy": {
+      "tag": "caddy:2.10.2-alpine",
+      "digest": "sha256:4c6e91c6ed0e2fa03efd5b44747b625fec79bc9cd06ac5235a779726618e530d",
+      "locked": "caddy:2.10.2-alpine@sha256:4c6e91c6ed0e2fa03efd5b44747b625fec79bc9cd06ac5235a779726618e530d"
+    },
+    "python": {
+      "tag": "python:3.13-slim",
+      "digest": "sha256:7249d5587b78209a006dc4a3b5340678f84ea729239193aa559962cd8c1fce50",
+      "locked": "python:3.13-slim@sha256:7249d5587b78209a006dc4a3b5340678f84ea729239193aa559962cd8c1fce50"
+    },
+    "node": {
+      "tag": "node:22-slim",
+      "digest": "sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb",
+      "locked": "node:22-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb"
+    }
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "repository": "https://github.com/zammad/zammad-docker-compose.git",
+  "commit": "234c8b2a61bcb87a64bf15a2219ca4eed8cef385",
+  "release": "v17.6.0",
+  "retrieved_on": "2026-11-25",
+  "files": {"compose.yml": "docker-compose.yml", "LICENSE": "LICENSE", "README.md": "README.md"},
+  "changes": "None; Priyo CX overrides are maintained separately.",
+  "application": {"repository": "https://github.com/zammad/zammad.git", "tag": "7.3.0", "commit": "82bfbc21516adc3a57d85dc63e5119a9ab636618", "image_tag": "7.3.0-0001"}
+}

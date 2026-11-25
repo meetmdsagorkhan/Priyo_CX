@@ -1,0 +1,159 @@
+# Layered over the unmodified official stack. Paths are resolved from project root.
+services:
+  priyo-edge:
+    image: ${CADDY_IMAGE:-caddy:2.10.2-alpine}
+    restart: unless-stopped
+    ports:
+      - "${PRIYO_HTTP_PORT:-80}:80"
+      - "${PRIYO_HTTPS_PORT:-443}:443"
+    environment:
+      PRIYO_DOMAIN: ${PRIYO_DOMAIN:?Set PRIYO_DOMAIN}
+      ACME_EMAIL: ${ACME_EMAIL:?Set ACME_EMAIL}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      zammad-nginx:
+        condition: service_started
+      priyo-bridge:
+        condition: service_healthy
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    logging: &logging
+      driver: json-file
+      options: {max-size: "20m", max-file: "5"}
+
+  zammad-nginx:
+    ports: !reset []
+    environment:
+      NGINX_SERVER_SCHEME: https
+    logging: *logging
+
+  zammad-railsserver:
+    environment:
+      RAILS_TRUSTED_PROXIES: priyo-edge
+    logging: *logging
+
+  zammad-websocket:
+    environment:
+      RAILS_TRUSTED_PROXIES: priyo-edge
+    logging: *logging
+
+  zammad-scheduler:
+    logging: *logging
+
+  zammad-postgresql:
+    logging: *logging
+
+  zammad-redis:
+    logging: *logging
+
+  zammad-memcached:
+    logging: *logging
+
+  zammad-elasticsearch:
+    logging: *logging
+    ulimits:
+      nofile: {soft: 65536, hard: 65536}
+    mem_limit: 4g
+
+  zammad-backup:
+    logging: *logging
+
+  zammad-init:
+    logging: *logging
+
+  priyo-db:
+    image: postgres:${POSTGRES_VERSION:-17.12-alpine}
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_DB: postgres
+      POSTGRES_PASSWORD: ${BRIDGE_DB_ADMIN_PASS:?Generate BRIDGE_DB_ADMIN_PASS}
+      ZAMMAD_DB: ${BRIDGE_DB_NAME:-priyo_bridge}
+      ZAMMAD_DB_USER: ${BRIDGE_DB_USER:-priyo_bridge}
+      ZAMMAD_DB_PASS: ${BRIDGE_DB_PASS:?Generate BRIDGE_DB_PASS}
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
+    volumes:
+      - priyo-db-data:/var/lib/postgresql/data
+    # Reuse the official role-creation hook, with a separate unprivileged bridge role.
+    configs:
+      - source: postgresql-initdb
+        target: /docker-entrypoint-initdb.d/10-create-priyo-role.sh
+        mode: 0555
+    healthcheck:
+      test: [CMD-SHELL, 'PGPASSWORD="$$ZAMMAD_DB_PASS" psql --host 127.0.0.1 --username "$$ZAMMAD_DB_USER" --dbname "$$ZAMMAD_DB" --no-password --quiet --command "SELECT 1"']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+    logging: *logging
+
+  priyo-migrate:
+    build:
+      context: .
+      dockerfile: services/bridge/Dockerfile
+    image: priyo-cx/bridge:0.3.0
+    command: [python, -m, priyo_bridge.migrate]
+    environment: &bridge-environment
+      BRIDGE_DATABASE_URL: postgresql+psycopg://${BRIDGE_DB_USER:-priyo_bridge}:${BRIDGE_DB_PASS:?Generate BRIDGE_DB_PASS}@priyo-db:5432/${BRIDGE_DB_NAME:-priyo_bridge}
+      BRIDGE_WEBHOOK_SECRET: ${BRIDGE_WEBHOOK_SECRET:?Generate BRIDGE_WEBHOOK_SECRET}
+      BRIDGE_OPERATOR_TOKEN: ${BRIDGE_OPERATOR_TOKEN:?Generate BRIDGE_OPERATOR_TOKEN}
+      BRIDGE_ZAMMAD_URL: http://zammad-nginx:8080
+      BRIDGE_PUBLIC_ORIGIN: https://${PRIYO_DOMAIN:?Set PRIYO_DOMAIN}
+      BRIDGE_MANAGER_ROLE_IDS: ${BRIDGE_MANAGER_ROLE_IDS:-[]}
+    depends_on:
+      priyo-db:
+        condition: service_healthy
+    restart: "no"
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    logging: *logging
+
+  priyo-bridge:
+    image: priyo-cx/bridge:0.3.0
+    build:
+      context: .
+      dockerfile: services/bridge/Dockerfile
+    environment: *bridge-environment
+    depends_on:
+      priyo-migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8100/health/ready', timeout=3)"]
+      interval: 20s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    logging: *logging
+
+  priyo-worker:
+    image: priyo-cx/bridge:0.3.0
+    command: [python, -m, priyo_bridge.worker]
+    healthcheck:
+      test: [CMD, python, -c, "import os,time; assert time.time()-os.path.getmtime('/tmp/priyo-worker-heartbeat') < 60"]
+      interval: 20s
+      timeout: 5s
+      start_period: 30s
+      retries: 3
+    environment: *bridge-environment
+    depends_on:
+      priyo-migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    logging: *logging
+
+volumes:
+  caddy-data:
+  caddy-config:
+  priyo-db-data:

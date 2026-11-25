@@ -1,0 +1,34 @@
+{
+	email {$ACME_EMAIL}
+	admin off
+}
+
+{$PRIYO_DOMAIN} {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+	request_body {
+		max_size 55MB
+	}
+	redir /priyo/workspace /priyo/workspace/ 308
+	@bridge path /priyo/*
+	handle @bridge {
+		uri strip_prefix /priyo
+		reverse_proxy priyo-bridge:8100 {
+			header_up -Remote-User
+			header_up -X-Forwarded-User
+		}
+	}
+	handle {
+		reverse_proxy zammad-nginx:8080 {
+			header_up -Remote-User
+			header_up -X-Forwarded-User
+			header_up -X-Auth-Request-User
+			header_up -X-Forwarded-Host
+		}
+	}
+}

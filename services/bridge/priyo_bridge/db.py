@@ -1,0 +1,96 @@
+from datetime import datetime, timezone
+from sqlalchemy import DateTime, Integer, String, JSON, Index, ForeignKey, create_engine, event
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
+
+
+def utcnow():
+    return datetime.now(timezone.utc)
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+class SchemaRevision(Base):
+    __tablename__ = 'schema_revision'
+    version: Mapped[int] = mapped_column(primary_key=True)
+
+
+class InboxEvent(Base):
+    __tablename__ = 'inbox_events'
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    ticket_id: Mapped[int] = mapped_column(index=True)
+    source_updated_at: Mapped[str] = mapped_column(String(40))
+    metadata_json: Mapped[dict] = mapped_column(JSON)
+    status: Mapped[str] = mapped_column(String(20), default='pending')
+    attempts: Mapped[int] = mapped_column(default=0)
+    received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    available_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    lease_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    lease_owner: Mapped[str | None] = mapped_column(String(64))
+    processed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    error_code: Mapped[str | None] = mapped_column(String(80))
+    __table_args__ = (Index('ix_events_queue', 'status', 'available_at'),)
+
+
+class TicketProjection(Base):
+    __tablename__ = 'ticket_projections'
+    ticket_id: Mapped[int] = mapped_column(primary_key=True)
+    source_updated_at: Mapped[str] = mapped_column(String(40))
+    state_id: Mapped[int | None]
+    group_id: Mapped[int | None]
+    owner_id: Mapped[int | None]
+    last_event_id: Mapped[str] = mapped_column(ForeignKey('inbox_events.id'))
+
+
+class Operation(Base):
+    __tablename__ = 'operations'
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    action: Mapped[str] = mapped_column(String(60))
+    event_id: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+def connect(url):
+    kwargs = {'connect_args': {'check_same_thread': False}} if url.startswith('sqlite') else {}
+    engine = create_engine(url, pool_pre_ping=True, **kwargs)
+    if url.startswith('sqlite'):
+        @event.listens_for(engine, 'connect')
+        def sqlite_constraints(connection, _):
+            connection.execute('PRAGMA foreign_keys=ON')
+    return engine, sessionmaker(engine, expire_on_commit=False)
+
+
+class WorkspaceRecord(Base):
+    __tablename__ = 'workspace_records'
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    kind: Mapped[str] = mapped_column(String(40), index=True)
+    group_id: Mapped[int] = mapped_column(index=True)
+    ticket_id: Mapped[int | None] = mapped_column(index=True)
+    author_id: Mapped[int] = mapped_column(index=True)
+    data: Mapped[dict] = mapped_column(JSON)
+    version: Mapped[int] = mapped_column(default=1)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class WorkspaceAudit(Base):
+    __tablename__ = 'workspace_audit'
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    record_id: Mapped[str] = mapped_column(ForeignKey('workspace_records.id'), index=True)
+    actor_id: Mapped[int]
+    action: Mapped[str] = mapped_column(String(60))
+    detail: Mapped[dict] = mapped_column(JSON)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class NativeAction(Base):
+    """Delivery receipt only: message bodies remain authoritative in Zammad."""
+    __tablename__ = 'native_actions'
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    actor_id: Mapped[int]
+    ticket_id: Mapped[int] = mapped_column(index=True)
+    fingerprint: Mapped[str] = mapped_column(String(64))
+    status: Mapped[str] = mapped_column(String(20), default='pending')
+    article_id: Mapped[int | None]
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

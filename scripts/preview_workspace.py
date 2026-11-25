@@ -1,0 +1,166 @@
+#!/usr/bin/env python3
+"""Local-only sample workspace. The fake native service is never included in the image."""
+import json
+import os
+import secrets
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+ROOT=Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(ROOT/'services/bridge'))
+from fastapi import FastAPI, Request, Depends
+from fastapi.responses import JSONResponse
+import uvicorn
+from priyo_bridge.api import create_app
+from priyo_bridge.db import WorkspaceRecord, WorkspaceAudit, connect, utcnow
+from priyo_bridge.migrate import migrate
+from priyo_bridge.settings import Settings
+from priyo_bridge.native import mutation
+
+PEOPLE={3:'Nadia Rahman',4:'Sadia Islam',7:'Rafi Ahmed',8:'Mehedi Hasan',12:'Tasnim Akter',16:'Imran Khan'}
+GROUPS=[{'id':1,'name':'Customer support','active':True},{'id':2,'name':'Specialist operations','active':True}]
+native=FastAPI(docs_url=None,redoc_url=None)
+
+CUSTOMERS={30:('Amina Begum','amina@example.invalid'),31:('Nabil Hassan','nabil@example.invalid'),32:('Farhan Ahmed','farhan@example.invalid'),33:('Nusrat Jahan','nusrat@example.invalid'),34:('Arif Rahman','arif@example.invalid'),35:('Jannat Islam','jannat@example.invalid')}
+PREVIEW_TICKETS=[]
+PREVIEW_MESSAGES={}
+for i,(title,channel,state,owner,priority) in enumerate([
+ ('Payment confirmation taking longer than expected','email','open',7,'3 high'),
+ ('Help updating verification details','whatsapp message','open',3,'2 normal'),
+ ('Cannot receive the sign-in code','chat','new',1,'3 high'),
+ ('Question about my account settings','email','open',3,'2 normal'),
+ ('A refund is still showing as pending','telegram personal-message','pending reminder',4,'2 normal'),
+ ('Thank you for helping with my account','facebook message','closed',7,'1 low')]):
+ id=101+i;customer=30+i;created=(utcnow()-timedelta(minutes=48-i*5)).isoformat()
+ PREVIEW_TICKETS.append({'id':id,'number':str(10430+i),'title':title,'group_id':1,'group':'Customer support','owner_id':owner,'owner':PEOPLE.get(owner,'Unassigned'),'customer_id':customer,'customer':CUSTOMERS[customer][0],'state':state,'state_type':state,'state_id':{'new':1,'open':2,'pending reminder':3,'closed':4}[state],'priority':priority,'priority_id':int(priority[0]),'created_at':created,'updated_at':created,'escalation_at':None})
+ customer_body=['Hi, I completed a payment about an hour ago, but the confirmation has not appeared in my account. Could you help me check it?','I need to update my verification details. Which documents should I provide?','I have tried requesting a sign-in code twice, but nothing has arrived yet.','Where can I update the notification preferences for my account?','My refund was confirmed yesterday. Can you check when it will appear?','Everything is working now. Thank you for your help!'][i]
+ PREVIEW_MESSAGES[id]=[{'id':id*10,'ticket_id':id,'created_at':created,'created_by_id':customer,'from':CUSTOMERS[customer][0],'to':'Priyo Support','subject':title,'type':channel,'sender':'Customer','internal':False,'body':customer_body,'content_type':'text/plain','attachments':[]}]
+ if i==0:
+  for j,(body,sender,internal) in enumerate([('Hi Amina, thanks for letting us know. I’m checking the payment status with our team. Please avoid making another payment while we investigate.','Agent',False),('Thank you. The payment reference is SAMPLE-TX-0142. Please let me know if you need anything else.','Customer',False),('Matched to the payment processing incident. Follow up once the pending queue has cleared.','Agent',True)],1):
+   PREVIEW_MESSAGES[id].append({'id':id*10+j,'ticket_id':id,'created_at':(utcnow()-timedelta(minutes=35-j*8)).isoformat(),'created_by_id':customer if sender=='Customer' else 7,'from':CUSTOMERS[customer][0] if sender=='Customer' else 'Rafi Ahmed','to':'Priyo Support' if sender=='Customer' else CUSTOMERS[customer][1],'subject':title,'type':channel if not internal else 'note','sender':sender,'internal':internal,'body':body,'content_type':'text/plain','attachments':[]})
+
+
+@native.get('/api/v1/{path:path}')
+def native_api(path:str, request:Request):
+    if request.cookies.get('priyo_preview')!='sample-supervisor':return JSONResponse({'error':'No sample session'},status_code=401)
+    if path=='users/me':return {'id':3,'active':True,'firstname':'Nadia','lastname':'Rahman','role_ids':[1], 'group_ids':{'1':['full'],'2':['full']}}
+    if path.startswith('roles/'):return {'id':1,'active':True,'permissions':['ticket.agent','admin.role']}
+    if path=='users/search' and request.query_params.get('permissions[]')=='ticket.customer':return [{'id':id,'active':True,'firstname':name.split()[0],'lastname':' '.join(name.split()[1:]),'email':email} for id,(name,email) in CUSTOMERS.items() if request.query_params.get('query','').lower() in (name+' '+email).lower()]
+    if path=='users/search':return [{'id':id,'active':True,'role_ids':[1] if id in (3,4) else [2],'firstname':name.split()[0],'lastname':' '.join(name.split()[1:])} for id,name in PEOPLE.items() if request.query_params.get('query','').lower() in name.lower() and (not request.query_params.get('ids[]') or str(id)==request.query_params['ids[]']) and (request.query_params.get('permissions[]')!='admin.role' or id in (3,4))]
+    if path.startswith('users/') and path.rsplit('/',1)[1].isdigit() and int(path.rsplit('/',1)[1]) in CUSTOMERS:
+        id=int(path.rsplit('/',1)[1]);name,email=CUSTOMERS[id];return {'id':id,'active':True,'firstname':name.split()[0],'lastname':' '.join(name.split()[1:]),'email':email,'phone':'+880 1XXX XXX XXX','created_at':'2026-05-14T08:00:00Z','organization_id':None}
+    if path.startswith('users/'):
+        try:id=int(path.rsplit('/',1)[1])
+        except ValueError:return JSONResponse({},status_code=404)
+        return {'id':id,'active':id in PEOPLE,'firstname':PEOPLE.get(id,'Unknown').split()[0],'lastname':' '.join(PEOPLE.get(id,'Unknown').split()[1:])}
+    if path=='groups':return GROUPS
+    if path.startswith('groups/'):return {**GROUPS[int(path.rsplit('/',1)[1])-1],'email_address_id':1}
+    if path.startswith('email_addresses/'):return {'id':1,'email':'support@priyo.example.invalid','active':True}
+    if path=='ticket_states':return [{'id':i,'name':name,'active':True,'state_type':name} for i,name in [(1,'new'),(2,'open'),(3,'pending reminder'),(4,'closed')]]
+    if path=='ticket_priorities':return [{'id':i,'name':name,'active':True} for i,name in [(1,'1 low'),(2,'2 normal'),(3,'3 high')]]
+    if path.startswith('ticket_articles/by_ticket/'):return PREVIEW_MESSAGES.get(int(path.rsplit('/',1)[1]),[])
+    if path.startswith('tickets/') and path!='tickets/search':
+        try:id=int(path.rsplit('/',1)[1])
+        except ValueError:return JSONResponse({},status_code=404)
+        return next((row for row in PREVIEW_TICKETS if row['id']==id),{'id':id,'group_id':1 if id<200 else 2,'title':'Sample support case','customer_id':30,'updated_at':utcnow().isoformat()}) if 100<=id<=299 else JSONResponse({},status_code=404)
+    if path in ('tickets','tickets/search'):
+        query=request.query_params.get('query','');rows=PREVIEW_TICKETS[:]
+        if 'state_type:closed' in query:rows=[r for r in rows if r['state']=='closed']
+        elif 'state_type:' in query:rows=[r for r in rows if r['state']!='closed']
+        import re
+        match=re.search(r'owner_id:(\d+)',query)
+        if match:rows=[r for r in rows if r['owner_id']==int(match[1])]
+        if 'priority_id:3' in query:rows=[r for r in rows if r['priority_id']==3]
+        customer_match=re.search(r'customer_id:(\d+)',query)
+        if customer_match:rows=[r for r in rows if r['customer_id']==int(customer_match[1])]
+        group_match=re.search(r'group_id:(\d+)',query)
+        if group_match:rows=[r for r in rows if r['group_id']==int(group_match[1])]
+        ticket_match=re.search(r'(?<![\w_])id:(\d+)',query)
+        if ticket_match:rows=[r for r in rows if r['id']==int(ticket_match[1])]
+        if request.query_params.get('only_total_count')=='true':return {'total_count':len(rows)}
+        return rows
+
+    return JSONResponse({},status_code=404)
+
+
+@native.post('/api/v1/knowledge_bases/init')
+async def sample_knowledge(request:Request):
+    if request.cookies.get('priyo_preview')!='sample-supervisor':return JSONResponse({},status_code=401)
+    data=await request.json();titles=['Checking a delayed payment confirmation','Helping a customer update verification details','Troubleshooting a missing sign-in code']
+    bodies=['Sample procedure for interface review.\n\n1. Confirm the customer’s payment reference.\n2. Check the current processing status.\n3. Review any active incident before giving a timeline.\n4. Record the findings and agree on the next update.','Sample procedure for interface review.\n\nExplain which approved verification route to use. Never request a password or sign-in code. Record the customer’s question without copying identity documents into a public reply.','Sample procedure for interface review.\n\nConfirm the delivery channel and whether the customer requested the code recently. Avoid requesting repeated codes too quickly. Escalate persistent delivery failures with the time and channel.']
+    assets={'KnowledgeBase':{'1':{'id':1,'active':True}},'KnowledgeBaseCategory':{'1':{'id':1,'knowledge_base_id':1}},'KnowledgeBaseCategoryTranslation':{'1':{'id':1,'category_id':1,'title':'Customer support'}}}
+    assets['KnowledgeBaseAnswer']={str(i):{'id':i,'category_id':1,'published_at':'2026-11-20T08:00:00Z'} for i in range(1,4)}
+    assets['KnowledgeBaseAnswerTranslation']={str(i):{'id':i,'answer_id':i,'content_id':i,'title':titles[i-1],'kb_locale_id':1,'updated_at':'2026-11-25T08:00:00Z'} for i in range(1,4)}
+    assets['KnowledgeBaseAnswerTranslationContent']={str(i):{'id':i,'body':bodies[i-1]} for i in data.get('answer_translation_content_ids',[]) if i in range(1,4)}
+    return assets
+
+
+@native.post('/api/v1/ticket_articles',status_code=201)
+async def sample_article(request:Request):
+    if request.cookies.get('priyo_preview')!='sample-supervisor':return JSONResponse({},status_code=401)
+    data=await request.json();id=data['ticket_id'];row={**data,'id':int(time.time()*1000000),'created_at':utcnow().isoformat(),'created_by_id':3,'from':'Nadia Rahman','attachments':[]};PREVIEW_MESSAGES.setdefault(id,[]).append(row)
+    for ticket in PREVIEW_TICKETS:
+        if ticket['id']==id:ticket['updated_at']=row['created_at']
+    return row
+
+
+@native.put('/api/v1/tickets/{id}')
+async def sample_update(id:int,request:Request):
+    if request.cookies.get('priyo_preview')!='sample-supervisor':return JSONResponse({},status_code=401)
+    data=await request.json();ticket=next((t for t in PREVIEW_TICKETS if t['id']==id),None)
+    if not ticket:return JSONResponse({},status_code=404)
+    ticket.update(data);ticket['updated_at']=utcnow().isoformat()
+    ticket['state']={1:'new',2:'open',3:'pending reminder',4:'closed'}[ticket['state_id']];ticket['state_type']=ticket['state'];ticket['owner']=PEOPLE.get(ticket['owner_id'],'Unassigned');ticket['priority']={1:'1 low',2:'2 normal',3:'3 high'}[ticket['priority_id']]
+    return ticket
+
+
+def seed(sessions):
+    stamp=utcnow()
+    with sessions.begin() as db:
+        def add(kind,data,group=1,ticket=None,author=3,minutes=0):
+            id=secrets.token_hex(16);created=stamp-timedelta(minutes=minutes)
+            db.add(WorkspaceRecord(id=id,kind=kind,group_id=group,ticket_id=ticket,author_id=author,data=data,created_at=created,updated_at=created))
+            db.flush();db.add(WorkspaceAudit(id=secrets.token_hex(16),record_id=id,actor_id=author,action='created',detail={'sample':True},created_at=created))
+            return id
+        incidents=[('Delayed payment confirmations','major','identified',7,'Some customers are waiting longer for a payment confirmation. The team has isolated a delayed processing queue and is checking the affected cases.'),('Intermittent sign-in errors','critical','investigating',12,'Collecting affected sessions and confirming whether retries succeed. Support agents should preserve the error details on each linked case.'),('Document uploads timing out','major','monitoring',8,'The upload service has recovered. Continue monitoring new submissions and follow up on cases that still need documents.'),('Verification email delays','minor','investigating',16,'Reviewing delivery queues and bounced addresses before recommending another attempt.'),('Help center search unavailable','minor','resolved',3,'Search indexing has recovered and article access is working normally.')]
+        for i,(title,severity,status,coordinator,summary) in enumerate(incidents):
+            add('incidents',{'title':title,'severity':severity,'status':status,'coordinator_id':coordinator,'summary':summary,'resolution':'Index rebuild completed and sample searches verified.' if status=='resolved' else ''},minutes=i*37+8)
+        add('approvals',{'title':'Approve a case correction','reason':'The supporting evidence has been collected. Please review the proposed correction before the specialist team proceeds.','approver_ids':[3,4],'status':'pending','decisions':[]},ticket=101,author=7,minutes=30)
+        add('approvals',{'title':'Release a customer update','reason':'The incident update is ready for a supervisor review.','approver_ids':[3],'status':'pending','decisions':[]},ticket=102,author=12,minutes=50)
+        add('approvals',{'title':'Confirm a document exception','reason':'The submitted document has been reviewed by the specialist team.','approver_ids':[3],'status':'approved','decisions':[{'actor_id':3,'decision':'approved','comment':'The evidence is sufficient for the documented exception.','created_at':(stamp-timedelta(hours=2)).isoformat()}]},ticket=103,author=8,minutes=140)
+        fields=[{'key':'issue_type','label':'What does the customer need help with?','type':'select','required':True,'options':['Payment confirmation','Account access','Document review'],'visible_if':None},{'key':'reference','label':'Payment reference','type':'text','required':True,'options':[],'visible_if':{'field':'issue_type','equals':'Payment confirmation'}},{'key':'details','label':'What has already been checked?','type':'textarea','required':True,'options':[],'visible_if':None}]
+        form_id=add('forms',{'title':'Specialist investigation intake','description':'Gather the essentials before a case moves to specialist operations.','status':'published','fields':fields},minutes=240)
+        add('forms',{'title':'Document review checklist','description':'Collect the document context without duplicating sensitive files.','status':'draft','fields':[{'key':'document_type','label':'Document type','type':'text','required':True,'options':[],'visible_if':None}]},minutes=360)
+        add('submissions',{'title':'Specialist investigation intake','form_id':form_id,'form_version':1,'fields':fields,'values':{'issue_type':'Payment confirmation','reference':'SAMPLE-TX-0142','details':'The customer has confirmed the payment time. No duplicate transaction was found.'}},ticket=101,author=7,minutes=55)
+        steps=[{'id':'check','title':'Confirm the customer’s connection','instruction':'Ask the customer to check their internet connection and try the action once more. Did the action succeed?','outcome':'continue','options':[{'label':'Yes, it works now','next':'done'},{'label':'The issue continues','next':'details'}]},{'id':'details','title':'Collect the error details','instruction':'Record the visible error message, the time of the attempt, and the affected screen. Check the known incidents before escalating.','outcome':'continue','options':[{'label':'Matches a known incident','next':'handoff'},{'label':'Needs specialist investigation','next':'handoff'}]},{'id':'done','title':'Confirm the resolution','instruction':'Confirm the customer can continue and record the successful outcome on the linked case.','outcome':'resolved','options':[]},{'id':'handoff','title':'Hand over to a specialist','instruction':'Assign the ticket to the responsible specialist team. Include the attempted steps and the error details.','outcome':'escalate','options':[]}]
+        guide=add('guides',{'title':'Troubleshoot a failed customer action','status':'published','steps':steps},minutes=180)
+        add('guide_sessions',{'title':'Troubleshoot a failed customer action','guide_id':guide,'guide_version':1,'steps':steps,'current_step':'details','status':'continue','history':[{'step_id':'check','choice':'The issue continues','actor_id':7,'created_at':(stamp-timedelta(minutes=15)).isoformat()}]},ticket=103,author=7,minutes=15)
+        add('reviews',{'title':'Clear explanation and next steps','agent_id':7,'status':'published','criteria':[{'name':'Accuracy','score':5,'weight':2,'comment':'Used the approved investigation steps.'},{'name':'Empathy','score':4,'weight':1,'comment':'Acknowledged the customer’s concern.'},{'name':'Resolution','score':4,'weight':2,'comment':'Add the expected follow-up time.'}],'score':88.0,'feedback':'The explanation was clear and well grounded. In the next conversation, confirm when the customer should expect an update.'},ticket=101,minutes=70)
+        add('reviews',{'title':'Verification case review','agent_id':12,'status':'draft','criteria':[{'name':'Accuracy','score':5,'weight':2,'comment':''},{'name':'Communication','score':4,'weight':1,'comment':''}],'score':93.3,'feedback':'Review the final customer acknowledgement before publishing this evaluation.'},ticket=102,minutes=100)
+        tomorrow=(stamp+timedelta(days=1)).date()
+        start=datetime.fromisoformat(str(tomorrow)+'T09:00:00+06:00')
+        for i,(agent,title) in enumerate([(7,'Morning support'),(12,'Specialist coverage'),(8,'Evening support'),(16,'Late support')]):
+            begins=start+timedelta(hours=i*3)
+            add('shifts',{'title':title,'agent_id':agent,'starts_at':begins.astimezone(timezone.utc).isoformat(),'ends_at':(begins+timedelta(hours=8)).astimezone(timezone.utc).isoformat(),'timezone':'Asia/Dhaka','note':'Review pending handovers and near-due cases at the start of the shift.'},minutes=i*20+20)
+
+
+def main():
+    with tempfile.TemporaryDirectory(prefix='priyo-preview-') as folder:
+        config=Settings(database_url='sqlite:///'+folder+'/sample.db',webhook_secret=secrets.token_hex(32),operator_token=secrets.token_hex(32),zammad_url='http://127.0.0.1:8111',public_origin='http://127.0.0.1:5173',preview=True)
+        engine,sessions=connect(config.database_url.get_secret_value());migrate(engine);seed(sessions)
+        app=create_app(config,engine,sessions)
+        @app.post('/cx/preview/session',dependencies=[Depends(mutation)])
+        def sample_session():
+            response=JSONResponse({'sample_session':True});response.set_cookie('priyo_preview','sample-supervisor',httponly=True,samesite='strict',path='/');return response
+        stub=uvicorn.Server(uvicorn.Config(native,host='127.0.0.1',port=8111,log_level='warning',access_log=False))
+        thread=threading.Thread(target=stub.run,daemon=True);thread.start()
+        print('LOCAL PREVIEW: sample data only. API :8100, sample native service :8111. No real customer data. Start the Vite workspace on :5173.',flush=True)
+        try:uvicorn.run(app,host='127.0.0.1',port=8100,log_level='warning',access_log=False)
+        finally:stub.should_exit=True;thread.join(timeout=5);engine.dispose()
+
+if __name__=='__main__':main()

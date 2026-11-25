@@ -1,0 +1,49 @@
+from functools import lru_cache
+from pydantic import Field, SecretStr, field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix='BRIDGE_')
+    database_url: SecretStr
+    webhook_secret: SecretStr
+    operator_token: SecretStr
+    zammad_url: str = 'http://zammad-nginx:8080'
+    public_origin: str = 'http://127.0.0.1:5173'
+    organization_timezone: str = 'Asia/Dhaka'
+    manager_role_ids: list[int] = Field(default_factory=list)
+    preview: bool = False
+    max_body_bytes: int = Field(default=1_048_576, ge=1024, le=10_485_760)
+    max_attempts: int = Field(default=5, ge=1, le=20)
+    lease_seconds: int = Field(default=60, ge=10, le=3600)
+
+    @field_validator('organization_timezone')
+    @classmethod
+    def timezone_exists(cls, value):
+        from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+        try:
+            ZoneInfo(value)
+        except ZoneInfoNotFoundError:
+            raise ValueError('Use a valid IANA timezone.')
+        return value
+
+    @field_validator('zammad_url', 'public_origin')
+    @classmethod
+    def valid_origin(cls, value):
+        from urllib.parse import urlsplit
+        parsed = urlsplit(value)
+        if parsed.scheme not in ('http', 'https') or not parsed.hostname or parsed.username or parsed.password or parsed.path not in ('', '/') or parsed.query or parsed.fragment:
+            raise ValueError('Use an HTTP(S) origin without credentials or path.')
+        return value.rstrip('/')
+
+    @field_validator('webhook_secret', 'operator_token')
+    @classmethod
+    def require_secret(cls, value):
+        if len(value.get_secret_value()) < 32 or 'GENERATE_' in value.get_secret_value():
+            raise ValueError('Provide a unique generated secret of at least 32 characters.')
+        return value
+
+
+@lru_cache
+def settings():
+    return Settings()

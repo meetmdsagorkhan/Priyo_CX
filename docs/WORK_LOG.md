@@ -1,0 +1,15 @@
+# Work log
+
+## 26 November 2026 — office handoff checkpoint
+
+User requested continuity from their office before further implementation and chose a new private GitHub repository named Priyo_CX. There was no existing Git repository or remote, and the GitHub plugin was not connected. Prepared local Git history, a portable bundle and source archive; remote publication must be explicitly verified before claiming cloud sync.
+
+Current source is development 0.3.0 / schema 3. The active work is a Zoho Desk-referenced ticket-first shell replacing the rejected operations-first interface. The core desk API and native integration passed initial qualification. Most recent frontend changes add in-app case deep links and ticket/group context in operations; browser validation and updated UI/design evidence remain pending. See ../CONTINUE.md for exact next steps and setup.
+
+Prior observed checks: 53 local passed with 4 skips; 44 PostgreSQL passed; current frontend build passed; real native setup/session/search/detail/private-note/deduplication/priority/report counts/empty knowledge initialization and signed-event/worker checks passed. Packaged 0.3.0 smoke passed before later frontend edits. Rebuild to package the latest source.
+
+This log supersedes the older operations-only UI review for current development status. No production approval or full catalogue completion is claimed.
+
+Follow-up saved in the office checkpoint: validated hash view names, explicit deep-link ticket selection (including compact screens), Operations tab selection with case query parameters, stable view URLs, and synthetic preview ticket-ID filtering. Removed nonfunctional chevrons and the customer presence implication. Frontend production build passed; browser confirmed customer history filters to its one sample ticket and approval links return to the correct in-app ticket. Full mobile/UI finish review remains pending. The local Git bundle was independently cloned and its HEAD/resume file verified. No remote upload has occurred.
+
+GitHub connected as meetmdsagorkhan; user created Priyo_CX, verified private with push/admin rights. Publication in progress. Fixed multilingual category lookup and added knowledge/report authorization and invalid-response checks: full local suite 55 passed / 4 skipped. Real populated native knowledge remains unqualified.

@@ -1,0 +1,27 @@
+# Priyo CX — project continuity
+
+Read `CONTINUE.md` first when starting or resuming work, including on another computer. It records the current checkpoint and next unfinished steps. Read `PRODUCT.md` for product truth and `docs/FEATURE_CATALOGUE.md` for the original scope.
+
+## User decisions
+
+- Build one integrated internal Priyo System customer-support application, not a SaaS resale product.
+- All 34 catalogue modules and 568 original requirements remain targets. Do not silently reduce scope to fit a development laptop.
+- Zoho Desk is the primary interface/workflow reference. The user rejected an operations-first application and wants tickets, conversations, customers, knowledge, operations and reporting together.
+- Continue implementation autonomously within this scope. Do not stop merely to ask whether to continue. Be honest about incomplete or unverified work.
+- Server capacity will be supplied by the user. Actual hostname, provider credentials and production access are not supplied.
+
+## Engineering boundaries
+
+- Zammad 7.3.0 remains authoritative for identity, roles, groups, customers, tickets, articles and native delivery. Extensions use per-user native cookie sessions and live case/group checks; never put shared privileged tokens in the browser.
+- Private notes and outbound customer messages are distinct. Queued/accepted is not delivered. Ambiguous sends must not automatically retry.
+- Preserve AGPL and dependency notices and the exact extension source download in the production image.
+- Native Compose in `deploy/upstream/` is checksum tracked; modify the Priyo override instead of upstream files.
+- Explicit schema migration is mandatory; current revision is 3. Never delete data-bearing volumes to fix startup.
+- Local preview data is synthetic and resets on restart. Its fake native service is development-only.
+- Use disposable named projects for Docker integration tests. Never stop unrelated services. No production deployment or customer messaging is authorized by a local test.
+
+## Validation
+
+`python -m pytest -q`, `python scripts/test_postgres.py`, and `npm --prefix apps/workspace run build` are the normal checks after development dependencies are installed. Build the versioned Docker image before `scripts/smoke_bridge.py` or `scripts/test_native.py`. See `CONTINUE.md` for exact setup and the state of these checks.
+
+Keep `CONTINUE.md` and `docs/WORK_LOG.md` current at meaningful checkpoints. Commit coherent changes; push to the configured private origin when cross-computer synchronization is available. A local commit or localhost URL alone is not an office-accessible backup. Never commit `.env`, runtime/customer databases, credentials, backup files or local connection state.

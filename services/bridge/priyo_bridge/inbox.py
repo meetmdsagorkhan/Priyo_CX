@@ -1,0 +1,225 @@
+"""Scoped agent desk over native records; never a second ticket database."""
+import hashlib
+import json
+from html.parser import HTMLParser
+from typing import Literal
+from uuid import UUID
+import httpx
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from pydantic import Field
+from sqlalchemy.exc import IntegrityError
+from .native import identity, mutation
+from .domain import StrictModel
+from .db import NativeAction
+
+router=APIRouter(prefix='/cx/desk')
+
+
+def result(response, expected=(200,)):
+    if response.status_code in (401,403,404):
+        raise HTTPException(response.status_code,'The support record is unavailable or your access has changed.')
+    if response.status_code not in expected:
+        raise HTTPException(503,'The support service could not complete this request. Refresh and try again.')
+    return response.json()
+
+
+class PlainText(HTMLParser):
+    def __init__(self):super().__init__();self.parts=[];self.hidden=0
+    def handle_starttag(self,tag,attrs):
+        if tag in ('script','style'):self.hidden+=1
+        if tag in ('br','p','div','li') and not self.hidden:self.parts.append('\n')
+    def handle_endtag(self,tag):
+        if tag in ('script','style'):self.hidden=max(0,self.hidden-1)
+        if tag in ('p','div') and not self.hidden:self.parts.append('\n')
+    def handle_data(self,data):
+        if not self.hidden:self.parts.append(data)
+
+
+def body_text(article):
+    body=article.get('body') or ''
+    if 'html' not in (article.get('content_type') or ''):return body
+    parser=PlainText();parser.feed(body);return ''.join(parser.parts).strip()
+
+
+def person_name(row):return ' '.join(filter(None,[row.get('firstname'),row.get('lastname')])) or row.get('login','Customer')
+
+
+def ticket_summary(row):
+    return {key:row.get(key) for key in ('id','number','title','group_id','owner_id','customer_id','state_id','priority_id','state','state_type','priority','group','owner','customer','created_at','updated_at','escalation_at')}
+
+
+def checked(user,id,write=False):
+    ticket=user.ticket(id);user.group(ticket['group_id'],write);return ticket
+
+
+@router.get('/tickets')
+def tickets(q:str=Query(default='',max_length=200),view:Literal['open','mine','unassigned','closed','all']='open',page:int=Query(default=1,ge=1,le=10000),customer_id:int|None=Query(default=None,ge=1),group_id:int|None=Query(default=None,ge=1),user=Depends(identity)):
+    # Native search owns authorization, ranking and server-side pagination.
+    clauses=[]
+    if view=='closed':clauses.append('state_type:closed')
+    elif view!='all':clauses.append('(state_type:new OR state_type:open OR state_type:"pending reminder" OR state_type:"pending action")')
+    if view=='mine':clauses.append(f'owner_id:{user.id}')
+    if view=='unassigned':clauses.append('owner_id:1')
+    if q:clauses.append('('+q+')')
+    if customer_id:clauses.append(f'customer_id:{customer_id}')
+    if group_id:
+        user.group(group_id);clauses.append(f'group_id:{group_id}')
+    data=result(user.client.get('/api/v1/tickets/search',params={'query':' AND '.join(clauses) or '*','page':page,'per_page':30,'expand':'true'}))
+    if not isinstance(data,list):raise HTTPException(503,'Unexpected native ticket search response.')
+    items=[]
+    for row in data:
+        if set(user.groups.get(row.get('group_id'),[])).intersection({'read','change','full'}):items.append(ticket_summary(row))
+    return {'items':items,'next_page':page+1 if len(data)==30 else None}
+
+
+@router.get('/options')
+def options(user=Depends(identity)):
+    def rows(path):
+        data=result(user.client.get('/api/v1/'+path,params={'per_page':100,'page':1,'expand':'true'}))
+        if not isinstance(data,list):raise HTTPException(503,'Could not read native ticket options.')
+        return data
+    states=rows('ticket_states');priorities=rows('ticket_priorities')
+    return {'states':[{'id':r['id'],'name':r['name'],'state_type':r.get('state_type')} for r in states if r.get('active',True) and r.get('state_type') not in ('merged','removed')], 'priorities':[{'id':r['id'],'name':r['name']} for r in priorities if r.get('active',True)]}
+
+
+@router.get('/tickets/{id}')
+def detail(id:int,user=Depends(identity)):
+    ticket=checked(user,id)
+    articles=result(user.client.get(f'/api/v1/ticket_articles/by_ticket/{id}',params={'expand':'true'}))
+    if not isinstance(articles,list):raise HTTPException(503,'Could not read the conversation.')
+    customer=result(user.client.get('/api/v1/users/'+str(ticket['customer_id'])))
+    email_from=None
+    group=result(user.client.get('/api/v1/groups/'+str(ticket['group_id'])))
+    if group.get('email_address_id'):
+        address=user.client.get('/api/v1/email_addresses/'+str(group['email_address_id']))
+        if address.status_code==200 and address.json().get('active'):email_from=address.json().get('email')
+    channel=next((a.get('type') for a in reversed(articles) if a.get('sender')=='Customer'),None)
+    messages=[]
+    for article in articles:
+        messages.append({key:article.get(key) for key in ('id','created_at','created_by_id','from','to','subject','type','sender','internal','preferences')}|{'body':body_text(article),'attachments':[{'id':a['id'],'filename':a.get('filename','Attachment'),'size':a.get('size')} for a in article.get('attachments',[]) if 'id' in a]})
+    can_write=bool(set(user.groups.get(ticket['group_id'],[])).intersection({'change','full'}))
+    return {'ticket':ticket_summary(ticket),'customer':{'id':customer['id'],'name':person_name(customer),'email':customer.get('email'),'phone':customer.get('phone'),'organization_id':customer.get('organization_id'),'created_at':customer.get('created_at')},'messages':messages,'channel':channel or 'note','can_write':can_write,'can_reply_email':bool(can_write and channel=='email' and email_from and customer.get('email')),'email_from':email_from}
+
+
+class Message(StrictModel):
+    request_id:UUID
+    mode:Literal['note','email']
+    body:str=Field(min_length=1,max_length=40000)
+
+
+@router.post('/tickets/{id}/messages',dependencies=[Depends(mutation)])
+def message(id:int,payload:Message,request:Request,user=Depends(identity)):
+    ticket=checked(user,id,True)
+    data={'ticket_id':id,'body':payload.body,'content_type':'text/plain','type':'note','sender':'Agent','internal':True}
+    if payload.mode=='email':
+        context=detail(id,user)
+        if not context['can_reply_email']:raise HTTPException(409,'Email replies need a connected email group and an email conversation. Use the native channel composer for other channels.')
+        data.update(type='email',internal=False,to=context['customer']['email'],**{'from':context['email_from']},subject='Re: '+ticket['title'])
+    fingerprint=hashlib.sha256(json.dumps(data,sort_keys=True).encode()).hexdigest();key=str(payload.request_id)
+    with request.app.state.sessions() as db:
+        existing=db.get(NativeAction,key)
+        if existing is None:
+            existing=NativeAction(id=key,actor_id=user.id,ticket_id=id,fingerprint=fingerprint,status='pending')
+            try:db.add(existing);db.commit()
+            except IntegrityError:
+                db.rollback();existing=db.get(NativeAction,key)
+        if existing.actor_id!=user.id or existing.ticket_id!=id or existing.fingerprint!=fingerprint:
+            raise HTTPException(409,'This request identifier was already used for another action.')
+        # Only the transaction which created the reservation may dispatch.
+        if existing.status=='posted':return {'article_id':existing.article_id,'status':'posted','duplicate':True}
+        # A pre-existing reservation is handled below through the atomic claim.
+        from sqlalchemy import update
+        claim=db.execute(update(NativeAction).where(NativeAction.id==key,NativeAction.status=='pending').values(status='sending'))
+        db.commit()
+        if claim.rowcount!=1:raise HTTPException(409,'This request is already submitted or its result is uncertain. Check the conversation before trying again.')
+        try:
+            response=user.client.post('/api/v1/ticket_articles',params={'expand':'true'},json=data)
+        except httpx.HTTPError:
+            existing.status='unknown';db.commit()
+            raise HTTPException(409,'The connection ended before delivery was confirmed. Check the conversation; this request will not be resent automatically.') from None
+        if response.status_code not in (200,201):
+            existing.status='unknown' if response.status_code>=500 else 'rejected';db.commit()
+            raise HTTPException(409,'Zammad did not confirm the message. Check the conversation before sending again.')
+        native=response.json();existing.status='posted';existing.article_id=native['id'];db.commit()
+        return {'article_id':native['id'],'status':'posted','duplicate':False,'delivery':'queued' if payload.mode=='email' else 'internal'}
+
+
+class Change(StrictModel):
+    updated_at:str=Field(min_length=1,max_length=60)
+    owner_id:int|None=Field(default=None,gt=0,strict=True)
+    group_id:int|None=Field(default=None,gt=0,strict=True)
+    state_id:int|None=Field(default=None,gt=0,strict=True)
+    priority_id:int|None=Field(default=None,gt=0,strict=True)
+
+
+@router.put('/tickets/{id}',dependencies=[Depends(mutation)])
+def change(id:int,payload:Change,user=Depends(identity)):
+    ticket=checked(user,id,True)
+    if payload.updated_at!=ticket.get('updated_at'):raise HTTPException(409,'The ticket changed. Refresh before saving your changes.')
+    data=payload.model_dump(exclude_none=True);data.pop('updated_at')
+    if not data:raise HTTPException(422,'Choose a field to update.')
+    if payload.group_id:user.group(payload.group_id,True)
+    if payload.owner_id and payload.owner_id!=1:
+        from .workspace import person
+        person(user,payload.owner_id)
+    response=user.client.put(f'/api/v1/tickets/{id}',params={'expand':'true'},json=data)
+    return ticket_summary(result(response))
+
+
+@router.get('/customers')
+def customers(q:str=Query(min_length=2,max_length=100),page:int=Query(default=1,ge=1,le=10000),user=Depends(identity)):
+    rows=result(user.client.get('/api/v1/users/search',params={'query':q,'permissions[]':'ticket.customer','page':page,'per_page':30,'expand':'true'}))
+    return {'items':[{'id':r['id'],'name':person_name(r),'email':r.get('email'),'phone':r.get('phone'),'organization_id':r.get('organization_id')} for r in rows if r.get('active',True)],'next_page':page+1 if len(rows)==30 else None}
+
+
+@router.get('/reports')
+def reports(user=Depends(identity)):
+    queries={'open':'(state_type:new OR state_type:open OR state_type:"pending reminder" OR state_type:"pending action")','unassigned':'(state_type:new OR state_type:open) AND owner_id:1','high_priority':'(state_type:new OR state_type:open) AND priority_id:3','closed':'state_type:closed'}
+    counts={}
+    for name,query in queries.items():
+        data=result(user.client.get('/api/v1/tickets/search',params={'query':query,'only_total_count':'true'}))
+        if not isinstance(data,dict) or type(data.get('total_count')) is not int:raise HTTPException(503,'Native ticket counts are unavailable.')
+        counts[name]=data['total_count']
+    from .db import utcnow
+    return {'counts':counts,'scope':'Tickets visible to your Zammad account','as_of':utcnow()}
+
+
+def asset_rows(assets,name):
+    data=assets.get(name,assets.get(name.replace('KnowledgeBase','KnowledgeBase::',1),{}))
+    return list(data.values()) if isinstance(data,dict) else data if isinstance(data,list) else []
+
+
+def knowledge_assets(user,content_ids=None):
+    data=result(user.client.post('/api/v1/knowledge_bases/init',json={'answer_translation_content_ids':content_ids or []}))
+    if not isinstance(data,dict):raise HTTPException(503,'The knowledge service returned an invalid response.')
+    return data
+
+
+def knowledge_rows(assets):
+    answers={r['id']:r for r in asset_rows(assets,'KnowledgeBaseAnswer')}
+    categories={r['id']:r for r in asset_rows(assets,'KnowledgeBaseCategory')}
+    translations=asset_rows(assets,'KnowledgeBaseAnswerTranslation')
+    category_names={(r['category_id'],r.get('kb_locale_id')):r.get('title','Knowledge') for r in asset_rows(assets,'KnowledgeBaseCategoryTranslation')}
+    items=[]
+    for row in translations:
+        answer=answers.get(row.get('answer_id'))
+        if not answer:continue
+        category=categories.get(answer.get('category_id'),{})
+        items.append({'id':row['id'],'answer_id':answer['id'],'title':row.get('title','Untitled article'),'content_id':row.get('content_id'),'locale_id':row.get('kb_locale_id'),'category':category_names.get((category.get('id'),row.get('kb_locale_id')),'Knowledge base'),'updated_at':row.get('updated_at'),'visibility':'public' if answer.get('published_at') else 'internal' if answer.get('internal_at') else 'draft'})
+    return items
+
+
+@router.get('/knowledge')
+def knowledge(q:str=Query(default='',max_length=200),offset:int=Query(default=0,ge=0),user=Depends(identity)):
+    items=knowledge_rows(knowledge_assets(user));items=[r for r in items if q.casefold() in (r['title']+' '+r['category']).casefold()]
+    return {'items':[{k:v for k,v in row.items() if k!='content_id'} for row in items[offset:offset+50]],'next_offset':offset+50 if len(items)>offset+50 else None}
+
+
+@router.get('/knowledge/{id}')
+def knowledge_article(id:int,user=Depends(identity)):
+    item=next((r for r in knowledge_rows(knowledge_assets(user)) if r['id']==id),None)
+    if item is None:raise HTTPException(404,'Knowledge article not found or not accessible.')
+    assets=knowledge_assets(user,[item['content_id']]);contents=asset_rows(assets,'KnowledgeBaseAnswerTranslationContent')
+    content=next((r for r in contents if r['id']==item['content_id']),None)
+    if content is None:raise HTTPException(403,'You do not have permission to read this article.')
+    return {k:v for k,v in item.items() if k!='content_id'}|{'body':body_text({'body':content.get('body',''),'content_type':'text/html'})}
