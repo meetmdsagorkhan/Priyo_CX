@@ -6,7 +6,7 @@ Checkpoint date: 26 November 2026, Asia/Dhaka. Development version: **0.3.0**. D
 
 > Continue the existing Priyo CX implementation. Read AGENTS.md, this file, PRODUCT.md, and docs/WORK_LOG.md first. Preserve the user's Zoho Desk reference and all 34 modules/568 requirements. Resume the unfinished ticket-first workspace work listed below; do not restart architecture research, revert to the old operations-first interface, claim the full product is ready, or stop at a plan. Inspect the current source and run the documented checks. Keep the user informed while implementing and testing.
 
-The user explicitly requested a private GitHub repository named **Priyo_CX** to continue from another computer. The local Git checkpoint can be exported as a verified portable bundle with `python scripts/checkpoint.py`. Check `git remote -v` to determine whether private cloud publication has actually happened. GitHub is connected as meetmdsagorkhan and meetmdsagorkhan/Priyo_CX was verified private. Publication is being completed through the connector; verify the remote source before claiming sync.
+The private repository is **https://github.com/meetmdsagorkhan/Priyo_CX** (verified private, account meetmdsagorkhan). The full source was published to `main` through the GitHub connector; its Git tree exactly matched the local checkpoint. Local `main` and `origin/main` were aligned to the published history, with earlier local commits preserved on `local-prepublication`. The initial full-source publication is `6c212a22362595116f35222fb26d4adec451832e`; subsequent commits update this handoff. GitHub connector access works; command-line Git credentials are not configured on this machine. Use the connector for further publication or authenticate Git normally before pushing. Never expose tokens in chat or files. The portable bundle remains a fallback.
 
 ## Product decisions already settled
 
@@ -60,7 +60,7 @@ Install Git, Python 3.13+ with venv, Node.js 22 with npm, and Docker Engine/Comp
 From a private remote:
 
 ```bash
-git clone <your-private-repository-url> Priyo_CX
+git clone https://github.com/meetmdsagorkhan/Priyo_CX.git Priyo_CX
 cd Priyo_CX
 git status
 cat CONTINUE.md
