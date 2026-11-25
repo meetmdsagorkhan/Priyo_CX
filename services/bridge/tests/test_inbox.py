@@ -10,7 +10,7 @@ from priyo_bridge.migrate import migrate
 @pytest.fixture
 def desk(system):
     client,config,engine,sessions=system
-    state={'posts':[],'writes':[],'deny':False,'timeout':False,'email':True,'knowledge_status':200,'knowledge_assets':{},'knowledge_contents':{},'knowledge_requests':[],'counts':{'open':5,'unassigned':2,'high_priority':1,'closed':8}}
+    state={'invalid_write':False,'created':[],'searches':[],'posts':[],'writes':[],'deny':False,'timeout':False,'email':True,'knowledge_status':200,'knowledge_assets':{},'knowledge_contents':{},'knowledge_requests':[],'counts':{'open':5,'unassigned':2,'high_priority':1,'closed':8}}
     ticket={'id':101,'number':'100101','title':'Synthetic case','group_id':1,'owner_id':7,'customer_id':30,'state_id':2,'priority_id':2,'state':'open','priority':'2 normal','customer':'Customer','owner':'Agent','updated_at':'2026-11-25T14:00:00Z','created_at':'2026-11-25T13:00:00Z'}
     articles=[{'id':1,'sender':'Customer','type':'email','internal':False,'body':'<p>Hello</p><script>steal()</script><img onerror="bad()">','content_type':'text/html','attachments':[]}]
     def handler(request):
@@ -25,20 +25,29 @@ def desk(system):
             if path=='/api/v1/knowledge_bases/init':
                 state['knowledge_requests'].append(data)
                 return httpx.Response(state['knowledge_status'],json=state['knowledge_contents'] if data.get('answer_translation_content_ids') else state['knowledge_assets'])
+            if path=='/api/v1/tickets':
+                state['created'].append(data)
+                if state['timeout']:raise httpx.ReadTimeout('Synthetic create timeout',request=request)
+                if state['invalid_write']:return httpx.Response(201,json=[])
+                return httpx.Response(201,json={**ticket,**data,'id':201,'number':'100201'})
             if path=='/api/v1/ticket_articles':
                 state['posts'].append(data)
                 if state['timeout']:raise httpx.ReadTimeout('Synthetic timeout',request=request)
+                if state['invalid_write']:return httpx.Response(201,json={'unexpected':'result'})
                 article={**data,'id':len(articles)+1};articles.append(article);return httpx.Response(201,json=article)
             if path=='/api/v1/tickets/101':state['writes'].append(data);ticket.update(data);return httpx.Response(200,json=ticket)
         if path=='/api/v1/tickets/search':
+            state['searches'].append(dict(request.url.params))
             if request.url.params.get('only_total_count')=='true':
                 query=request.url.params['query'];key='closed' if query=='state_type:closed' else 'unassigned' if 'owner_id:1' in query else 'high_priority' if 'priority_id:3' in query else 'open'
                 return httpx.Response(200,json={'total_count':state['counts'][key]})
             return httpx.Response(200,json=[ticket,{'id':202,'group_id':2,'title':'Hidden case'}])
+        if path=='/api/v1/tickets/201' and state['created']:return httpx.Response(200,json={**ticket,**state['created'][0],'id':201,'number':'100201'})
         if path=='/api/v1/tickets/101':return httpx.Response(403) if state['deny'] else httpx.Response(200,json=ticket)
         if path=='/api/v1/ticket_articles/by_ticket/101':return httpx.Response(200,json=articles)
         if path=='/api/v1/users/30':return httpx.Response(200,json={'id':30,'firstname':'Synthetic','lastname':'Customer','email':'customer@example.invalid','phone':'','active':True})
         if path=='/api/v1/users/search':return httpx.Response(200,json=[{'id':7,'active':True,'firstname':'Agent'}])
+        if path=='/api/v1/groups':return httpx.Response(200,json=[{'id':1,'name':'Support','active':True},{'id':2,'name':'Other','active':True}])
         if path=='/api/v1/groups/1':return httpx.Response(200,json={'id':1,'email_address_id':1 if state['email'] else None})
         if path=='/api/v1/email_addresses/1':return httpx.Response(200,json={'id':1,'email':'support@example.invalid','active':True})
         if path=='/api/v1/ticket_states':return httpx.Response(200,json=[{'id':2,'name':'open','active':True},{'id':4,'name':'closed','active':True}])
@@ -54,6 +63,8 @@ def test_native_ticket_queue_is_scoped_and_customer_accounts_denied(desk):
     c,h,state,as_user,*_=desk
     assert [r['id'] for r in c.get('/cx/desk/tickets').json()['items']]==[101]
     assert c.get('/cx/desk/tickets?group_id=2').status_code==403
+    assert c.get('/cx/groups').json()==[{'id':1,'name':'Support','can_write':True}]
+    as_user(8);assert c.get('/cx/groups').json()==[{'id':1,'name':'Support','can_write':False}]
     as_user(9);assert c.get('/cx/desk/tickets').status_code==403
     c.cookies.clear();assert c.get('/cx/desk/tickets').status_code==401
 
@@ -140,9 +151,9 @@ def test_knowledge_locales_content_safety_and_live_permission_denial(desk):
     state['knowledge_assets']={
         'KnowledgeBase::Answer':{'10':{'id':10,'category_id':20,'internal_at':'2026-11-25T00:00:00Z'}},
         'KnowledgeBase::Category':{'20':{'id':20}},
-        'KnowledgeBase::CategoryTranslation':{'1':{'category_id':20,'kb_locale_id':1,'title':'Payments'},'2':{'category_id':20,'kb_locale_id':2,'title':'পেমেন্ট'}},
-        'KnowledgeBase::AnswerTranslation':{'11':{'id':11,'answer_id':10,'content_id':31,'kb_locale_id':1,'title':'Payment help'},'12':{'id':12,'answer_id':10,'content_id':32,'kb_locale_id':2,'title':'পেমেন্ট সহায়তা'}}}
-    state['knowledge_contents']={'KnowledgeBase::AnswerTranslationContent':{'31':{'id':31,'body':'<p>Safe guidance</p><script>unsafe()</script>'}}}
+        'KnowledgeBase::Category::Translation':{'1':{'category_id':20,'kb_locale_id':1,'title':'Payments'},'2':{'category_id':20,'kb_locale_id':2,'title':'পেমেন্ট'}},
+        'KnowledgeBase::Answer::Translation':{'11':{'id':11,'answer_id':10,'content_id':31,'kb_locale_id':1,'title':'Payment help'},'12':{'id':12,'answer_id':10,'content_id':32,'kb_locale_id':2,'title':'পেমেন্ট সহায়তা'}}}
+    state['knowledge_contents']={'KnowledgeBase::Answer::Translation::Content':{'31':{'id':31,'body':'<p>Safe guidance</p><script>unsafe()</script>'}}}
     listing=c.get('/cx/desk/knowledge').json()['items']
     assert [(r['locale_id'],r['category']) for r in listing]==[(1,'Payments'),(2,'পেমেন্ট')]
     assert all('content_id' not in r for r in listing)
@@ -167,3 +178,89 @@ def test_reports_use_native_counts_and_reject_invalid_results(desk):
     assert c.get('/cx/desk/reports').status_code==503
     as_user(9);assert c.get('/cx/desk/reports').status_code==403
     c.cookies.clear();assert c.get('/cx/desk/reports').status_code==401
+
+
+def test_queue_report_links_use_matching_filters_and_recent_sort(desk):
+    c,h,state,*_=desk
+    for view in ('unassigned','high_priority'):
+        state['searches'].clear()
+        assert c.get('/cx/desk/tickets?view='+view).status_code==200
+        queue=state['searches'][-1]
+        assert queue['sort_by']=='updated_at' and queue['order_by']=='desc'
+        assert c.get('/cx/desk/reports').status_code==200
+        count_query=next(r['query'] for r in state['searches'][1:] if ('owner_id:1' if view=='unassigned' else 'priority_id:3') in r['query'])
+        assert queue['query']==count_query
+    assert c.get('/cx/desk/tickets?view=invalid').status_code==422
+
+
+def test_send_receipts_are_private_and_recheck_ticket_access(desk):
+    c,h,state,as_user,*_=desk
+    key=str(uuid4());data={'request_id':key,'mode':'note','body':'Receipt qualification'}
+    assert c.get('/cx/desk/tickets/101/messages/'+key).status_code==404
+    assert c.post('/cx/desk/tickets/101/messages',json=data,headers=h).status_code==200
+    response=c.get('/cx/desk/tickets/101/messages/'+key)
+    assert response.status_code==200
+    assert response.json()=={'status':'posted','article_id':2,'delivery':'not_confirmed'}
+    assert len(state['posts'])==1
+    as_user(7);assert c.get('/cx/desk/tickets/101/messages/'+key).status_code==404
+    as_user(3);state['deny']=True
+    assert c.get('/cx/desk/tickets/101/messages/'+key).status_code==403
+    state['deny']=False;state['timeout']=True
+    key=str(uuid4())
+    assert c.post('/cx/desk/tickets/101/messages',json={**data,'request_id':key},headers=h).status_code==409
+    assert c.get('/cx/desk/tickets/101/messages/'+key).json()['status']=='unknown'
+    assert len(state['posts'])==2
+
+
+def test_create_ticket_is_native_scoped_idempotent_and_receipted(desk):
+    c,h,state,as_user,sessions,*_=desk
+    payload={'request_id':str(uuid4()),'title':'New synthetic case','body':'Private initial context','group_id':1,'customer_id':30,'kind':'note','priority_id':2}
+    assert c.post('/cx/desk/tickets',json=payload).status_code==403
+    assert c.post('/cx/desk/tickets',json={**payload,'group_id':2},headers=h).status_code==403
+    assert c.post('/cx/desk/tickets',json={**payload,'to':'other@example.invalid'},headers=h).status_code==422
+    first=c.post('/cx/desk/tickets',json=payload,headers=h);second=c.post('/cx/desk/tickets',json=payload,headers=h)
+    assert first.status_code==second.status_code==200
+    assert first.json()['ticket']['id']==201 and second.json()['duplicate'] is True
+    assert len(state['created'])==1
+    assert state['created'][0]['article']['internal'] is True and state['created'][0]['article']['type']=='note'
+    assert c.get('/cx/desk/ticket-requests/'+payload['request_id']).json()['ticket']['id']==201
+    assert c.post('/cx/desk/tickets',json={**payload,'title':'Different case'},headers=h).status_code==409
+    with sessions() as db:
+        receipt=db.get(NativeAction,payload['request_id']);assert receipt.ticket_id==201 and receipt.status=='posted'
+        assert 'Private initial context' not in str(receipt.__dict__)
+    as_user(7);assert c.get('/cx/desk/ticket-requests/'+payload['request_id']).status_code==404
+    as_user(8);assert c.post('/cx/desk/tickets',json={**payload,'request_id':str(uuid4())},headers=h).status_code==403
+    as_user(9);assert c.post('/cx/desk/tickets',json=payload,headers=h).status_code==403
+
+
+def test_create_ticket_ambiguous_outcome_blocks_retry(desk):
+    c,h,state,*_=desk;state['timeout']=True
+    payload={'request_id':str(uuid4()),'title':'Synthetic call case','body':'A call already received.','group_id':1,'customer_id':30,'kind':'phone'}
+    assert c.post('/cx/desk/tickets',json=payload,headers=h).status_code==409
+    assert c.post('/cx/desk/tickets',json=payload,headers=h).status_code==409
+    assert len(state['created'])==1
+    assert state['created'][0]['article']['sender']=='Customer' and state['created'][0]['article']['internal'] is False
+    assert c.get('/cx/desk/ticket-requests/'+payload['request_id']).json()=={'status':'unknown','ticket':None}
+
+
+def test_postgres_concurrent_creation_never_creates_twice(desk):
+    from concurrent.futures import ThreadPoolExecutor
+    c,h,state,_,_,engine=desk
+    if engine.dialect.name!='postgresql':pytest.skip('Requires PostgreSQL compare-and-swap behavior.')
+    payload={'request_id':str(uuid4()),'title':'Concurrent synthetic case','body':'Only one case should exist.','group_id':1,'customer_id':30}
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        results=list(pool.map(lambda _:c.post('/cx/desk/tickets',json=payload,headers=h),range(3)))
+    assert all(r.status_code in (200,409) for r in results) and any(r.status_code==200 for r in results)
+    assert len(state['created'])==1
+
+
+def test_malformed_native_success_is_uncertain_and_never_replayed(desk):
+    c,h,state,*_=desk;state['invalid_write']=True
+    message={'request_id':str(uuid4()),'mode':'note','body':'Synthetic malformed article response'}
+    for _ in range(2):assert c.post('/cx/desk/tickets/101/messages',json=message,headers=h).status_code==409
+    assert len(state['posts'])==1
+    assert c.get('/cx/desk/tickets/101/messages/'+message['request_id']).json()['status']=='unknown'
+    ticket={'request_id':str(uuid4()),'title':'Synthetic malformed case response','body':'Do not retry this creation.','group_id':1,'customer_id':30}
+    for _ in range(2):assert c.post('/cx/desk/tickets',json=ticket,headers=h).status_code==409
+    assert len(state['created'])==1
+    assert c.get('/cx/desk/ticket-requests/'+ticket['request_id']).json()=={'status':'unknown','ticket':None}

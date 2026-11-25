@@ -1,244 +1,215 @@
 ---
 name: Priyo CX
-description: A clear internal support operations workspace.
+description: An integrated internal support desk for conversations and their next actions.
 colors:
-  primary: "#24634b"
-  primary-hover: "#194f3a"
-  navigation: "#143d33"
-  navigation-active: "#e9f0df"
-  navigation-active-text: "#204f36"
-  canvas: "#f7f9f8"
-  surface: "#fff"
-  inspector: "#fcfdfb"
-  ink: "#23332d"
-  muted: "#68766f"
-  line: "#e5ebe7"
-  field-border: "#cbd7ce"
-  focus: "#41815f"
-  selected-row: "#f0f6ed"
-  amber-bg: "#fff3da"
-  amber-text: "#8d641f"
-  blue-bg: "#eaf0fb"
-  blue-text: "#4c6d9f"
-  success-bg: "#eaf3e9"
-  success-text: "#467140"
-  danger-bg: "#fcecec"
-  danger-text: "#ab4b49"
-  neutral-badge-bg: "#f0f2ef"
-  neutral-badge-text: "#667267"
-  error-bg: "#fff0ec"
-  error-text: "#a54239"
+  primary: "#2465d1"
+  action-fill: "#2e6ed5"
+  action-hover: "#245ab0"
+  navigation: "#253650"
+  navigation-active: "#3d577d"
+  navigation-text: "#bcc9dd"
+  surface: "#ffffff"
+  navigation-surface: "#f5f7fa"
+  ink: "#273449"
+  metadata: "#53667f"
+  divider: "#e4e8ee"
+  selected-row: "#edf4ff"
+  selected-view: "#e8effc"
+  focus: "#3978e2"
+  private-surface: "#fffbeb"
+  private-label: "#71571d"
+  error-surface: "#fff3f0"
+  error-text: "#a5463a"
 typography:
   headline:
-    fontFamily: "\"Manrope Variable\", sans-serif"
-    fontSize: "28px"
+    fontFamily: '"Manrope Variable", sans-serif'
+    fontSize: "23px"
     fontWeight: 650
     lineHeight: 1.25
-    letterSpacing: "-0.035em"
-  title:
-    fontFamily: "\"Manrope Variable\", sans-serif"
-    fontSize: "19px"
-    fontWeight: 650
-    lineHeight: 1.4
     letterSpacing: "-0.025em"
-  detail-title:
-    fontFamily: "\"Manrope Variable\", sans-serif"
-    fontSize: "21px"
+  conversation-title:
+    fontFamily: '"Manrope Variable", sans-serif'
+    fontSize: "18px"
     fontWeight: 650
-    lineHeight: 1.4
-    letterSpacing: "-0.02em"
-  body:
-    fontFamily: "-apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif"
-    fontSize: "14px"
-  record-title:
-    fontFamily: "-apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif"
-    fontSize: "14px"
-    fontWeight: 550
     lineHeight: 1.5
-  prose:
-    fontFamily: "-apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif"
+    letterSpacing: "-0.025em"
+  section-title:
+    fontFamily: '"Manrope Variable", sans-serif'
     fontSize: "14px"
-    lineHeight: 1.8
-  label:
-    fontFamily: "-apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif"
+    fontWeight: 650
+    letterSpacing: "-0.025em"
+  body:
+    fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
     fontSize: "13px"
-    fontWeight: 600
-  metadata:
-    fontFamily: "-apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif"
-    fontSize: "12px"
+  article:
+    fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+    fontSize: "14px"
+    lineHeight: 1.9
 rounded:
-  badge: "4px"
-  compact: "6px"
-  control: "7px"
-  surface: "8px"
-  panel: "12px"
+  compact: "4px"
+  control: "5px"
+  container: "6px"
 spacing:
-  xs: "7px"
-  sm: "10px"
-  md: "14px"
-  lg: "18px"
-  xl: "24px"
-  section: "30px"
+  compact: "8px"
+  control: "12px"
+  section: "20px"
 components:
   button-primary:
-    backgroundColor: "{colors.primary}"
+    backgroundColor: "{colors.action-fill}"
     textColor: "{colors.surface}"
     rounded: "{rounded.control}"
-    padding: "10px 14px"
-    typography: "{typography.label}"
+    padding: "9px 13px"
   button-primary-hover:
-    backgroundColor: "{colors.primary-hover}"
+    backgroundColor: "{colors.action-hover}"
   button-secondary:
     backgroundColor: "{colors.surface}"
+    textColor: "#365d93"
     rounded: "{rounded.control}"
-    padding: "10px 14px"
-    typography: "{typography.label}"
+    padding: "9px 12px"
   field:
     backgroundColor: "{colors.surface}"
-    textColor: "{colors.ink}"
+    textColor: "#283d57"
     rounded: "{rounded.control}"
-    padding: "10px 11px"
-  status-amber:
-    backgroundColor: "{colors.amber-bg}"
-    textColor: "{colors.amber-text}"
-    rounded: "{rounded.badge}"
-    padding: "5px 7px"
+    padding: "11px 12px"
   navigation-active:
-    backgroundColor: "{colors.navigation-active}"
-    textColor: "{colors.navigation-active-text}"
+    backgroundColor: "{colors.selected-view}"
+    textColor: "#255cb3"
     rounded: "{rounded.control}"
-    padding: "10px 12px"
+    padding: "10px"
+  customer-container:
+    backgroundColor: "{colors.navigation-surface}"
+    rounded: "{rounded.container}"
+    padding: "22px"
 ---
 
 # Design System: Priyo CX
 
 ## Overview
 
-**Creative North Star: "The Working Operations Desk"**
+**Creative North Star: "The Connected Support Desk"**
 
-A calm operations desk for sustained reading and repeated decisions. Forest navigation anchors the application while white queues and a lightly tinted record inspector keep the work legible. Ruled rows, compact controls, and explicit status labels carry the information.
+A support desk that keeps repeated work calm and connected. Navy navigation anchors light views and white reading surfaces; blue identifies actions and selection. Ruled queues, conversation text, and explicit status labels carry the information. The user chose Zoho Desk as the workflow reference and rejected the former operations-first direction.
 
-Self-hosted Manrope gives headings and the Priyo CX wordmark a distinct voice; platform typography keeps working text familiar. Depth is reserved for overlapping panels and feedback. The current implementation covers six operations areas; this visual system does not assert completion of the wider feature catalogue.
+Self-hosted Manrope gives headings and the Priyo CX wordmark a distinct voice, while platform text keeps records and controls familiar. Most surfaces stay flat. Overlapping panels and transient feedback receive shadows. Operations remain supporting workflows inside the shared application; their inherited green styles are not the visual authority for new screens.
 
 **Key Characteristics:**
 
-- Forest navigation with light working surfaces.
-- Queue-first rows and a persistent record inspector.
-- Named statuses with restrained semantic color.
-- Manrope headings paired with platform reading text.
+- Navy utility navigation with blue actions and light working surfaces.
+- Compact ruled queues alongside readable conversation and customer context.
+- Textual statuses and explicit private-note visibility.
+- Manrope headings paired with platform working text.
 
 ## Colors
 
-Forest anchors the workspace; cool neutrals make long working sessions readable. The frontmatter records the actual source values.
+Cool blue actions sit against navy navigation and light reading surfaces. Frontmatter values are the shared extracted palette, not a complete inventory of every local color.
 
 ### Primary
 
-- **Working Green:** primary actions, checkbox accents, and positive interaction cues.
-- **Deep Forest:** navigation background, with a pale active item and dark active text.
+- **Desk Blue** (`primary`): selected product navigation, radio accents, and action identity.
+- **Action Blue** (`action-fill`, `action-hover`): filled primary controls and their darker hover state.
 
 ### Secondary
 
-- **Amber:** pending decisions, investigation, and major impact.
-- **Blue:** identified incidents, in-progress guide sessions, and active shifts.
-- **Success Green:** resolved, published, approved, monitoring, and submitted states.
-- **Muted Red:** critical impact, rejection, escalation, and error messages. Error surfaces use their own background/text pair.
+- **Private Paper / Private Ink** (`private-surface`, `private-label`): internal message surfaces and explicit visibility labels.
+- **Error Paper / Error Ink** (`error-surface`, `error-text`): contextual failures near the affected action.
 
 ### Neutral
 
-- **Cool Canvas / White Surface / Inspector Tint:** application background, queue/editor, and record context respectively.
-- **Working Ink / Muted Ink:** primary working text and supporting text.
-- **Fine Rule / Field Border:** row/panel separation and control boundaries.
-- **Selected Row:** the lightly green selected record; neutral badges cover draft, archived, minor, and completed states.
+- **Utility Navy** (`navigation`, `navigation-active`, `navigation-text`): rail, selected shortcut, and resting icons.
+- **Reading White / Navigation Mist** (`surface`, `navigation-surface`): content and ticket-view navigation.
+- **Desk Ink / Metadata Slate** (`ink`, `metadata`): primary working text and shared secondary context.
+- **Cool Divider** (`divider`): pane boundaries and ruled rows.
+- **Queue Selection / View Selection** (`selected-row`, `selected-view`): selected ticket and active saved view.
+- **Focus Blue** (`focus`): keyboard focus outlines.
 
-**The Work Surface Rule.** Use forest for navigation and primary actions; keep queues and record reading surfaces light.
+**The Reading Surface Rule.** Keep long-form reading surfaces white or lightly tinted; reserve navy for navigation.
 
 ## Typography
 
-**Display Font:** Manrope Variable, sans-serif, self-hosted through the application's font package.
+**Display Font:** self-hosted Manrope Variable, with sans-serif fallback. No hero display scale governs the working application.
 
-**Body Font:** the platform stack recorded in frontmatter.
+**Body Font:** platform stack: Apple system, BlinkMacSystemFont, Segoe UI, sans-serif.
 
-**Character:** compact and readable, with a restrained distinction between navigation/working data and headings. Numerals in dates and ticket references are tabular.
+**Character:** compact headings and familiar working text suit repeated use in a bright office. The shared type roles in frontmatter capture durable reading styles; smaller local metadata sizes are not a prescribed ramp for future screens.
 
 ### Hierarchy
 
-- **Headline:** page heading; on small screens it reduces to 25px. The login headline is a separate 38px treatment, reducing to 32px on small screens.
-- **Title:** section/editor heading; record inspector titles use the detail-title role.
-- **Body:** record names, form fields, and inspector prose. Prose uses generous leading and preserves line breaks; record names wrap and normally cap at 36ch.
-- **Label:** primary and secondary action text. Supporting labels, statuses, table headings, and metadata use the compact 12–13px range.
+- **Headline:** section-page headings for Knowledge, Reports, and New ticket; customer-directory heading varies slightly.
+- **Conversation title:** selected case subject; it grows on wide screens and reduces on phones.
+- **Section title:** compact customer and supporting section headings.
+- **Body:** queue subjects and conversation prose. Conversation prose uses generous leading (1.85) and a reading limit (74ch).
+- **Article:** knowledge reading text with a reading limit (72ch).
 
-**The Reading Roles Rule.** Use Manrope for headings and brand; retain the platform stack for records, controls, and body text.
+**The Reading Roles Rule.** Use Manrope for headings and brand, and the platform stack for records, controls, and body text.
 
 ## Layout
 
-The full-height shell uses `100dvh`. Navigation, workspace, queue, and inspector have their own overflow boundaries. The desktop rail is 224px, the top bar 69px, and the persistent inspector 380px. The direction contract's proposed 390px inspector resolved to 380px in the shipped stylesheet.
+The application fills the dynamic viewport. The desktop shell has a compact header (56px) and utility rail (52px). The ticket surface arranges views (205px), queue (295px), flexible conversation, and customer details (255px) across the remaining width. Panels scroll independently, with the composer below the scrolling timeline. These are the ticket surface's measurements, not mandatory composition for other modules.
 
-At 1500px and wider, the rail becomes 240px and inspector 410px. At 1200px and below, the rail becomes 205px and inspector 340px; the toolbar wraps and date columns disappear. At 900px and below, the rail becomes 185px and the inspector becomes a fixed 400px right overlay capped at viewport width minus 50px. At 640px and below, navigation becomes a 235px drawer with a scrim, the inspector fills the viewport, and the editor uses the available width. Optional table columns hide when space is constrained, including below 1300px with an inspector open.
+At wide widths (1600px and up), queue and customer context gain space. At 1250px and below, panes and gutters compress. At 1100px and below, customer details become an overlapping modal panel; the rail narrows. At 900px and below, the view column compresses again and the layout toggle hides. At 760px and below, the header and rail become smaller (52px and 42px), queue and conversation replace each other, and views become a dismissible overlay. The phone customer panel fills the space to the right of the rail.
 
-Queue rows use ruled horizontal separation, 15px vertical padding, and 28px outer cell gutters; wider layouts increase row padding. Page headings use 32px horizontal gutters, reducing to 24px and then 18px. Form pairs use two equal columns with 15px gaps. The editor is a 640px right-side modal with fixed header/footer and a scrolling body. Reading surfaces use modest recurring gaps rather than spacious dashboard cards.
+Knowledge uses list-and-reader panes that replace each other on phones. Reports use ruled measurements and relative-volume meters, hiding the meters on phones. New ticket uses a bounded form (880px), customer selection container, paired fields, and explicit first-entry visibility. Paired fields stack and inputs use phone reading sizes (16px) at the phone breakpoint. Gutters vary by surface; compact gaps and padding recur throughout the interface.
 
 ## Elevation & Depth
 
-Tonal separation and thin rules define the resting workspace. Shadows communicate overlap, not a hierarchy of ordinary cards.
+The system uses flat reading surfaces separated by borders and tonal selection. Shadows describe overlap rather than decorating each record.
 
 ### Shadow Vocabulary
 
-- **Editor:** `-10px 0 40px #153a2522`, over a translucent backdrop (`#132c254c`).
-- **Compact inspector overlay:** `-8px 0 36px #1534261f`, removed when the inspector fills the small screen.
-- **Person picker:** `0 5px 15px #193c2520`.
-- **Notification:** `0 5px 20px #14362422`.
+- **Customer overlay:** `-10px 0 35px #25365025`.
+- **Ticket-view overlay:** `8px 0 25px #21365315`.
+- **Transient feedback:** `0 5px 20px #18304e20`.
 
-**The Overlap Rule.** Keep the queue flat. Use shadows where panels, pickers, or notifications overlap another surface.
+**The Overlap Rule.** Keep queues flat; use shadows for overlapping panels and transient feedback.
 
 ## Shapes
 
-Controls have gently curved corners; badges are tighter and action/builder containers are softer. Use the frontmatter's role-based radius values. The inspector and modal editor retain straight outer panel edges. Circular avatars and numbered approval markers support identity and sequence. Stroke icons are inline SVG, typically 16–20px, and remain paired with accessible names.
+Controls use gently rounded corners; larger bounded containers are only slightly rounder. Borders are thin and cool. Queue rows remain square and contiguous. Circular initial avatars identify people; small textual states can carry a dot without depending on the dot alone. Outline SVG icons support labels and shortcuts.
 
 ## Components
 
 ### Buttons
 
-Compact, clear actions with a minimum desktop height of 38px. Primary buttons use Working Green and white text; secondary buttons use a white fill, restrained green text, and a fine border. Text actions underline on hover; icon actions gain a light tinted surface. Hover and color transitions run for 120ms. Keyboard focus has a visible green outline with offset. Disabled actions reduce opacity and use the unavailable cursor. The small-screen page creation action becomes icon-only while retaining its accessible text.
+Compact, direct actions. Filled primary buttons use Action Blue, white text, a thin blue border, and the control radius. Hover darkens the fill. Secondary controls stay white with a cool border and blue text; icon controls use a quiet tinted hover. Keyboard focus uses a visible blue outline (2px, offset 2px). Disabled buttons reduce opacity and show an unavailable cursor. The inherited state transition is short (120ms ease) and disabled under reduced motion.
 
 ### Chips
 
-Textual status badges have a small radius, tight padding, and semantic background/text pairs. The same status vocabulary appears in tables and inspector headers. Selected library/session tabs use a pale green fill and `aria-pressed` state.
+Small contextual markers rather than a decorative badge system. Customer filters use a pale blue fill and border; sample-workspace labels use warm paper. Reports keep their synthetic-workload badge and explicit sample scope visible on phones as well as desktop. Ticket statuses retain their name alongside a colored dot. Avoid treating the smallest incumbent status text as a reusable type token.
 
 ### Cards / Containers
 
-The queue is a continuous white table rather than a card grid. Inspector facts use top and bottom rules. Action forms use a pale green surface, a fine green border, softer corners, and 17px padding; builder fieldsets use 18px padding and the same softer corner family.
+Bounded reading and form regions use white or Navigation Mist with a thin cool border and container radius. The new-ticket customer container has generous internal padding. Knowledge list/reader and report measurement containers remain flat; ordinary queue rows use dividers rather than card shadows.
 
 ### Inputs / Fields
 
-White controls with a fine border and the control radius. Labels remain visible above fields; hints sit below. Focus uses a two-pixel green outline offset one pixel. Search places its outline on the whole compound control. Mobile search and inspector/editor fields use 16px input text. Errors remain adjacent to their form action or queue and wrap long text.
+New-ticket fields use white fill, a cool stroke, control radius, and explicit labels. Search fields pair a restrained outline with an inline SVG search icon. Phone input sizing prevents the form from inheriting tiny desktop controls. Keyboard focus follows the shared outline. Disabled new-ticket fields use a muted background; errors and uncertain-result recovery remain near the form.
 
 ### Navigation
 
-Forest rail with stroke icons, visible labels, and a pale selected item. Items have a 43px minimum height. Hover brightens both surface and text. At small widths a menu button opens the rail and a scrim dismisses it; short desktop viewports compact vertical spacing and hide the supporting team note.
+White product navigation uses a blue text-and-underline selection. The navy utility rail uses pale icons and a lighter navy selected square. Ticket views sit on Navigation Mist and use a pale blue selected row. Product links that disappear from the phone header remain reachable in the rail. The views toggle hides the column on desktop and opens a focus-managed dialog on phones.
 
-### Record Queue and Inspector
+### Conversation and composer
 
-Sticky table headings, ruled rows, pale selected state, wrapping record titles, and compact secondary context. Opening a row retains its record in the inspector. Narrow screens move the inspector over the workspace; its own close action restores queue access.
+White message text is grouped by sender, role, and time. Private messages receive warm paper, an explicit Private note label, and a lock icon. The composer exposes Reply and Private note as distinct modes, preserves a warm note treatment, and places dispatch feedback at the action. Unknown-result recovery blocks ordinary resubmission until checked or explicitly restarted.
 
-### Approval Chain
+### Modal panels
 
-Numbered circular markers connect with a thin vertical rule. The current marker has a pale green fill and an offset outline; approved and rejected steps use distinct semantic treatments. Actor, timestamp, decision, and comments stay beside their step. The action form belongs to the current decision context.
-
-### Feedback and Motion
-
-Success notifications sit near the bottom center and remain dismissible; they expire after eight seconds. Their arrival uses a 150ms fade and four-pixel movement. Loading icons rotate for one second per revolution. The reduced-motion media query disables animations and transitions globally.
+Compact customer details and phone ticket navigation protect focus. Opening a panel focuses it and makes background branches inert. Tab stays inside, Escape dismisses, and closing restores the prior focus when it still exists. Do not treat the desktop inspector as modal.
 
 ## Do's and Don'ts
 
 ### Do:
-- **Do** keep textual status labels alongside semantic color.
-- **Do** preserve the visible current step and recorded decisions in approval chains.
-- **Do** place errors with the queue or action that failed and expose a retry where available.
-- **Do** retain visible keyboard focus and the reduced-motion override.
-- **Do** let long record titles and prose wrap instead of concealing the record context.
+
+- **Do** pair status color with a textual label.
+- **Do** keep synthetic-data labels visible beside the affected content at every viewport size.
+- **Do** keep private notes visibly labeled and distinguish their warm surface from public conversation.
+- **Do** preserve keyboard focus, Escape dismissal, inert backgrounds, and focus restoration for modal panels.
+- **Do** keep the reduced-motion override and readable phone input sizes.
+- **Do** wrap long conversation and article content within the reading column.
 
 ### Don't:
-- **Don't** use forest backgrounds for long-form queue or inspector reading.
-- **Don't** apply display typography to table data or form controls.
-- **Don't** give ordinary table rows floating-card shadows.
-- **Don't** remove status text in favor of color alone.
+
+- **Don't** restore the rejected green operations-first shell as the application identity.
+- **Don't** use display typography for table data or form controls.
+- **Don't** give ordinary queue rows floating-card shadows.
+- **Don't** imply delivery when a send is only queued or its outcome is unknown.

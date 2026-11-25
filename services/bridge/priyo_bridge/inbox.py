@@ -53,18 +53,20 @@ def checked(user,id,write=False):
 
 
 @router.get('/tickets')
-def tickets(q:str=Query(default='',max_length=200),view:Literal['open','mine','unassigned','closed','all']='open',page:int=Query(default=1,ge=1,le=10000),customer_id:int|None=Query(default=None,ge=1),group_id:int|None=Query(default=None,ge=1),user=Depends(identity)):
+def tickets(q:str=Query(default='',max_length=200),view:Literal['open','mine','unassigned','high_priority','closed','all']='open',page:int=Query(default=1,ge=1,le=10000),customer_id:int|None=Query(default=None,ge=1),group_id:int|None=Query(default=None,ge=1),user=Depends(identity)):
     # Native search owns authorization, ranking and server-side pagination.
     clauses=[]
     if view=='closed':clauses.append('state_type:closed')
+    elif view in ('unassigned','high_priority'):clauses.append('(state_type:new OR state_type:open)')
     elif view!='all':clauses.append('(state_type:new OR state_type:open OR state_type:"pending reminder" OR state_type:"pending action")')
     if view=='mine':clauses.append(f'owner_id:{user.id}')
     if view=='unassigned':clauses.append('owner_id:1')
+    if view=='high_priority':clauses.append('priority_id:3')
     if q:clauses.append('('+q+')')
     if customer_id:clauses.append(f'customer_id:{customer_id}')
     if group_id:
         user.group(group_id);clauses.append(f'group_id:{group_id}')
-    data=result(user.client.get('/api/v1/tickets/search',params={'query':' AND '.join(clauses) or '*','page':page,'per_page':30,'expand':'true'}))
+    data=result(user.client.get('/api/v1/tickets/search',params={'query':' AND '.join(clauses) or '*','page':page,'per_page':30,'expand':'true','sort_by':'updated_at','order_by':'desc'}))
     if not isinstance(data,list):raise HTTPException(503,'Unexpected native ticket search response.')
     items=[]
     for row in data:
@@ -80,6 +82,60 @@ def options(user=Depends(identity)):
         return data
     states=rows('ticket_states');priorities=rows('ticket_priorities')
     return {'states':[{'id':r['id'],'name':r['name'],'state_type':r.get('state_type')} for r in states if r.get('active',True) and r.get('state_type') not in ('merged','removed')], 'priorities':[{'id':r['id'],'name':r['name']} for r in priorities if r.get('active',True)]}
+
+
+class NewTicket(StrictModel):
+    request_id:UUID
+    title:str=Field(min_length=1,max_length=200)
+    body:str=Field(min_length=1,max_length=40000)
+    group_id:int=Field(gt=0,strict=True)
+    customer_id:int=Field(gt=0,strict=True)
+    priority_id:int=Field(default=2,gt=0,strict=True)
+    kind:Literal['note','phone']='note'
+
+
+@router.post('/tickets',dependencies=[Depends(mutation)])
+def create_ticket(payload:NewTicket,request:Request,user=Depends(identity)):
+    user.group(payload.group_id,True)
+    customer=result(user.client.get('/api/v1/users/'+str(payload.customer_id)))
+    if not customer.get('active',True):raise HTTPException(422,'Choose an active customer.')
+    data={'title':payload.title,'group_id':payload.group_id,'customer_id':payload.customer_id,'priority_id':payload.priority_id,'state':'new','article':{'subject':payload.title,'body':payload.body,'content_type':'text/plain','type':payload.kind,'sender':'Customer' if payload.kind=='phone' else 'Agent','internal':payload.kind=='note'}}
+    fingerprint=hashlib.sha256(json.dumps({'operation':'create_ticket','data':data},sort_keys=True).encode()).hexdigest();key=str(payload.request_id)
+    with request.app.state.sessions() as db:
+        action=db.get(NativeAction,key)
+        if action is None:
+            action=NativeAction(id=key,actor_id=user.id,ticket_id=0,fingerprint=fingerprint,status='pending')
+            try:db.add(action);db.commit()
+            except IntegrityError:db.rollback();action=db.get(NativeAction,key)
+        if action.actor_id!=user.id or action.fingerprint!=fingerprint:
+            raise HTTPException(409,'This request identifier was already used for another action.')
+        if action.status=='posted':
+            ticket=checked(user,action.ticket_id)
+            return {'ticket':ticket_summary(ticket),'duplicate':True}
+        from sqlalchemy import update
+        claim=db.execute(update(NativeAction).where(NativeAction.id==key,NativeAction.status=='pending').values(status='sending'));db.commit()
+        if claim.rowcount!=1:raise HTTPException(409,'This creation request is already submitted or uncertain. Check its saved result before creating another ticket.')
+        try:
+            response=user.client.post('/api/v1/tickets',params={'expand':'true'},json=data)
+            if response.status_code not in (200,201):
+                action.status='unknown' if response.status_code>=500 else 'rejected';db.commit()
+                raise HTTPException(409,'Ticket creation was not confirmed. Check the queue before starting a new request.')
+            native=response.json()
+            if not isinstance(native,dict) or type(native.get('id')) is not int or native['id']<=0:raise ValueError('Invalid ticket response.')
+        except (httpx.HTTPError,ValueError,TypeError):
+            action.status='unknown';db.commit()
+            raise HTTPException(409,'The connection ended before ticket creation was confirmed. Check the queue; this request will not be resent automatically.') from None
+        action.status='posted';action.ticket_id=native['id'];db.commit()
+        return {'ticket':ticket_summary(native),'duplicate':False}
+
+
+@router.get('/ticket-requests/{request_id}')
+def ticket_request(request_id:UUID,request:Request,user=Depends(identity)):
+    with request.app.state.sessions() as db:
+        action=db.get(NativeAction,str(request_id))
+        if action is None or action.actor_id!=user.id:raise HTTPException(404,'No ticket creation receipt is available for this request.')
+        ticket=checked(user,action.ticket_id) if action.status=='posted' and action.ticket_id else None
+        return {'status':action.status,'ticket':ticket_summary(ticket) if ticket else None}
 
 
 @router.get('/tickets/{id}')
@@ -140,8 +196,24 @@ def message(id:int,payload:Message,request:Request,user=Depends(identity)):
         if response.status_code not in (200,201):
             existing.status='unknown' if response.status_code>=500 else 'rejected';db.commit()
             raise HTTPException(409,'Zammad did not confirm the message. Check the conversation before sending again.')
-        native=response.json();existing.status='posted';existing.article_id=native['id'];db.commit()
+        try:
+            native=response.json()
+            if not isinstance(native,dict) or type(native.get('id')) is not int or native['id']<=0:raise ValueError('Invalid article response.')
+        except (ValueError,TypeError):
+            existing.status='unknown';db.commit()
+            raise HTTPException(409,'The service returned an unconfirmed message result. Check the conversation before sending again.') from None
+        existing.status='posted';existing.article_id=native['id'];db.commit()
         return {'article_id':native['id'],'status':'posted','duplicate':False,'delivery':'queued' if payload.mode=='email' else 'internal'}
+
+
+@router.get('/tickets/{id}/messages/{request_id}')
+def message_receipt(id:int,request_id:UUID,request:Request,user=Depends(identity)):
+    checked(user,id)
+    with request.app.state.sessions() as db:
+        action=db.get(NativeAction,str(request_id))
+        if action is None or action.actor_id!=user.id or action.ticket_id!=id:
+            raise HTTPException(404,'No send receipt is available for this request.')
+        return {'status':action.status,'article_id':action.article_id,'delivery':'not_confirmed'}
 
 
 class Change(StrictModel):
@@ -185,7 +257,8 @@ def reports(user=Depends(identity)):
 
 
 def asset_rows(assets,name):
-    data=assets.get(name,assets.get(name.replace('KnowledgeBase','KnowledgeBase::',1),{}))
+    native_names={'KnowledgeBaseAnswer':'KnowledgeBase::Answer','KnowledgeBaseCategory':'KnowledgeBase::Category','KnowledgeBaseAnswerTranslation':'KnowledgeBase::Answer::Translation','KnowledgeBaseCategoryTranslation':'KnowledgeBase::Category::Translation','KnowledgeBaseAnswerTranslationContent':'KnowledgeBase::Answer::Translation::Content'}
+    data=assets.get(name,assets.get(native_names.get(name,name),assets.get(name.replace('KnowledgeBase','KnowledgeBase::',1),{})))
     return list(data.values()) if isinstance(data,dict) else data if isinstance(data,list) else []
 
 

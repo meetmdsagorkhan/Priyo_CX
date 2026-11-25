@@ -110,7 +110,7 @@ def groups(user=Depends(identity)):
         if response.status_code != 200 or not isinstance(response.json(), list):
             raise HTTPException(503, 'Could not load support groups.')
         batch = response.json()
-        result.extend({'id': group['id'], 'name': group['name']} for group in batch if group['id'] in user.groups and group.get('active', True))
+        result.extend({'id': group['id'], 'name': group['name'], 'can_write': bool(set(user.groups[group['id']]).intersection({'change', 'full'}))} for group in batch if group['id'] in user.groups and group.get('active', True))
         if len(batch) < 100: return result
     raise HTTPException(503, 'Support group configuration exceeds the supported pagination limit.')
 

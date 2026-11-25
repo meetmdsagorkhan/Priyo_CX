@@ -1,10 +1,10 @@
-# Implementation status — 25 November 2026
+# Implementation status — 26 November 2026
 
 Priyo CX is being built for Priyo's own internal support operation. This is not a completed catalogue or a production acceptance certificate. The 568 original requirements remain preserved in REQUIREMENTS.json; its generated entries deliberately remain unverified until individual acceptance is recorded.
 
 ## Working extension workflows
 
-The React/TypeScript operations workspace at `/priyo/workspace/` adds six workflow areas alongside Zammad's support workspace. Production uses the existing Zammad browser session and checks native roles, support-group rights and linked-ticket access on each request. There is no shared privileged token in the browser.
+The React/TypeScript workspace at `/priyo/workspace/` is now ticket-first, with Tickets, Customers, Knowledge, Operations and Reports in one shell. It adds six supporting workflow areas over Zammad's authoritative support records. Production uses the existing Zammad browser session and checks native roles, support-group rights and linked-ticket access on each request. There is no shared privileged token in the browser.
 
 | Area | Implemented behavior | Remaining qualification / scope |
 | --- | --- | --- |
@@ -16,6 +16,20 @@ The React/TypeScript operations workspace at `/priyo/workspace/` adds six workfl
 | Coverage | Timezone-aware shifts, active-agent selection, overlap prevention and PostgreSQL serialized writes | Rosters, leave, native availability/routing enforcement and complete workforce management |
 
 All six provide persisted records, scoped queues, search/filter/pagination, role-aware actions and activity history. These are substantive workflows, not completion of six entire catalogue modules. Native Zammad capabilities also require verification against the original acceptance requirements.
+
+## Agent desk and native records
+
+| Area | Implemented behavior | Remaining scope |
+| --- | --- | --- |
+| Tickets | Permission-scoped native queues, recent-update sorting, search, split/table reading, conversation text/attachments links, status/priority/department/owner changes, high-priority and unassigned views matching report definitions | Full native field/transition coverage, collision warnings, robust optimistic locking, bulk operations, complete live channel parity |
+| Ticket creation | Existing-customer lookup, writable department selection, priority, private first note or recorded incoming call; native ticket creation; durable UUID reservation and atomic dispatch; duplicate replay returns existing case; interrupted creation is not automatically retried; private result lookup | New customer creation, outbound email creation, attachment intake and catalogue-specific creation policies |
+| Composer | Distinct private-note/configured-email modes, per-user/case drafts and visibility saved in the tab, native CSRF, duplicate-submit prevention, explicit unknown outcome, private saved-result lookup | Full channel/media dispatch, provider delivery/read reconciliation, browser interruption qualification across real network failures |
+| Customers | Native customer directory search and in-app support history | Customer/profile editing, full organization timeline and import reconciliation |
+| Knowledge | Scoped native article assets/body reading, multilingual category association, safe text rendering, search and copying; real editor/reader/draft/revocation qualification | Authoring/publishing governance, real multilingual native qualification, attachments and related-article features |
+| Reports | Current native open/unassigned/high-priority/closed counts with matching view links; overlapping/sequential read limitations disclosed | Historical trends, SLA/productivity/resolution metrics, exports and full catalogue analytics |
+| Responsive navigation | Phone queue/conversation replacement, customer and ticket-view focus traps, Escape/return focus, persistent draft checks and readable metadata colors | Full device/browser/accessibility audit and assistive-technology qualification |
+
+Creation records a case without composing an outbound reply or placing a call; configured native ticket automations may still send notifications. Native content stays in Zammad. Extension receipts store actor, case ID (0 while a new case is unconfirmed), request fingerprint/status and article reference, never title/body/customer contact data. Schema revision remains 3; no existing data is discarded.
 
 ## Local review
 

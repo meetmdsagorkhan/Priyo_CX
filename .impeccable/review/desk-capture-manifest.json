@@ -1,0 +1,50 @@
+{
+  "captured_date": "2026-11-26",
+  "timezone": "Asia/Dhaka",
+  "mode": "synthetic local preview",
+  "viewports": {
+    "desktop": [
+      1440,
+      900
+    ],
+    "mobile": [
+      390,
+      844
+    ],
+    "user": [
+      1101,
+      679
+    ]
+  },
+  "files": {
+    "desktop.png": "8f2f81a04d68a69cabed326d6180a17161f7758b5bfc61acb62032e4468a9081",
+    "mobile.png": "b08e26a8406c88df6faa3079cfd120c3893c07c02892f28a0dfd3d51bcd5e611",
+    "user-1101.png": "0f1db5cbf2b0423f2cbc076a51b94fdab75d0ec78b03087774e1b668b606974d",
+    "new-ticket-desktop.png": "451a15c034da7984acf3c81682104f0e5ef71c1b6b5b34b95c7d0fa5617456d8",
+    "new-ticket-mobile.png": "c97ca7d1265000b69bafc6d03e95f3da4407b826ac639d25e6084e253d7856b8",
+    "knowledge-desktop.png": "9b1338d472f514d7e1ad9eebee256e04f5e28275e1b75ae641373a33f8d9a64f",
+    "knowledge-mobile.png": "3b9b1edacdc31031b113c9124bb59f2a3f0380fbd2768449ec948aa3f2e9a298",
+    "reports-desktop.png": "b8dea6ab977ce6a7454f7a465b6b4b4857b796d84fe9899339df18309421a187",
+    "reports-mobile.png": "1500f5eb3a35d7235276d511ba06149535704803a48413b412463056a5b46400"
+  },
+  "detector_findings": [],
+  "source_sha256": {
+    "apps/workspace/src/Knowledge.tsx": "30cc58fcee4a1dab5015e66638b6442c228af02b33824835a8b58aac1734f01b",
+    "apps/workspace/src/types.ts": "5164ddef62da1952d51ebe3868e5bd0741ff0e46087379803ecd53ac167f6c33",
+    "apps/workspace/src/NewTicket.tsx": "4b57c16893a8475db57fc182b58fd4e792a18d5b83720c27436cf1ddce980e5c",
+    "apps/workspace/src/main.tsx": "8b48e209613fa88a9636de233be233e194713364256a96c74a5e742179946eea",
+    "apps/workspace/src/Customers.tsx": "84110eb263f4978c09e2958fecf003408d0325a1e4f0ed2fb914a00e1449d908",
+    "apps/workspace/src/Reports.tsx": "fd525ddfd29d4aaae40eea2f7b63f8246d41939137baf1b4a5b50f73ca6309b3",
+    "apps/workspace/src/PersonPicker.tsx": "cadc815343da2f7d6e1b22d2116bae118fa0214d1ba33d3541d028df99ce4b71",
+    "apps/workspace/src/TicketDesk.tsx": "b0b345aa667e3a34ddff77196ecbbbf9e926a408afaec517d1403ba6efeedf96",
+    "apps/workspace/src/useModalPanel.ts": "b8989ccaa263216d57070598918bc06591a800e27e1d55eb3669bdd804091639",
+    "apps/workspace/src/desk.css": "a85812a5ec8e97ab54daf654263ba64d163cce48c47e3ba8599dc7b6d6f50608",
+    "apps/workspace/src/styles.css": "d83cf29bb1b9fbbd916f5a0633fa32d73f4786909751d4062804652e24d49c37",
+    "apps/workspace/src/Detail.tsx": "4a57d6d47495c0c7dbb83ab0667c995f1ac95d441e311571845ee2e10feb0c35",
+    "apps/workspace/src/Editor.tsx": "fa973f45950154e2ac70299c6379ba3f7334deb206a4dbd6a1d621ab8c5a7abc",
+    "apps/workspace/src/App.tsx": "b26966025d4e40c5d2d474c1f409b753933a8e9fcfd6d6a994faab063d4bbb06",
+    "apps/workspace/src/deskTypes.ts": "1c0f0385e2e4aa3c8fa6e94c0b0fd89a2eaac976c6a5242564bdf30373d82f2e",
+    "apps/workspace/src/Operations.tsx": "4c7438a921cb6f81603927c0ff0ff44443a3282cbe309b06e340d09ad10ba31a"
+  },
+  "recapture_note": "All nine captures refreshed after reviewer fixes; viewport changes settled before capture. Actual knowledge metadata computed rgb(83,102,127)."
+}

@@ -1,8 +1,21 @@
 # Verification record
 
-Date: 25 November 2026 (Asia/Dhaka). This records observed checks for the implemented foundation and operations workflows, not commercial acceptance of the complete product.
+Updated: 26 November 2026 (Asia/Dhaka). This records observed checks for the implemented foundation, agent desk and operations workflows, not acceptance of the complete product.
 
-## Passed
+## 26 November: agent desk follow-up
+
+- Local suite: **60 passed, 5 skipped**. Skips are PostgreSQL/Docker-dependent qualification paths exercised separately as applicable.
+- PostgreSQL suite: **52 passed**, including simultaneous native message dispatch and ticket creation, each producing only one native write per UUID.
+- Real disposable Zammad 7.3.0: passed ticket search/detail, private note/deduplication, priority change, native count reports, receipt lookup, new private-note ticket and replay, recorded incoming phone case, populated knowledge editor/reader/public/internal/draft visibility and permission revocation, plus prior setup/session/bootstrap/incident/signed-event/worker checks. Knowledge fixture uses English; real multilingual native qualification is still open.
+- Frontend production build passed. Finish reviewer resolved the three scored fixes (FORM extension exemption, metadata contrast, phone synthetic-report labels): scoped ship, not product acceptance. Nine refreshed captures have validated dimensions and source hashes. Final image rebuilt from the reviewed runtime/UI source; packaged smoke passed: UID 10001, read-only filesystem, no network, explicit migration, HTTP readiness, compiled workspace/source manifest, signed ingress and worker projection.
+- Browser: 390px phone draft and visibility survived reload; synthetic note saved privately; new-ticket customer/draft survived reload and created one case; post-success form cleared; knowledge read/back worked; report high-priority count linked to its matching two-case sample queue; customer history returned to the phone queue; navigation/customer overlays excluded background focus, Escape closed them, and navigation focus returned to its opener. These preview checks use synthetic data, not real channels.
+- Source-level and API tests cover interrupted/unknown sends and creations plus actor-private receipts. A real browser network interruption during dispatch has not yet been qualified.
+
+## Earlier foundation evidence
+
+The table below records the earlier operations/foundation run. Its smaller test counts and operations-only UI verdict are historical, not approval of the current ticket-first desk.
+
+## Earlier passed checks
 
 | Check | Observed result |
 | --- | --- |
@@ -38,7 +51,7 @@ The first container build encountered Docker bridge DNS failure. Rebuilding with
 - Native and extension end-to-end restore, encrypted off-host backup scheduling and failure alerts.
 - Load/capacity qualification, accessibility/browser/device QA, penetration testing, attachment scanning, data retention and privacy acceptance.
 - Real-domain production deployment, high availability, uptime guarantees or compliance certifications.
-- CI execution on a remote GitHub repository. Workflow source exists; local equivalents were executed where noted above.
+- Remote CI completion for this checkpoint must be checked separately; local execution is not a GitHub Actions pass.
 
 The complete production topology was not started on this laptop. Native runtime qualification used a separate resource-capped stack with Elasticsearch disabled, no general scheduler and only synthetic records; the test selectively executes its own webhook jobs and removes only its own containers/volumes. Initialization logged unavailable external calendar/GeoIP lookups; these third-party services were not qualified. The user's future production server is not constrained by this; no catalogue features were removed to accommodate the laptop.
 

@@ -71,7 +71,7 @@ def native_api(path:str, request:Request):
     if path in ('tickets','tickets/search'):
         query=request.query_params.get('query','');rows=PREVIEW_TICKETS[:]
         if 'state_type:closed' in query:rows=[r for r in rows if r['state']=='closed']
-        elif 'state_type:' in query:rows=[r for r in rows if r['state']!='closed']
+        elif 'state_type:' in query:rows=[r for r in rows if r['state']!='closed' and ('pending reminder' in query or r['state']!='pending reminder')]
         import re
         match=re.search(r'owner_id:(\d+)',query)
         if match:rows=[r for r in rows if r['owner_id']==int(match[1])]
@@ -82,8 +82,13 @@ def native_api(path:str, request:Request):
         if group_match:rows=[r for r in rows if r['group_id']==int(group_match[1])]
         ticket_match=re.search(r'(?<![\w_])id:(\d+)',query)
         if ticket_match:rows=[r for r in rows if r['id']==int(ticket_match[1])]
+        for expression in re.findall(r'\(([^()]*)\)',query):
+            if not re.search(r'\w+:',expression):
+                needle=expression.strip(' \"').casefold();rows=[r for r in rows if needle in (r['title']+' '+r['customer']+' '+r['number']).casefold()]
         if request.query_params.get('only_total_count')=='true':return {'total_count':len(rows)}
-        return rows
+        rows.sort(key=lambda r:r['updated_at'],reverse=True)
+        page=int(request.query_params.get('page',1));size=int(request.query_params.get('per_page',30))
+        return rows[(page-1)*size:page*size]
 
     return JSONResponse({},status_code=404)
 
@@ -93,11 +98,21 @@ async def sample_knowledge(request:Request):
     if request.cookies.get('priyo_preview')!='sample-supervisor':return JSONResponse({},status_code=401)
     data=await request.json();titles=['Checking a delayed payment confirmation','Helping a customer update verification details','Troubleshooting a missing sign-in code']
     bodies=['Sample procedure for interface review.\n\n1. Confirm the customer’s payment reference.\n2. Check the current processing status.\n3. Review any active incident before giving a timeline.\n4. Record the findings and agree on the next update.','Sample procedure for interface review.\n\nExplain which approved verification route to use. Never request a password or sign-in code. Record the customer’s question without copying identity documents into a public reply.','Sample procedure for interface review.\n\nConfirm the delivery channel and whether the customer requested the code recently. Avoid requesting repeated codes too quickly. Escalate persistent delivery failures with the time and channel.']
-    assets={'KnowledgeBase':{'1':{'id':1,'active':True}},'KnowledgeBaseCategory':{'1':{'id':1,'knowledge_base_id':1}},'KnowledgeBaseCategoryTranslation':{'1':{'id':1,'category_id':1,'title':'Customer support'}}}
+    assets={'KnowledgeBase':{'1':{'id':1,'active':True}},'KnowledgeBaseCategory':{'1':{'id':1,'knowledge_base_id':1}},'KnowledgeBaseCategoryTranslation':{'1':{'id':1,'category_id':1,'kb_locale_id':1,'title':'Customer support'}}}
     assets['KnowledgeBaseAnswer']={str(i):{'id':i,'category_id':1,'published_at':'2026-11-20T08:00:00Z'} for i in range(1,4)}
     assets['KnowledgeBaseAnswerTranslation']={str(i):{'id':i,'answer_id':i,'content_id':i,'title':titles[i-1],'kb_locale_id':1,'updated_at':'2026-11-25T08:00:00Z'} for i in range(1,4)}
     assets['KnowledgeBaseAnswerTranslationContent']={str(i):{'id':i,'body':bodies[i-1]} for i in data.get('answer_translation_content_ids',[]) if i in range(1,4)}
     return assets
+
+
+@native.post('/api/v1/tickets',status_code=201)
+async def sample_ticket(request:Request):
+    if request.cookies.get('priyo_preview')!='sample-supervisor':return JSONResponse({},status_code=401)
+    data=await request.json();customer_id=data['customer_id'];id=max(r['id'] for r in PREVIEW_TICKETS)+1;created=utcnow().isoformat()
+    ticket={'id':id,'number':str(10430+id-101),'title':data['title'],'group_id':data['group_id'],'group':next(g['name'] for g in GROUPS if g['id']==data['group_id']),'owner_id':1,'owner':'Unassigned','customer_id':customer_id,'customer':CUSTOMERS[customer_id][0],'state':'new','state_type':'new','state_id':1,'priority_id':data['priority_id'],'priority':{1:'1 low',2:'2 normal',3:'3 high'}[data['priority_id']],'created_at':created,'updated_at':created,'escalation_at':None}
+    PREVIEW_TICKETS.append(ticket)
+    PREVIEW_MESSAGES[id]=[{**data['article'],'id':id*10,'ticket_id':id,'created_at':created,'created_by_id':3,'from':CUSTOMERS[customer_id][0] if data['article']['sender']=='Customer' else PEOPLE[3],'to':'Priyo Support','attachments':[]}]
+    return ticket
 
 
 @native.post('/api/v1/ticket_articles',status_code=201)

@@ -23,31 +23,26 @@ The private repository is **https://github.com/meetmdsagorkhan/Priyo_CX** (verif
 - New primary UI: **Tickets / Customers / Knowledge / Operations / Reports**. Compact product navigation, ticket views, split conversation and table layouts, customer panel, native status/priority/group/owner changes, private-note and configured-email composers. Operations reside inside the same shell.
 - `services/bridge/priyo_bridge/inbox.py`: native scoped ticket search and detail, safe HTML-to-text conversation, customer search, native mutations with CSRF, durable message request receipts, count reports and permission-scoped knowledge asset readers.
 - `NativeAction` stores only request fingerprint/status/article reference. Message bodies remain native in Zammad. Unknown outcomes block automatic retry.
+- New-ticket creation uses existing customers, writable groups, priority and private-note/incoming-phone first entries. Creation receipts recover confirmed writes without replay; unconfirmed creation uses ticket_id=0 until its native ID is known. NewTicket.tsx keeps per-user session drafts.
 - New draft handling keeps per-user/per-ticket body and mode in sessionStorage and preserves in-progress request IDs. Recent fixes prevent a private-note draft silently becoming an email and prevent cross-ticket async response confusion.
 - Customer and operations case links were recently changed to remain within the app, with ticket/group context prefilled in supporting workflows. Customer-history filtering and the approval-to-ticket return link were verified in the synthetic browser preview on 26 November. Other workflow prefills still need verification.
 
 ## Current verification evidence
 
-- Latest full local Python suite observed: **55 passed, 4 skipped**, including the added PostgreSQL-only dispatch-concurrency test (skipped in the local SQLite run).
-- Latest PostgreSQL suite observed: **44 passed**, including the concurrent native dispatch test, migration preservation and prior workflow/worker tests.
-- Latest frontend `npm run build`: **passed** after the case-context/deep-link changes.
-- Real disposable Zammad test `scripts/test_native.py`: **passed** for setup/login, native roles, packaged session auth, repeated bootstrap, linked incidents, ticket search/detail, private note, repeat-request deduplication, priority update, reporting counts, knowledge initialization, anonymous/customer denial, signed events and worker projection.
-- Docker image `priyo-cx/bridge:0.3.0` built and packaged smoke passed. **Some later frontend changes are newer than that image; rebuild it before treating the image as the exact latest source.**
-- The ticket-first UI was visibly inspected in the browser and has the intended conversation-first structure. Full new desktop/mobile finish review is outstanding.
-- `DESIGN.md`, `.impeccable/design.json`, `.impeccable/surfaces/operations.md` and existing review captures/verdict describe the **older operations UI**. They are historical evidence; their old `ship` verdict does not approve the new agent desk. Refresh them after the new UI is tested. Do not present the old screenshots as current.
-- `docs/VERIFICATION.md` and the original implementation-status document predate some 0.3 work. This checkpoint log takes precedence for current development state; reconcile the documents after finishing the current validation.
+- Latest full local Python suite: **60 passed, 5 skipped**; PostgreSQL suite: **52 passed**, including simultaneous message/ticket writes, actor-private receipt access, ambiguous/malformed native success recovery, and permission boundaries.
+- Frontend production build passed after reviewer fixes. Nine desktop/phone/normal-window captures and exact source hashes are in `.impeccable/review/desk-capture-manifest.json`. The refreshed agent-desk verdict and design system apply only to reviewed implemented surfaces.
+- Real disposable Zammad 7.3.0 passed setup/session/bootstrap/incident/signed-event/worker paths plus private note, ticket creation/replay, recorded incoming call, receipt recovery, priority/report counts and populated English knowledge editor/reader/public/internal/draft/revocation checks. Real multilingual qualification remains open.
+- Synthetic browser checks passed new-ticket creation and draft reload, email/private visibility persistence, knowledge reading/back, report-to-queue filters, customer history, phone conversation and keyboard-protected navigation/customer overlays. No live channel delivery or browser network-interruption qualification is claimed.
+- Final packaged-image result is recorded in docs/VERIFICATION.md. Rebuild whenever source changes afterward. Test warning: upstream Starlette recommends httpx2; runtime behavior is unaffected by this observed development warning.
 
 ## Immediate next work, in order
 
-1. Complete private GitHub publication if still pending, verify private visibility and the remote commit, then use commits/pushes for future handoffs. Keep the portable bundle as a fallback.
-2. The synthetic preview backend was restarted on 26 November after filter changes. On a fresh computer start it normally; if already running, restart only that process when backend changes require it. Preview data resets on restart.
-3. Test all new navigation and actions in a real browser: views/search/department/customer filters, full customer history, case deep links, ticket status/priority/owner edits, private-note and email sample dispatch, drafts across ticket switches/reload, unknown-send recovery, and operations ticket/group prefills.
-4. Exercise knowledge list/article reading and reports with the restarted preview. Add tests for these readers and permission failures. Real native **empty knowledge initialization** passed; populated/multilingual native knowledge assets and their actual serialization still require qualification.
-5. Check narrow-screen customer panel overlay (new focus trap/inert background/Escape/restore hook), phone conversation back navigation, menu behavior, long text, keyboard states and text contrast. Ensure hidden panels cannot receive focus and controls do not claim behavior they lack.
-6. Static header/sort chevrons and customer online indicator were removed; inspect remaining availability implications. Review native conflict behavior and group/owner eligibility before relying on it for multi-agent operation.
-7. Capture fresh desktop and phone evidence for the Zoho-referenced desk; complete a fresh reviewer pass and update the design system. The previous operations-only approval cannot be reused.
-8. Re-run appropriate local/PostgreSQL/frontend/native tests after fixes, rebuild 0.3.0, smoke it, regenerate the source bundle, update evidence/status documents, and commit/push the checkpoint.
-9. Continue remaining catalogue implementations and channel qualification from docs/DELIVERY_PLAN.md and docs/REQUIREMENTS.json. Do not substitute frontend navigation for actual functionality.
+1. Read the latest implementation status and verification record; inspect the private remote head before changing or publishing to avoid overwriting work from another computer.
+2. Continue channel qualification and agent workflow implementation from docs/DELIVERY_PLAN.md and docs/REQUIREMENTS.json. Current new-ticket flow supports an existing customer with private note or an incoming-call record, not creating a customer, dialing, outbound email creation or uploads.
+3. Implement attachments with native authorization, safe upload/download handling, limits, scanning and explicit delivery feedback; qualify actual channel media and reconciliation rather than adding inactive controls.
+4. Qualify native conflict handling, owner/group eligibility, real multilingual knowledge and browser dispatch interruption/recovery. Expand knowledge authoring and reporting as defined by the original catalogue.
+5. Continue remaining automation, routing, AI, campaign/consent, surveys, coaching, workforce and admin features with individual acceptance evidence. Keep all original requirements; do not count navigation as implementation.
+6. Run appropriate checks, rebuild and smoke the exact image, update this handoff and publish coherent checkpoints. Provider accounts, the actual domain/server and production recovery/security qualification remain necessary before day-one internal deployment.
 
 ## Important remaining gaps
 
@@ -122,5 +117,3 @@ On the original laptop Docker build DNS needed `--network=host` **at build time 
 - `deploy/upstream/PROVENANCE.json`: exact upstream origin/commit; optional `vendor/` checkouts are not portable dependencies.
 
 No `.env`, real credentials, customer databases, backups, node_modules, venv, Docker volumes or browser sessions are part of the checkpoint. Recreate local environments; supply production secrets separately when production onboarding is authorized.
-
-Latest follow-up: multilingual knowledge categories now match the answer locale. Mock-backed tests cover safe article rendering, missing/private content, anonymous/customer denial, native counts and invalid count responses. The full local suite is 55 passed / 4 skipped; the PostgreSQL and real native counts above predate these two tests.

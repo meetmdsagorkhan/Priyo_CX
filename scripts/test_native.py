@@ -108,8 +108,60 @@ def main():
                 duplicate=workspace.post('/cx/desk/tickets/'+str(ticket['id'])+'/messages',headers=headers,json=action);assert duplicate.status_code==200 and duplicate.json()['duplicate']
                 context=workspace.get('/cx/desk/tickets/'+str(ticket['id'])).json();assert any(r['id']==note.json()['article_id'] and r['internal'] for r in context['messages'])
                 changed=workspace.put('/cx/desk/tickets/'+str(ticket['id']),headers=headers,json={'updated_at':context['ticket']['updated_at'],'priority_id':3});assert changed.status_code==200, f'Native priority update failed: {changed.status_code}'
+                new_case={'request_id':str(uuid4()),'title':'Synthetic desk-created case','body':'Private initial case context.','group_id':1,'customer_id':customer['id'],'kind':'note','priority_id':2}
+                created_case=workspace.post('/cx/desk/tickets',headers=headers,json=new_case)
+                assert created_case.status_code==200, f'Native dashboard ticket creation failed: {created_case.status_code}'
+                duplicate_case=workspace.post('/cx/desk/tickets',headers=headers,json=new_case)
+                assert duplicate_case.status_code==200 and duplicate_case.json()['duplicate'] and duplicate_case.json()['ticket']['id']==created_case.json()['ticket']['id'], 'Native duplicate ticket guard failed.'
+                creation_receipt=workspace.get('/cx/desk/ticket-requests/'+new_case['request_id'])
+                assert creation_receipt.status_code==200 and creation_receipt.json()['ticket']['id']==created_case.json()['ticket']['id']
+                created_context=workspace.get('/cx/desk/tickets/'+str(created_case.json()['ticket']['id'])).json()
+                assert created_context['messages'][0]['internal'] and created_context['messages'][0]['body']==new_case['body']
+                phone_case=workspace.post('/cx/desk/tickets',headers=headers,json={**new_case,'request_id':str(uuid4()),'kind':'phone','title':'Synthetic recorded call'})
+                assert phone_case.status_code==200, f'Native call-record ticket failed: {phone_case.status_code}'
+                call_context=workspace.get('/cx/desk/tickets/'+str(phone_case.json()['ticket']['id'])).json()
+                assert call_context['channel']=='phone' and call_context['messages'][0]['internal'] is False
                 assert workspace.get('/cx/desk/reports').status_code==200, 'Native reporting counts failed.'
                 assert workspace.get('/cx/desk/knowledge').status_code==200, 'Native knowledge initialization failed.'
+                receipt=workspace.get('/cx/desk/tickets/'+str(ticket['id'])+'/messages/'+action['request_id'])
+                assert receipt.status_code==200 and receipt.json()['status']=='posted', 'Native send receipt failed.'
+                print('Qualifying populated native knowledge assets and reader permissions…',flush=True)
+                kb_seed=r"""
+UserInfo.current_user_id = User.find_by!(email: 'supervisor@priyo-test.invalid').id
+editor = Role.create!(name: 'Synthetic knowledge editor', permissions: [Permission.find_by!(name: 'knowledge_base.editor')])
+reader = Role.create!(name: 'Synthetic knowledge reader', permissions: Permission.where(name: %w[ticket.agent knowledge_base.reader]))
+User.find(UserInfo.current_user_id).roles << editor
+kb = KnowledgeBase.create!(active: true, iconset: 'FontAwesome', color_highlight: '#2465d1', color_header: '#253650', color_header_link: '#ffffff', category_layout: 'list', homepage_layout: 'list', kb_locales_attributes: [{system_locale: Locale.find_by!(locale: 'en-us'), primary: true}])
+locale = kb.kb_locales.first
+category = KnowledgeBase::Category.create!(knowledge_base: kb, category_icon: 'f115', translations_attributes: [{kb_locale: locale, title: 'Synthetic procedures'}])
+ids = {}
+{public: 'Synthetic public procedure', internal: 'Synthetic internal procedure', draft: 'Synthetic draft procedure'}.each do |visibility,title|
+  answer = KnowledgeBase::Answer.create!(category: category)
+  translation = KnowledgeBase::Answer::Translation.create!(answer: answer, kb_locale: locale, title: title, content_attributes: {body: '<p>Synthetic guidance only.</p>'})
+  answer.update!(published_at: 1.hour.ago) if visibility == :public
+  answer.update!(internal_at: 1.hour.ago) if visibility == :internal
+  ids[visibility] = translation.id
+end
+puts 'PRIYO_KB_FIXTURE=' + {ids: ids, reader_role_id: reader.id, reader_permission_id: Permission.find_by!(name: 'knowledge_base.reader').id}.to_json
+"""
+                seeded=run('exec','-T','rails','bundle','exec','rails','runner',kb_seed)
+                fixture=json.loads(next(line.split('=',1)[1] for line in seeded.splitlines() if line.startswith('PRIYO_KB_FIXTURE=')))
+                articles=workspace.get('/cx/desk/knowledge')
+                assert articles.status_code==200 and {r['id'] for r in articles.json()['items']}==set(fixture['ids'].values()), 'Populated editor knowledge listing failed.'
+                article=workspace.get('/cx/desk/knowledge/'+str(fixture['ids']['internal']))
+                assert article.status_code==200 and article.json()['body']=='Synthetic guidance only.' and article.json()['category']=='Synthetic procedures', 'Populated native knowledge body/category failed.'
+                native.request('POST','/api/v1/users',{'firstname':'Synthetic','lastname':'Knowledge reader','email':'kb-reader@priyo-test.invalid','password':password,'role_ids':[fixture['reader_role_id']],'active':True})
+                with httpx.Client(base_url=base,timeout=45,trust_env=False,headers={'X-Browser-Fingerprint':'priyo-synthetic-reader'}) as reader:
+                    token=reader.get('/api/v1/signshow').headers['csrf-token']
+                    login=reader.post('/api/v1/signin',headers={'X-CSRF-Token':token},json={'username':'kb-reader@priyo-test.invalid','password':password});assert login.status_code==201
+                    workspace.cookies.clear();workspace.cookies.update(dict(reader.cookies))
+                    listing=workspace.get('/cx/desk/knowledge');assert listing.status_code==200
+                    assert {r['id'] for r in listing.json()['items']}=={fixture['ids']['public'],fixture['ids']['internal']}, 'Knowledge reader saw wrong publication scope.'
+                    assert workspace.get('/cx/desk/knowledge/'+str(fixture['ids']['internal'])).status_code==200
+                    assert workspace.get('/cx/desk/knowledge/'+str(fixture['ids']['draft'])).status_code==404
+                    revoke=f"role=Role.find({fixture['reader_role_id']});role.permissions.delete(Permission.find({fixture['reader_permission_id']}))"
+                    run('exec','-T','rails','bundle','exec','rails','runner',revoke)
+                    assert workspace.get('/cx/desk/knowledge/'+str(fixture['ids']['internal'])).status_code in (403,404), 'Revoked knowledge access was retained.'
                 workspace.cookies.clear();assert workspace.get('/cx/me').status_code==401
                 with httpx.Client(base_url=base,timeout=45,trust_env=False,headers={'X-Browser-Fingerprint':'priyo-synthetic-customer'}) as account:
                     token=account.get('/api/v1/signshow').headers['csrf-token']
@@ -121,7 +173,7 @@ def main():
             ops={'Authorization':'Bearer '+operator};events=httpx.get(f'http://127.0.0.1:{bridge_port}/ops/events',headers=ops,trust_env=False).json();assert any(row['ticket_id']==ticket['id'] for row in events), 'Native signed webhook was not accepted.'
             run('exec','-T','priyo-bridge','python','-c','from priyo_bridge.settings import settings; from priyo_bridge.db import connect; from priyo_bridge.worker import run_once; c=settings();e,s=connect(c.database_url.get_secret_value());assert run_once(s,c);e.dispose()')
             events=httpx.get(f'http://127.0.0.1:{bridge_port}/ops/events',headers=ops,trust_env=False).json();assert any(row['ticket_id']==ticket['id'] and row['status']=='processed' for row in events)
-            print('PASS: real native setup/login, roles, supervisor lookup, repeated bootstrap, linked incident, ticket search/conversation/private note/idempotency/priority/reporting/knowledge initialization, anonymous/customer denial, signed ticket webhook and worker projection.',flush=True)
+            print('PASS: real native setup/login, roles, supervisor lookup, repeated bootstrap, linked incident, ticket search/conversation/private note/idempotency/priority/ticket creation and deduplication/call record/reporting/send receipt/populated knowledge editor-reader-draft-revocation checks, anonymous/customer denial, signed ticket webhook and worker projection.',flush=True)
         finally:
             run('down','--volumes','--remove-orphans')
             print('Removed only this test project and its disposable volumes.',flush=True)

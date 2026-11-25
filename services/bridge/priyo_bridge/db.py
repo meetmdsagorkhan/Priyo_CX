@@ -85,7 +85,7 @@ class WorkspaceAudit(Base):
 
 
 class NativeAction(Base):
-    """Delivery receipt only: message bodies remain authoritative in Zammad."""
+    """Native write receipt only: ticket content remains authoritative in Zammad."""
     __tablename__ = 'native_actions'
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
     actor_id: Mapped[int]
