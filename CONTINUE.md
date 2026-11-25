@@ -2,6 +2,8 @@
 
 Checkpoint date: 26 November 2026, Asia/Dhaka. Development version: **0.3.0**. Database schema: **3**. This is work in progress, not a completed catalogue or production release.
 
+Conversation decisions and a fresh-chat resume prompt are saved in [docs/CONVERSATION_CHECKPOINT.md](docs/CONVERSATION_CHECKPOINT.md).
+
 ## Start here — instructions for the next coding session
 
 > Continue the existing Priyo CX implementation. Read AGENTS.md, this file, PRODUCT.md, and docs/WORK_LOG.md first. Preserve the user's Zoho Desk reference and all 34 modules/568 requirements. Resume the unfinished ticket-first workspace work listed below; do not restart architecture research, revert to the old operations-first interface, claim the full product is ready, or stop at a plan. Inspect the current source and run the documented checks. Keep the user informed while implementing and testing.
