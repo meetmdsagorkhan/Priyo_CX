@@ -33,7 +33,7 @@ The private repository is **https://github.com/meetmdsagorkhan/Priyo_CX** (verif
 
 ## Current verification evidence
 
-- This attachment increment passed the frontend build and a headless Edge preview covering download bytes, note visibility, public sample email, WhatsApp gating and interrupted-response receipt recovery. See docs/VERIFICATION.md for test details and Docker limits. The real Zammad and earlier packaged-image checks below apply to the previous source checkpoint.
+- This attachment increment passed 70 local tests (5 skips) and all 62 bridge tests against a disposable least-privileged PostgreSQL 15 database. It also passed the frontend build and a headless Edge preview covering download bytes, note visibility, public sample email, WhatsApp gating and interrupted-response receipt recovery. See docs/VERIFICATION.md for test details and Docker limits. The real Zammad and earlier packaged-image checks below apply to the previous source checkpoint.
 
 - Earlier-checkpoint Python suite: **60 passed, 5 skipped**; PostgreSQL suite: **52 passed**, including simultaneous message/ticket writes, actor-private receipt access, ambiguous/malformed native success recovery, and permission boundaries.
 - Frontend production build passed after reviewer fixes. Nine desktop/phone/normal-window captures and exact source hashes are in `.impeccable/review/desk-capture-manifest.json`. The refreshed agent-desk verdict and design system apply only to reviewed implemented surfaces.
