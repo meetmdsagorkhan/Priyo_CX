@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Local-only sample workspace. The fake native service is never included in the image."""
+import argparse
 import base64
 import json
 import os
@@ -192,7 +193,34 @@ def seed(sessions):
             add('shifts',{'title':title,'agent_id':agent,'starts_at':begins.astimezone(timezone.utc).isoformat(),'ends_at':(begins+timedelta(hours=8)).astimezone(timezone.utc).isoformat(),'timezone':'Asia/Dhaka','note':'Review pending handovers and near-due cases at the start of the shift.'},minutes=i*20+20)
 
 
+class InterruptFirstTicketResponse:
+    """Opt-in preview fault: commit one creation, then truncate its HTTP response."""
+    def __init__(self, app):
+        self.app = app
+        self.armed = True
+
+    async def __call__(self, scope, receive, send):
+        candidate = scope['type'] == 'http' and scope.get('method') == 'POST' and scope.get('path') == '/cx/desk/tickets'
+        interrupt = False
+
+        async def intercepted(message):
+            nonlocal interrupt
+            if candidate and self.armed and message['type'] == 'http.response.start' and message['status'] == 200:
+                self.armed = False
+                interrupt = True
+            if interrupt and message['type'] == 'http.response.body':
+                # Headers reached the client, but its JSON body never arrives.
+                print('PREVIEW FAULT: interrupted one committed ticket response; recover using its receipt.', flush=True)
+                raise ConnectionResetError('Opt-in preview response interruption')
+            await send(message)
+
+        await self.app(scope, receive, intercepted)
+
+
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--interrupt-first-ticket-response', action='store_true', help='Preview only: truncate the first successful ticket creation response after committing it.')
+    args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix='priyo-preview-') as folder:
         config=Settings(database_url='sqlite:///'+folder+'/sample.db',webhook_secret=secrets.token_hex(32),operator_token=secrets.token_hex(32),zammad_url='http://127.0.0.1:8111',public_origin='http://127.0.0.1:5173',preview=True)
         engine,sessions=connect(config.database_url.get_secret_value());migrate(engine);seed(sessions)
@@ -204,7 +232,7 @@ def main():
         stub=uvicorn.Server(uvicorn.Config(native,host='127.0.0.1',port=8111,log_level='warning',access_log=False))
         thread=threading.Thread(target=stub.run,daemon=True);thread.start()
         print('LOCAL PREVIEW: sample data only. API :8100, sample native service :8111. No real customer data. Start the Vite workspace on :5173.',flush=True)
-        try:uvicorn.run(app,host='127.0.0.1',port=8100,log_level='warning',access_log=False)
+        try:uvicorn.run(InterruptFirstTicketResponse(app) if args.interrupt_first_ticket_response else app,host='127.0.0.1',port=8100,log_level='warning',access_log=False)
         finally:stub.should_exit=True;thread.join(timeout=5);engine.dispose()
 
 if __name__=='__main__':main()

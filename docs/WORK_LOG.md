@@ -1,5 +1,9 @@
 # Work log
 
+## 26 November 2026 — home-machine continuation and response recovery
+
+Clean checkout fast-forwarded safely to 6a58d36 using SHA-verified GitHub objects because CLI credentials were absent. Finished the browser private-first-note attachment flow: customer/department/priority selection, call visibility lock, post-commit truncated response, receipt recovery, one case and identical file bytes. Found that the proxy could leave a response pending indefinitely; implemented a 60-second API/body deadline and uncertain-result guidance with no automatic retry. Added five frontend tests and CI execution, plus an opt-in preview interruption wrapper and its Python regression. Local 73 passed / 5 skipped, pinned PostgreSQL 64 passed, frontend five passed/build passed. Disposable Zammad attachment/deduplication/customer denial and prior native checks passed; exact test-project cleanup confirmed. Final packaged result is recorded in VERIFICATION.md. No unrelated containers or volumes changed.
+
 ## 26 November 2026 — private first-note attachments
 
 New ticket creation now scans and submits files with the private first article under the same native creation receipt. Incoming-call intake remains customer-visible and cannot reuse selected private files. The shared picker keeps file selections in memory. The disposable native test now checks matching file bytes and customer-session denial using a scanner that accepts only the fixture. See VERIFICATION.md for observed checks.

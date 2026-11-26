@@ -33,6 +33,8 @@ The private repository is **https://github.com/meetmdsagorkhan/Priyo_CX** (verif
 
 ## Current verification evidence
 
+- Home-machine follow-up: **73 local passed / 5 skipped**, **64 pinned PostgreSQL passed**, **5 frontend tests passed**, production build passed. Browser completed private first-note creation, incoming-call visibility lock, post-commit response interruption, receipt recovery without replay, one matching ticket and identical downloaded bytes. A newly added 60-second response/body deadline exposes recovery without reload; the second real browser drill passed. Disposable Zammad 7.3.0 attachment bytes/deduplication/customer denial and prior integration checks passed; cleanup confirmed. Fixture scanner only. See docs/VERIFICATION.md for final packaged smoke.
+
 - The private first-note increment passed 72 local tests (5 skips), a frontend production build and a synthetic preview HTTP round trip with duplicate-ticket protection. The rebuilt image for the first-note code passed the Docker smoke check on this computer. See docs/VERIFICATION.md for the qualification scope.
 - The preceding attachment increment passed 70 local tests (5 skips) and all 62 bridge tests against a disposable least-privileged PostgreSQL 15 database. It also passed the frontend build and a headless Edge preview covering download bytes, note visibility, public sample email, WhatsApp gating and interrupted-response receipt recovery. See docs/VERIFICATION.md for test details and Docker limits. The real Zammad and earlier packaged-image checks below apply to the previous source checkpoint.
 
@@ -46,7 +48,7 @@ The private repository is **https://github.com/meetmdsagorkhan/Priyo_CX** (verif
 
 1. Read the latest implementation status and verification record; inspect the private remote head before changing or publishing to avoid overwriting work from another computer.
 2. Continue channel qualification and agent workflow implementation from docs/DELIVERY_PLAN.md and docs/REQUIREMENTS.json. The new-ticket flow supports an existing customer with a private note and optional attachments, or an incoming-call record. New customer creation, dialing and outbound email creation remain open.
-3. Qualify the new workspace attachment path against disposable Zammad 7.3.0 and a real clamd instance. The desk supports scanned private-note and configured email attachments on existing tickets and on the private first note of a new ticket. Finish native and provider media qualification, delivery reconciliation and quarantine/retention. See docs/CHANNEL_MATRIX.md and docs/OPERATIONS.md.
+3. Continue real clamd and live-provider attachment qualification; consult the current disposable Zammad result in docs/VERIFICATION.md. The desk supports scanned private-note and configured email attachments on existing tickets and on the private first note of a new ticket. Finish native and provider media qualification, delivery reconciliation and quarantine/retention. See docs/CHANNEL_MATRIX.md and docs/OPERATIONS.md.
 4. Qualify native conflict handling, owner/group eligibility, real multilingual knowledge and browser dispatch interruption/recovery. Expand knowledge authoring and reporting as defined by the original catalogue.
 5. Continue remaining automation, routing, AI, campaign/consent, surveys, coaching, workforce and admin features with individual acceptance evidence. Keep all original requirements; do not count navigation as implementation.
 6. Run appropriate checks, rebuild and smoke the exact image, update this handoff and publish coherent checkpoints. Provider accounts, the actual domain/server and production recovery/security qualification remain necessary before day-one internal deployment.
@@ -82,6 +84,7 @@ python3 -m venv .venv
 .venv/bin/python -m pip install -r services/bridge/requirements-dev.txt
 npm --prefix apps/workspace ci
 .venv/bin/python -m pytest -q
+npm --prefix apps/workspace test
 npm --prefix apps/workspace run build
 ```
 

@@ -15,6 +15,14 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: apps/workspace/package-lock.json
+      - run: npm --prefix apps/workspace ci
+      - run: npm --prefix apps/workspace test
+      - run: npm --prefix apps/workspace run build
       - run: python -m pip install -r services/bridge/requirements-dev.txt
       - run: python -m pytest -q
       - run: python scripts/test_postgres.py
