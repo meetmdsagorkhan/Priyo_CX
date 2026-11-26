@@ -5,7 +5,9 @@ Updated: 26 November 2026 (Asia/Dhaka). This records observed checks for the imp
 ## 26 November: new-ticket private attachments
 
 - **72 local tests passed, 5 skipped** with SQLite synchronous writes disabled only for disposable test databases. The frontend production build passed. Focused tests verified the private first-article payload, scanner failure before reservation, phone-mode rejection and one creation receipt on replay.
+- The rebuilt container passed the packaged smoke check for unprivileged runtime, migrations, HTTP readiness, source archive integrity, signed ingress and worker projection.
 - The running synthetic preview API rejected a phone attachment, saved a private first note, returned the same ticket on replay, and downloaded the same file bytes.
+- The standalone pinned PostgreSQL test missed its role-readiness deadline on this workstation. Browser checks reached the form and exercised the attachment visibility lock, then subsequent launches timed out. Full browser submit/recovery remains open for this increment.
 - The disposable Zammad test now includes a native attachment download and customer-role check with a fixture-only scanner. A production ClamAV verdict and live provider delivery remain separate qualification steps.
 
 ## 26 November: workspace attachments (earlier checkpoint)

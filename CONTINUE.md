@@ -33,7 +33,7 @@ The private repository is **https://github.com/meetmdsagorkhan/Priyo_CX** (verif
 
 ## Current verification evidence
 
-- The private first-note increment passed 72 local tests (5 skips), a frontend production build and a synthetic preview HTTP round trip with duplicate-ticket protection. The earlier packaged checkpoint also passed the Docker smoke check on this computer. See docs/VERIFICATION.md for the qualification scope.
+- The private first-note increment passed 72 local tests (5 skips), a frontend production build and a synthetic preview HTTP round trip with duplicate-ticket protection. The rebuilt image for the first-note code passed the Docker smoke check on this computer. See docs/VERIFICATION.md for the qualification scope.
 - The preceding attachment increment passed 70 local tests (5 skips) and all 62 bridge tests against a disposable least-privileged PostgreSQL 15 database. It also passed the frontend build and a headless Edge preview covering download bytes, note visibility, public sample email, WhatsApp gating and interrupted-response receipt recovery. See docs/VERIFICATION.md for test details and Docker limits. The real Zammad and earlier packaged-image checks below apply to the previous source checkpoint.
 
 - Earlier-checkpoint Python suite: **60 passed, 5 skipped**; PostgreSQL suite: **52 passed**, including simultaneous message/ticket writes, actor-private receipt access, ambiguous/malformed native success recovery, and permission boundaries.
