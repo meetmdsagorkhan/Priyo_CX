@@ -1,5 +1,9 @@
 # Work log
 
+## 26 November 2026 — private first-note attachments
+
+New ticket creation now scans and submits files with the private first article under the same native creation receipt. Incoming-call intake remains customer-visible and cannot reuse selected private files. The shared picker keeps file selections in memory. The disposable native test now checks matching file bytes and customer-session denial using a scanner that accepts only the fixture. See VERIFICATION.md for observed checks.
+
 ## 26 November 2026 — scoped workspace attachments
 
 Resumed from the clean private-main checkpoint `e03b72a`. Existing-ticket notes and eligible email replies can now send a bounded, scanned attachment batch with the message in one native article write. Workspace downloads recheck native ticket, article and file authorization and scan before release. The extension retains its UUID receipt and stores no attachment payload. Channel labels now distinguish Facebook feed articles from Messenger and preserve private notes on channels without a supported desk reply. See VERIFICATION.md for the observed checks and CHANNEL_MATRIX.md for the remaining live qualification.

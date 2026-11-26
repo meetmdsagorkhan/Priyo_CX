@@ -4,6 +4,7 @@
 No production configuration, credentials, database or provider accounts are used.
 The complete production topology is deliberately separate from this isolated test.
 """
+import base64
 import json
 from pathlib import Path
 import secrets
@@ -16,6 +17,7 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT/'services/bridge'), str(ROOT/'scripts')]
 import httpx
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from priyo_bridge.api import create_app
 from priyo_bridge.settings import Settings
@@ -38,7 +40,7 @@ def main():
         password=secrets.token_urlsafe(24)+'aA1!';secret=secrets.token_hex(32);operator=secrets.token_hex(32)
         locked=json.loads((ROOT/'deploy/images.lock.json').read_text())['images']
         upstream=json.loads(subprocess.check_output(['docker','compose','-f',str(ROOT/'deploy/upstream/compose.yml'),'config','--format','json'],stderr=subprocess.DEVNULL))
-        (folder/'init.sh').write_text(upstream['configs']['postgresql-initdb']['content'].replace('$$','$'))
+        (folder/'init.sh').write_text(upstream['configs']['postgresql-initdb']['content'].replace('$$','$'), encoding='utf-8', newline='\n')
         env={'POSTGRESQL_HOST':'db','POSTGRESQL_DB':'zammad_test','POSTGRESQL_USER':'zammad','POSTGRESQL_PASS':password,'POSTGRESQL_DB_CREATE':'false','REDIS_URL':'redis://redis:6379','MEMCACHE_SERVERS':'cache:11211','ELASTICSEARCH_ENABLED':'false','TZ':'Asia/Dhaka','ZAMMAD_WEB_CONCURRENCY':'0','ZAMMAD_FQDN':f'localhost:{port}','ZAMMAD_HTTP_TYPE':'http'}
         app={'image':locked['zammad']['locked'],'environment':env,'volumes':['storage:/opt/zammad/storage'],'mem_limit':'1200m','memswap_limit':'2400m'}
         services={
@@ -91,7 +93,14 @@ def main():
             ticket=native.request('POST','/api/v1/tickets',{'title':'Synthetic native qualification','group_id':1,'customer_id':customer['id'],'state':'new','priority':'2 normal','article':{'subject':'Synthetic test','body':'No real customer data. Qualification only.','type':'note','internal':True}})
             settings=Settings(database_url='sqlite:///'+str(folder/'workspace.db'),webhook_secret=secret,operator_token=operator,zammad_url=base,public_origin='http://testserver')
             engine,sessions=connect(settings.database_url.get_secret_value());migrate(engine)
-            with TestClient(create_app(settings,engine,sessions)) as workspace:
+            fixture_bytes = 'Synthetic attachment — নমুনা\n'.encode('utf-8')
+            def scan_fixture(content):
+                if content != fixture_bytes:
+                    raise HTTPException(422, 'Only the disposable attachment fixture is accepted.')
+            attachment = {'filename':'synthetic-attachment.txt','data':base64.b64encode(fixture_bytes).decode('ascii')}
+            app=create_app(settings,engine,sessions)
+            app.state.attachment_scanner=scan_fixture
+            with TestClient(app) as workspace:
                 workspace.cookies.update(dict(c.cookies));me=workspace.get('/cx/me');assert me.status_code==200 and me.json()['manager']
                 assert workspace.get('/cx/people?q=Synthetic&supervisors=true').status_code==200
                 packaged=httpx.get(f'http://127.0.0.1:{bridge_port}/cx/me',cookies=dict(c.cookies),timeout=55,trust_env=False)
@@ -108,7 +117,7 @@ def main():
                 duplicate=workspace.post('/cx/desk/tickets/'+str(ticket['id'])+'/messages',headers=headers,json=action);assert duplicate.status_code==200 and duplicate.json()['duplicate']
                 context=workspace.get('/cx/desk/tickets/'+str(ticket['id'])).json();assert any(r['id']==note.json()['article_id'] and r['internal'] for r in context['messages'])
                 changed=workspace.put('/cx/desk/tickets/'+str(ticket['id']),headers=headers,json={'updated_at':context['ticket']['updated_at'],'priority_id':3});assert changed.status_code==200, f'Native priority update failed: {changed.status_code}'
-                new_case={'request_id':str(uuid4()),'title':'Synthetic desk-created case','body':'Private initial case context.','group_id':1,'customer_id':customer['id'],'kind':'note','priority_id':2}
+                new_case={'request_id':str(uuid4()),'title':'Synthetic desk-created case','body':'Private initial case context.','group_id':1,'customer_id':customer['id'],'kind':'note','priority_id':2,'attachments':[attachment]}
                 created_case=workspace.post('/cx/desk/tickets',headers=headers,json=new_case)
                 assert created_case.status_code==200, f'Native dashboard ticket creation failed: {created_case.status_code}'
                 duplicate_case=workspace.post('/cx/desk/tickets',headers=headers,json=new_case)
@@ -117,7 +126,14 @@ def main():
                 assert creation_receipt.status_code==200 and creation_receipt.json()['ticket']['id']==created_case.json()['ticket']['id']
                 created_context=workspace.get('/cx/desk/tickets/'+str(created_case.json()['ticket']['id'])).json()
                 assert created_context['messages'][0]['internal'] and created_context['messages'][0]['body']==new_case['body']
-                phone_case=workspace.post('/cx/desk/tickets',headers=headers,json={**new_case,'request_id':str(uuid4()),'kind':'phone','title':'Synthetic recorded call'})
+                saved_article = created_context['messages'][0]
+                [saved_file] = saved_article['attachments']
+                assert saved_file['filename'] == attachment['filename']
+                attachment_url = f"/cx/desk/tickets/{created_context['ticket']['id']}/articles/{saved_article['id']}/attachments/{saved_file['id']}"
+                downloaded = workspace.get(attachment_url)
+                assert downloaded.status_code == 200 and downloaded.content == fixture_bytes, 'Native attachment bytes did not round-trip.'
+                assert downloaded.headers['content-disposition'].startswith('attachment;')
+                phone_case=workspace.post('/cx/desk/tickets',headers=headers,json={**new_case,'request_id':str(uuid4()),'kind':'phone','title':'Synthetic recorded call','attachments':[]})
                 assert phone_case.status_code==200, f'Native call-record ticket failed: {phone_case.status_code}'
                 call_context=workspace.get('/cx/desk/tickets/'+str(phone_case.json()['ticket']['id'])).json()
                 assert call_context['channel']=='phone' and call_context['messages'][0]['internal'] is False
@@ -167,13 +183,14 @@ puts 'PRIYO_KB_FIXTURE=' + {ids: ids, reader_role_id: reader.id, reader_permissi
                     token=account.get('/api/v1/signshow').headers['csrf-token']
                     result=account.post('/api/v1/signin',headers={'X-CSRF-Token':token},json={'username':'customer@priyo-test.invalid','password':password});assert result.status_code==201
                     workspace.cookies.update(dict(account.cookies));assert workspace.get('/cx/me').status_code==403
+                    assert workspace.get(attachment_url).status_code == 403, 'Customer session accessed a private attachment.'
             engine.dispose()
             # Execute only the synthetic webhook jobs, never unrelated scheduled jobs/mail.
             run('exec','-T','rails','bundle','exec','rails','runner','Delayed::Job.where("handler LIKE ?", "%TriggerWebhookJob%").limit(20).each { |job| job.invoke_job; job.destroy! }')
             ops={'Authorization':'Bearer '+operator};events=httpx.get(f'http://127.0.0.1:{bridge_port}/ops/events',headers=ops,trust_env=False).json();assert any(row['ticket_id']==ticket['id'] for row in events), 'Native signed webhook was not accepted.'
             run('exec','-T','priyo-bridge','python','-c','from priyo_bridge.settings import settings; from priyo_bridge.db import connect; from priyo_bridge.worker import run_once; c=settings();e,s=connect(c.database_url.get_secret_value());assert run_once(s,c);e.dispose()')
             events=httpx.get(f'http://127.0.0.1:{bridge_port}/ops/events',headers=ops,trust_env=False).json();assert any(row['ticket_id']==ticket['id'] and row['status']=='processed' for row in events)
-            print('PASS: real native setup/login, roles, supervisor lookup, repeated bootstrap, linked incident, ticket search/conversation/private note/idempotency/priority/ticket creation and deduplication/call record/reporting/send receipt/populated knowledge editor-reader-draft-revocation checks, anonymous/customer denial, signed ticket webhook and worker projection.',flush=True)
+            print('PASS: real native setup/login, roles, supervisor lookup, repeated bootstrap, linked incident, ticket search/conversation/private note/idempotency/priority/ticket creation and deduplication/private attachment round trip with fixture scanner/call record/reporting/send receipt/populated knowledge editor-reader-draft-revocation checks, anonymous/customer denial, signed ticket webhook and worker projection.',flush=True)
         finally:
             run('down','--volumes','--remove-orphans')
             print('Removed only this test project and its disposable volumes.',flush=True)

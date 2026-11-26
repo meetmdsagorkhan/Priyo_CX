@@ -32,7 +32,7 @@ try:
     init_script = folder / '10-create-role.sh'
     # Compose config output re-escapes dollar signs for round-trip serialization.
     # This file is mounted directly with docker run, so perform Compose's final unescape.
-    init_script.write_text(config['configs']['postgresql-initdb']['content'].replace('$$', '$'))
+    init_script.write_text(config['configs']['postgresql-initdb']['content'].replace('$$', '$'), encoding='utf-8', newline='\n')
     init_script.chmod(0o555)
     image = json.loads((ROOT / 'deploy/images.lock.json').read_text())['images']['postgresql']['locked']
     subprocess.run(['docker', 'run', '--detach', '--name', name, '--memory', '256m', '--publish', '127.0.0.1::5432', '--env-file', str(env_file), '--volume', str(init_script) + ':/docker-entrypoint-initdb.d/10-create-role.sh:ro', image], check=True, capture_output=True)
@@ -49,7 +49,8 @@ try:
     result = subprocess.run(['docker', 'inspect', name], capture_output=True, text=True, check=True)
     port = json.loads(result.stdout)[0]['NetworkSettings']['Ports']['5432/tcp'][0]['HostPort']
     env = {**os.environ, 'PRIYO_TEST_DATABASE_URL': f'postgresql+psycopg://priyo_test:{password}@127.0.0.1:{port}/priyo_test'}
-    result = subprocess.run([sys.executable, '-m', 'pytest', 'services/bridge/tests', '-q'], cwd=ROOT, env=env)
+    python = [sys.executable, '-E'] if sys.flags.ignore_environment else [sys.executable]
+    result = subprocess.run([*python, '-m', 'pytest', 'services/bridge/tests', '-q'], cwd=ROOT, env=env)
     raise SystemExit(result.returncode)
 finally:
     if created:

@@ -39,6 +39,6 @@ First-party starting references: [Zammad channel index](https://admin-docs.zamma
 
 ## Workspace media checkpoint
 
-Existing tickets support file attachments on private notes and eligible native email replies. The attachment and body share one native article write and one duplicate-write receipt. A successful email response reports queued. The same receipt never establishes provider delivery. Other channel conversations retain private notes and defer customer dispatch to their native or future adapter workflows. Channel labels use native article types, including distinct Facebook feed and Messenger labels.
+Existing tickets support file attachments on private notes and eligible native email replies. New tickets can include attachments on a private first note. The attachment and body share one native article write and one duplicate-write receipt. A successful email response reports queued. The same receipt never establishes provider delivery. Other channel conversations retain private notes and defer customer dispatch to their native or future adapter workflows. Channel labels use native article types, including distinct Facebook feed and Messenger labels.
 
 Remaining qualification requires real clamd verdicts against Zammad, protected downloads after access revocation, and a controlled mailbox round trip with attachment checksum comparison. Provider-specific limits, outbound delivery status and reconciliation remain open. The sample workspace and mocked tests are integration mechanics evidence only.

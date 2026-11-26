@@ -2,7 +2,13 @@
 
 Updated: 26 November 2026 (Asia/Dhaka). This records observed checks for the implemented foundation, agent desk and operations workflows, not acceptance of the complete product.
 
-## 26 November: workspace attachments
+## 26 November: new-ticket private attachments
+
+- **72 local tests passed, 5 skipped** with SQLite synchronous writes disabled only for disposable test databases. The frontend production build passed. Focused tests verified the private first-article payload, scanner failure before reservation, phone-mode rejection and one creation receipt on replay.
+- The running synthetic preview API rejected a phone attachment, saved a private first note, returned the same ticket on replay, and downloaded the same file bytes.
+- The disposable Zammad test now includes a native attachment download and customer-role check with a fixture-only scanner. A production ClamAV verdict and live provider delivery remain separate qualification steps.
+
+## 26 November: workspace attachments (earlier checkpoint)
 
 - Fresh Windows preview started with Python 3.14, Node 24, the documented Vite/FastAPI entry points and a recreated virtual environment. The frontend production build passed.
 - Windows test suite: **70 passed, 5 skipped** with SQLite synchronous writes disabled only for disposable test databases. The bridge suite passed **62 tests** using a disposable least-privileged PostgreSQL 15 database, with filesystem sync disabled in that test cluster. Its attachment-specific concurrency test submitted three copies of the same message UUID and observed one native article write. The pinned PostgreSQL container and its initialization hook still need a container run. A Windows checkout guard preserves the pinned upstream files byte-for-byte. The POSIX permission test still checks mode 0600 on POSIX.

@@ -128,18 +128,24 @@ async def sample_ticket(request:Request):
     data=await request.json();customer_id=data['customer_id'];id=max(r['id'] for r in PREVIEW_TICKETS)+1;created=utcnow().isoformat()
     ticket={'id':id,'number':str(10430+id-101),'title':data['title'],'group_id':data['group_id'],'group':next(g['name'] for g in GROUPS if g['id']==data['group_id']),'owner_id':1,'owner':'Unassigned','customer_id':customer_id,'customer':CUSTOMERS[customer_id][0],'state':'new','state_type':'new','state_id':1,'priority_id':data['priority_id'],'priority':{1:'1 low',2:'2 normal',3:'3 high'}[data['priority_id']],'created_at':created,'updated_at':created,'escalation_at':None}
     PREVIEW_TICKETS.append(ticket)
-    PREVIEW_MESSAGES[id]=[{**data['article'],'id':id*10,'ticket_id':id,'created_at':created,'created_by_id':3,'from':CUSTOMERS[customer_id][0] if data['article']['sender']=='Customer' else PEOPLE[3],'to':'Priyo Support','attachments':[]}]
+    row={**data['article'],'id':id*10,'ticket_id':id,'created_at':created,'created_by_id':3,'from':CUSTOMERS[customer_id][0] if data['article']['sender']=='Customer' else PEOPLE[3],'to':'Priyo Support','attachments':[]}
+    save_sample_attachments(data['article'],row)
+    PREVIEW_MESSAGES[id]=[row]
     return ticket
+
+
+def save_sample_attachments(data, row):
+    for index, attachment in enumerate(data.get('attachments', []), 1):
+        content = base64.b64decode(attachment['data'])
+        PREVIEW_FILES[row['ticket_id'],row['id'],index] = content
+        row['attachments'].append({'id':index,'filename':attachment['filename'],'size':len(content)})
 
 
 @native.post('/api/v1/ticket_articles',status_code=201)
 async def sample_article(request:Request):
     if request.cookies.get('priyo_preview')!='sample-supervisor':return JSONResponse({},status_code=401)
     data=await request.json();id=data['ticket_id'];row={**data,'id':int(time.time()*1000000),'created_at':utcnow().isoformat(),'created_by_id':3,'from':'Nadia Rahman','attachments':[]}
-    for index, attachment in enumerate(data.get('attachments', []), 1):
-        content = base64.b64decode(attachment['data'])
-        PREVIEW_FILES[id,row['id'],index] = content
-        row['attachments'].append({'id':index,'filename':attachment['filename'],'size':len(content)})
+    save_sample_attachments(data,row)
     PREVIEW_MESSAGES.setdefault(id,[]).append(row)
     for ticket in PREVIEW_TICKETS:
         if ticket['id']==id:ticket['updated_at']=row['created_at']

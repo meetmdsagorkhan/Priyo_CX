@@ -7,7 +7,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 from fastapi.exceptions import RequestValidationError
 from fastapi.exception_handlers import request_validation_exception_handler
-from .attachments import MESSAGE_PATH
+from .attachments import ATTACHMENT_WRITE_PATH
 from pydantic import ValidationError
 from sqlalchemy import func, select, text
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
@@ -45,7 +45,7 @@ def create_app(config=None, engine=None, session_factory=None):
 
     @app.exception_handler(RequestValidationError)
     async def invalid_request(request, error):
-        if request.method == 'POST' and MESSAGE_PATH.fullmatch(request.url.path):
+        if request.method == 'POST' and ATTACHMENT_WRITE_PATH.fullmatch(request.url.path):
             # Validation errors can contain the raw message and base64 payload.
             return JSONResponse({'detail': 'Check the message and attachment limits.'}, status_code=422)
         return await request_validation_exception_handler(request, error)

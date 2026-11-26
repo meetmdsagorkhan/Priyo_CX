@@ -375,4 +375,42 @@ def test_large_authorized_upload_has_its_own_request_limit(desk):
     ]}
     assert c.post(path, json=data, headers=h).status_code == 200
     assert len(state['posts']) == 1
-    assert c.post('/cx/desk/tickets', json=data, headers=h).status_code == 413
+    assert c.put('/cx/desk/tickets/101', json=data, headers=h).status_code == 413
+
+
+def test_new_ticket_attachments_remain_on_the_private_first_article(desk):
+    c, h, state, _, sessions, _ = desk
+    scanned = []
+    c.app.state.attachment_scanner = scanned.append
+    payload = {'request_id': str(uuid4()), 'title': 'Attached context', 'body': 'Private details',
+               'customer_id': 30, 'group_id': 1, 'attachments': [
+                   {'filename': 'evidence.txt', 'data': 'aGVsbG8='},
+               ]}
+    assert c.post('/cx/desk/tickets', json={**payload, 'kind': 'phone'}, headers=h).status_code == 422
+    assert state['created'] == [] and scanned == []
+    first = c.post('/cx/desk/tickets', json=payload, headers=h)
+    assert first.status_code == 200
+    assert c.post('/cx/desk/tickets', json=payload, headers=h).json()['duplicate'] is True
+    assert scanned == [b'hello']
+    [ticket] = state['created']
+    assert ticket['article']['internal'] is True and ticket['article']['sender'] == 'Agent'
+    assert ticket['article']['attachments'][0]['mime-type'] == 'text/plain'
+    receipt = c.get('/cx/desk/ticket-requests/' + payload['request_id']).json()
+    assert receipt['status'] == 'posted' and receipt['ticket']['id'] == first.json()['ticket']['id']
+    payload['attachments'][0]['data'] = 'd29ybGQ='
+    assert c.post('/cx/desk/tickets', json=payload, headers=h).status_code == 409
+    assert len(state['created']) == 1
+    with sessions() as db:
+        assert db.get(NativeAction, payload['request_id']).status == 'posted'
+
+
+def test_new_ticket_upload_requires_scanner_before_reserving_a_write(desk):
+    c, h, state, _, sessions, _ = desk
+    payload = {'request_id': str(uuid4()), 'title': 'Attached context', 'body': 'Private details',
+               'customer_id': 30, 'group_id': 1, 'attachments': [
+                   {'filename': 'evidence.txt', 'data': 'aGVsbG8='},
+               ]}
+    assert c.post('/cx/desk/tickets', json=payload, headers=h).status_code == 424
+    assert state['created'] == []
+    with sessions() as db:
+        assert db.get(NativeAction, payload['request_id']) is None

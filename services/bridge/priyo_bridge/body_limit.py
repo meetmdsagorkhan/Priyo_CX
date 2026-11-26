@@ -1,7 +1,7 @@
 from fastapi import HTTPException
 from starlette.responses import JSONResponse
 
-from .attachments import MESSAGE_BODY_LIMIT, MESSAGE_PATH
+from .attachments import ATTACHMENT_BODY_LIMIT, ATTACHMENT_WRITE_PATH
 
 
 class BodyLimitMiddleware:
@@ -11,8 +11,8 @@ class BodyLimitMiddleware:
     async def __call__(self, scope, receive, send):
         if scope['type'] != 'http' or not scope.get('path', '').startswith('/cx/'):
             return await self.app(scope, receive, send)
-        is_message = scope['method'] == 'POST' and MESSAGE_PATH.fullmatch(scope['path'])
-        maximum = MESSAGE_BODY_LIMIT if is_message else 1_048_576
+        accepts_attachments = scope['method'] == 'POST' and ATTACHMENT_WRITE_PATH.fullmatch(scope['path'])
+        maximum = ATTACHMENT_BODY_LIMIT if accepts_attachments else 1_048_576
         too_large = f'This workspace request exceeds {maximum // (1024 * 1024)} MiB.'
         headers = dict(scope.get('headers', []))
         try:

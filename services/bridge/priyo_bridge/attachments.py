@@ -15,8 +15,8 @@ MAX_FILES = 3
 MAX_FILE_BYTES = 5 * 1024 * 1024
 MAX_TOTAL_BYTES = 8 * 1024 * 1024
 MAX_DOWNLOAD_BYTES = 25 * 1024 * 1024
-MESSAGE_BODY_LIMIT = 12 * 1024 * 1024
-MESSAGE_PATH = re.compile(r'/cx/desk/tickets/[^/]+/messages/?')
+ATTACHMENT_BODY_LIMIT = 12 * 1024 * 1024
+ATTACHMENT_WRITE_PATH = re.compile(r'/cx/desk/tickets(?:/[^/]+/messages)?/?')
 
 
 class Upload(StrictModel):
@@ -67,6 +67,10 @@ def prepare_uploads(uploads):
             'data': base64.b64encode(content).decode('ascii'),
         }, content))
     return files
+
+
+def scanner_configured(request):
+    return bool(request.app.state.config.clamd_host or getattr(request.app.state, 'attachment_scanner', None))
 
 
 def scan(request, content):

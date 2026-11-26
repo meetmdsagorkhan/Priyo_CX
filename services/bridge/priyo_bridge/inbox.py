@@ -8,7 +8,7 @@ import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import Response
 from pydantic import Field
-from .attachments import MAX_DOWNLOAD_BYTES, MAX_FILES, Upload, download_headers, prepare_uploads, scan
+from .attachments import MAX_DOWNLOAD_BYTES, MAX_FILES, Upload, download_headers, prepare_uploads, scan, scanner_configured
 from sqlalchemy.exc import IntegrityError
 from .native import identity, mutation
 from .domain import StrictModel
@@ -77,13 +77,13 @@ def tickets(q:str=Query(default='',max_length=200),view:Literal['open','mine','u
 
 
 @router.get('/options')
-def options(user=Depends(identity)):
+def options(request:Request,user=Depends(identity)):
     def rows(path):
         data=result(user.client.get('/api/v1/'+path,params={'per_page':100,'page':1,'expand':'true'}))
         if not isinstance(data,list):raise HTTPException(503,'Could not read native ticket options.')
         return data
     states=rows('ticket_states');priorities=rows('ticket_priorities')
-    return {'states':[{'id':r['id'],'name':r['name'],'state_type':r.get('state_type')} for r in states if r.get('active',True) and r.get('state_type') not in ('merged','removed')], 'priorities':[{'id':r['id'],'name':r['name']} for r in priorities if r.get('active',True)]}
+    return {'attachment_uploads':scanner_configured(request),'states':[{'id':r['id'],'name':r['name'],'state_type':r.get('state_type')} for r in states if r.get('active',True) and r.get('state_type') not in ('merged','removed')], 'priorities':[{'id':r['id'],'name':r['name']} for r in priorities if r.get('active',True)]}
 
 
 class NewTicket(StrictModel):
@@ -94,6 +94,7 @@ class NewTicket(StrictModel):
     customer_id:int=Field(gt=0,strict=True)
     priority_id:int=Field(default=2,gt=0,strict=True)
     kind:Literal['note','phone']='note'
+    attachments:list[Upload]=Field(default_factory=list,max_length=MAX_FILES)
 
 
 @router.post('/tickets',dependencies=[Depends(mutation)])
@@ -102,10 +103,15 @@ def create_ticket(payload:NewTicket,request:Request,user=Depends(identity)):
     customer=result(user.client.get('/api/v1/users/'+str(payload.customer_id)))
     if not customer.get('active',True):raise HTTPException(422,'Choose an active customer.')
     data={'title':payload.title,'group_id':payload.group_id,'customer_id':payload.customer_id,'priority_id':payload.priority_id,'state':'new','article':{'subject':payload.title,'body':payload.body,'content_type':'text/plain','type':payload.kind,'sender':'Customer' if payload.kind=='phone' else 'Agent','internal':payload.kind=='note'}}
+    if payload.attachments and payload.kind!='note':
+        raise HTTPException(422,'Attachments on a new ticket require a private first note.')
+    files=prepare_uploads(payload.attachments)
+    if files:data['article']['attachments']=[file for file, _ in files]
     fingerprint=hashlib.sha256(json.dumps({'operation':'create_ticket','data':data},sort_keys=True).encode()).hexdigest();key=str(payload.request_id)
     with request.app.state.sessions() as db:
         action=db.get(NativeAction,key)
         if action is None:
+            for _, content in files:scan(request, content)
             action=NativeAction(id=key,actor_id=user.id,ticket_id=0,fingerprint=fingerprint,status='pending')
             try:db.add(action);db.commit()
             except IntegrityError:db.rollback();action=db.get(NativeAction,key)
@@ -165,7 +171,7 @@ def detail(id:int,request:Request,user=Depends(identity)):
     for article in articles:
         messages.append({key:article.get(key) for key in ('id','created_at','created_by_id','from','to','subject','type','sender','internal','preferences')}|{'body':body_text(article),'attachments':[{'id':a['id'],'filename':a.get('filename','Attachment'),'size':a.get('size')} for a in article_attachments(article) if 'id' in a]})
     can_write=bool(set(user.groups.get(ticket['group_id'],[])).intersection({'change','full'}))
-    return {'ticket':ticket_summary(ticket),'customer':{'id':customer['id'],'name':person_name(customer),'email':customer.get('email'),'phone':customer.get('phone'),'organization_id':customer.get('organization_id'),'created_at':customer.get('created_at')},'messages':messages,'channel':channel or 'note','can_write':can_write,'can_reply_email':bool(can_write and channel=='email' and email_from and customer.get('email')),'email_from':email_from,'attachment_uploads':bool(request.app.state.config.clamd_host or getattr(request.app.state,'attachment_scanner',None))}
+    return {'ticket':ticket_summary(ticket),'customer':{'id':customer['id'],'name':person_name(customer),'email':customer.get('email'),'phone':customer.get('phone'),'organization_id':customer.get('organization_id'),'created_at':customer.get('created_at')},'messages':messages,'channel':channel or 'note','can_write':can_write,'can_reply_email':bool(can_write and channel=='email' and email_from and customer.get('email')),'email_from':email_from,'attachment_uploads':scanner_configured(request)}
 
 
 @router.get('/tickets/{id}/articles/{article_id}/attachments/{attachment_id}')
