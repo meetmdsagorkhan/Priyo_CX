@@ -6,7 +6,9 @@ from typing import Literal
 from uuid import UUID
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi.responses import Response
 from pydantic import Field
+from .attachments import MAX_DOWNLOAD_BYTES, MAX_FILES, Upload, download_headers, prepare_uploads, scan
 from sqlalchemy.exc import IntegrityError
 from .native import identity, mutation
 from .domain import StrictModel
@@ -138,29 +140,63 @@ def ticket_request(request_id:UUID,request:Request,user=Depends(identity)):
         return {'status':action.status,'ticket':ticket_summary(ticket) if ticket else None}
 
 
-@router.get('/tickets/{id}')
-def detail(id:int,user=Depends(identity)):
-    ticket=checked(user,id)
+def ticket_articles(user, id):
     articles=result(user.client.get(f'/api/v1/ticket_articles/by_ticket/{id}',params={'expand':'true'}))
     if not isinstance(articles,list):raise HTTPException(503,'Could not read the conversation.')
+    return articles
+
+
+def article_attachments(article):
+    return (article.get('attachments') or []) + (article.get('inline_attachments') or [])
+
+
+@router.get('/tickets/{id}')
+def detail(id:int,request:Request,user=Depends(identity)):
+    ticket=checked(user,id)
+    articles=ticket_articles(user,id)
     customer=result(user.client.get('/api/v1/users/'+str(ticket['customer_id'])))
     email_from=None
     group=result(user.client.get('/api/v1/groups/'+str(ticket['group_id'])))
     if group.get('email_address_id'):
         address=user.client.get('/api/v1/email_addresses/'+str(group['email_address_id']))
         if address.status_code==200 and address.json().get('active'):email_from=address.json().get('email')
-    channel=next((a.get('type') for a in reversed(articles) if a.get('sender')=='Customer'),None)
+    channel=next((a.get('type') for a in reversed(articles) if a.get('sender')=='Customer' and a.get('internal') is False),None)
     messages=[]
     for article in articles:
-        messages.append({key:article.get(key) for key in ('id','created_at','created_by_id','from','to','subject','type','sender','internal','preferences')}|{'body':body_text(article),'attachments':[{'id':a['id'],'filename':a.get('filename','Attachment'),'size':a.get('size')} for a in article.get('attachments',[]) if 'id' in a]})
+        messages.append({key:article.get(key) for key in ('id','created_at','created_by_id','from','to','subject','type','sender','internal','preferences')}|{'body':body_text(article),'attachments':[{'id':a['id'],'filename':a.get('filename','Attachment'),'size':a.get('size')} for a in article_attachments(article) if 'id' in a]})
     can_write=bool(set(user.groups.get(ticket['group_id'],[])).intersection({'change','full'}))
-    return {'ticket':ticket_summary(ticket),'customer':{'id':customer['id'],'name':person_name(customer),'email':customer.get('email'),'phone':customer.get('phone'),'organization_id':customer.get('organization_id'),'created_at':customer.get('created_at')},'messages':messages,'channel':channel or 'note','can_write':can_write,'can_reply_email':bool(can_write and channel=='email' and email_from and customer.get('email')),'email_from':email_from}
+    return {'ticket':ticket_summary(ticket),'customer':{'id':customer['id'],'name':person_name(customer),'email':customer.get('email'),'phone':customer.get('phone'),'organization_id':customer.get('organization_id'),'created_at':customer.get('created_at')},'messages':messages,'channel':channel or 'note','can_write':can_write,'can_reply_email':bool(can_write and channel=='email' and email_from and customer.get('email')),'email_from':email_from,'attachment_uploads':bool(request.app.state.config.clamd_host or getattr(request.app.state,'attachment_scanner',None))}
+
+
+@router.get('/tickets/{id}/articles/{article_id}/attachments/{attachment_id}')
+def download_attachment(id: int, article_id: int, attachment_id: int, request: Request, user=Depends(identity)):
+    checked(user, id)
+    articles = ticket_articles(user, id)
+    article = next((row for row in articles if row.get('id') == article_id and row.get('ticket_id') == id), None)
+    attachment = next((item for item in article_attachments(article) if item.get('id') == attachment_id), None) if article else None
+    if attachment is None:
+        raise HTTPException(404, 'The attachment is unavailable.')
+    with user.client.stream('GET', f'/api/v1/ticket_attachment/{id}/{article_id}/{attachment_id}', headers={'Accept': 'application/octet-stream', 'Accept-Encoding': 'identity'}) as response:
+        if response.status_code != 200:
+            result(response)
+        is_html = response.headers.get('content-type', '').split(';')[0].strip().lower() == 'text/html'
+        is_download = response.headers.get('content-disposition', '').lower().startswith('attachment')
+        if response.headers.get('content-encoding', 'identity') != 'identity' or (is_html and not is_download):
+            raise HTTPException(503, 'Zammad did not return a downloadable attachment.')
+        content = bytearray()
+        for chunk in response.iter_bytes(chunk_size=65536):
+            if len(content) + len(chunk) > MAX_DOWNLOAD_BYTES:
+                raise HTTPException(413, 'This attachment exceeds the 25 MiB workspace download limit.')
+            content.extend(chunk)
+    scan(request, content)
+    return Response(bytes(content), media_type='application/octet-stream', headers=download_headers(attachment.get('filename')))
 
 
 class Message(StrictModel):
     request_id:UUID
     mode:Literal['note','email']
     body:str=Field(min_length=1,max_length=40000)
+    attachments:list[Upload]=Field(default_factory=list,max_length=MAX_FILES)
 
 
 @router.post('/tickets/{id}/messages',dependencies=[Depends(mutation)])
@@ -168,13 +204,17 @@ def message(id:int,payload:Message,request:Request,user=Depends(identity)):
     ticket=checked(user,id,True)
     data={'ticket_id':id,'body':payload.body,'content_type':'text/plain','type':'note','sender':'Agent','internal':True}
     if payload.mode=='email':
-        context=detail(id,user)
+        context=detail(id,request,user)
         if not context['can_reply_email']:raise HTTPException(409,'Email replies need a connected email group and an email conversation. Use the native channel composer for other channels.')
         data.update(type='email',internal=False,to=context['customer']['email'],**{'from':context['email_from']},subject='Re: '+ticket['title'])
+    files=prepare_uploads(payload.attachments)
+    if files:data['attachments']=[file for file, _ in files]
     fingerprint=hashlib.sha256(json.dumps(data,sort_keys=True).encode()).hexdigest();key=str(payload.request_id)
     with request.app.state.sessions() as db:
         existing=db.get(NativeAction,key)
         if existing is None:
+            # A blocked or unavailable scan leaves the request unsent and unreserved.
+            for _, content in files:scan(request, content)
             existing=NativeAction(id=key,actor_id=user.id,ticket_id=id,fingerprint=fingerprint,status='pending')
             try:db.add(existing);db.commit()
             except IntegrityError:
@@ -182,7 +222,7 @@ def message(id:int,payload:Message,request:Request,user=Depends(identity)):
         if existing.actor_id!=user.id or existing.ticket_id!=id or existing.fingerprint!=fingerprint:
             raise HTTPException(409,'This request identifier was already used for another action.')
         # Only the transaction which created the reservation may dispatch.
-        if existing.status=='posted':return {'article_id':existing.article_id,'status':'posted','duplicate':True}
+        if existing.status=='posted':return {'article_id':existing.article_id,'status':'posted','duplicate':True,'delivery':'queued' if payload.mode=='email' else 'internal'}
         # A pre-existing reservation is handled below through the atomic claim.
         from sqlalchemy import update
         claim=db.execute(update(NativeAction).where(NativeAction.id==key,NativeAction.status=='pending').values(status='sending'))
@@ -192,7 +232,7 @@ def message(id:int,payload:Message,request:Request,user=Depends(identity)):
             response=user.client.post('/api/v1/ticket_articles',params={'expand':'true'},json=data)
         except httpx.HTTPError:
             existing.status='unknown';db.commit()
-            raise HTTPException(409,'The connection ended before delivery was confirmed. Check the conversation; this request will not be resent automatically.') from None
+            raise HTTPException(409,'The connection ended before Zammad confirmed saving the message. Check the conversation; this request will not be resent automatically.') from None
         if response.status_code not in (200,201):
             existing.status='unknown' if response.status_code>=500 else 'rejected';db.commit()
             raise HTTPException(409,'Zammad did not confirm the message. Check the conversation before sending again.')

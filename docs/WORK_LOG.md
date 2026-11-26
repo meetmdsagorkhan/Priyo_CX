@@ -1,5 +1,9 @@
 # Work log
 
+## 26 November 2026 — scoped workspace attachments
+
+Resumed from the clean private-main checkpoint `e03b72a`. Existing-ticket notes and eligible email replies can now send a bounded, scanned attachment batch with the message in one native article write. Workspace downloads recheck native ticket, article and file authorization and scan before release. The extension retains its UUID receipt and stores no attachment payload. Channel labels now distinguish Facebook feed articles from Messenger and preserve private notes on channels without a supported desk reply. See VERIFICATION.md for the observed checks and CHANNEL_MATRIX.md for the remaining live qualification.
+
 ## 26 November 2026 — office handoff checkpoint
 
 User requested continuity from their office before further implementation and chose a new private GitHub repository named Priyo_CX. There was no existing Git repository or remote, and the GitHub plugin was not connected. Prepared local Git history, a portable bundle and source archive; remote publication must be explicitly verified before claiming cloud sync.

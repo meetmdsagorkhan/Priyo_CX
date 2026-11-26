@@ -31,3 +31,12 @@
 .desk-shell a.desk-primary{color:#fff}.desk-shell a.desk-secondary{color:#365d93}
 .conversation-number,.conversation-channel,.conversation-subline,.conversation-created,.message-main time,.message-role,.composer-type small,.desk-composer>footer>span,.ticket-item-meta time,.ticket-item-bottom,.ticket-list-heading,.desk-pagination,.customer-profile>p,.desk-ticket-properties>label,.property-owner,.desk-related-tools>a,.desk-related-tools small,.desk-customer-panel>footer,.views-heading,.desk-workspace-name small,.views-footer small,.desk-org,.knowledge-meta,.knowledge-date,.knowledge-list small,.desk-knowledge header p,.desk-reports header p,.report-scope,.report-explanation,.report-table-heading,.desk-customers header p,.customer-table th{color:var(--desk-muted)}
 .private-label{color:#71571d}
+
+.message-attachments button,.composer-files label{display:inline-flex;align-items:center;gap:6px;padding:4px 8px;border:1px solid var(--desk-border);border-radius:4px;background:white;color:#365d93;font:inherit}
+.composer-files{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;margin-top:8px;color:var(--desk-muted)}
+.composer-files label{position:relative;cursor:pointer;overflow:hidden}
+.composer-files label:focus-within{outline:2px solid #3978e2;outline-offset:2px}
+.composer-files label:has(input:disabled){opacity:.48;cursor:not-allowed}
+.composer-files input{position:absolute;inset:0;width:100%;opacity:0;cursor:inherit}
+.composer-files ul{display:flex;flex-wrap:wrap;gap:5px;width:100%;max-height:76px;overflow:auto;padding:0;margin:0;list-style:none}
+.composer-files li{display:flex;align-items:center;gap:4px;border:1px solid var(--desk-border);padding-left:6px;border-radius:4px;max-width:100%;overflow-wrap:anywhere}

@@ -45,7 +45,8 @@ def test_initialization_generates_independent_private_secrets_and_refuses_overwr
     secrets = [value for key, value in values.items() if key.endswith('_PASS') or key in ('BRIDGE_OPERATOR_TOKEN', 'BRIDGE_WEBHOOK_SECRET')]
     assert len(secrets) == len(set(secrets)) == 6
     assert all(len(value) == 64 for value in secrets)
-    assert ops.ENV.stat().st_mode & 0o777 == 0o600
+    if os.name == 'posix':
+        assert ops.ENV.stat().st_mode & 0o777 == 0o600
     with pytest.raises(SystemExit, match='already exists'):
         ops.initialize(args)
 

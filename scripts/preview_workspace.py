@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Local-only sample workspace. The fake native service is never included in the image."""
+import base64
 import json
 import os
 import secrets
@@ -13,8 +14,8 @@ from pathlib import Path
 
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'services/bridge'))
-from fastapi import FastAPI, Request, Depends
-from fastapi.responses import JSONResponse
+from fastapi import FastAPI, HTTPException, Request, Depends
+from fastapi.responses import JSONResponse, Response
 import uvicorn
 from priyo_bridge.api import create_app
 from priyo_bridge.db import WorkspaceRecord, WorkspaceAudit, connect, utcnow
@@ -35,7 +36,7 @@ for i,(title,channel,state,owner,priority) in enumerate([
  ('Cannot receive the sign-in code','chat','new',1,'3 high'),
  ('Question about my account settings','email','open',3,'2 normal'),
  ('A refund is still showing as pending','telegram personal-message','pending reminder',4,'2 normal'),
- ('Thank you for helping with my account','facebook message','closed',7,'1 low')]):
+ ('Thank you for helping with my account','facebook feed comment','closed',7,'1 low')]):
  id=101+i;customer=30+i;created=(utcnow()-timedelta(minutes=48-i*5)).isoformat()
  PREVIEW_TICKETS.append({'id':id,'number':str(10430+i),'title':title,'group_id':1,'group':'Customer support','owner_id':owner,'owner':PEOPLE.get(owner,'Unassigned'),'customer_id':customer,'customer':CUSTOMERS[customer][0],'state':state,'state_type':state,'state_id':{'new':1,'open':2,'pending reminder':3,'closed':4}[state],'priority':priority,'priority_id':int(priority[0]),'created_at':created,'updated_at':created,'escalation_at':None})
  customer_body=['Hi, I completed a payment about an hour ago, but the confirmation has not appeared in my account. Could you help me check it?','I need to update my verification details. Which documents should I provide?','I have tried requesting a sign-in code twice, but nothing has arrived yet.','Where can I update the notification preferences for my account?','My refund was confirmed yesterday. Can you check when it will appear?','Everything is working now. Thank you for your help!'][i]
@@ -43,6 +44,18 @@ for i,(title,channel,state,owner,priority) in enumerate([
  if i==0:
   for j,(body,sender,internal) in enumerate([('Hi Amina, thanks for letting us know. I’m checking the payment status with our team. Please avoid making another payment while we investigate.','Agent',False),('Thank you. The payment reference is SAMPLE-TX-0142. Please let me know if you need anything else.','Customer',False),('Matched to the payment processing incident. Follow up once the pending queue has cleared.','Agent',True)],1):
    PREVIEW_MESSAGES[id].append({'id':id*10+j,'ticket_id':id,'created_at':(utcnow()-timedelta(minutes=35-j*8)).isoformat(),'created_by_id':customer if sender=='Customer' else 7,'from':CUSTOMERS[customer][0] if sender=='Customer' else 'Rafi Ahmed','to':'Priyo Support' if sender=='Customer' else CUSTOMERS[customer][1],'subject':title,'type':channel if not internal else 'note','sender':sender,'internal':internal,'body':body,'content_type':'text/plain','attachments':[]})
+
+
+SAMPLE_FILE = b'Priyo CX synthetic attachment for local preview.\n'
+PREVIEW_FILES = {}
+PREVIEW_MESSAGES[101][0]['attachments'] = [{'id':1,'filename':'sample-attachment.txt','size':len(SAMPLE_FILE)}]
+PREVIEW_FILES[101, PREVIEW_MESSAGES[101][0]['id'], 1] = SAMPLE_FILE
+
+
+def scan_sample(content):
+    # Only the known synthetic fixture is allowed through this preview-only stub.
+    if content != SAMPLE_FILE:
+        raise HTTPException(422, 'Use the sample-attachment.txt file from ticket #10430 in this preview.')
 
 
 @native.get('/api/v1/{path:path}')
@@ -63,6 +76,10 @@ def native_api(path:str, request:Request):
     if path.startswith('email_addresses/'):return {'id':1,'email':'support@priyo.example.invalid','active':True}
     if path=='ticket_states':return [{'id':i,'name':name,'active':True,'state_type':name} for i,name in [(1,'new'),(2,'open'),(3,'pending reminder'),(4,'closed')]]
     if path=='ticket_priorities':return [{'id':i,'name':name,'active':True} for i,name in [(1,'1 low'),(2,'2 normal'),(3,'3 high')]]
+    if path.startswith('ticket_attachment/'):
+        keys = path.split('/')[1:]
+        content = PREVIEW_FILES.get(tuple(map(int, keys))) if all(key.isdigit() for key in keys) else None
+        return Response(content, media_type='application/octet-stream') if content is not None else Response(status_code=404)
     if path.startswith('ticket_articles/by_ticket/'):return PREVIEW_MESSAGES.get(int(path.rsplit('/',1)[1]),[])
     if path.startswith('tickets/') and path!='tickets/search':
         try:id=int(path.rsplit('/',1)[1])
@@ -118,7 +135,12 @@ async def sample_ticket(request:Request):
 @native.post('/api/v1/ticket_articles',status_code=201)
 async def sample_article(request:Request):
     if request.cookies.get('priyo_preview')!='sample-supervisor':return JSONResponse({},status_code=401)
-    data=await request.json();id=data['ticket_id'];row={**data,'id':int(time.time()*1000000),'created_at':utcnow().isoformat(),'created_by_id':3,'from':'Nadia Rahman','attachments':[]};PREVIEW_MESSAGES.setdefault(id,[]).append(row)
+    data=await request.json();id=data['ticket_id'];row={**data,'id':int(time.time()*1000000),'created_at':utcnow().isoformat(),'created_by_id':3,'from':'Nadia Rahman','attachments':[]}
+    for index, attachment in enumerate(data.get('attachments', []), 1):
+        content = base64.b64decode(attachment['data'])
+        PREVIEW_FILES[id,row['id'],index] = content
+        row['attachments'].append({'id':index,'filename':attachment['filename'],'size':len(content)})
+    PREVIEW_MESSAGES.setdefault(id,[]).append(row)
     for ticket in PREVIEW_TICKETS:
         if ticket['id']==id:ticket['updated_at']=row['created_at']
     return row
@@ -169,6 +191,7 @@ def main():
         config=Settings(database_url='sqlite:///'+folder+'/sample.db',webhook_secret=secrets.token_hex(32),operator_token=secrets.token_hex(32),zammad_url='http://127.0.0.1:8111',public_origin='http://127.0.0.1:5173',preview=True)
         engine,sessions=connect(config.database_url.get_secret_value());migrate(engine);seed(sessions)
         app=create_app(config,engine,sessions)
+        app.state.attachment_scanner=scan_sample
         @app.post('/cx/preview/session',dependencies=[Depends(mutation)])
         def sample_session():
             response=JSONResponse({'sample_session':True});response.set_cookie('priyo_preview','sample-supervisor',httponly=True,samesite='strict',path='/');return response

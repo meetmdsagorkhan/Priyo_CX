@@ -1,0 +1,2 @@
+# Keep checksum-pinned upstream snapshots byte-for-byte on Windows.
+deploy/upstream/** -text

@@ -2,7 +2,14 @@
 
 Updated: 26 November 2026 (Asia/Dhaka). This records observed checks for the implemented foundation, agent desk and operations workflows, not acceptance of the complete product.
 
-## 26 November: agent desk follow-up
+## 26 November: workspace attachments
+
+- Fresh Windows preview started with Python 3.14, Node 24, the documented Vite/FastAPI entry points and a recreated virtual environment. The frontend production build passed.
+- Windows test suite: **70 passed, 5 skipped** with SQLite synchronous writes disabled only for disposable test databases. The PostgreSQL 15 concurrency test submitted three copies of the same attachment message UUID and observed one native article write. A Windows checkout guard preserves the pinned upstream files byte-for-byte. The POSIX permission test still checks mode 0600 on POSIX.
+- Headless Edge on the sample workspace downloaded the fixture with its original name and matching bytes, reattached it to a private note and recovered one saved article by receipt after deliberately dropping the browser response. A second fixture upload appeared on a public sample email article. The WhatsApp sample continued to allow private notes and block email reply. This used the preview-only scanner and native stub.
+- Docker Desktop’s Linux engine returned HTTP 500 on the engine probe/build. Packaged-image verification, the real Zammad attachment round trip, and staging clamd are open for this checkpoint. No live channel messages were sent.
+
+## 26 November: agent desk follow-up (earlier checkpoint)
 
 - Local suite: **60 passed, 5 skipped**. Skips are PostgreSQL/Docker-dependent qualification paths exercised separately as applicable.
 - PostgreSQL suite: **52 passed**, including simultaneous native message dispatch and ticket creation, each producing only one native write per UUID.

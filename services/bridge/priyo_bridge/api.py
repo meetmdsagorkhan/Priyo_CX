@@ -5,6 +5,9 @@ import secrets
 from contextlib import asynccontextmanager
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
+from fastapi.exceptions import RequestValidationError
+from fastapi.exception_handlers import request_validation_exception_handler
+from .attachments import MESSAGE_PATH
 from pydantic import ValidationError
 from sqlalchemy import func, select, text
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
@@ -39,6 +42,13 @@ def create_app(config=None, engine=None, session_factory=None):
         response.headers['Content-Security-Policy'] = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'; object-src 'none'"
         response.headers['Cross-Origin-Resource-Policy'] = 'same-origin'
         return response
+
+    @app.exception_handler(RequestValidationError)
+    async def invalid_request(request, error):
+        if request.method == 'POST' and MESSAGE_PATH.fullmatch(request.url.path):
+            # Validation errors can contain the raw message and base64 payload.
+            return JSONResponse({'detail': 'Check the message and attachment limits.'}, status_code=422)
+        return await request_validation_exception_handler(request, error)
 
     @app.exception_handler(SQLAlchemyError)
     async def db_error(request, error):

@@ -13,6 +13,8 @@ class Settings(BaseSettings):
     organization_timezone: str = 'Asia/Dhaka'
     manager_role_ids: list[int] = Field(default_factory=list)
     preview: bool = False
+    clamd_host: str = ''
+    clamd_port: int = Field(default=3310, ge=1, le=65535)
     max_body_bytes: int = Field(default=1_048_576, ge=1024, le=10_485_760)
     max_attempts: int = Field(default=5, ge=1, le=20)
     lease_seconds: int = Field(default=60, ge=10, le=3600)

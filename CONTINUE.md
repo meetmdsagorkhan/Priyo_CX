@@ -20,6 +20,8 @@ The private repository is **https://github.com/meetmdsagorkhan/Priyo_CX** (verif
 
 ## What currently exists
 
+- Workspace attachments on existing tickets use the native user session for article access and writes. File scans gate uploads and downloads. Private notes and configured email stay separate, with one UUID receipt per native write. Email acknowledgement remains queued. The preview has a synthetic fixture, and production needs a private clamd endpoint.
+
 - Pinned official Zammad deployment foundation, Caddy HTTPS edge, separate extension PostgreSQL, schema migration, signed metadata ingress, leased retry worker and recovery tooling.
 - Six persisted extension workflow areas: incidents, ordered approvals, conditional forms and schema snapshots, acyclic guided sessions, weighted quality reviews and timezone-safe shift coverage. These are partial catalogue implementations, not completion of six entire modules.
 - New primary UI: **Tickets / Customers / Knowledge / Operations / Reports**. Compact product navigation, ticket views, split conversation and table layouts, customer panel, native status/priority/group/owner changes, private-note and configured-email composers. Operations reside inside the same shell.
@@ -31,7 +33,9 @@ The private repository is **https://github.com/meetmdsagorkhan/Priyo_CX** (verif
 
 ## Current verification evidence
 
-- Latest full local Python suite: **60 passed, 5 skipped**; PostgreSQL suite: **52 passed**, including simultaneous message/ticket writes, actor-private receipt access, ambiguous/malformed native success recovery, and permission boundaries.
+- This attachment increment passed the frontend build and a headless Edge preview covering download bytes, note visibility, public sample email, WhatsApp gating and interrupted-response receipt recovery. See docs/VERIFICATION.md for test details and Docker limits. The real Zammad and earlier packaged-image checks below apply to the previous source checkpoint.
+
+- Earlier-checkpoint Python suite: **60 passed, 5 skipped**; PostgreSQL suite: **52 passed**, including simultaneous message/ticket writes, actor-private receipt access, ambiguous/malformed native success recovery, and permission boundaries.
 - Frontend production build passed after reviewer fixes. Nine desktop/phone/normal-window captures and exact source hashes are in `.impeccable/review/desk-capture-manifest.json`. The refreshed agent-desk verdict and design system apply only to reviewed implemented surfaces.
 - Real disposable Zammad 7.3.0 passed setup/session/bootstrap/incident/signed-event/worker paths plus private note, ticket creation/replay, recorded incoming call, receipt recovery, priority/report counts and populated English knowledge editor/reader/public/internal/draft/revocation checks. Real multilingual qualification remains open.
 - Synthetic browser checks passed new-ticket creation and draft reload, email/private visibility persistence, knowledge reading/back, report-to-queue filters, customer history, phone conversation and keyboard-protected navigation/customer overlays. No live channel delivery or browser network-interruption qualification is claimed.
@@ -41,7 +45,7 @@ The private repository is **https://github.com/meetmdsagorkhan/Priyo_CX** (verif
 
 1. Read the latest implementation status and verification record; inspect the private remote head before changing or publishing to avoid overwriting work from another computer.
 2. Continue channel qualification and agent workflow implementation from docs/DELIVERY_PLAN.md and docs/REQUIREMENTS.json. Current new-ticket flow supports an existing customer with private note or an incoming-call record, not creating a customer, dialing, outbound email creation or uploads.
-3. Implement attachments with native authorization, safe upload/download handling, limits, scanning and explicit delivery feedback; qualify actual channel media and reconciliation rather than adding inactive controls.
+3. Qualify the new workspace attachment path against disposable Zammad 7.3.0 and a real clamd instance. The desk now supports scanned note and configured email attachments on existing tickets. Finish native and provider media qualification, delivery reconciliation, first-article uploads and quarantine/retention. See docs/CHANNEL_MATRIX.md and docs/OPERATIONS.md.
 4. Qualify native conflict handling, owner/group eligibility, real multilingual knowledge and browser dispatch interruption/recovery. Expand knowledge authoring and reporting as defined by the original catalogue.
 5. Continue remaining automation, routing, AI, campaign/consent, surveys, coaching, workforce and admin features with individual acceptance evidence. Keep all original requirements; do not count navigation as implementation.
 6. Run appropriate checks, rebuild and smoke the exact image, update this handoff and publish coherent checkpoints. Provider accounts, the actual domain/server and production recovery/security qualification remain necessary before day-one internal deployment.
@@ -80,7 +84,7 @@ npm --prefix apps/workspace ci
 npm --prefix apps/workspace run build
 ```
 
-Windows PowerShell uses `.venv\Scripts\python.exe` instead of `.venv/bin/python` and `py -3.13 -m venv .venv` if needed. Docker test scripts use Python subprocess APIs; production instructions assume a Linux host.
+Windows PowerShell uses `.venv\Scripts\python.exe` instead of `.venv/bin/python` and `py -3.13 -m venv .venv` if needed. If the machine already defines Python environment variables for another application, use `py -3.14 -I -m venv .venv` and `.venv\Scripts\python.exe -E` to isolate Priyo CX without changing machine settings. Docker test scripts use Python subprocess APIs; production instructions assume a Linux host.
 
 Start the synthetic preview in two terminals:
 
@@ -92,7 +96,7 @@ Start the synthetic preview in two terminals:
 npm --prefix apps/workspace run dev
 ```
 
-Open `http://127.0.0.1:5173/priyo/workspace/#tickets`. If signed out, choose **Open sample workspace**. This localhost address refers to the computer running the servers; it is not a remotely hosted deployment. The preview is disposable and will not carry sample edits between computers.
+Open `http://127.0.0.1:5173/priyo/workspace/#tickets`. If signed out, choose **Open sample workspace**. This localhost address refers to the computer running the servers; it is not a remotely hosted deployment. The preview is disposable and will not carry sample edits between computers. Ticket #10430 includes a synthetic text file you can download and reattach. The preview accepts only those fixture bytes and uses a local scanner stub.
 
 For real integration checks:
 

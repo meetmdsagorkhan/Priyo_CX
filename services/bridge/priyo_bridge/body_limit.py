@@ -1,6 +1,8 @@
 from fastapi import HTTPException
 from starlette.responses import JSONResponse
 
+from .attachments import MESSAGE_BODY_LIMIT, MESSAGE_PATH
+
 
 class BodyLimitMiddleware:
     def __init__(self, app):
@@ -9,7 +11,9 @@ class BodyLimitMiddleware:
     async def __call__(self, scope, receive, send):
         if scope['type'] != 'http' or not scope.get('path', '').startswith('/cx/'):
             return await self.app(scope, receive, send)
-        maximum = 1_048_576
+        is_message = scope['method'] == 'POST' and MESSAGE_PATH.fullmatch(scope['path'])
+        maximum = MESSAGE_BODY_LIMIT if is_message else 1_048_576
+        too_large = f'This workspace request exceeds {maximum // (1024 * 1024)} MiB.'
         headers = dict(scope.get('headers', []))
         try:
             length = int(headers.get(b'content-length', b'0'))
@@ -17,13 +21,13 @@ class BodyLimitMiddleware:
         except ValueError:
             return await JSONResponse({'detail': 'Invalid request length.'}, status_code=400)(scope, receive, send)
         if length > maximum:
-            return await JSONResponse({'detail': 'This workspace request exceeds 1 MiB.'}, status_code=413)(scope, receive, send)
+            return await JSONResponse({'detail': too_large}, status_code=413)(scope, receive, send)
         received = 0
         async def bounded_receive():
             nonlocal received
             message = await receive()
             received += len(message.get('body', b''))
             if received > maximum:
-                raise HTTPException(413, 'This workspace request exceeds 1 MiB.')
+                raise HTTPException(413, too_large)
             return message
         await self.app(scope, bounded_receive, send)

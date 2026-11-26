@@ -103,6 +103,8 @@ services:
       BRIDGE_ZAMMAD_URL: http://zammad-nginx:8080
       BRIDGE_PUBLIC_ORIGIN: https://${PRIYO_DOMAIN:?Set PRIYO_DOMAIN}
       BRIDGE_MANAGER_ROLE_IDS: ${BRIDGE_MANAGER_ROLE_IDS:-[]}
+      BRIDGE_CLAMD_HOST: ${BRIDGE_CLAMD_HOST:-}
+      BRIDGE_CLAMD_PORT: ${BRIDGE_CLAMD_PORT:-3310}
     depends_on:
       priyo-db:
         condition: service_healthy

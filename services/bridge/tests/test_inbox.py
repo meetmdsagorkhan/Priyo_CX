@@ -12,7 +12,7 @@ def desk(system):
     client,config,engine,sessions=system
     state={'invalid_write':False,'created':[],'searches':[],'posts':[],'writes':[],'deny':False,'timeout':False,'email':True,'knowledge_status':200,'knowledge_assets':{},'knowledge_contents':{},'knowledge_requests':[],'counts':{'open':5,'unassigned':2,'high_priority':1,'closed':8}}
     ticket={'id':101,'number':'100101','title':'Synthetic case','group_id':1,'owner_id':7,'customer_id':30,'state_id':2,'priority_id':2,'state':'open','priority':'2 normal','customer':'Customer','owner':'Agent','updated_at':'2026-11-25T14:00:00Z','created_at':'2026-11-25T13:00:00Z'}
-    articles=[{'id':1,'sender':'Customer','type':'email','internal':False,'body':'<p>Hello</p><script>steal()</script><img onerror="bad()">','content_type':'text/html','attachments':[]}]
+    articles=[{'id':1,'ticket_id':101,'sender':'Customer','type':'email','internal':False,'body':'<p>Hello</p><script>steal()</script><img onerror="bad()">','content_type':'text/html','attachments':[{'id':30,'filename':'sample.txt','size':5}]}]
     def handler(request):
         cookie=request.headers.get('cookie','');uid=next((n for n in (3,7,8,9) if f'desk_user={n}' in cookie),None)
         if uid is None:return httpx.Response(401)
@@ -44,7 +44,10 @@ def desk(system):
             return httpx.Response(200,json=[ticket,{'id':202,'group_id':2,'title':'Hidden case'}])
         if path=='/api/v1/tickets/201' and state['created']:return httpx.Response(200,json={**ticket,**state['created'][0],'id':201,'number':'100201'})
         if path=='/api/v1/tickets/101':return httpx.Response(403) if state['deny'] else httpx.Response(200,json=ticket)
-        if path=='/api/v1/ticket_articles/by_ticket/101':return httpx.Response(200,json=articles)
+        if path=='/api/v1/ticket_articles/by_ticket/101':
+            return httpx.Response(200,json=[{**articles[0],'type':state.get('channel','email')},*articles[1:]])
+        if path=='/api/v1/ticket_attachment/101/1/30':
+            return httpx.Response(state.get('download_status',200),content=b'hello')
         if path=='/api/v1/users/30':return httpx.Response(200,json={'id':30,'firstname':'Synthetic','lastname':'Customer','email':'customer@example.invalid','phone':'','active':True})
         if path=='/api/v1/users/search':return httpx.Response(200,json=[{'id':7,'active':True,'firstname':'Agent'}])
         if path=='/api/v1/groups':return httpx.Response(200,json=[{'id':1,'name':'Support','active':True},{'id':2,'name':'Other','active':True}])
@@ -138,7 +141,9 @@ def test_postgres_concurrent_dispatch_never_posts_twice(desk):
     from concurrent.futures import ThreadPoolExecutor
     c,h,state,_,sessions,engine=desk
     if engine.dialect.name!='postgresql':pytest.skip('Requires PostgreSQL compare-and-swap behavior.')
-    data={'request_id':str(uuid4()),'mode':'note','body':'Concurrent synthetic note'}
+    c.app.state.attachment_scanner = lambda content: None
+    data={'request_id':str(uuid4()),'mode':'note','body':'Concurrent synthetic note',
+          'attachments':[{'filename':'sample.txt','data':'aGVsbG8='}]}
     with ThreadPoolExecutor(max_workers=3) as pool:
         responses=list(pool.map(lambda _:c.post('/cx/desk/tickets/101/messages',headers=h,json=data),range(3)))
     assert all(r.status_code in (200,409) for r in responses)
@@ -264,3 +269,110 @@ def test_malformed_native_success_is_uncertain_and_never_replayed(desk):
     for _ in range(2):assert c.post('/cx/desk/tickets',json=ticket,headers=h).status_code==409
     assert len(state['created'])==1
     assert c.get('/cx/desk/ticket-requests/'+ticket['request_id']).json()=={'status':'unknown','ticket':None}
+
+
+@pytest.mark.parametrize(('mode', 'internal', 'delivery'), [('note', True, 'internal'), ('email', False, 'queued')])
+def test_attachments_share_article_visibility_and_receipt(desk, mode, internal, delivery):
+    c, h, state, _, sessions, _ = desk
+    path = '/cx/desk/tickets/101/messages'
+    scanned = []
+    c.app.state.attachment_scanner = scanned.append
+    data = {'request_id': str(uuid4()), 'mode': mode, 'body': 'Attached', 'attachments': [
+        {'filename': 'নমুনা.txt', 'data': 'aGVsbG8='},
+    ]}
+    assert c.post(path, json=data, headers=h).json()['delivery'] == delivery
+    assert c.post(path, json=data, headers=h).json()['duplicate'] is True
+    assert scanned == [b'hello']
+    [article] = state['posts']
+    assert article['type'] == mode and article['internal'] is internal
+    assert article['attachments'] == [{'filename': 'নমুনা.txt', 'data': 'aGVsbG8=', 'mime-type': 'text/plain'}]
+    data['attachments'][0]['data'] = 'd29ybGQ='
+    assert c.post(path, json=data, headers=h).status_code == 409
+    assert len(state['posts']) == 1
+    with sessions() as db:
+        receipt = db.get(NativeAction, data['request_id'])
+        assert receipt.status == 'posted' and len(receipt.fingerprint) == 64
+
+
+def test_attachment_upload_blocks_before_native_write(desk):
+    from fastapi import HTTPException
+
+    c, h, state, as_user, sessions, _ = desk
+    path = '/cx/desk/tickets/101/messages'
+    data = {'request_id': str(uuid4()), 'mode': 'note', 'body': 'Draft', 'attachments': [
+        {'filename': 'sample.txt', 'data': 'aGVsbG8='},
+    ]}
+    assert c.post(path, json=data, headers=h).status_code == 424
+
+    def blocked(content):
+        assert content == b'hello'
+        raise HTTPException(422, 'Blocked by scanner.')
+
+    c.app.state.attachment_scanner = blocked
+    assert c.post(path, json=data, headers=h).json() == {'detail': 'Blocked by scanner.'}
+    data['attachments'][0]['filename'] = '../sample.txt'
+    assert c.post(path, json=data, headers=h).status_code == 422
+    data['attachments'][0]['filename'] = 'sample.png'
+    assert c.post(path, json=data, headers=h).status_code == 422
+    data['attachments'][0]['data'] = 'private-data!'
+    response = c.post(path, json=data, headers=h)
+    assert response.status_code == 422 and 'private-data!' not in response.text
+    data['attachments'] *= 4
+    response = c.post(path, json=data, headers=h)
+    assert response.status_code == 422 and 'private-data!' not in response.text
+    as_user(8)
+    data['attachments'] = []
+    assert c.post(path, json=data, headers=h).status_code == 403
+    assert state['posts'] == []
+    with sessions() as db:
+        assert db.get(NativeAction, data['request_id']) is None
+
+
+def test_attachment_download_requires_live_ticket_article_and_file_access(desk):
+    c, _, state, as_user, *_ = desk
+    path = '/cx/desk/tickets/101/articles/1/attachments/30'
+    assert c.get(path).status_code == 424
+    assert c.get(path + '0').status_code == 404
+    assert c.get(path.replace('/articles/1/', '/articles/2/')).status_code == 404
+    scanned = []
+    c.app.state.attachment_scanner = scanned.append
+    response = c.get(path)
+    assert response.content == b'hello'
+    assert response.headers['content-type'] == 'application/octet-stream'
+    assert response.headers['content-disposition'] == "attachment; filename*=UTF-8''sample.txt"
+    assert response.headers['cache-control'] == 'no-store'
+    assert response.headers['x-content-type-options'] == 'nosniff'
+    assert scanned == [b'hello']
+    state['download_status'] = 403
+    assert c.get(path).status_code == 403
+    state['deny'] = True
+    assert c.get(path).status_code == 403
+    as_user(9)
+    assert c.get(path).status_code == 403
+    assert scanned == [b'hello']
+
+
+def test_channel_switch_to_non_email_blocks_outbound_attachments(desk):
+    c, h, state, *_ = desk
+    state['channel'] = 'facebook feed comment'
+    detail = c.get('/cx/desk/tickets/101').json()
+    assert detail['channel'] == 'facebook feed comment'
+    assert detail['can_reply_email'] is False
+    data = {'request_id': str(uuid4()), 'mode': 'email', 'body': 'Do not dispatch',
+            'attachments': [{'filename': 'sample.txt', 'data': 'aGVsbG8='}]}
+    assert c.post('/cx/desk/tickets/101/messages', json=data, headers=h).status_code == 409
+    assert state['posts'] == []
+
+
+def test_large_authorized_upload_has_its_own_request_limit(desk):
+    import base64
+
+    c, h, state, *_ = desk
+    c.app.state.attachment_scanner = lambda content: None
+    path = '/cx/desk/tickets/101/messages'
+    data = {'request_id': str(uuid4()), 'mode': 'note', 'body': 'Large attachment', 'attachments': [
+        {'filename': 'sample.txt', 'data': base64.b64encode(b'a' * (1024 * 1024)).decode('ascii')},
+    ]}
+    assert c.post(path, json=data, headers=h).status_code == 200
+    assert len(state['posts']) == 1
+    assert c.post('/cx/desk/tickets', json=data, headers=h).status_code == 413
