@@ -4,8 +4,10 @@
 No production configuration, credentials, database or provider accounts are used.
 The complete production topology is deliberately separate from this isolated test.
 """
+import argparse
 import base64
 import json
+import os
 from pathlib import Path
 import secrets
 import socket
@@ -33,6 +35,9 @@ def free_port():
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--with-chat', action='store_true', help='Qualify actual agent/visitor websocket chat in the disposable stack.')
+    args = parser.parse_args()
     project = 'priyo-native-test-'+secrets.token_hex(5)
     with tempfile.TemporaryDirectory(prefix=project+'-') as directory:
         folder=Path(directory);folder.chmod(0o700)
@@ -52,13 +57,16 @@ def main():
             'nginx':{**app,'environment':{**env,'ZAMMAD_RAILSSERVER_HOST':'rails'},'command':['zammad-nginx'],'ports':[f'127.0.0.1:{port}:8080'],'mem_limit':'96m'},
             'priyo-bridge':{'image':'priyo-cx/bridge:0.3.0','environment':{'BRIDGE_DATABASE_URL':'sqlite:////tmp/native-test.db','BRIDGE_WEBHOOK_SECRET':secret,'BRIDGE_OPERATOR_TOKEN':operator,'BRIDGE_ZAMMAD_URL':'http://nginx:8080','BRIDGE_PUBLIC_ORIGIN':'http://testserver'},'command':['sh','-c','python -m priyo_bridge.migrate && exec uvicorn priyo_bridge.api:app --host 0.0.0.0 --port 8100 --no-access-log'],'read_only':True,'tmpfs':['/tmp:uid=10001,gid=10001'],'ports':[f'127.0.0.1:{bridge_port}:8100'],'mem_limit':'192m','cap_drop':['ALL'],'security_opt':['no-new-privileges:true']},
         }
+        if args.with_chat:
+            services['websocket'] = {**app, 'command':['zammad-websocket']}
+            services['nginx']['environment']['ZAMMAD_WEBSOCKET_HOST'] = 'websocket'
         compose=folder/'compose.json';compose.write_text(json.dumps({'name':project,'services':services,'volumes':{'db':{},'storage':{}}}));compose.chmod(0o600)
         command=['docker','compose','-f',str(compose)]
         def run(*args):
             return subprocess.run([*command,*args],check=True,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True).stdout
         try:
             print('Starting isolated native dependencies…',flush=True)
-            run('up','-d','db','redis','cache','priyo-bridge');run('run','--rm','init');run('up','-d','rails','nginx')
+            run('up','-d','db','redis','cache','priyo-bridge');run('run','--rm','init');run('up','-d','rails','nginx', *(['websocket'] if args.with_chat else []))
             print('Native database initialized; checking real sessions…',flush=True)
             base=f'http://127.0.0.1:{port}'
             c=httpx.Client(base_url=base,timeout=45,trust_env=False,headers={'X-Browser-Fingerprint':'priyo-disposable-qualification'})
@@ -91,7 +99,7 @@ def main():
             roles={row['name']:row['id'] for row in native.all('roles')}
             customer=native.request('POST','/api/v1/users',{'firstname':'Synthetic','lastname':'Customer','email':'customer@priyo-test.invalid','password':password,'role_ids':[roles['Customer']],'active':True})
             ticket=native.request('POST','/api/v1/tickets',{'title':'Synthetic native qualification','group_id':1,'customer_id':customer['id'],'state':'new','priority':'2 normal','article':{'subject':'Synthetic test','body':'No real customer data. Qualification only.','type':'note','internal':True}})
-            settings=Settings(database_url='sqlite:///'+str(folder/'workspace.db'),webhook_secret=secret,operator_token=operator,zammad_url=base,public_origin='http://testserver')
+            settings=Settings(database_url='sqlite:///'+str(folder/'workspace.db'),webhook_secret=secret,operator_token=operator,zammad_url=base,public_origin='http://testserver',clamd_host=os.environ.get('PRIYO_TEST_CLAMD_HOST',''),clamd_port=int(os.environ.get('PRIYO_TEST_CLAMD_PORT','3310')))
             engine,sessions=connect(settings.database_url.get_secret_value());migrate(engine)
             fixture_bytes = 'Synthetic attachment — নমুনা\n'.encode('utf-8')
             def scan_fixture(content):
@@ -99,7 +107,9 @@ def main():
                     raise HTTPException(422, 'Only the disposable attachment fixture is accepted.')
             attachment = {'filename':'synthetic-attachment.txt','data':base64.b64encode(fixture_bytes).decode('ascii')}
             app=create_app(settings,engine,sessions)
-            app.state.attachment_scanner=scan_fixture
+            if not settings.clamd_host:
+                app.state.attachment_scanner=scan_fixture
+            print('Attachment scanner: actual clamd' if settings.clamd_host else 'Attachment scanner: fixture only', flush=True)
             with TestClient(app) as workspace:
                 workspace.cookies.update(dict(c.cookies));me=workspace.get('/cx/me');assert me.status_code==200 and me.json()['manager']
                 assert workspace.get('/cx/people?q=Synthetic&supervisors=true').status_code==200
@@ -184,13 +194,16 @@ puts 'PRIYO_KB_FIXTURE=' + {ids: ids, reader_role_id: reader.id, reader_permissi
                     result=account.post('/api/v1/signin',headers={'X-CSRF-Token':token},json={'username':'customer@priyo-test.invalid','password':password});assert result.status_code==201
                     workspace.cookies.update(dict(account.cookies));assert workspace.get('/cx/me').status_code==403
                     assert workspace.get(attachment_url).status_code == 403, 'Customer session accessed a private attachment.'
+            if args.with_chat:
+                from native_chat_probe import qualify_chat
+                qualify_chat(base, c.cookies, run, me.json()['id'])
             engine.dispose()
             # Execute only the synthetic webhook jobs, never unrelated scheduled jobs/mail.
             run('exec','-T','rails','bundle','exec','rails','runner','Delayed::Job.where("handler LIKE ?", "%TriggerWebhookJob%").limit(20).each { |job| job.invoke_job; job.destroy! }')
             ops={'Authorization':'Bearer '+operator};events=httpx.get(f'http://127.0.0.1:{bridge_port}/ops/events',headers=ops,trust_env=False).json();assert any(row['ticket_id']==ticket['id'] for row in events), 'Native signed webhook was not accepted.'
             run('exec','-T','priyo-bridge','python','-c','from priyo_bridge.settings import settings; from priyo_bridge.db import connect; from priyo_bridge.worker import run_once; c=settings();e,s=connect(c.database_url.get_secret_value());assert run_once(s,c);e.dispose()')
             events=httpx.get(f'http://127.0.0.1:{bridge_port}/ops/events',headers=ops,trust_env=False).json();assert any(row['ticket_id']==ticket['id'] and row['status']=='processed' for row in events)
-            print('PASS: real native setup/login, roles, supervisor lookup, repeated bootstrap, linked incident, ticket search/conversation/private note/idempotency/priority/ticket creation and deduplication/private attachment round trip with fixture scanner/call record/reporting/send receipt/populated knowledge editor-reader-draft-revocation checks, anonymous/customer denial, signed ticket webhook and worker projection.',flush=True)
+            print('PASS: real native setup/login, roles, supervisor lookup, repeated bootstrap, linked incident, ticket search/conversation/private note/idempotency/priority/ticket creation and deduplication/private attachment round trip with reported scanner mode/call record/reporting/send receipt/populated knowledge editor-reader-draft-revocation checks, anonymous/customer denial, signed ticket webhook and worker projection.',flush=True)
         finally:
             run('down','--volumes','--remove-orphans')
             print('Removed only this test project and its disposable volumes.',flush=True)
@@ -198,4 +211,7 @@ puts 'PRIYO_KB_FIXTURE=' + {ids: ids, reader_role_id: reader.id, reader_permissi
 
 if __name__=='__main__':
     try:main()
-    except (AssertionError, RuntimeError, subprocess.CalledProcessError) as error:raise SystemExit(str(error))
+    except (AssertionError, RuntimeError, subprocess.CalledProcessError):
+        import traceback
+        traceback.print_exc()
+        raise SystemExit(1)

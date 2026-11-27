@@ -14,6 +14,7 @@ class Identity:
     timezone: str = 'Asia/Dhaka'
     supervisor_role_ids: list[int] = field(default_factory=list)
     tickets: dict = field(default_factory=dict)
+    permissions: set[str] = field(default_factory=set)
 
     def group(self, group_id, write=False):
         rights = self.groups.get(group_id, [])
@@ -72,7 +73,7 @@ def identity(request: Request):
                 ZoneInfo(zone)
             except (KeyError, ValueError, TypeError):
                 zone = config.organization_timezone
-            yield Identity(timezone=zone, supervisor_role_ids=config.manager_role_ids, id=user['id'], name=' '.join(filter(None, [user.get('firstname'), user.get('lastname')])) or user.get('login', 'Agent'), manager=manager, groups=groups, client=client)
+            yield Identity(permissions=permissions, timezone=zone, supervisor_role_ids=config.manager_role_ids, id=user['id'], name=' '.join(filter(None, [user.get('firstname'), user.get('lastname')])) or user.get('login', 'Agent'), manager=manager, groups=groups, client=client)
     except httpx.HTTPError:
         raise HTTPException(503, 'Could not verify your support session. Try again shortly.') from None
     except (ValueError, KeyError, TypeError):

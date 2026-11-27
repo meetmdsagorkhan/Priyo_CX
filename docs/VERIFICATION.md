@@ -1,6 +1,14 @@
 # Verification record
 
-Updated: 26 November 2026 (Asia/Dhaka). This records observed checks for the implemented foundation, agent desk and operations workflows, not acceptance of the complete product.
+Updated: 27 November 2026 (Asia/Dhaka). This records observed checks for the implemented foundation, agent desk and operations workflows, not acceptance of the complete product.
+
+## 27 November: native chat / actual scanner increment
+
+- Actual pinned ClamAV 1.5.5 (image digest in deploy/images.lock.json) accepted clean bytes and blocked the harmless EICAR pattern directly and in a ZIP. Oversized INSTREAM and stopped-daemon paths failed closed. The isolated disposable Zammad private-first-note attachment path passed against this actual daemon, including checksum equality, duplicate-ticket protection, customer denial and prior native checks. Both test stacks reported scoped cleanup. This uses baked signatures, not a production FreshClam/update/freshness acceptance.
+- Live-chat UI synthetic browser verified explicit availability, accept-next, Bengali public reply/acknowledgement, public/private distinction, close/cancel, phone queue/conversation layout and no document overflow. Long history followed the bottom; reading older history preserved scrollTop0 on append and exposed an accessible jump that returned distanceFromBottom0. Scoped reviewer verdict: one message-discovery fix resolved; source hashes and six viewport captures in .impeccable/review/live-chat.
+- Latest full local suite: **75 passed, 5 skipped**. Pinned PostgreSQL: **65 passed**. Frontend: **10 passed**, production build passed. Scanner deployment-profile focused configuration check passed. No remote CI result is claimed.
+- Native WebSocket test authenticated the agent and set availability, but its first probe read the visitor's own send acknowledgement as the agent reply. Corrected its filter. That rerun was interrupted by electricity loss. The exact stopped test project's /tmp bind file was missing after reboot; its labelled disposable containers/volumes/network were removed, leaving unrelated resources untouched. A fresh complete --with-chat run passed actual agent cookie login, availability, visitor queue/acceptance, Bengali messages both ways, acknowledgement/history, visitor reconnect and close/offline plus prior native checks. Its scoped project and disposable volumes were removed. Native protocol qualification does not establish production widget/browser or provider acceptance.
+- Current runtime/UI image rebuilt successfully and packaged smoke passed: UID 10001, read-only/no-network runtime, explicit migration, HTTP readiness, compiled workspace, source archive and matching per-file manifest, signed ingress and worker projection. Final checkpoint rebuild includes these evidence documents. CI command now includes native --with-chat; remote CI remains unobserved.
 
 ## 26 November: home-machine attachment recovery follow-up
 

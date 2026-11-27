@@ -65,6 +65,29 @@ services:
   zammad-init:
     logging: *logging
 
+  priyo-clamd:
+    profiles: [attachment-scan]
+    image: clamav/clamav:1.5@sha256:64e30c0bf976198024deb3dc6d5cfe2485fb969c0f73549ba0fdb364b9469614
+    restart: unless-stopped
+    environment:
+      CLAMD_CONF_StreamMaxLength: 25M
+      CLAMD_CONF_MaxFileSize: 25M
+      CLAMD_CONF_MaxScanSize: 100M
+      CLAMD_CONF_AlertExceedsMax: "yes"
+      CLAMD_CONF_ConcurrentDatabaseReload: "no"
+      CLAMD_CONF_EnableShutdownCommand: "no"
+      CLAMD_CONF_FailIfCvdOlderThan: "7"
+      FRESHCLAM_CHECKS: "12"
+    volumes:
+      - priyo-clamav-data:/var/lib/clamav
+    # Keep the unauthenticated scanner socket private: no host port is published.
+    # Official entrypoint prepares database ownership/configuration and drops user.
+    mem_limit: 4g
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    cap_add: [CHOWN, FOWNER, DAC_OVERRIDE, SETUID, SETGID]
+    logging: *logging
+
   priyo-db:
     image: postgres:${POSTGRES_VERSION:-17.12-alpine}
     environment:
@@ -159,3 +182,4 @@ volumes:
   caddy-data:
   caddy-config:
   priyo-db-data:
+  priyo-clamav-data:

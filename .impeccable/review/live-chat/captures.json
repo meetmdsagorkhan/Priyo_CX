@@ -1,0 +1,55 @@
+{
+  "files": {
+    "new-messages.png": {
+      "size": [
+        1101,
+        679
+      ],
+      "sha256": "14cb59533cebcbf0e5193eb256bbdccfff1716234a0a31dd7e11e7b47e2aa79c"
+    },
+    "user-1101.png": {
+      "size": [
+        1101,
+        679
+      ],
+      "sha256": "7e3162ddd539e0410a81a0ead38895a40895a08db9568cad7064c4f3533f58df"
+    },
+    "user-1280.png": {
+      "size": [
+        1280,
+        720
+      ],
+      "sha256": "76666a6653366b3f3d6b2f41879e2d75c82738ce9bf1a0581d3722b57a088533"
+    },
+    "desktop.png": {
+      "size": [
+        1440,
+        900
+      ],
+      "sha256": "67f86674dbf2c3c403374e4c3e725b58481407b0066215e55c49548bfb80a6f2"
+    },
+    "mobile.png": {
+      "size": [
+        390,
+        844
+      ],
+      "sha256": "c92ea7aca11bf7cf465bc59991d492672499449e55501a85da3eb77af4dc773b"
+    },
+    "mobile-queue.png": {
+      "size": [
+        390,
+        844
+      ],
+      "sha256": "6e75e8eec75f796746a42cd3ceff3ce245c39ed7b958d3b6dbe7cb5ac1395dd8"
+    }
+  },
+  "sources": {
+    "apps/workspace/src/LiveChat.tsx": "f4e134098435a2f64d1463d2c3a56578d539627289ab125e537c60208ee0be1b",
+    "apps/workspace/src/LiveChatClient.ts": "b4625dd2e666814775b99858296c33ac51b7ee81d629e794ff1474a0517fffdc",
+    "apps/workspace/src/desk.css": "50a0e54bff90bd5f67e18d8e6b48b3d21a37e8e610d2b5420370900d5fabcfea",
+    "apps/workspace/src/App.tsx": "c8de36714b7a6a9801e785eb6e4c9414d7a54ffad566e09178f882e46a819919",
+    "apps/workspace/src/TicketDesk.tsx": "241c34dd3d8a9cf656584c73afc268a6665f93f60c8199b0e5629aae9ca7c4a9"
+  },
+  "detector_findings": [],
+  "checks": "Bottom-follow observed at scrollTop 747/scrollHeight955/clientHeight208. While reading older history, appended message preserved scrollTop0 and exposed accessible jump; clicking it returned distanceFromBottom0. Synthetic preview only."
+}

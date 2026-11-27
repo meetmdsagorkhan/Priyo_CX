@@ -40,6 +40,14 @@
       "tag": "node:22-slim",
       "digest": "sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb",
       "locked": "node:22-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb"
+    },
+    "clamav": {
+      "tag": "clamav/clamav:1.5",
+      "digest": "sha256:64e30c0bf976198024deb3dc6d5cfe2485fb969c0f73549ba0fdb364b9469614",
+      "locked": "clamav/clamav:1.5@sha256:64e30c0bf976198024deb3dc6d5cfe2485fb969c0f73549ba0fdb364b9469614",
+      "resolved_on": "2026-11-26",
+      "observed_engine": "1.5.5",
+      "qualification": "Actual INSTREAM clean/EICAR/ZIP/limit/unavailable and native attachment round trip passed; production updater/retention acceptance open."
     }
   }
 }

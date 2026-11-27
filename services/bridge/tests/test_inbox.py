@@ -10,15 +10,16 @@ from priyo_bridge.migrate import migrate
 @pytest.fixture
 def desk(system):
     client,config,engine,sessions=system
-    state={'invalid_write':False,'created':[],'searches':[],'posts':[],'writes':[],'deny':False,'timeout':False,'email':True,'knowledge_status':200,'knowledge_assets':{},'knowledge_contents':{},'knowledge_requests':[],'counts':{'open':5,'unassigned':2,'high_priority':1,'closed':8}}
+    state={'chat_permission':False,'chat_enabled':True,'invalid_write':False,'created':[],'searches':[],'posts':[],'writes':[],'deny':False,'timeout':False,'email':True,'knowledge_status':200,'knowledge_assets':{},'knowledge_contents':{},'knowledge_requests':[],'counts':{'open':5,'unassigned':2,'high_priority':1,'closed':8}}
     ticket={'id':101,'number':'100101','title':'Synthetic case','group_id':1,'owner_id':7,'customer_id':30,'state_id':2,'priority_id':2,'state':'open','priority':'2 normal','customer':'Customer','owner':'Agent','updated_at':'2026-11-25T14:00:00Z','created_at':'2026-11-25T13:00:00Z'}
     articles=[{'id':1,'ticket_id':101,'sender':'Customer','type':'email','internal':False,'body':'<p>Hello</p><script>steal()</script><img onerror="bad()">','content_type':'text/html','attachments':[{'id':30,'filename':'sample.txt','size':5}]}]
     def handler(request):
         cookie=request.headers.get('cookie','');uid=next((n for n in (3,7,8,9) if f'desk_user={n}' in cookie),None)
         if uid is None:return httpx.Response(401)
         path=request.url.path
+        if path=='/api/v1/signshow':return httpx.Response(200,json={'config':{'chat':state['chat_enabled']}})
         if path=='/api/v1/users/me':return httpx.Response(200,headers={'CSRF-TOKEN':'native-session-csrf'},json={'id':uid,'active':True,'firstname':'Test','role_ids':[3 if uid==9 else 1 if uid==3 else 2],'group_ids':{'1':['read' if uid==8 else 'full']}})
-        if path.startswith('/api/v1/roles/'):return httpx.Response(200,json={'active':True,'permissions':['ticket.customer'] if uid==9 else ['ticket.agent','admin'] if uid==3 else ['ticket.agent']})
+        if path.startswith('/api/v1/roles/'):return httpx.Response(200,json={'active':True,'permissions':['ticket.customer'] if uid==9 else ['ticket.agent','admin']+(['chat.agent'] if state['chat_permission'] else []) if uid==3 else ['ticket.agent']+(['chat.agent'] if state['chat_permission'] else [])})
         if request.method in ('POST','PUT'):
             assert request.headers.get('x-csrf-token')=='native-session-csrf'
             data=json.loads(request.content)
@@ -414,3 +415,17 @@ def test_new_ticket_upload_requires_scanner_before_reserving_a_write(desk):
     assert state['created'] == []
     with sessions() as db:
         assert db.get(NativeAction, payload['request_id']) is None
+
+
+def test_chat_options_require_explicit_native_chat_permission(desk):
+    client,headers,state,*_=desk
+    client.cookies.clear()
+    assert client.get('/cx/desk/live-chat').status_code==401
+    client.cookies.set('desk_user','3')
+    assert client.get('/cx/desk/live-chat').status_code==403
+    state['chat_permission']=True
+    assert client.get('/cx/desk/live-chat').json()=={'enabled':True,'websocket_path':'/ws'}
+    state['chat_enabled']=False
+    assert client.get('/cx/desk/live-chat').json()['enabled'] is False
+    client.cookies.set('desk_user','9')
+    assert client.get('/cx/desk/live-chat').status_code==403

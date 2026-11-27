@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Local-only sample workspace. The fake native service is never included in the image."""
+"""Local-only sample workspace. The fake native service is never run as a production service."""
 import argparse
 import base64
 import json
@@ -15,7 +15,7 @@ from pathlib import Path
 
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'services/bridge'))
-from fastapi import FastAPI, HTTPException, Request, Depends
+from fastapi import FastAPI, HTTPException, Request, Depends, WebSocket, WebSocketDisconnect
 from fastapi.responses import JSONResponse, Response
 import uvicorn
 from priyo_bridge.api import create_app
@@ -62,8 +62,9 @@ def scan_sample(content):
 @native.get('/api/v1/{path:path}')
 def native_api(path:str, request:Request):
     if request.cookies.get('priyo_preview')!='sample-supervisor':return JSONResponse({'error':'No sample session'},status_code=401)
+    if path=='signshow':return {'config':{'chat':True}}
     if path=='users/me':return {'id':3,'active':True,'firstname':'Nadia','lastname':'Rahman','role_ids':[1], 'group_ids':{'1':['full'],'2':['full']}}
-    if path.startswith('roles/'):return {'id':1,'active':True,'permissions':['ticket.agent','admin.role']}
+    if path.startswith('roles/'):return {'id':1,'active':True,'permissions':['ticket.agent','admin.role','chat.agent']}
     if path=='users/search' and request.query_params.get('permissions[]')=='ticket.customer':return [{'id':id,'active':True,'firstname':name.split()[0],'lastname':' '.join(name.split()[1:]),'email':email} for id,(name,email) in CUSTOMERS.items() if request.query_params.get('query','').lower() in (name+' '+email).lower()]
     if path=='users/search':return [{'id':id,'active':True,'role_ids':[1] if id in (3,4) else [2],'firstname':name.split()[0],'lastname':' '.join(name.split()[1:])} for id,name in PEOPLE.items() if request.query_params.get('query','').lower() in name.lower() and (not request.query_params.get('ids[]') or str(id)==request.query_params['ids[]']) and (request.query_params.get('permissions[]')!='admin.role' or id in (3,4))]
     if path.startswith('users/') and path.rsplit('/',1)[1].isdigit() and int(path.rsplit('/',1)[1]) in CUSTOMERS:
@@ -191,6 +192,42 @@ def seed(sessions):
         for i,(agent,title) in enumerate([(7,'Morning support'),(12,'Specialist coverage'),(8,'Evening support'),(16,'Late support')]):
             begins=start+timedelta(hours=i*3)
             add('shifts',{'title':title,'agent_id':agent,'starts_at':begins.astimezone(timezone.utc).isoformat(),'ends_at':(begins+timedelta(hours=8)).astimezone(timezone.utc).isoformat(),'timezone':'Asia/Dhaka','note':'Review pending handovers and near-due cases at the start of the shift.'},minutes=i*20+20)
+
+
+@native.websocket('/ws')
+async def sample_chat(socket: WebSocket):
+    if socket.cookies.get('priyo_preview') != 'sample-supervisor' or socket.headers.get('origin') != 'http://127.0.0.1:5173':
+        await socket.close(code=1008)
+        return
+    await socket.accept()
+    active = False
+    session = None
+    async def emit(event, data):
+        await socket.send_json([{'event': event, 'data': data}])
+    async def status():
+        await emit('chat_status_agent', {'active':active, 'waiting_chat_count':0 if session else 1, 'active_sessions':[session] if session else []})
+    try:
+        while True:
+            row = await socket.receive_json()
+            event, data = row.get('event'), row.get('data', {})
+            if event == 'login':await emit('app_version', {})
+            elif event == 'ping':await emit('pong', {})
+            elif event == 'chat_status_agent':await status()
+            elif event == 'chat_agent_state':
+                active = data.get('active') is True
+                await emit('chat_agent_state', {'active':active, 'state':'ok'})
+            elif event == 'chat_session_start' and active and not session:
+                session = {'id':1, 'session_id':'synthetic-preview-chat', 'chat_id':1, 'user_id':3, 'name':'Sample website visitor', 'state':'running', 'messages':[{'id':1, 'content':'Hello, I need help checking my account. This is a synthetic visitor.', 'created_by_id':None, 'created_at':utcnow().isoformat()}]}
+                await emit('chat_session_start', {'session':session})
+            elif event == 'chat_session_message' and session and session['state']=='running' and data.get('session_id') == session['session_id']:
+                message = {'id':len(session['messages'])+1, 'content':str(data.get('content',''))[:4000], 'created_by_id':3, 'created_at':utcnow().isoformat()}
+                session['messages'].append(message)
+                await emit('chat_session_message', {'session_id':session['session_id'], 'message':message, 'self_written':True})
+            elif event == 'chat_session_close' and session:
+                session['state']='closed'
+                await emit('chat_session_closed', {'session_id':session['session_id']})
+    except WebSocketDisconnect:
+        pass
 
 
 class InterruptFirstTicketResponse:

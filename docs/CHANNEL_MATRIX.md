@@ -4,7 +4,7 @@ All user-listed channels remain in scope. None is live-connected or production a
 
 | Channel/integration | Starting point | What must be built or verified | External prerequisites |
 | --- | --- | --- | --- |
-| Website chat | Zammad native widget | Offline contact, persistent identity, consent, attachments, chat-to-ticket history, recovery, optional call controls | Controlled website, HTTPS, widget allowlist, staffing |
+| Website chat | Native widget + Priyo agent view (local native protocol qualified) | Offline contact, persistent identity, consent, attachments, chat-to-ticket history, recovery, optional call controls | Controlled website, HTTPS, widget allowlist, staffing |
 | Mobile-app chat | Custom SDK/embedded entry | Signed app identity, notifications, conversation persistence, uploads and reconnect | iOS/Android application integration and push credentials |
 | IMAP/SMTP email | Native | Threading, spoofing/loop handling, attachment limits, delivery and recovery | Mailbox credentials, SMTP identity, SPF/DKIM/DMARC |
 | Gmail/Google Workspace | Native Google email integration | OAuth scopes, consent configuration, refresh/revocation and mail round trip | Organization-owned Google project and mailbox |
@@ -41,6 +41,10 @@ First-party starting references: [Zammad channel index](https://admin-docs.zamma
 
 Existing tickets support file attachments on private notes and eligible native email replies. New tickets can include attachments on a private first note. The attachment and body share one native article write and one duplicate-write receipt. A successful email response reports queued. The same receipt never establishes provider delivery. Other channel conversations retain private notes and defer customer dispatch to their native or future adapter workflows. Channel labels use native article types, including distinct Facebook feed and Messenger labels.
 
-Remaining qualification requires real clamd verdicts against Zammad, protected downloads after access revocation, and a controlled mailbox round trip with attachment checksum comparison. Provider-specific limits, outbound delivery status and reconciliation remain open. The sample workspace and mocked tests are integration mechanics evidence only.
+Actual pinned ClamAV clean/EICAR/ZIP/size/unavailable checks and a disposable Zammad private-attachment byte round trip passed on 27 November. Remaining qualification includes production signature updates/freshness, protected downloads after access revocation, and a controlled mailbox round trip with attachment checksum comparison. Provider-specific limits, outbound delivery status and reconciliation remain open. The sample workspace and mocked tests are integration mechanics evidence only.
 
-Home-machine follow-up: disposable Zammad 7.3.0 private-first-note attachment bytes, duplicate creation and customer-session denial passed using only the fixture scanner. Browser post-commit response interruption and receipt recovery also passed, including the 60-second deadline without reloading. Real ClamAV, provider media and live delivery remain unqualified.
+Home-machine follow-up: disposable Zammad 7.3.0 private-first-note attachment bytes, duplicate creation and customer-session denial passed using only the fixture scanner. Browser post-commit response interruption and receipt recovery also passed, including the 60-second deadline without reloading. This earlier checkpoint used a fixture scanner. The actual-daemon qualification above supersedes its scanner gap; provider media and live delivery remain unqualified.
+
+## Native website chat checkpoint — 27 November 2026
+
+Tickets → Live chat uses the native same-origin WebSocket and cookie session. Actual disposable Zammad passed visitor queue, agent acceptance, two-way Bengali text, native acknowledgements/history, visitor reconnect and close/offline. The synthetic browser verified agent controls and responsive message discovery. Production website installation, identity/consent, attachments, ticket transcript linking and live browser recovery remain open; see LIVE_CHAT.md. No social-media account is connected by this implementation.

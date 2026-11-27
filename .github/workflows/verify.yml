@@ -30,7 +30,7 @@ jobs:
       - run: python scripts/smoke_bridge.py
       - name: Qualify real Zammad integration
         if: matrix.python == '3.13'
-        run: python scripts/test_native.py
+        run: python scripts/test_native.py --with-chat
       - name: Validate HTTPS edge
         run: >-
           docker run --rm --network none

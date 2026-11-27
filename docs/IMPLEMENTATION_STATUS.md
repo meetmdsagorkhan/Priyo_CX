@@ -1,6 +1,12 @@
-# Implementation status — 26 November 2026
+# Implementation status — 27 November 2026
 
 Priyo CX is being built for Priyo's own internal support operation. This is not a completed catalogue or a production acceptance certificate. The 568 original requirements remain preserved in REQUIREMENTS.json; its generated entries deliberately remain unverified until individual acceptance is recorded.
+
+## Live chat and scanner follow-up — 27 November 2026
+
+Tickets now includes a native WebSocket live-chat view with explicit availability, accept-next, active history, public text replies, acknowledgement/unknown states, no replay, close confirmation and phone layouts. Synthetic browser interactions and frontend tests pass. Actual disposable native agent/visitor exchange passed cookie authentication, queue/acceptance, Bengali messages both ways, acknowledgement/history, visitor reconnect and close/offline after recovering from a power cut; this channel is not production accepted. See LIVE_CHAT.md.
+
+Actual pinned ClamAV checks and a disposable native private-attachment round trip with the real daemon passed. An opt-in private scanner profile is configured. Production updater freshness/monitoring, retention/quarantine, provider-ingress scanning and full-channel acceptance remain open.
 
 ## Working extension workflows
 
@@ -23,7 +29,7 @@ All six provide persisted records, scoped queues, search/filter/pagination, role
 | --- | --- | --- |
 | Tickets | Permission-scoped native queues, recent-update sorting, search, split/table reading, conversation text and native-authorized, scan-gated attachment downloads, status/priority/department/owner changes, high-priority and unassigned views matching report definitions | Full native field/transition coverage, collision warnings, robust optimistic locking, bulk operations, complete live channel parity |
 | Ticket creation | Existing-customer lookup, writable department selection, priority, private first note with scan-gated attachments or recorded incoming call; native ticket creation; durable UUID reservation and atomic dispatch; duplicate replay returns existing case; interrupted creation is not automatically retried; private result lookup | New customer creation, outbound email creation, attachments on customer-visible first entries and catalogue-specific creation policies |
-| Composer | Distinct private-note/configured-email modes, per-user/case drafts and visibility saved in the tab, native CSRF, bounded scan-gated uploads on existing tickets, duplicate-submit prevention, explicit unknown outcome, private saved-result lookup, 60-second response/body deadline with no automatic retry | Real clamd/Zammad qualification, full channel/media dispatch, provider delivery/read reconciliation, browser interruption qualification across real network failures |
+| Composer | Distinct private-note/configured-email modes, per-user/case drafts and visibility saved in the tab, native CSRF, bounded scan-gated uploads on existing tickets, duplicate-submit prevention, explicit unknown outcome, private saved-result lookup, 60-second response/body deadline with no automatic retry | Production scanner updates/retention, full channel/media dispatch, provider delivery/read reconciliation, browser interruption qualification across real network failures |
 | Customers | Native customer directory search and in-app support history | Customer/profile editing, full organization timeline and import reconciliation |
 | Knowledge | Scoped native article assets/body reading, multilingual category association, safe text rendering, search and copying; real editor/reader/draft/revocation qualification | Authoring/publishing governance, real multilingual native qualification, attachments and related-article features |
 | Reports | Current native open/unassigned/high-priority/closed counts with matching view links; overlapping/sequential read limitations disclosed | Historical trends, SLA/productivity/resolution metrics, exports and full catalogue analytics |

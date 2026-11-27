@@ -19,7 +19,9 @@ def die(message):
 
 
 def compose(arguments, env_file=ENV, **kwargs):
-    command = ['docker', 'compose', '--project-directory', str(ROOT), '--env-file', str(env_file), '-f', str(ROOT / 'deploy/upstream/compose.yml'), '-f', str(ROOT / 'deploy/compose.priyo.yml'), *arguments]
+    config = dict(line.split('=', 1) for line in Path(env_file).read_text().splitlines() if line and not line.startswith('#') and '=' in line) if Path(env_file).exists() else {}
+    profiles = ['--profile', 'attachment-scan'] if config.get('BRIDGE_CLAMD_HOST') == 'priyo-clamd' else []
+    command = ['docker', 'compose', *profiles, '--project-directory', str(ROOT), '--env-file', str(env_file), '-f', str(ROOT / 'deploy/upstream/compose.yml'), '-f', str(ROOT / 'deploy/compose.priyo.yml'), *arguments]
     return subprocess.run(command, cwd=ROOT, check=True, **kwargs)
 
 

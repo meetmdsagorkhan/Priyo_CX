@@ -141,3 +141,18 @@ def test_deployment_image_references_match_recorded_manifest_digests():
     for key, image in {'VERSION': 'zammad', 'ELASTICSEARCH_VERSION': 'elasticsearch', 'POSTGRES_VERSION': 'postgresql', 'REDIS_VERSION': 'redis', 'MEMCACHE_VERSION': 'memcached'}.items():
         assert env[key].endswith('@' + images[image]['digest'])
     assert images['python']['locked'] in (ROOT / 'services/bridge/Dockerfile').read_text()
+
+
+def test_private_scanner_profile_retains_limits_without_publishing_socket(tmp_path):
+    if not __import__('shutil').which('docker'):
+        pytest.skip('Docker unavailable.')
+    env = tmp_path / 'scanner.env'
+    env.write_text((ROOT / '.env.example').read_text().replace('GENERATE_WITH_PRIYO_INIT', 'testonly' * 8).replace('BRIDGE_CLAMD_HOST=', 'BRIDGE_CLAMD_HOST=priyo-clamd'))
+    command = ['docker', 'compose', '--profile', 'attachment-scan', '--project-directory', str(ROOT), '--env-file', str(env), '-f', str(ROOT / 'deploy/upstream/compose.yml'), '-f', str(ROOT / 'deploy/compose.priyo.yml'), 'config', '--format', 'json']
+    config = json.loads(subprocess.run(command, capture_output=True, text=True, check=True).stdout)
+    scanner = config['services']['priyo-clamd']
+    assert not scanner.get('ports')
+    assert scanner['environment']['CLAMD_CONF_AlertExceedsMax'] == 'yes'
+    assert scanner['environment']['CLAMD_CONF_StreamMaxLength'] == '25M'
+    assert config['services']['priyo-bridge']['environment']['BRIDGE_CLAMD_HOST'] == 'priyo-clamd'
+    assert scanner['image'] == json.loads((ROOT / 'deploy/images.lock.json').read_text())['images']['clamav']['locked']

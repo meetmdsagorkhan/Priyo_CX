@@ -54,6 +54,15 @@ def checked(user,id,write=False):
     ticket=user.ticket(id);user.group(ticket['group_id'],write);return ticket
 
 
+@router.get('/live-chat')
+def live_chat_options(user=Depends(identity)):
+    if 'chat.agent' not in user.permissions:
+        raise HTTPException(403, 'Your account needs native chat agent permission to use live chat.')
+    native = result(user.client.get('/api/v1/signshow'))
+    config = native.get('config', {}) if isinstance(native, dict) else {}
+    return {'enabled': config.get('chat') is True, 'websocket_path': '/ws'}
+
+
 @router.get('/tickets')
 def tickets(q:str=Query(default='',max_length=200),view:Literal['open','mine','unassigned','high_priority','closed','all']='open',page:int=Query(default=1,ge=1,le=10000),customer_id:int|None=Query(default=None,ge=1),group_id:int|None=Query(default=None,ge=1),user=Depends(identity)):
     # Native search owns authorization, ranking and server-side pagination.
