@@ -3,26 +3,34 @@ from uuid import uuid4
 import httpx
 import pytest
 from sqlalchemy import select
-from priyo_bridge.db import NativeAction, WorkspaceRecord, SchemaRevision
+from priyo_bridge.db import CustomerCreation, NativeAction, WorkspaceRecord, SchemaRevision
 from priyo_bridge.migrate import migrate
 
 
 @pytest.fixture
 def desk(system):
     client,config,engine,sessions=system
-    state={'chat_permission':False,'chat_enabled':True,'invalid_write':False,'created':[],'searches':[],'posts':[],'writes':[],'deny':False,'timeout':False,'email':True,'knowledge_status':200,'knowledge_assets':{},'knowledge_contents':{},'knowledge_requests':[],'counts':{'open':5,'unassigned':2,'high_priority':1,'closed':8}}
+    state={'customer_posts':[], 'customer_roles':[{'id':3,'active':True,'default_at_signup':True,'permissions':['ticket.customer','user_preferences']}], 'customer_reject':False, 'chat_permission':False,'chat_enabled':True,'invalid_write':False,'created':[],'searches':[],'posts':[],'writes':[],'deny':False,'timeout':False,'email':True,'knowledge_status':200,'knowledge_assets':{},'knowledge_contents':{},'knowledge_requests':[],'counts':{'open':5,'unassigned':2,'high_priority':1,'closed':8}}
     ticket={'id':101,'number':'100101','title':'Synthetic case','group_id':1,'owner_id':7,'customer_id':30,'state_id':2,'priority_id':2,'state':'open','priority':'2 normal','customer':'Customer','owner':'Agent','updated_at':'2026-11-25T14:00:00Z','created_at':'2026-11-25T13:00:00Z'}
     articles=[{'id':1,'ticket_id':101,'sender':'Customer','type':'email','internal':False,'body':'<p>Hello</p><script>steal()</script><img onerror="bad()">','content_type':'text/html','attachments':[{'id':30,'filename':'sample.txt','size':5}]}]
     def handler(request):
         cookie=request.headers.get('cookie','');uid=next((n for n in (3,7,8,9) if f'desk_user={n}' in cookie),None)
         if uid is None:return httpx.Response(401)
         path=request.url.path
+        if path=='/api/v1/roles':return httpx.Response(200,json=state['customer_roles'])
+        if path=='/api/v1/users/301':return httpx.Response(403) if state['deny'] else httpx.Response(200,json={'id':301,'firstname':'নমুনা','lastname':'Customer','email':'new@example.invalid','role_ids':[3]})
         if path=='/api/v1/signshow':return httpx.Response(200,json={'config':{'chat':state['chat_enabled']}})
         if path=='/api/v1/users/me':return httpx.Response(200,headers={'CSRF-TOKEN':'native-session-csrf'},json={'id':uid,'active':True,'firstname':'Test','role_ids':[3 if uid==9 else 1 if uid==3 else 2],'group_ids':{'1':['read' if uid==8 else 'full']}})
         if path.startswith('/api/v1/roles/'):return httpx.Response(200,json={'active':True,'permissions':['ticket.customer'] if uid==9 else ['ticket.agent','admin']+(['chat.agent'] if state['chat_permission'] else []) if uid==3 else ['ticket.agent']+(['chat.agent'] if state['chat_permission'] else [])})
         if request.method in ('POST','PUT'):
             assert request.headers.get('x-csrf-token')=='native-session-csrf'
             data=json.loads(request.content)
+            if path=='/api/v1/users':
+                state['customer_posts'].append(data)
+                if state['timeout']:raise httpx.ReadTimeout('Synthetic customer timeout',request=request)
+                if state['customer_reject']:return httpx.Response(422,json={'error':'Rejected'})
+                if state['invalid_write']:return httpx.Response(201,json=[])
+                return httpx.Response(201,json={**data,'id':301})
             if path=='/api/v1/knowledge_bases/init':
                 state['knowledge_requests'].append(data)
                 return httpx.Response(state['knowledge_status'],json=state['knowledge_contents'] if data.get('answer_translation_content_ids') else state['knowledge_assets'])
@@ -134,7 +142,7 @@ def test_revision_three_preserves_workspace_records(desk):
     NativeAction.__table__.drop(engine);migrate(engine)
     with sessions() as db:
         assert db.get(WorkspaceRecord,'preserved').data['title']=='Preserve me'
-        assert list(db.scalars(select(SchemaRevision.version)))==[3]
+        assert list(db.scalars(select(SchemaRevision.version)))==[4]
         assert db.get(NativeAction,'unused') is None
 
 
@@ -429,3 +437,91 @@ def test_chat_options_require_explicit_native_chat_permission(desk):
     assert client.get('/cx/desk/live-chat').json()['enabled'] is False
     client.cookies.set('desk_user','9')
     assert client.get('/cx/desk/live-chat').status_code==403
+
+
+
+def customer_payload():
+    return {'request_id':str(uuid4()),'firstname':'নমুনা','lastname':'Customer','email':'new@example.invalid','phone':'+880 1700 000000'}
+
+
+def test_customer_creation_has_one_native_write_and_private_receipt(desk):
+    c,h,state,as_user,sessions,_=desk
+    payload=customer_payload()
+    assert c.post('/cx/desk/customers',json=payload).status_code==403
+    first=c.post('/cx/desk/customers',json=payload,headers=h)
+    assert first.status_code==200,first.text
+    assert first.json()['customer']['id']==301
+    assert c.post('/cx/desk/customers',json=payload,headers=h).json()['duplicate'] is True
+    assert len(state['customer_posts'])==1
+    written=state['customer_posts'][0]
+    assert written['role_ids']==[3] and written['active'] is True
+    assert not {'invite','password','group_ids','organization_id'}.intersection(written)
+    assert c.get('/cx/desk/customer-requests/'+payload['request_id']).json()['customer']['id']==301
+    with sessions() as db:
+        receipt=db.get(CustomerCreation,payload['request_id'])
+        assert receipt.status=='posted' and receipt.customer_id==301
+        assert payload['email'] not in str(receipt.__dict__) and payload['phone'] not in str(receipt.__dict__)
+    as_user(7)
+    assert c.get('/cx/desk/customer-requests/'+payload['request_id']).status_code==404
+    assert c.post('/cx/desk/customers',json=payload,headers=h).status_code==409
+
+
+@pytest.mark.parametrize('actor',[8,9])
+def test_customer_intake_denies_readonly_and_customer_accounts(desk,actor):
+    c,h,state,as_user,*_=desk;as_user(actor)
+    assert c.post('/cx/desk/customers',json=customer_payload(),headers=h).status_code==403
+    assert not state['customer_posts']
+
+
+@pytest.mark.parametrize('extra',[{'role_ids':[1]},{'password':'not-accepted'},{'invite':True},{'organization_id':1},{'email':'bad email'},{'firstname':'bad\nname'}])
+def test_customer_intake_rejects_extra_privileges_and_invalid_contact(desk,extra):
+    c,h,state,*_=desk
+    assert c.post('/cx/desk/customers',json={**customer_payload(),**extra},headers=h).status_code==422
+    assert not state['customer_posts']
+
+
+@pytest.mark.parametrize('mode',['timeout','invalid_write','customer_reject'])
+def test_customer_creation_never_replays_unconfirmed_write(desk,mode):
+    c,h,state,*_=desk;state[mode]=True;payload=customer_payload()
+    assert c.post('/cx/desk/customers',json=payload,headers=h).status_code==409
+    assert c.post('/cx/desk/customers',json=payload,headers=h).status_code==409
+    assert len(state['customer_posts'])==1
+    saved=c.get('/cx/desk/customer-requests/'+payload['request_id']).json()
+    assert saved['status']==('rejected' if mode=='customer_reject' else 'unknown') and saved['customer'] is None
+
+
+def test_customer_creation_role_and_live_read_guards(desk):
+    c,h,state,_,sessions,_=desk;payload=customer_payload()
+    state['customer_roles'][0]['permissions'].append('admin')
+    assert c.post('/cx/desk/customers',json=payload,headers=h).status_code==409
+    assert not state['customer_posts']
+    with sessions() as db:assert db.get(CustomerCreation,payload['request_id']) is None
+    state['customer_roles'][0]['permissions'].remove('admin')
+    assert c.post('/cx/desk/customers',json=payload,headers=h).status_code==200
+    state['deny']=True
+    assert c.get('/cx/desk/customer-requests/'+payload['request_id']).status_code==403
+    assert c.post('/cx/desk/customers',json={**payload,'firstname':'Changed'},headers=h).status_code==409
+
+
+def test_revision_four_preserves_native_receipts_and_customer_migration(desk):
+    c,h,state,_,sessions,engine=desk
+    with sessions.begin() as db:
+        db.add(NativeAction(id='preserved-native',actor_id=3,ticket_id=101,fingerprint='x'*64,status='posted',article_id=4))
+        db.query(SchemaRevision).delete();db.add(SchemaRevision(version=3))
+    CustomerCreation.__table__.drop(engine);migrate(engine);migrate(engine)
+    with sessions() as db:
+        assert db.get(NativeAction,'preserved-native').article_id==4
+        assert list(db.scalars(select(SchemaRevision.version)))==[4]
+        assert db.get(CustomerCreation,'missing') is None
+
+
+def test_postgres_simultaneous_customer_creation_dispatches_once(desk):
+    c,h,state,_,sessions,engine=desk
+    if engine.dialect.name!='postgresql':pytest.skip('PostgreSQL concurrency qualification.')
+    from concurrent.futures import ThreadPoolExecutor
+    payload=customer_payload()
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        replies=list(pool.map(lambda _:c.post('/cx/desk/customers',json=payload,headers=h),range(3)))
+    assert all(r.status_code in (200,409) for r in replies)
+    assert len(state['customer_posts'])==1
+    assert c.post('/cx/desk/customers',json=payload,headers=h).json()['duplicate'] is True

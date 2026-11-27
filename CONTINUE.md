@@ -1,6 +1,6 @@
 # Resume Priyo CX from this checkpoint
 
-Checkpoint date: 27 November 2026, Asia/Dhaka. Development version: **0.3.0**. Database schema: **3**. This is work in progress, not a completed catalogue or production release.
+Checkpoint date: 27 November 2026, Asia/Dhaka. Development version: **0.3.0**. Database schema: **4**. This is work in progress, not a completed catalogue or production release.
 
 Conversation decisions and a fresh-chat resume prompt are saved in [docs/CONVERSATION_CHECKPOINT.md](docs/CONVERSATION_CHECKPOINT.md).
 
@@ -47,6 +47,12 @@ The private repository is **https://github.com/meetmdsagorkhan/Priyo_CX** (verif
 - Real disposable Zammad 7.3.0 passed setup/session/bootstrap/incident/signed-event/worker paths plus private note, ticket creation/replay, recorded incoming call, receipt recovery, priority/report counts and populated English knowledge editor/reader/public/internal/draft/revocation checks. Real multilingual qualification remains open.
 - Synthetic browser checks passed new-ticket creation and draft reload, email/private visibility persistence, knowledge reading/back, report-to-queue filters, customer history, phone conversation and keyboard-protected navigation/customer overlays. No live channel delivery or browser network-interruption qualification is claimed.
 - Final packaged-image result is recorded in docs/VERIFICATION.md. Rebuild whenever source changes afterward. Test warning: upstream Starlette recommends httpx2; runtime behavior is unaffected by this observed development warning.
+
+## Active user steering — modern workspace and full Zoho Desk benchmark
+
+The user interrupted customer-intake UI qualification on 27 November and requested all capabilities of Zoho Desk’s highest subscription plus a modern interface/color system based on competitor research. Preserve all original requirements and architecture. The current DESIGN.md is no longer the desired final visual direction; do not keep polishing the rejected world. Read docs/MODERN_WORKSPACE_RESEARCH.md and .impeccable/surfaces/modern-workspace.md before redesign. A design direction must be made concrete for review before replacement.
+
+Customer intake source is implemented with schema 4: ordinary native agent creates a customer-only contact, per-actor receipt, duplicate protection, explicit uncertain recovery, no direct invitation/password/organization input. Current checks: 101 local passed/6 skipped, 92 pinned PostgreSQL passed, frontend build passed, packaged smoke passed; complete disposable native --with-chat passed including ordinary-agent customer creation/duplicate/private receipt and prior ticket/chat checks. Scoped cleanup confirmed. Synthetic directory creation passed; inline-ticket browser submission, customer response-interruption recovery and visual finish review remain unfinished. Current customer UI is provisional pending the requested redesign. Run the explicit migration before updating a persistent environment.
 
 ## Immediate next work, in order
 

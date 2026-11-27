@@ -1,5 +1,13 @@
 # Work log
 
+## 27 November 2026 — customer intake and design steering
+
+Continued beyond published scanner checkpoint 2b4d2a0. Added native customer intake with actor-private CustomerCreation receipts, atomic dispatch claim, no replay after ambiguous/malformed/rejected results, current native read access on saved-result lookup, writable-department guard and customer-only default-role verification. Browser accepts contact fields only; passwords/invitations/privileged role/group/organization fields are rejected. Additive schema revision 4 preserves prior native receipts and workspace/events. Added provisional inline intake to Customers and New ticket. Synthetic browser saved a Bengali contact into the directory. No inline-ticket/response-interruption browser or final visual approval is claimed.
+
+Observed 101 local passed/6 skipped; pinned PostgreSQL 92 passed including concurrent creation; frontend build and packaged smoke passed. Complete disposable Zammad --with-chat passed ordinary-agent customer creation/customer-only role/duplicate/private receipt plus prior native ticket/attachment/knowledge/chat checks; own project cleanup confirmed. Fixture scanner for this run; earlier actual scanner evidence is separate.
+
+User then requested every highest-tier Zoho Desk software capability and a modern redesign, rejecting the incumbent dated-looking interface/colors. Preserved work and paused old-world styling. Research and design-direction preparation continue; original 34 modules/568 IDs, native foundation and private/public boundaries remain intact. DESIGN.md has not been replaced without a concrete reviewed direction.
+
 ## 27 November 2026 — continuous scanner freshness
 
 Published the live-chat/scanner checkpoint as 2875e2b on private main, verified its Git tree locally, and independently cloned the portable bundle. Continued implementation: every production workspace scan now queries the loaded database VERSION and rejects missing, malformed, unframed, over-seven-day or more-than-five-minute future timestamps before transmitting file bytes. Bundled scanner explicitly uses UTC; external scanners must use UTC as documented. A running daemon/updater is not a freshness verdict.

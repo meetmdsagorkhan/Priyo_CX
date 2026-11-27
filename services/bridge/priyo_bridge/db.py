@@ -94,3 +94,14 @@ class NativeAction(Base):
     status: Mapped[str] = mapped_column(String(20), default='pending')
     article_id: Mapped[int | None]
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class CustomerCreation(Base):
+    """Actor-private receipt; contact details remain exclusively native."""
+    __tablename__ = 'customer_creations'
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    actor_id: Mapped[int] = mapped_column(index=True)
+    fingerprint: Mapped[str] = mapped_column(String(64))
+    status: Mapped[str] = mapped_column(String(20), default='pending')
+    customer_id: Mapped[int | None]
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

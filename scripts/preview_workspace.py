@@ -29,6 +29,7 @@ GROUPS=[{'id':1,'name':'Customer support','active':True},{'id':2,'name':'Special
 native=FastAPI(docs_url=None,redoc_url=None)
 
 CUSTOMERS={30:('Amina Begum','amina@example.invalid'),31:('Nabil Hassan','nabil@example.invalid'),32:('Farhan Ahmed','farhan@example.invalid'),33:('Nusrat Jahan','nusrat@example.invalid'),34:('Arif Rahman','arif@example.invalid'),35:('Jannat Islam','jannat@example.invalid')}
+PREVIEW_CUSTOMER_DETAILS={}
 PREVIEW_TICKETS=[]
 PREVIEW_MESSAGES={}
 for i,(title,channel,state,owner,priority) in enumerate([
@@ -62,13 +63,16 @@ def scan_sample(content):
 @native.get('/api/v1/{path:path}')
 def native_api(path:str, request:Request):
     if request.cookies.get('priyo_preview')!='sample-supervisor':return JSONResponse({'error':'No sample session'},status_code=401)
+    if path=='roles':return [{'id':2,'active':True,'default_at_signup':True,'permissions':['ticket.customer','user_preferences']}]
     if path=='signshow':return {'config':{'chat':True}}
     if path=='users/me':return {'id':3,'active':True,'firstname':'Nadia','lastname':'Rahman','role_ids':[1], 'group_ids':{'1':['full'],'2':['full']}}
     if path.startswith('roles/'):return {'id':1,'active':True,'permissions':['ticket.agent','admin.role','chat.agent']}
     if path=='users/search' and request.query_params.get('permissions[]')=='ticket.customer':return [{'id':id,'active':True,'firstname':name.split()[0],'lastname':' '.join(name.split()[1:]),'email':email} for id,(name,email) in CUSTOMERS.items() if request.query_params.get('query','').lower() in (name+' '+email).lower()]
     if path=='users/search':return [{'id':id,'active':True,'role_ids':[1] if id in (3,4) else [2],'firstname':name.split()[0],'lastname':' '.join(name.split()[1:])} for id,name in PEOPLE.items() if request.query_params.get('query','').lower() in name.lower() and (not request.query_params.get('ids[]') or str(id)==request.query_params['ids[]']) and (request.query_params.get('permissions[]')!='admin.role' or id in (3,4))]
     if path.startswith('users/') and path.rsplit('/',1)[1].isdigit() and int(path.rsplit('/',1)[1]) in CUSTOMERS:
-        id=int(path.rsplit('/',1)[1]);name,email=CUSTOMERS[id];return {'id':id,'active':True,'firstname':name.split()[0],'lastname':' '.join(name.split()[1:]),'email':email,'phone':'+880 1XXX XXX XXX','created_at':'2026-05-14T08:00:00Z','organization_id':None}
+        id=int(path.rsplit('/',1)[1]);name,email=CUSTOMERS[id]
+        if id in PREVIEW_CUSTOMER_DETAILS:return PREVIEW_CUSTOMER_DETAILS[id]
+        return {'id':id,'active':True,'firstname':name.split()[0],'lastname':' '.join(name.split()[1:]),'email':email,'phone':'+880 1XXX XXX XXX','created_at':'2026-05-14T08:00:00Z','organization_id':None}
     if path.startswith('users/'):
         try:id=int(path.rsplit('/',1)[1])
         except ValueError:return JSONResponse({},status_code=404)
@@ -122,6 +126,17 @@ async def sample_knowledge(request:Request):
     assets['KnowledgeBaseAnswerTranslation']={str(i):{'id':i,'answer_id':i,'content_id':i,'title':titles[i-1],'kb_locale_id':1,'updated_at':'2026-11-25T08:00:00Z'} for i in range(1,4)}
     assets['KnowledgeBaseAnswerTranslationContent']={str(i):{'id':i,'body':bodies[i-1]} for i in data.get('answer_translation_content_ids',[]) if i in range(1,4)}
     return assets
+
+
+@native.post('/api/v1/users',status_code=201)
+async def sample_customer(request:Request):
+    if request.cookies.get('priyo_preview')!='sample-supervisor':return JSONResponse({},status_code=401)
+    data=await request.json()
+    if any(email.lower()==data['email'].lower() for _,email in CUSTOMERS.values()):return JSONResponse({'error':'Email already exists'},status_code=422)
+    id=max(CUSTOMERS)+1
+    CUSTOMERS[id]=(' '.join(filter(None,[data['firstname'],data['lastname']])),data['email'])
+    PREVIEW_CUSTOMER_DETAILS[id]={**data,'id':id,'created_at':utcnow().isoformat()}
+    return PREVIEW_CUSTOMER_DETAILS[id]
 
 
 @native.post('/api/v1/tickets',status_code=201)

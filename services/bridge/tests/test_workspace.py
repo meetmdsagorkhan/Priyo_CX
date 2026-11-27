@@ -226,7 +226,7 @@ def test_additive_revision_two_preserves_existing_events(system):
     migrate(engine);migrate(engine)
     with sessions() as db:
         assert db.get(InboxEvent,'migration-preserve').ticket_id == 101
-        assert list(db.scalars(select(SchemaRevision.version))) == [3]
+        assert list(db.scalars(select(SchemaRevision.version))) == [4]
         assert db.scalar(select(func.count()).select_from(WorkspaceRecord)) == 0
 
 

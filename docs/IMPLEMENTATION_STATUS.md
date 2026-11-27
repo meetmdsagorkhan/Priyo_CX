@@ -8,6 +8,10 @@ Tickets now includes a native WebSocket live-chat view with explicit availabilit
 
 Actual pinned ClamAV checks and a disposable native private-attachment round trip with the real daemon passed. An opt-in private scanner profile passed actual startup/clean/EICAR/unprivileged-process checks. Every workspace file request now rejects unconfirmed or stale loaded signatures before sending bytes. FreshClam downloads timed out on this connection; update/reload qualification and monitoring, retention/quarantine, provider-ingress scanning and full-channel acceptance remain open.
 
+## Customer intake — implemented, UI qualification unfinished
+
+Schema revision 4 adds actor-private customer creation receipts. Native ordinary-agent creation with customer-only roles, duplicates and receipt privacy passed; synthetic directory creation passed. Inline new-ticket usage, browser interruption recovery and visual finish review remain open. The user has requested a modern redesign of the current interface; current contact UI is provisional. Highest-tier Zoho Desk software feature parity is now an additional benchmark alongside all original requirements. See MODERN_WORKSPACE_RESEARCH.md.
+
 ## Working extension workflows
 
 The React/TypeScript workspace at `/priyo/workspace/` is now ticket-first, with Tickets, Customers, Knowledge, Operations and Reports in one shell. It adds six supporting workflow areas over Zammad's authoritative support records. Production uses the existing Zammad browser session and checks native roles, support-group rights and linked-ticket access on each request. There is no shared privileged token in the browser.
@@ -28,14 +32,14 @@ All six provide persisted records, scoped queues, search/filter/pagination, role
 | Area | Implemented behavior | Remaining scope |
 | --- | --- | --- |
 | Tickets | Permission-scoped native queues, recent-update sorting, search, split/table reading, conversation text and native-authorized, scan-gated attachment downloads, status/priority/department/owner changes, high-priority and unassigned views matching report definitions | Full native field/transition coverage, collision warnings, robust optimistic locking, bulk operations, complete live channel parity |
-| Ticket creation | Existing-customer lookup, writable department selection, priority, private first note with scan-gated attachments or recorded incoming call; native ticket creation; durable UUID reservation and atomic dispatch; duplicate replay returns existing case; interrupted creation is not automatically retried; private result lookup | New customer creation, outbound email creation, attachments on customer-visible first entries and catalogue-specific creation policies |
+| Ticket creation | Existing-customer lookup, provisional inline customer creation, writable department selection, priority, private first note with scan-gated attachments or recorded incoming call; native ticket creation; durable UUID reservation and atomic dispatch; duplicate replay returns existing case; interrupted creation is not automatically retried; private result lookup | Customer-intake UI/recovery qualification, outbound email creation, attachments on customer-visible first entries and catalogue-specific creation policies |
 | Composer | Distinct private-note/configured-email modes, per-user/case drafts and visibility saved in the tab, native CSRF, bounded scan-gated uploads on existing tickets, duplicate-submit prevention, explicit unknown outcome, private saved-result lookup, 60-second response/body deadline with no automatic retry | Production scanner updates/retention, full channel/media dispatch, provider delivery/read reconciliation, browser interruption qualification across real network failures |
 | Customers | Native customer directory search and in-app support history | Customer/profile editing, full organization timeline and import reconciliation |
 | Knowledge | Scoped native article assets/body reading, multilingual category association, safe text rendering, search and copying; real editor/reader/draft/revocation qualification | Authoring/publishing governance, real multilingual native qualification, attachments and related-article features |
 | Reports | Current native open/unassigned/high-priority/closed counts with matching view links; overlapping/sequential read limitations disclosed | Historical trends, SLA/productivity/resolution metrics, exports and full catalogue analytics |
 | Responsive navigation | Phone queue/conversation replacement, customer and ticket-view focus traps, Escape/return focus, persistent draft checks and readable metadata colors | Full device/browser/accessibility audit and assistive-technology qualification |
 
-Creation records a case without composing an outbound reply or placing a call; configured native ticket automations may still send notifications. Native content stays in Zammad. Extension receipts store actor, case ID (0 while a new case is unconfirmed), request fingerprint/status and article reference, never title/body/customer contact data. Schema revision remains 3; no existing data is discarded.
+Creation records a case without composing an outbound reply or placing a call; configured native ticket automations may still send notifications. Native content stays in Zammad. Extension receipts store actor, case ID (0 while a new case is unconfirmed), request fingerprint/status and article reference, never title/body/customer contact data. Schema revision is 4; no existing data is discarded.
 
 ## Local review
 

@@ -2,6 +2,12 @@
 
 Updated: 27 November 2026 (Asia/Dhaka). This records observed checks for the implemented foundation, agent desk and operations workflows, not acceptance of the complete product.
 
+## 27 November: customer intake (visual qualification interrupted by redesign request)
+
+101 local passed/6 skipped; 92 pinned PostgreSQL passed including simultaneous same-UUID customer dispatch; frontend production build and packaged smoke passed. Additive schema 4 preserves existing native receipts/events/workspace records. Actual disposable Zammad ordinary-agent customer creation, customer-only roles, duplicate receipt, actor-private lookup and all previous ticket/attachment/knowledge/chat checks passed; scoped cleanup confirmed. This native run used the fixture scanner.
+
+Synthetic browser saved one Bengali customer into the directory. Inline-ticket use, interrupted customer-response browser recovery and final UI review remain open. User requested a new modern visual direction during this check; old-world styling was paused. These checks do not qualify the incomplete catalogue or production channels.
+
 ## 27 November: loaded-signature freshness follow-up
 
 - **87 local tests passed, 5 skipped; 77 pinned PostgreSQL passed.** Focused scanner/provisioning check: 17 passed. No frontend source changed from the reviewed ten-test/build checkpoint.

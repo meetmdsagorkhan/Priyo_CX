@@ -1,0 +1,8 @@
+# Modern Priyo workspace — replacement direction pending
+Mode: Operate. User explicitly rejected the incumbent UI/palette and requested research against modern support products on 27 November 2026. This is a replacement world; keep functional scope/architecture and working source intact.
+THESIS: One support workspace lets agents scan work, read a conversation, understand customer context and choose a safe next action.
+OWN-WORLD: Pending a concrete direction decision; old DESIGN.md is incumbent evidence only. Candidate studies derive type, palette, density and one signature interaction from contemporary editorial, wayfinding and itinerary systems; familiar web navigation/controls remain.
+STORY: Select a scoped queue, identify a case, read its thread and customer context, then reply publicly or add a private note with a distinct composer state.
+FIRST VIEWPORT: Product navigation for Tickets/Customers/Knowledge/Operations/Reports; queue/filter controls; ticket list; selected synthetic conversation; collapsible customer/context panel; bottom composer. Responsive layouts prioritize queue or conversation instead of compressing every panel.
+FORM: seed:24c0fb2ba24b8a56, direction scope, Operate. Code-led; no approved comp. Three self-contained HTML direction sketches at 1440x900; synthetic/nonfunctional demonstration labelled. Replacement is not yet approved; no new production styling after the user's correction.
+FINISH: Resolve direction, inspect the selected quality reference, implement on real source, capture desktop/mobile/user viewport, one detector pass for that redesign and independent review. Current studies do not establish feature acceptance.

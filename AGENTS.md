@@ -16,7 +16,7 @@ Read `CONTINUE.md` first when starting or resuming work, including on another co
 - Private notes and outbound customer messages are distinct. Queued/accepted is not delivered. Ambiguous sends must not automatically retry.
 - Preserve AGPL and dependency notices and the exact extension source download in the production image.
 - Native Compose in `deploy/upstream/` is checksum tracked; modify the Priyo override instead of upstream files.
-- Explicit schema migration is mandatory; current revision is 3. Never delete data-bearing volumes to fix startup.
+- Explicit schema migration is mandatory; current revision is 4. Never delete data-bearing volumes to fix startup.
 - Local preview data is synthetic and resets on restart. Its fake native service is development-only.
 - Use disposable named projects for Docker integration tests. Never stop unrelated services. No production deployment or customer messaging is authorized by a local test.
 

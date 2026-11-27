@@ -122,12 +122,32 @@ def main():
                 queue=workspace.get('/cx/desk/tickets?view=all');assert queue.status_code==200 and any(r['id']==ticket['id'] for r in queue.json()['items']), 'Native queue search failed.'
                 context=workspace.get('/cx/desk/tickets/'+str(ticket['id']));assert context.status_code==200, 'Native conversation failed.'
                 from uuid import uuid4
+                # Qualify customer intake as an ordinary native agent, not only admin.
+                agent_user=native.request('POST','/api/v1/users',{'firstname':'Synthetic','lastname':'Intake Agent','email':'intake-agent@priyo-test.invalid','password':password,'role_ids':[roles['Agent']],'group_ids':{'1':['full']},'active':True})
+                with httpx.Client(base_url=base,timeout=45,trust_env=False,headers={'X-Browser-Fingerprint':'priyo-synthetic-intake-agent'}) as agent_http:
+                    signshow=agent_http.get('/api/v1/signshow')
+                    signed=agent_http.post('/api/v1/signin',headers={'X-CSRF-Token':signshow.headers['csrf-token']},json={'username':'intake-agent@priyo-test.invalid','password':password})
+                    assert signed.status_code==201,'Native intake agent login failed.'
+                    workspace.cookies.clear();workspace.cookies.update(dict(agent_http.cookies))
+                    contact={'request_id':str(uuid4()),'firstname':'নতুন','lastname':'Synthetic Contact','email':'intake-customer@priyo-test.invalid','phone':'+880 1700 000000'}
+                    intake=workspace.post('/cx/desk/customers',headers=headers,json=contact)
+                    assert intake.status_code==200,f'Native agent customer creation failed: {intake.status_code} {intake.text}'
+                    intake_customer=intake.json()['customer']
+                    repeated=workspace.post('/cx/desk/customers',headers=headers,json=contact)
+                    assert repeated.status_code==200 and repeated.json()['duplicate'] and repeated.json()['customer']['id']==intake_customer['id']
+                    saved=workspace.get('/cx/desk/customer-requests/'+contact['request_id'])
+                    assert saved.status_code==200 and saved.json()['customer']['id']==intake_customer['id']
+                    workspace.cookies.clear();workspace.cookies.update(dict(c.cookies))
+                    assert workspace.get('/cx/desk/customer-requests/'+contact['request_id']).status_code==404,'Customer receipt leaked to another actor.'
+                    native_contact=native.request('GET','/api/v1/users/'+str(intake_customer['id']))
+                    assert native_contact['role_ids']==[roles['Customer']],'Customer received unexpected native roles.'
+                print('PASS: ordinary native agent customer intake, customer-only role, duplicate receipt and actor-private recovery.',flush=True)
                 action={'request_id':str(uuid4()),'mode':'note','body':'Synthetic desk private note. No real customer data.'}
                 note=workspace.post('/cx/desk/tickets/'+str(ticket['id'])+'/messages',headers=headers,json=action);assert note.status_code==200, f'Native private note failed: {note.status_code}'
                 duplicate=workspace.post('/cx/desk/tickets/'+str(ticket['id'])+'/messages',headers=headers,json=action);assert duplicate.status_code==200 and duplicate.json()['duplicate']
                 context=workspace.get('/cx/desk/tickets/'+str(ticket['id'])).json();assert any(r['id']==note.json()['article_id'] and r['internal'] for r in context['messages'])
                 changed=workspace.put('/cx/desk/tickets/'+str(ticket['id']),headers=headers,json={'updated_at':context['ticket']['updated_at'],'priority_id':3});assert changed.status_code==200, f'Native priority update failed: {changed.status_code}'
-                new_case={'request_id':str(uuid4()),'title':'Synthetic desk-created case','body':'Private initial case context.','group_id':1,'customer_id':customer['id'],'kind':'note','priority_id':2,'attachments':[attachment]}
+                new_case={'request_id':str(uuid4()),'title':'Synthetic desk-created case','body':'Private initial case context.','group_id':1,'customer_id':intake_customer['id'],'kind':'note','priority_id':2,'attachments':[attachment]}
                 created_case=workspace.post('/cx/desk/tickets',headers=headers,json=new_case)
                 assert created_case.status_code==200, f'Native dashboard ticket creation failed: {created_case.status_code}'
                 duplicate_case=workspace.post('/cx/desk/tickets',headers=headers,json=new_case)
