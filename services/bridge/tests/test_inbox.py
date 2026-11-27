@@ -660,3 +660,15 @@ def test_knowledge_insertion_filters_public_audience_and_guards_case_access(desk
 def test_knowledge_insertion_never_treats_uncertain_publication_as_public(stamp):
     from priyo_bridge.knowledge_insert import effective_visibility
     assert effective_visibility({'published_at':stamp})!='public'
+
+
+def test_pending_queue_is_distinct_from_open_and_closed(desk):
+    c,h,state,*_=desk
+    expected={'open':'(state_type:new OR state_type:open)',
+              'pending':'(state_type:"pending reminder" OR state_type:"pending action")',
+              'closed':'state_type:closed'}
+    for view,query in expected.items():
+        assert c.get('/cx/desk/tickets?view='+view).status_code==200
+        assert state['searches'][-1]['query']==query
+    assert c.get('/cx/desk/reports').status_code==200
+    assert any(r['query']==expected['open'] and r.get('only_total_count')=='true' for r in state['searches'])

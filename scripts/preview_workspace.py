@@ -111,6 +111,7 @@ def native_api(path:str, request:Request):
     if path in ('tickets','tickets/search'):
         query=request.query_params.get('query','');rows=PREVIEW_TICKETS[:]
         if 'state_type:closed' in query:rows=[r for r in rows if r['state']=='closed']
+        elif 'state_type:' in query and 'state_type:open' not in query:rows=[r for r in rows if r['state'] in ('pending reminder','pending action')]
         elif 'state_type:' in query:rows=[r for r in rows if r['state']!='closed' and ('pending reminder' in query or r['state']!='pending reminder')]
         import re
         match=re.search(r'owner_id:(\d+)',query)

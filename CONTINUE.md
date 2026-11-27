@@ -163,3 +163,9 @@ On the original laptop Docker build DNS needed `--network=host` **at build time 
 No `.env`, real credentials, customer databases, backups, node_modules, venv, Docker volumes or browser sessions are part of the checkpoint. Recreate local environments; supply production secrets separately when production onboarding is authorized.
 
 Assignment follow-through: final image **adbbf6dfdae0** passed packaged smoke. Local preview restarted from the latest source and readiness returned200. Disposable native run completed and removed only its exact project/volumes; unrelated services retained.
+
+### 28 November — Open / Pending / Closed queues
+
+User requested replacing the queue's Mine tab with Pending. Added a real pending view for both native pending reminder and pending action; Open now selects new/open only and the open report query/label matches. Shared ticket navigation includes Pending, while My open tickets remains an owner-filtered sidebar view. Synthetic native search now distinguishes pending correctly. Browser confirmed open4/pending1/closed1 sample queues and selected tab.119 local passed/6 skips,108 pinned PostgreSQL passed, production build passed. Native/provider requalification is not claimed for this filter change. Customer-facing portal/help-center/chat and ticket tracking remain in scope; current custom build focuses primarily on agent workflows and the full portal is unfinished.
+
+Queue-filter package: final image61247b4d5c52 built and passed packaged smoke; no live/native provider qualification was performed for this filter-only change.

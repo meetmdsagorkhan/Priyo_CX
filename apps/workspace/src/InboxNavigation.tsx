@@ -1,9 +1,10 @@
 import type {Ref} from 'react'
-import {Inbox,UserRound,Users,Archive,List,AlertTriangle,MessageCircle,X} from 'lucide-react'
+import {Inbox,UserRound,Users,Archive,List,AlertTriangle,MessageCircle,Clock,X} from 'lucide-react'
 import type {User,Group} from './types'
-export type TicketView='open'|'mine'|'unassigned'|'high_priority'|'closed'|'all'
+export type TicketView='open'|'pending'|'mine'|'unassigned'|'high_priority'|'closed'|'all'
 const views=[
  {key:'open',name:'All open tickets',icon:Inbox},
+ {key:'pending',name:'Pending tickets',icon:Clock},
  {key:'mine',name:'My open tickets',icon:UserRound},
  {key:'unassigned',name:'Unassigned',icon:Users},
  {key:'high_priority',name:'High priority',icon:AlertTriangle},

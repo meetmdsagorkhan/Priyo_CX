@@ -65,11 +65,12 @@ def live_chat_options(user=Depends(identity)):
 
 
 @router.get('/tickets')
-def tickets(q:str=Query(default='',max_length=200),view:Literal['open','mine','unassigned','high_priority','closed','all']='open',page:int=Query(default=1,ge=1,le=10000),customer_id:int|None=Query(default=None,ge=1),group_id:int|None=Query(default=None,ge=1),user=Depends(identity)):
+def tickets(q:str=Query(default='',max_length=200),view:Literal['open','pending','mine','unassigned','high_priority','closed','all']='open',page:int=Query(default=1,ge=1,le=10000),customer_id:int|None=Query(default=None,ge=1),group_id:int|None=Query(default=None,ge=1),user=Depends(identity)):
     # Native search owns authorization, ranking and server-side pagination.
     clauses=[]
     if view=='closed':clauses.append('state_type:closed')
-    elif view in ('unassigned','high_priority'):clauses.append('(state_type:new OR state_type:open)')
+    elif view=='pending':clauses.append('(state_type:"pending reminder" OR state_type:"pending action")')
+    elif view in ('open','unassigned','high_priority'):clauses.append('(state_type:new OR state_type:open)')
     elif view!='all':clauses.append('(state_type:new OR state_type:open OR state_type:"pending reminder" OR state_type:"pending action")')
     if view=='mine':clauses.append(f'owner_id:{user.id}')
     if view=='unassigned':clauses.append('owner_id:1')
@@ -313,7 +314,7 @@ def customers(q:str=Query(min_length=2,max_length=100),page:int=Query(default=1,
 
 @router.get('/reports')
 def reports(user=Depends(identity)):
-    queries={'open':'(state_type:new OR state_type:open OR state_type:"pending reminder" OR state_type:"pending action")','unassigned':'(state_type:new OR state_type:open) AND owner_id:1','high_priority':'(state_type:new OR state_type:open) AND priority_id:3','closed':'state_type:closed'}
+    queries={'open':'(state_type:new OR state_type:open)','unassigned':'(state_type:new OR state_type:open) AND owner_id:1','high_priority':'(state_type:new OR state_type:open) AND priority_id:3','closed':'state_type:closed'}
     counts={}
     for name,query in queries.items():
         data=result(user.client.get('/api/v1/tickets/search',params={'query':query,'only_total_count':'true'}))
