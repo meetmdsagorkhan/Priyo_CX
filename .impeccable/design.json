@@ -1,438 +1,222 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-11-25T21:01:55.328279+00:00",
+  "generatedAt": "2026-11-27T00:00:00+06:00",
   "title": "Design System: Priyo CX",
   "extensions": {
+    "provenance": {
+      "authority": "User-approved static reference",
+      "approvedAt": "2026-11-27",
+      "reference": ".impeccable/mocks/decision/reference-inbox.html",
+      "mode": "approved implementation target",
+      "implementationTruth": "Documentation and snippets specify the approved target. They do not prove application adoption, accessibility qualification or live feature behavior.",
+      "extensions": "Accessible text/control states, responsive disclosure and cross-module patterns extend the desktop reference."
+    },
     "colorMeta": {
+      "rail": {
+        "role": "primary",
+        "displayName": "Evergreen rail"
+      },
       "primary": {
         "role": "primary",
-        "displayName": "Desk Blue",
-        "tonalRamp": [
-          "oklch(15% 0.0359 260.2)",
-          "oklch(26% 0.0718 260.2)",
-          "oklch(38% 0.1347 260.2)",
-          "oklch(49% 0.1796 260.2)",
-          "oklch(61% 0.1796 260.2)",
-          "oklch(72% 0.1437 260.2)",
-          "oklch(84% 0.0808 260.2)",
-          "oklch(95% 0.0180 260.2)"
-        ]
+        "displayName": "Evergreen action"
       },
-      "action-fill": {
-        "role": "primary",
-        "displayName": "Action Blue",
-        "tonalRamp": [
-          "oklch(15% 0.0343 259.7)",
-          "oklch(26% 0.0687 259.7)",
-          "oklch(38% 0.1288 259.7)",
-          "oklch(49% 0.1717 259.7)",
-          "oklch(61% 0.1717 259.7)",
-          "oklch(72% 0.1374 259.7)",
-          "oklch(84% 0.0773 259.7)",
-          "oklch(95% 0.0172 259.7)"
-        ]
-      },
-      "action-hover": {
-        "role": "primary",
-        "displayName": "Action Blue Hover",
-        "tonalRamp": [
-          "oklch(15% 0.0297 259.5)",
-          "oklch(26% 0.0595 259.5)",
-          "oklch(38% 0.1115 259.5)",
-          "oklch(49% 0.1487 259.5)",
-          "oklch(61% 0.1487 259.5)",
-          "oklch(72% 0.1190 259.5)",
-          "oklch(84% 0.0669 259.5)",
-          "oklch(95% 0.0149 259.5)"
-        ]
-      },
-      "navigation": {
+      "canvas": {
         "role": "neutral",
-        "displayName": "Utility Navy",
-        "tonalRamp": [
-          "oklch(15% 0.0103 258.7)",
-          "oklch(26% 0.0206 258.7)",
-          "oklch(38% 0.0386 258.7)",
-          "oklch(49% 0.0515 258.7)",
-          "oklch(61% 0.0515 258.7)",
-          "oklch(72% 0.0412 258.7)",
-          "oklch(84% 0.0232 258.7)",
-          "oklch(95% 0.0052 258.7)"
-        ]
+        "displayName": "Quiet working canvas"
       },
-      "navigation-active": {
+      "selected": {
         "role": "neutral",
-        "displayName": "Selected Utility Navy",
-        "tonalRamp": [
-          "oklch(15% 0.0140 257.8)",
-          "oklch(26% 0.0281 257.8)",
-          "oklch(38% 0.0526 257.8)",
-          "oklch(49% 0.0702 257.8)",
-          "oklch(61% 0.0702 257.8)",
-          "oklch(72% 0.0561 257.8)",
-          "oklch(84% 0.0316 257.8)",
-          "oklch(95% 0.0070 257.8)"
-        ]
-      },
-      "navigation-text": {
-        "role": "neutral",
-        "displayName": "Rail Text",
-        "tonalRamp": [
-          "oklch(15% 0.0063 258.9)",
-          "oklch(26% 0.0126 258.9)",
-          "oklch(38% 0.0236 258.9)",
-          "oklch(49% 0.0315 258.9)",
-          "oklch(61% 0.0315 258.9)",
-          "oklch(72% 0.0252 258.9)",
-          "oklch(84% 0.0142 258.9)",
-          "oklch(95% 0.0031 258.9)"
-        ]
-      },
-      "surface": {
-        "role": "neutral",
-        "displayName": "Reading White",
-        "tonalRamp": [
-          "oklch(15% 0.0000 0.0)",
-          "oklch(26% 0.0000 0.0)",
-          "oklch(38% 0.0000 0.0)",
-          "oklch(49% 0.0000 0.0)",
-          "oklch(61% 0.0000 0.0)",
-          "oklch(72% 0.0000 0.0)",
-          "oklch(84% 0.0000 0.0)",
-          "oklch(95% 0.0000 0.0)"
-        ]
-      },
-      "navigation-surface": {
-        "role": "neutral",
-        "displayName": "Navigation Mist",
-        "tonalRamp": [
-          "oklch(15% 0.0009 258.3)",
-          "oklch(26% 0.0018 258.3)",
-          "oklch(38% 0.0034 258.3)",
-          "oklch(49% 0.0045 258.3)",
-          "oklch(61% 0.0045 258.3)",
-          "oklch(72% 0.0036 258.3)",
-          "oklch(84% 0.0020 258.3)",
-          "oklch(95% 0.0005 258.3)"
-        ]
-      },
-      "ink": {
-        "role": "neutral",
-        "displayName": "Desk Ink",
-        "tonalRamp": [
-          "oklch(15% 0.0083 259.8)",
-          "oklch(26% 0.0166 259.8)",
-          "oklch(38% 0.0312 259.8)",
-          "oklch(49% 0.0416 259.8)",
-          "oklch(61% 0.0416 259.8)",
-          "oklch(72% 0.0332 259.8)",
-          "oklch(84% 0.0187 259.8)",
-          "oklch(95% 0.0042 259.8)"
-        ]
-      },
-      "metadata": {
-        "role": "neutral",
-        "displayName": "Metadata Slate",
-        "tonalRamp": [
-          "oklch(15% 0.0092 255.4)",
-          "oklch(26% 0.0185 255.4)",
-          "oklch(38% 0.0347 255.4)",
-          "oklch(49% 0.0462 255.4)",
-          "oklch(61% 0.0462 255.4)",
-          "oklch(72% 0.0370 255.4)",
-          "oklch(84% 0.0208 255.4)",
-          "oklch(95% 0.0046 255.4)"
-        ]
-      },
-      "divider": {
-        "role": "neutral",
-        "displayName": "Cool Divider",
-        "tonalRamp": [
-          "oklch(15% 0.0018 258.3)",
-          "oklch(26% 0.0037 258.3)",
-          "oklch(38% 0.0069 258.3)",
-          "oklch(49% 0.0092 258.3)",
-          "oklch(61% 0.0092 258.3)",
-          "oklch(72% 0.0074 258.3)",
-          "oklch(84% 0.0041 258.3)",
-          "oklch(95% 0.0009 258.3)"
-        ]
-      },
-      "selected-row": {
-        "role": "neutral",
-        "displayName": "Queue Selection",
-        "tonalRamp": [
-          "oklch(15% 0.0033 259.4)",
-          "oklch(26% 0.0066 259.4)",
-          "oklch(38% 0.0124 259.4)",
-          "oklch(49% 0.0165 259.4)",
-          "oklch(61% 0.0165 259.4)",
-          "oklch(72% 0.0132 259.4)",
-          "oklch(84% 0.0074 259.4)",
-          "oklch(95% 0.0017 259.4)"
-        ]
-      },
-      "selected-view": {
-        "role": "neutral",
-        "displayName": "View Selection",
-        "tonalRamp": [
-          "oklch(15% 0.0038 263.0)",
-          "oklch(26% 0.0076 263.0)",
-          "oklch(38% 0.0143 263.0)",
-          "oklch(49% 0.0191 263.0)",
-          "oklch(61% 0.0191 263.0)",
-          "oklch(72% 0.0152 263.0)",
-          "oklch(84% 0.0086 263.0)",
-          "oklch(95% 0.0019 263.0)"
-        ]
-      },
-      "focus": {
-        "role": "primary",
-        "displayName": "Focus Blue",
-        "tonalRamp": [
-          "oklch(15% 0.0348 260.2)",
-          "oklch(26% 0.0696 260.2)",
-          "oklch(38% 0.1306 260.2)",
-          "oklch(49% 0.1741 260.2)",
-          "oklch(61% 0.1741 260.2)",
-          "oklch(72% 0.1393 260.2)",
-          "oklch(84% 0.0783 260.2)",
-          "oklch(95% 0.0174 260.2)"
-        ]
+        "displayName": "Selected item"
       },
       "private-surface": {
         "role": "secondary",
-        "displayName": "Private Paper",
-        "tonalRamp": [
-          "oklch(15% 0.0043 95.3)",
-          "oklch(26% 0.0086 95.3)",
-          "oklch(38% 0.0161 95.3)",
-          "oklch(49% 0.0214 95.3)",
-          "oklch(61% 0.0214 95.3)",
-          "oklch(72% 0.0171 95.3)",
-          "oklch(84% 0.0096 95.3)",
-          "oklch(95% 0.0021 95.3)"
-        ]
+        "displayName": "Private note amber"
       },
-      "private-label": {
-        "role": "secondary",
-        "displayName": "Private Ink",
-        "tonalRamp": [
-          "oklch(15% 0.0163 84.0)",
-          "oklch(26% 0.0327 84.0)",
-          "oklch(38% 0.0613 84.0)",
-          "oklch(49% 0.0817 84.0)",
-          "oklch(61% 0.0817 84.0)",
-          "oklch(72% 0.0654 84.0)",
-          "oklch(84% 0.0368 84.0)",
-          "oklch(95% 0.0082 84.0)"
-        ]
-      },
-      "error-surface": {
-        "role": "secondary",
-        "displayName": "Error Paper",
-        "tonalRamp": [
-          "oklch(15% 0.0027 34.3)",
-          "oklch(26% 0.0054 34.3)",
-          "oklch(38% 0.0102 34.3)",
-          "oklch(49% 0.0136 34.3)",
-          "oklch(61% 0.0136 34.3)",
-          "oklch(72% 0.0109 34.3)",
-          "oklch(84% 0.0061 34.3)",
-          "oklch(95% 0.0014 34.3)"
-        ]
-      },
-      "error-text": {
-        "role": "secondary",
-        "displayName": "Error Ink",
-        "tonalRamp": [
-          "oklch(15% 0.0257 29.4)",
-          "oklch(26% 0.0513 29.4)",
-          "oklch(38% 0.0963 29.4)",
-          "oklch(49% 0.1283 29.4)",
-          "oklch(61% 0.1283 29.4)",
-          "oklch(72% 0.1027 29.4)",
-          "oklch(84% 0.0578 29.4)",
-          "oklch(95% 0.0128 29.4)"
-        ]
+      "agent-surface": {
+        "role": "neutral",
+        "displayName": "Agent message green"
       }
     },
     "typographyMeta": {
-      "headline": {
-        "displayName": "Page heading",
-        "purpose": "Knowledge, Reports, and New ticket headings."
+      "metadata": {
+        "displayName": "Readable metadata",
+        "purpose": "12px essential metadata; current incidental compact exceptions at 10–11px are documented, never use them for required meaning."
       },
-      "conversation-title": {
-        "displayName": "Conversation title",
-        "purpose": "Selected case subject."
-      },
-      "section-title": {
-        "displayName": "Section title",
-        "purpose": "Compact supporting headings."
-      },
-      "body": {
-        "displayName": "Working text",
-        "purpose": "Records and conversations."
-      },
-      "article": {
-        "displayName": "Article text",
-        "purpose": "Knowledge reading."
+      "reading": {
+        "displayName": "Conversation and article text",
+        "purpose": "14px/1.7 reading text with multilingual wrapping."
       }
     },
     "shadows": [
       {
-        "name": "customer-overlay",
-        "value": "-10px 0 35px #25365025",
-        "purpose": "Compact customer panel overlap."
+        "name": "tab",
+        "value": "0 1px 3px rgba(32,56,41,.07)",
+        "purpose": "Selected segmented option only."
       },
       {
-        "name": "views-overlay",
-        "value": "8px 0 25px #21365315",
-        "purpose": "Phone ticket views overlap."
+        "name": "floating",
+        "value": "0 4px 16px rgba(6,62,45,.12)",
+        "purpose": "Menus and tooltips."
       },
       {
-        "name": "feedback",
-        "value": "0 5px 20px #18304e20",
-        "purpose": "Transient toast."
+        "name": "overlay",
+        "value": "0 16px 44px rgba(6,62,45,.16)",
+        "purpose": "Drawers/dialogs."
       }
     ],
     "motion": [
       {
-        "name": "control-state",
-        "value": "background-color 120ms ease, color 120ms ease",
-        "purpose": "Inherited button and link state transition."
+        "name": "state",
+        "value": "120ms ease-out",
+        "purpose": "Color/border hover transitions."
       },
       {
-        "name": "reduced-motion",
-        "value": "animation:none!important;transition:none!important;scroll-behavior:auto!important",
-        "purpose": "Respect the global reduced-motion preference."
+        "name": "disclosure",
+        "value": "180ms cubic-bezier(.2,.8,.2,1)",
+        "purpose": "Drawer transform/opacity; disable with reduced motion."
       }
     ],
     "breakpoints": [
       {
-        "name": "wide-min",
-        "value": "1600px"
+        "name": "wide",
+        "value": "1440px"
       },
       {
-        "name": "compact-max",
-        "value": "1250px"
-      },
-      {
-        "name": "customer-overlay-max",
+        "name": "profile-disclosure",
         "value": "1100px"
       },
       {
-        "name": "narrow-max",
-        "value": "900px"
+        "name": "single-view",
+        "value": "760px"
       },
       {
-        "name": "phone-max",
-        "value": "760px"
+        "name": "touch",
+        "value": "600px"
       }
-    ]
+    ],
+    "focus": {
+      "light": "2px solid #196e4b; outline-offset:2px",
+      "rail": "2px solid #ffffff; outline-offset:2px",
+      "requirements": "Visible at keyboard focus, never clipped; return focus after modal close."
+    },
+    "layout": {
+      "rail": "60px",
+      "folders": "190–210px",
+      "queue": "280–310px",
+      "profile": "260–280px",
+      "thread": "flexible, minimum readable width; disclose panels instead of forcing document overflow",
+      "height": "100dvh with 100vh fallback and safe areas",
+      "desktopEdge": "8px evergreen inset around working stage; removed on phones"
+    },
+    "accessibility": {
+      "text": "WCAG AA 4.5:1 normal text; 3:1 large text and necessary control/focus boundaries. Verify actual rendered combinations.",
+      "targets": "36px desktop; 44px touch",
+      "keyboard": "Real links/buttons, labelled inputs, visible focus, correct tabs/dialogs, no focusable hidden panes.",
+      "responsive": "320px viewport, 200% text zoom, Bengali and long values; no forced 980px minimum."
+    }
   },
   "components": [
     {
-      "name": "Primary button",
+      "name": "Primary action",
       "kind": "button",
-      "description": "Primary button extracted from the current support desk.",
-      "html": "<button class=\"ds-primary\">Create ticket</button>",
-      "css": ".ds-primary{font-family:-apple-system,BlinkMacSystemFont,\"Segoe UI\",sans-serif;background:#2e6ed5;color:#fff;border:1px solid #2865c3;border-radius:5px;padding:9px 13px;font-size:11px;font-weight:550;line-height:1.3;cursor:pointer;transition:background-color 120ms ease,color 120ms ease;}.ds-primary:hover{background:#245ab0}.ds-primary:focus-visible{outline:2px solid #3978e2;outline-offset:2px}.ds-primary:disabled{opacity:.48;cursor:not-allowed}@media(prefers-reduced-motion:reduce){.ds-primary{transition:none}}",
-      "refersTo": "button-primary"
+      "refersTo": "button-primary",
+      "description": "Explicit action; label reflects the operation.",
+      "html": "<button class=\"cx-button\">Save changes</button>",
+      "css": ".cx-button{font:13px/1.5 -apple-system,BlinkMacSystemFont,\"Segoe UI\",sans-serif;box-sizing:border-box;min-height:36px;padding:8px 12px;border:0;border-radius:7px;background:#196e4b;color:#fff;cursor:pointer}.cx-button:hover{background:#125b3c}.cx-button:active{background:#0d472f}.cx-button:focus-visible{outline:2px solid #196e4b;outline-offset:2px;}.cx-button:disabled{background:#e4ebe4;color:#617668;cursor:default}"
     },
     {
-      "name": "Secondary button",
+      "name": "Secondary action",
       "kind": "button",
-      "description": "Secondary button extracted from the current support desk.",
-      "html": "<button class=\"ds-secondary\">Back to tickets</button>",
-      "css": ".ds-secondary{font-family:-apple-system,BlinkMacSystemFont,\"Segoe UI\",sans-serif;background:#fff;color:#365d93;border:1px solid #dae4f1;border-radius:5px;padding:9px 12px;font-size:12px;cursor:pointer;transition:background-color 120ms ease,color 120ms ease;}.ds-secondary:hover{background:#fff}.ds-secondary:focus-visible{outline:2px solid #3978e2;outline-offset:2px}.ds-secondary:disabled{opacity:.48;cursor:not-allowed}@media(prefers-reduced-motion:reduce){.ds-secondary{transition:none}}",
-      "refersTo": "button-secondary"
+      "refersTo": "button-secondary",
+      "description": "White control for secondary actions.",
+      "html": "<button class=\"cx-secondary\">View history</button>",
+      "css": ".cx-secondary{font:13px/1.5 -apple-system,BlinkMacSystemFont,\"Segoe UI\",sans-serif;box-sizing:border-box;min-height:36px;padding:8px 12px;border:1px solid #7a8d80;border-radius:7px;background:#fff;color:#196e4b;cursor:pointer}.cx-secondary:hover{background:#f0f5ef}.cx-secondary:active{background:#eaf4ed}.cx-secondary:focus-visible{outline:2px solid #196e4b;outline-offset:2px;}"
     },
     {
-      "name": "Text field",
+      "name": "Labelled field",
       "kind": "input",
-      "description": "Text field extracted from the current support desk.",
-      "html": "<label class=\"ds-field\">Subject<input placeholder=\"What does the customer need help with?\"></label>",
-      "css": ".ds-field{font-family:-apple-system,BlinkMacSystemFont,\"Segoe UI\",sans-serif;display:flex;flex-direction:column;gap:9px;color:#405773;font-size:12px}.ds-field input{font:inherit;background:#fff;color:#283d57;border:1px solid #cbd6e4;border-radius:5px;padding:11px 12px;line-height:1.6}.ds-field input::placeholder{color:#62738b;opacity:1}.ds-field input:focus-visible{outline:2px solid #3978e2;outline-offset:2px}.ds-field input:disabled{background:#f1f3f7;color:#5c6e86}",
-      "refersTo": "field"
+      "refersTo": "field",
+      "description": "Persistent label and connected helper; errors preserve values.",
+      "html": "<label class=\"cx-field\">Customer email<input type=\"email\" aria-describedby=\"cx-help\"><small id=\"cx-help\">Use the customer’s contact address.</small></label>",
+      "css": ".cx-field{font:13px/1.5 -apple-system,BlinkMacSystemFont,\"Segoe UI\",sans-serif;box-sizing:border-box;display:grid;gap:4px;color:#263d2d}.cx-field input{font:inherit;box-sizing:border-box;min-height:40px;padding:8px 12px;border:1px solid #7a8d80;border-radius:7px;background:#fafcf9;color:#3d5545}.cx-field input:hover{border-color:#196e4b}.cx-field input:focus-visible{outline:2px solid #196e4b;outline-offset:2px;}.cx-field small{font-size:12px;color:#617668}.cx-field input[aria-invalid=true]{border-color:#ad4036}"
     },
     {
-      "name": "Ticket views navigation",
+      "name": "Selected folder",
       "kind": "nav",
-      "description": "Ticket views navigation extracted from the current support desk.",
-      "html": "<nav class=\"ds-views\" aria-label=\"Ticket views\"><button aria-pressed=\"true\">All tickets</button><button aria-pressed=\"false\">Assigned to me</button></nav>",
-      "css": ".ds-views{font-family:-apple-system,BlinkMacSystemFont,\"Segoe UI\",sans-serif;display:grid;gap:3px;background:#f5f7fa;padding:12px}.ds-views button{text-align:left;background:transparent;color:#526078;padding:10px;border:0;border-radius:5px;font-size:13px;cursor:pointer;transition:background-color 120ms ease,color 120ms ease;}.ds-views button[aria-pressed=true]{background:#e8effc;color:#255cb3;font-weight:650}.ds-views button:hover{background:#eaf0f8}.ds-views button:focus-visible{outline:2px solid #3978e2;outline-offset:2px}@media(prefers-reduced-motion:reduce){.ds-views button{transition:none}}",
-      "refersTo": "navigation-active"
+      "refersTo": "folder-selected",
+      "description": "Scoped destination with real count and selected semantics.",
+      "html": "<a class=\"cx-folder\" href=\"#tickets\" aria-current=\"page\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M4 4h16l2 8v8H2v-8Z\"/><path d=\"M2 12h6l2 3h4l2-3h6\"/></svg>All inboxes<span>24</span></a>",
+      "css": ".cx-folder{font:13px/1.5 -apple-system,BlinkMacSystemFont,\"Segoe UI\",sans-serif;box-sizing:border-box;display:flex;align-items:center;gap:8px;min-height:36px;padding:8px 12px;background:#eaf4ed;color:#196e4b;border:1px solid #cfe4d6;border-radius:6px;text-decoration:none;font-weight:600}.cx-folder svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linejoin:round}.cx-folder span{margin-left:auto;font-size:12px}.cx-folder:hover{background:#e5f3e9}.cx-folder:focus-visible{outline:2px solid #196e4b;outline-offset:2px;}"
     },
     {
-      "name": "Customer filter",
-      "kind": "chip",
-      "description": "Customer filter extracted from the current support desk.",
-      "html": "<button class=\"ds-chip\">Customer #1024 \u00d7</button>",
-      "css": ".ds-chip{font-family:-apple-system,BlinkMacSystemFont,\"Segoe UI\",sans-serif;border:1px solid #ccdcf5;background:#eff5ff;color:#3b64a1;border-radius:4px;padding:4px 7px;font-size:11px;cursor:pointer;transition:background-color 120ms ease,color 120ms ease;}.ds-chip:hover{background:#eff5ff}.ds-chip:focus-visible{outline:2px solid #3978e2;outline-offset:2px}@media(prefers-reduced-motion:reduce){.ds-chip{transition:none}}"
-    },
-    {
-      "name": "Customer selection container",
-      "kind": "card",
-      "description": "Customer selection container extracted from the current support desk.",
-      "html": "<section class=\"ds-card\"><h2>Customer</h2><p>Customer records come from your support directory.</p></section>",
-      "css": ".ds-card{font-family:-apple-system,BlinkMacSystemFont,\"Segoe UI\",sans-serif;padding:22px;background:#f5f7fa;border:1px solid #e1e7ef;border-radius:6px}.ds-card h2{font-family:\"Manrope Variable\",sans-serif;letter-spacing:-.025em;font-size:15px;font-weight:650;color:#273449;margin:0 0 16px}.ds-card p{font-size:12px;line-height:1.7;color:#5d6e84;margin:12px 0 0}",
-      "refersTo": "customer-container"
-    },
-    {
-      "name": "Selected queue row",
+      "name": "Agent message",
       "kind": "custom",
-      "description": "Selected queue row extracted from the current support desk.",
-      "html": "<button class=\"ds-row\" aria-current=\"true\"><strong>Customer request</strong><span>Help with an order update</span></button>",
-      "css": ".ds-row{font-family:-apple-system,BlinkMacSystemFont,\"Segoe UI\",sans-serif;display:block;text-align:left;background:#edf4ff;color:#263a55;border:0;border-bottom:1px solid #edf0f4;border-radius:0;padding:20px 14px;width:100%;cursor:pointer;transition:background-color 120ms ease,color 120ms ease;}.ds-row strong{display:block;font-size:13px;font-weight:650;margin-bottom:7px}.ds-row span{display:block;font-size:13px;color:#50617a;line-height:1.5}.ds-row:hover{background:#f8faff}.ds-row:focus-visible{outline:2px solid #3978e2;outline-offset:2px}@media(prefers-reduced-motion:reduce){.ds-row{transition:none}}"
+      "refersTo": "agent-bubble",
+      "description": "Pale green saved article, with truthful unconfirmed delivery copy.",
+      "html": "<article class=\"cx-message\"><header>Nadia · 10:25 AM</header><p>I’m checking the payment status with our team.</p><footer>Saved · delivery unconfirmed</footer></article>",
+      "css": ".cx-message{font:13px/1.5 -apple-system,BlinkMacSystemFont,\"Segoe UI\",sans-serif;box-sizing:border-box;max-width:440px;color:#315b40}.cx-message header,.cx-message footer{font-size:12px;color:#617668;text-align:right}.cx-message p{font-size:14px;line-height:1.7;margin:6px 0;padding:12px 16px;background:#e7f1ea;border:1px solid #dce5df;border-radius:13px 4px 13px 13px}"
     },
     {
-      "name": "Private message",
+      "name": "Private note",
       "kind": "custom",
-      "description": "Private message extracted from the current support desk.",
-      "html": "<article class=\"ds-note\"><strong><svg width=\"11\" height=\"11\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\"><rect x=\"3\" y=\"11\" width=\"18\" height=\"11\" rx=\"2\"/><path d=\"M7 11V7a5 5 0 0 1 10 0v4\"/></svg>Private note</strong><p>Context for your team.</p></article>",
-      "css": ".ds-note{font-family:-apple-system,BlinkMacSystemFont,\"Segoe UI\",sans-serif;background:#fffbeb;border:1px solid #f4eccf;border-radius:5px;padding:11px 13px}.ds-note strong{display:flex;align-items:center;gap:4px;font-size:10px;color:#71571d;font-weight:400}.ds-note p{font-size:13px;line-height:1.85;color:#776b4e;margin:7px 0 0;max-width:74ch;overflow-wrap:anywhere}"
+      "refersTo": "private-note",
+      "description": "Internal visibility is explicit in text and lock.",
+      "html": "<article class=\"cx-note\"><strong><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><rect x=\"4\" y=\"10\" width=\"16\" height=\"12\" rx=\"2\"/><path d=\"M7 10V7a5 5 0 0 1 10 0v3\"/></svg>Private note · Nadia</strong><p>Follow up with the payment team.</p><small>Only your team can see this.</small></article>",
+      "css": ".cx-note{font:13px/1.5 -apple-system,BlinkMacSystemFont,\"Segoe UI\",sans-serif;box-sizing:border-box;padding:12px 16px;border-radius:10px;border:1px solid #eee4c4;background:#fffae9;color:#7f6638}.cx-note strong{display:flex;gap:6px;align-items:center}.cx-note svg{height:16px;width:16px;fill:none;stroke:currentColor;stroke-width:1.65}.cx-note p{font-size:14px;line-height:1.6;margin:8px 0}.cx-note small{font-size:12px}"
+    },
+    {
+      "name": "Composer",
+      "kind": "custom",
+      "refersTo": "composer",
+      "description": "Private editing mode has explicit visibility and submit label.",
+      "html": "<section class=\"cx-composer\" aria-label=\"Private note composer\"><label for=\"cx-note-body\">Private note · only your team can see this</label><textarea id=\"cx-note-body\" rows=\"3\" placeholder=\"Write a private note…\"></textarea><footer><button>Add private note</button></footer></section>",
+      "css": ".cx-composer{font:13px/1.5 -apple-system,BlinkMacSystemFont,\"Segoe UI\",sans-serif;box-sizing:border-box;max-width:520px;border:1px solid #eee4c4;border-radius:12px;overflow:hidden;background:#fff}.cx-composer label{display:block;padding:12px;background:#fffae9;color:#7f6638}.cx-composer textarea{box-sizing:border-box;width:100%;resize:vertical;border:0;padding:12px;font:14px/1.6 sans-serif;color:#3d5545}.cx-composer textarea:focus-visible{outline:2px solid #196e4b;outline-offset:-3px}.cx-composer footer{display:flex;justify-content:flex-end;padding:12px;border-top:1px solid #e4ebe4}.cx-composer button{font:inherit;min-height:36px;border:0;border-radius:6px;padding:8px 12px;background:#196e4b;color:#fff}.cx-composer button:hover{background:#125b3c}.cx-composer button:focus-visible{outline:2px solid #196e4b;outline-offset:2px;}"
+    },
+    {
+      "name": "Inline recovery",
+      "kind": "custom",
+      "refersTo": "field",
+      "description": "Unknown outcome requires receipt recovery, not duplicate send.",
+      "html": "<div class=\"cx-error\" role=\"alert\"><strong>Outcome unknown</strong><p>Check the request status before sending again.</p><button>Check status</button></div>",
+      "css": ".cx-error{font:13px/1.5 -apple-system,BlinkMacSystemFont,\"Segoe UI\",sans-serif;box-sizing:border-box;padding:12px 16px;border:1px solid #ad4036;border-radius:7px;background:#fff0ee;color:#ad4036}.cx-error p{margin:8px 0}.cx-error button{font:inherit;min-height:36px;padding:8px 12px;border:1px solid #ad4036;border-radius:7px;background:#fff;color:#ad4036}.cx-error button:hover{background:#fff0ee}.cx-error button:focus-visible{outline:2px solid #196e4b;outline-offset:2px;}"
     }
   ],
   "narrative": {
-    "northStar": "The Connected Support Desk",
-    "overview": "A support desk that keeps repeated work calm and connected. Navy navigation anchors light views and white reading surfaces; blue identifies actions and selection. Ruled queues, conversation text, and explicit status labels carry the information. The user chose Zoho Desk as the workflow reference and rejected the former operations-first direction.\n\nSelf-hosted Manrope gives headings and the Priyo CX wordmark a distinct voice, while platform text keeps records and controls familiar. Most surfaces stay flat. Overlapping panels and transient feedback receive shadows. Operations remain supporting workflows inside the shared application; their inherited green styles are not the visual authority for new screens.",
+    "northStar": "The Evergreen Inbox",
+    "overview": "Evergreen product rail, white working panes, pale green agent replies and amber private collaboration form one internal support workspace. This is the approved target derived from a static reference, with explicit implementation and verification boundaries.",
     "keyCharacteristics": [
-      "Navy utility navigation with blue actions and light working surfaces.",
-      "Compact ruled queues alongside readable conversation and customer context.",
-      "Textual statuses and explicit private-note visibility.",
-      "Manrope headings paired with platform working text."
+      "Full-height product rail",
+      "Queue-local controls",
+      "Edge-to-edge conversation",
+      "Explicit private visibility",
+      "Shared patterns across all modules"
     ],
     "rules": [
       {
-        "name": "The Reading Surface Rule",
-        "body": "Keep long-form reading surfaces white or lightly tinted; reserve navy for navigation.",
-        "section": "colors"
+        "name": "Evidence before delivery",
+        "body": "Accepted/queued is not delivered. Unknown writes recover receipts without automatic retry.",
+        "section": "components"
       },
       {
-        "name": "The Reading Roles Rule",
-        "body": "Use Manrope for headings and brand, and the platform stack for records, controls, and body text.",
-        "section": "typography"
+        "name": "Disclosure before compression",
+        "body": "Hide secondary panes behind accessible disclosures before reducing reading sizes.",
+        "section": "layout"
       },
       {
-        "name": "The Overlap Rule",
-        "body": "Keep queues flat; use shadows for overlapping panels and transient feedback.",
+        "name": "Flat working surfaces",
+        "body": "Resting panes use dividers and tonal hierarchy; elevation is reserved for floating UI.",
         "section": "elevation"
       }
     ],
     "dos": [
-      "Do pair status color with a textual label.",
-      "Do keep synthetic-data labels visible beside the affected content at every viewport size.",
-      "Do keep private notes visibly labeled and distinguish their warm surface from public conversation.",
-      "Do preserve keyboard focus, Escape dismissal, inert backgrounds, and focus restoration for modal panels.",
-      "Do keep the reduced-motion override and readable phone input sizes.",
-      "Do wrap long conversation and article content within the reading column."
+      "Reuse the shared system across Customers, Knowledge, Operations and Reports.",
+      "Keep private notes visibly and semantically distinct.",
+      "Preserve native authorization and record actual verification."
     ],
     "donts": [
-      "Don't restore the rejected green operations-first shell as the application identity.",
-      "Don't use display typography for table data or form controls.",
-      "Don't give ordinary queue rows floating-card shadows.",
-      "Don't imply delivery when a send is only queued or its outcome is unknown."
+      "Do not restore rejected navy/blue or slate/teal/graphite worlds.",
+      "Do not fabricate provider status, delivery, AI, counts or presence.",
+      "Do not treat approved mock controls as feature acceptance."
     ]
   }
 }

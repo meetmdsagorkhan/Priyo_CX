@@ -44,3 +44,8 @@ Private repository: https://github.com/meetmdsagorkhan/Priyo_CX . The user creat
 ## Prompt to resume in a fresh chat
 
 > Continue Priyo CX from the checked-out private repository. Read AGENTS.md, CONTINUE.md, docs/CONVERSATION_CHECKPOINT.md, PRODUCT.md and docs/WORK_LOG.md. Preserve the internal-use scope, all 34 modules/568 requirements, Zammad foundation and Zoho Desk-referenced ticket-first dashboard. Start from the unfinished work in CONTINUE.md; implement and verify concrete functionality rather than restarting research or stopping at a plan. Keep the handoff current and publish coherent checkpoints. Report production limitations honestly.
+
+
+## 28 November: approved reference-led workspace
+
+User approved the refined evergreen inbox and asked for a durable system plus all original/Zoho capabilities. DESIGN.md, design-tokens.css and design-system.css now govern frontend work; the build checks declared colors. The user then corrected channel grouping: Live chat must appear under Channels, not Ticket views. InboxNavigation.tsx is shared across tickets/chat to preserve that hierarchy. Latest scoped review and packaged smoke passed; CONTINUE.md carries current evidence and remaining work. FEATURE_SCOPE.md preserves all 568 original IDs and ZOHO_PARITY.json adds44 functional families for detailed audit; neither means all functionality is delivered.

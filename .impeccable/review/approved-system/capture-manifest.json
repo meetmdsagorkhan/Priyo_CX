@@ -1,0 +1,29 @@
+{
+  "captured_on": "2026-11-28",
+  "scope": "Synthetic approved layout and Channels navigation; no live delivery or full catalogue acceptance",
+  "sources": {
+    "apps/workspace/src/App.tsx": "a744c781b5da5162aac7ced0f1cbf4b9fdae85203d7e4c284b7acb997aae6b3b",
+    "apps/workspace/src/TicketDesk.tsx": "5b1ec86b142c54a7d6ff9ea2ce16bb5566195f3c158854ee16ad103069602c73",
+    "apps/workspace/src/LiveChat.tsx": "77278b0826be0722bd43f44955dcea286f1dee2d8d2084407e43d0278f251351",
+    "apps/workspace/src/InboxNavigation.tsx": "9daa3797928230f3289fcbe248297a7eb931d53b81959950a659f26b787cbd2d",
+    "apps/workspace/src/ChannelIcon.tsx": "84baf00fa17bdfd29745cb570252321851674a7be1c5180dd5a94f045bd1149d",
+    "apps/workspace/src/design-system.css": "b6b5053e424b56639f8d239b926c535d5361bbd57998a12e75fe56caf1ed3aff",
+    "apps/workspace/src/design-tokens.css": "85e5cf36b2d96347819114ea21f8c77822c2fa6d3b11dc3d677a79e66fe6f2e7",
+    "DESIGN.md": "b692cc68ae14b3a406efb9b2dbe5a27cce3a0d31006242ecc222827e3341c093",
+    "scripts/design-tokens.mjs": "77b54f58c0b0b570abaa0dbed8fb71f54747f81c2a77e82bdae288725bb4fad3"
+  },
+  "current_captures": [
+    "inbox-20261128.png",
+    "channels-chat-20261128.png",
+    "channels-phone-20261128.png"
+  ],
+  "earlier_increment_captures": [
+    "mobile-final.png",
+    "mobile-queue-final.png",
+    "desktop-final.png",
+    "operations-final.png",
+    "customers.png",
+    "knowledge.png",
+    "reports.png"
+  ]
+}

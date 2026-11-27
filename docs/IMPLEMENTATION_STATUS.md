@@ -2,6 +2,12 @@
 
 Priyo CX is being built for Priyo's own internal support operation. This is not a completed catalogue or a production acceptance certificate. The 568 original requirements remain preserved in REQUIREMENTS.json; its generated entries deliberately remain unverified until individual acceptance is recorded.
 
+## Approved design system and complete scope register
+
+The user approved the reference-led evergreen inbox on 27 November. The app now uses one full-height product rail, queue-local search/tabs, a central conversation with public/private treatments and a customer inspector. Shared tokens/control styling and DESIGN.md govern subsequent screens; responsive behavior and packaged verification are recorded in VERIFICATION.md. This visual increment does not implement every action drawn in the static concept.
+
+FEATURE_SCOPE.md lists all 568 original requirements in 34 modules. ZOHO_PARITY.json adds 44 source-linked functional families with candidate catalogue mapping and explicit acceptance gates, all target-unverified. It is an initial reconciliation layer, not a completed vendor-row equivalence audit or production certificate.
+
 ## Live chat and scanner follow-up — 27 November 2026
 
 Tickets now includes a native WebSocket live-chat view with explicit availability, accept-next, active history, public text replies, acknowledgement/unknown states, no replay, close confirmation and phone layouts. Synthetic browser interactions and frontend tests pass. Actual disposable native agent/visitor exchange passed cookie authentication, queue/acceptance, Bengali messages both ways, acknowledgement/history, visitor reconnect and close/offline after recovering from a power cut; this channel is not production accepted. See LIVE_CHAT.md.

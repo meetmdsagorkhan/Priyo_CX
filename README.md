@@ -10,6 +10,9 @@ See [implemented workflows and local preview](docs/IMPLEMENTATION_STATUS.md) for
 
 ## Decision and plan
 
+- [Approved design system](DESIGN.md)
+- [All 568 catalogue requirements and added benchmark scope](docs/FEATURE_SCOPE.md)
+- [Zoho capability traceability and acceptance gates](docs/ZOHO_PARITY.json)
 - [Foundation research and alternatives](docs/RESEARCH.md)
 - [All 34 modules: feature gap matrix](docs/FEATURE_GAP_MATRIX.md)
 - [Individual requirement IDs and acceptance tracking](docs/REQUIREMENTS.json)

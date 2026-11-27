@@ -60,3 +60,31 @@ Observed local suite 60 passed / 5 skipped, PostgreSQL 52 passed, real Zammad ti
 ## Conversation context checkpoint — 26 November 2026
 
 At the user's explicit request, saved docs/CONVERSATION_CHECKPOINT.md with settled product/UI decisions, implementation baseline c075693, observed checks, limitations, next work and a fresh-chat resume prompt. Linked it from CONTINUE.md. This documentation checkpoint does not change runtime behavior or imply that a full chat transcript is portable.
+
+
+### 27 November — reference-led inbox design, awaiting review
+
+User supplied three inbox examples and rejected a color-only restyle. They then explicitly asked to see the design before implementation. Preserved the unapproved application attempt in ignored `artifacts/unapproved-layout-work/` and restored App.tsx/TicketDesk.tsx to the published HEAD, removing the unapplied theme file. Created `.impeccable/mocks/decision/reference-inbox.html`, a static desktop concept with synthetic content. Rendered and inspected at 1440×1000; screenshot saved in `.impeccable/review/reference-inbox-concept/desktop.png`. No new application behavior or production acceptance is claimed. Design feedback is pending.
+
+
+### 27 November — inbox concept refinement
+
+User found the reference-led concept cleaner and asked for further refinement and real channel icons, specifically WhatsApp. Replaced hand-authored utility symbols with the existing Lucide 0.468.0 vectors and used the Simple Icons WhatsApp vector consistently in navigation and queue channel badges. Icon source/license notes are beside the HTML. Increased conversation and metadata reading sizes, strengthened secondary text contrast, refined selected rows and composer hierarchy, and removed implied online-presence dots from sample email customers. Rendered/inspected the complete static concept at 1440×1000; refined capture at `.impeccable/review/reference-inbox-concept/desktop-refined.png`. The app source remains unchanged. User approval to implement the layout is still pending. Restarted the localhost-only design server as a detached process; its URL remains ephemeral to this computer.
+
+
+### 27 November — approved system implementation and combined scope
+
+User approved the refined reference-led design and authorized its implementation plus the reusable system. Replaced the duplicated top navigation and spanning ticket toolbar with the full-height evergreen rail, queue-local search/tabs, conversation header/tools, message treatments, rounded composer and customer profile. Added shared CSS tokens/control styles, recognizable WhatsApp channel SVG with source notice, updated DESIGN.md/sidecar and frontend continuity instructions. Applied the visual family to supporting screens. Existing write/session/visibility protection remains in place.
+
+Generated FEATURE_SCOPE.md preserving all 568 original IDs/wording in 34 modules, plus ZOHO_PARITY.json with 44 additive functional families, official sources, candidate module links and acceptance gates. This is an initial mapping, not exhaustive vendor-row certification or delivery of all those functions. Research retains the visible Enterprise/hidden Ultimate edition ambiguity.
+
+Validation so far: 101 local passed/6 skipped; ten frontend tests and production build passed. Synthetic browser saved one private note, switched table/conversation mode and opened/closed phone navigation/customer dialogs. Independent review requested larger essential text, 44px touch targets and removal of one residual blue tab; corrected. Invalid initial phone PNG captures were rejected; direct viewport captures replace them. Final visual verdict, exact image rebuild and smoke remain in progress at this entry.
+
+
+### 28 November — approved navigation correction, verification complete
+
+User identified Live chat being mixed with ticket views. Extracted InboxNavigation shared by tickets and live chat with separate Ticket views, Channels and Departments. Live chat stays selected on its own route; phone drawer dismisses on current-channel selection. Department links route back to a scoped native ticket queue. The customer inspector now uses compact editable property rows, a reassignment disclosure, Note/history shortcuts and separate contact details, preserving authorization and visibility protections.
+
+DESIGN.md color vocabulary now generates design-tokens.css, checked by the production build. Docker builds include the generator and approved design file. Color enforcement does not claim to enforce all typography, component behavior or every inherited style.
+
+Final checks: 101 local passed/6 skipped, ten frontend tests/build passed,36 colors synchronized. Scoped independent review SHIP covers the rendered layout/system and Channels navigation only. Image9e2e6f0550df packaged smoke passed. First normal build ended143 during npm ci with unconfirmed cause; host-network build-only retry succeeded. No runtime isolation was weakened or unrelated containers/volumes stopped. Current catalogue/Zoho functions remain unfinished as tracked; live providers and scanner updating retain prior open checks.

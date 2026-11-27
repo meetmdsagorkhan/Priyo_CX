@@ -1,0 +1,30 @@
+import type {Ref} from 'react'
+import {Inbox,UserRound,Users,Archive,List,AlertTriangle,MessageCircle,X} from 'lucide-react'
+import type {User,Group} from './types'
+export type TicketView='open'|'mine'|'unassigned'|'high_priority'|'closed'|'all'
+const views=[
+ {key:'open',name:'All open tickets',icon:Inbox},
+ {key:'mine',name:'My open tickets',icon:UserRound},
+ {key:'unassigned',name:'Unassigned',icon:Users},
+ {key:'high_priority',name:'High priority',icon:AlertTriangle},
+ {key:'closed',name:'Closed tickets',icon:Archive},
+ {key:'all',name:'All tickets',icon:List},
+] as const
+export default function InboxNavigation({user,groups,view,group=0,channel,open,onClose,onView,onGroup,panelRef}:{
+ user:User;groups:Group[];view?:TicketView;group?:number;channel?:'chat';open:boolean;
+ onClose:()=>void;onView?:(view:TicketView)=>void;onGroup?:(group:number)=>void;panelRef:Ref<HTMLElement>
+}){
+ return <aside id="ticket-views" ref={panelRef} tabIndex={-1} role={open?'dialog':undefined} aria-modal={open?true:undefined} className="desk-views" aria-label="Inbox navigation">
+  <button className="desk-icon desk-views-close" aria-label="Close ticket views" onClick={onClose}><X size={17}/></button>
+  <div className="desk-workspace-name"><span className="workspace-square">P</span><div><strong>Priyo Support</strong><small>Agent workspace</small></div></div>
+  <div className="views-heading"><strong>Ticket views</strong></div>
+  <nav aria-label="Ticket views">{views.map(({key,name,icon:Icon})=>onView?<button key={key} className={view===key?'active':''} onClick={()=>{onView(key);onClose()}} aria-pressed={view===key}><Icon size={16}/><span>{name}</span></button>:<a key={key} className="inbox-folder-link" href={'#tickets?view='+key}><Icon size={16}/><span>{name}</span></a>)}</nav>
+  <section className="inbox-channel-group" aria-label="Channels">
+   <div className="views-heading"><strong>Channels</strong></div>
+   <nav aria-label="Channels"><a className={'desk-live-chat-link '+(channel==='chat'?'active':'')} href="#tickets/chat" onClick={onClose} aria-current={channel==='chat'?'page':undefined}><MessageCircle size={16}/>Live chat</a></nav>
+  </section>
+  <div className="views-heading"><strong>Departments</strong></div>
+  {onGroup?<><button className={'department-filter '+(!group?'active':'')} onClick={()=>onGroup(0)}><span className="department-dot all"/>All departments</button>{groups.map(g=><button key={g.id} className={'department-filter '+(group===g.id?'active':'')} onClick={()=>onGroup(g.id)}><span className="department-dot"/>{g.name}</button>)}</>:<><a className="inbox-folder-link" href="#tickets"><span className="department-dot all"/>All departments</a>{groups.map(g=><a className="inbox-folder-link" href={'#tickets?group='+g.id} key={g.id}><span className="department-dot"/>{g.name}</a>)}</>}
+  <div className="views-footer"><span>{user.name}<small>{user.timezone}</small></span></div>
+ </aside>
+}

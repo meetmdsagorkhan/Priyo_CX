@@ -852,3 +852,9 @@ ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
 WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
 ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
 OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+
+
+WhatsApp icon: Simple Icons (CC0 1.0 Universal).
+Source: https://raw.githubusercontent.com/simple-icons/simple-icons/develop/icons/whatsapp.svg
+License: https://github.com/simple-icons/simple-icons/blob/develop/LICENSE.md
+Used to identify the WhatsApp channel. Brand marks remain the property of their owners.

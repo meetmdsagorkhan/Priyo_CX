@@ -1,6 +1,14 @@
 # Verification record
 
-Updated: 27 November 2026 (Asia/Dhaka). This records observed checks for the implemented foundation, agent desk and operations workflows, not acceptance of the complete product.
+Updated: 28 November 2026 (Asia/Dhaka). This records observed checks for the implemented foundation, agent desk and operations workflows, not acceptance of the complete product.
+
+## 28 November: approved design system and Channels navigation
+
+- 101 local passed/6 skipped; ten frontend tests, frontend production build and 36-color drift check passed. Original REQUIREMENTS.json is unchanged.
+- Synthetic browser saved one private note, switched table/conversation layouts, opened/closed phone inspector/navigation, and verified Live chat under Channels with selection retained on the chat screen. Selecting the current channel closed the phone drawer. These are local fixtures, not live delivery.
+- Scoped independent review passed the current inbox, compact inspector and desktop/phone Channels navigation. Captures and limits are in `.impeccable/review/approved-system/VERDICT.md`. The verdict does not certify the complete component/state catalogue or production product.
+- Docker image 9e2e6f0550df rebuilt the final runtime and passed packaged smoke: nonroot/read-only runtime, explicit migration, readiness, compiled workspace, corresponding source manifest and signed ingress/worker. The first normal-network attempt ended with exit143 while npm ci was running; cause was unconfirmed and its intermediate container was no longer present. A build-time host-network retry completed; runtime networking/isolation was not changed.
+- PostgreSQL/native/live-provider/scanner-updater checks were not rerun for this frontend increment; earlier evidence and open limits below remain. The 44-family Zoho register is initial reconciliation, not exhaustive vendor-row parity certification.
 
 ## 27 November: customer intake (visual qualification interrupted by redesign request)
 
