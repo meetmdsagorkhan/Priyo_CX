@@ -18,6 +18,8 @@ The private repository is **https://github.com/meetmdsagorkhan/Priyo_CX** (verif
 - **Zoho Desk is the principal UI/workflow reference.** Ticket/conversation work comes first; operations are supporting tools.
 - User owns a domain and will arrange adequate hosting. Actual hostname and production/provider credentials are still unavailable. No real channel or production deployment has occurred.
 
+Progress accounting: [docs/PROGRESS.md](docs/PROGRESS.md) explains why the generated unverified catalogue is not an implementation percentage. A requirement-level acceptance reconciliation remains open.
+
 ## What currently exists
 
 - Workspace attachments on existing tickets and on a new ticket’s private first note use the native user session for article access and writes. File scans gate uploads and downloads. Private notes and configured email stay separate, with one UUID receipt per native write. Email acknowledgement remains queued. The preview has a synthetic fixture, and production needs a private clamd endpoint.
@@ -58,10 +60,12 @@ Approved design handoff (27 November): the user approved the refined reference-l
 
 Customer intake source is implemented with schema 4: ordinary native agent creates a customer-only contact, per-actor receipt, duplicate protection, explicit uncertain recovery, no direct invitation/password/organization input. Current checks: 101 local passed/6 skipped, 92 pinned PostgreSQL passed, frontend build passed, packaged smoke passed; complete disposable native --with-chat passed including ordinary-agent customer creation/duplicate/private receipt and prior ticket/chat checks. Scoped cleanup confirmed. Synthetic directory creation passed; inline-ticket browser submission, customer response-interruption recovery and visual finish review remain unfinished. Current customer UI is provisional pending the requested redesign. Run the explicit migration before updating a persistent environment.
 
+Inline customer recovery follow-up (28 Nov): browser creation inside a new ticket, interrupted customer response, reload recovery, private first-note attachment/visibility lock, interrupted ticket response/deadline recovery, unique records and matching download bytes passed in the synthetic preview. Pending customer intake now reopens automatically after reload. Local102 passed/6 skips, frontend10/build passed, pinned PostgreSQL92 passed and rebuilt image1d1aa11d4f15 smoke passed. This resolves the inline synthetic recovery check; comprehensive visual, native/provider and production acceptance remains separate.
+
 ## Immediate next work, in order
 
 1. Read the latest implementation status and verification record; inspect the private remote head before changing or publishing to avoid overwriting work from another computer.
-2. Continue channel qualification and agent workflow implementation from docs/DELIVERY_PLAN.md and docs/REQUIREMENTS.json. The new-ticket flow supports an existing customer with a private note and optional attachments, or an incoming-call record. Customer creation is implemented but inline browser recovery qualification remains open; dialing and outbound email creation remain open.
+2. Continue channel qualification and agent workflow implementation from docs/DELIVERY_PLAN.md and docs/REQUIREMENTS.json. The new-ticket flow supports an existing customer with a private note and optional attachments, or an incoming-call record. Customer creation and synthetic inline browser recovery are qualified; dialing and outbound email creation remain open.
 3. Continue scanner deployment/updater and live-provider qualification; consult the current disposable Zammad result in docs/VERIFICATION.md. The desk supports scanned private-note and configured email attachments on existing tickets and on the private first note of a new ticket. Finish native and provider media qualification, delivery reconciliation and quarantine/retention. See docs/CHANNEL_MATRIX.md and docs/OPERATIONS.md.
 4. Qualify native conflict handling, owner/group eligibility, real multilingual knowledge and browser dispatch interruption/recovery. Expand knowledge authoring and reporting as defined by the original catalogue.
 5. Continue remaining automation, routing, AI, campaign/consent, surveys, coaching, workforce and admin features with individual acceptance evidence. Keep all original requirements; do not count navigation as implementation.

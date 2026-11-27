@@ -10,7 +10,7 @@ export default function NewTicket({user,groups,preview}:{user:User;groups:Group[
  const key=`priyo-new-ticket:${user.id}`
  const [draft,setDraft]=useState<Draft>(()=>{try{const d=JSON.parse(sessionStorage.getItem(key)||'null');if(d&&typeof d.title==='string'&&typeof d.body==='string')return{title:d.title,body:d.body,group_id:Number(d.group_id)||groups[0]?.id||0,priority_id:Number(d.priority_id)||2,kind:d.kind==='phone'?'phone':'note',customer:d.customer?.id?d.customer:null}}catch{/* A corrupt draft must not prevent access to the form. */}return{title:'',body:'',group_id:groups[0]?.id||0,priority_id:2,kind:'note',customer:null}})
  const [search,setSearch]=useState('');const [customers,setCustomers]=useState<Customer[]>([]);const [searching,setSearching]=useState(false);const [searchError,setSearchError]=useState('');const [priorities,setPriorities]=useState<Option[]>([]);const [error,setError]=useState('');const [busy,setBusy]=useState(false);const [uncertain,setUncertain]=useState(()=>!!sessionStorage.getItem(key+':request'))
- const [addingCustomer,setAddingCustomer]=useState(false)
+ const [addingCustomer,setAddingCustomer]=useState(()=>!draft.customer&&!!sessionStorage.getItem('priyo-new-customer:'+user.id+':request'))
  const [files,setFiles]=useState<File[]>([])
  const [attachmentUploads,setAttachmentUploads]=useState(false)
  useEffect(()=>{sessionStorage.setItem(key,JSON.stringify(draft))},[key,draft])

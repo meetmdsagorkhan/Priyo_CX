@@ -67,7 +67,7 @@ def native_api(path:str, request:Request):
     if path=='signshow':return {'config':{'chat':True}}
     if path=='users/me':return {'id':3,'active':True,'firstname':'Nadia','lastname':'Rahman','role_ids':[1], 'group_ids':{'1':['full'],'2':['full']}}
     if path.startswith('roles/'):return {'id':1,'active':True,'permissions':['ticket.agent','admin.role','chat.agent']}
-    if path=='users/search' and request.query_params.get('permissions[]')=='ticket.customer':return [{'id':id,'active':True,'firstname':name.split()[0],'lastname':' '.join(name.split()[1:]),'email':email} for id,(name,email) in CUSTOMERS.items() if request.query_params.get('query','').lower() in (name+' '+email).lower()]
+    if path=='users/search' and request.query_params.get('permissions[]')=='ticket.customer':return [{**{'id':id,'active':True,'firstname':name.split()[0],'lastname':' '.join(name.split()[1:]),'email':email},**PREVIEW_CUSTOMER_DETAILS.get(id,{})} for id,(name,email) in CUSTOMERS.items() if request.query_params.get('query','').lower() in (name+' '+email).lower()]
     if path=='users/search':return [{'id':id,'active':True,'role_ids':[1] if id in (3,4) else [2],'firstname':name.split()[0],'lastname':' '.join(name.split()[1:])} for id,name in PEOPLE.items() if request.query_params.get('query','').lower() in name.lower() and (not request.query_params.get('ids[]') or str(id)==request.query_params['ids[]']) and (request.query_params.get('permissions[]')!='admin.role' or id in (3,4))]
     if path.startswith('users/') and path.rsplit('/',1)[1].isdigit() and int(path.rsplit('/',1)[1]) in CUSTOMERS:
         id=int(path.rsplit('/',1)[1]);name,email=CUSTOMERS[id]
@@ -247,12 +247,13 @@ async def sample_chat(socket: WebSocket):
 
 class InterruptFirstTicketResponse:
     """Opt-in preview fault: commit one creation, then truncate its HTTP response."""
-    def __init__(self, app):
+    def __init__(self, app, path='/cx/desk/tickets'):
         self.app = app
+        self.path = path
         self.armed = True
 
     async def __call__(self, scope, receive, send):
-        candidate = scope['type'] == 'http' and scope.get('method') == 'POST' and scope.get('path') == '/cx/desk/tickets'
+        candidate = scope['type'] == 'http' and scope.get('method') == 'POST' and scope.get('path') == self.path
         interrupt = False
 
         async def intercepted(message):
@@ -262,7 +263,7 @@ class InterruptFirstTicketResponse:
                 interrupt = True
             if interrupt and message['type'] == 'http.response.body':
                 # Headers reached the client, but its JSON body never arrives.
-                print('PREVIEW FAULT: interrupted one committed ticket response; recover using its receipt.', flush=True)
+                print(f'PREVIEW FAULT: interrupted one committed response at {self.path}; recover using its receipt.', flush=True)
                 raise ConnectionResetError('Opt-in preview response interruption')
             await send(message)
 
@@ -272,6 +273,7 @@ class InterruptFirstTicketResponse:
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--interrupt-first-ticket-response', action='store_true', help='Preview only: truncate the first successful ticket creation response after committing it.')
+    parser.add_argument('--interrupt-first-customer-response', action='store_true', help='Preview only: truncate the first successful customer creation response after committing it.')
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix='priyo-preview-') as folder:
         config=Settings(database_url='sqlite:///'+folder+'/sample.db',webhook_secret=secrets.token_hex(32),operator_token=secrets.token_hex(32),zammad_url='http://127.0.0.1:8111',public_origin='http://127.0.0.1:5173',preview=True)
@@ -284,7 +286,10 @@ def main():
         stub=uvicorn.Server(uvicorn.Config(native,host='127.0.0.1',port=8111,log_level='warning',access_log=False))
         thread=threading.Thread(target=stub.run,daemon=True);thread.start()
         print('LOCAL PREVIEW: sample data only. API :8100, sample native service :8111. No real customer data. Start the Vite workspace on :5173.',flush=True)
-        try:uvicorn.run(InterruptFirstTicketResponse(app) if args.interrupt_first_ticket_response else app,host='127.0.0.1',port=8100,log_level='warning',access_log=False)
+        served=app
+        if args.interrupt_first_ticket_response:served=InterruptFirstTicketResponse(served)
+        if args.interrupt_first_customer_response:served=InterruptFirstTicketResponse(served,path='/cx/desk/customers')
+        try:uvicorn.run(served,host='127.0.0.1',port=8100,log_level='warning',access_log=False)
         finally:stub.should_exit=True;thread.join(timeout=5);engine.dispose()
 
 if __name__=='__main__':main()

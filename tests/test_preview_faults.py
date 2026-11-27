@@ -6,7 +6,8 @@ from pathlib import Path
 import pytest
 
 
-def test_ticket_response_fault_is_once_and_only_after_success():
+@pytest.mark.parametrize('path', ['/cx/desk/tickets', '/cx/desk/customers'])
+def test_ticket_response_fault_is_once_and_only_after_success(path):
     spec = importlib.util.spec_from_file_location('preview_fault_fixture', Path(__file__).resolve().parents[1] / 'scripts/preview_workspace.py')
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -19,7 +20,7 @@ def test_ticket_response_fault_is_once_and_only_after_success():
         await send({'type': 'http.response.start', 'status': status, 'headers': []})
         await send({'type': 'http.response.body', 'body': b'{"ticket":{"id":107}}'})
 
-    fault = module.InterruptFirstTicketResponse(app)
+    fault = module.InterruptFirstTicketResponse(app, path=path)
     messages = []
 
     async def send(message):
@@ -28,10 +29,14 @@ def test_ticket_response_fault_is_once_and_only_after_success():
     async def receive():
         return {'type': 'http.request', 'body': b''}
 
-    scope = {'type': 'http', 'method': 'POST', 'path': '/cx/desk/tickets'}
+    scope = {'type': 'http', 'method': 'POST', 'path': path}
     asyncio.run(fault(scope, receive, send))
     assert fault.armed and not writes  # Validation rejection must not consume the fault.
     status = 200
+    # A different successful write must not consume the selected fault.
+    asyncio.run(fault({'type': 'http', 'method': 'POST', 'path': '/cx/other'}, receive, send))
+    assert fault.armed
+    writes.clear()
     messages.clear()
     with pytest.raises(ConnectionResetError):
         asyncio.run(fault(scope, receive, send))

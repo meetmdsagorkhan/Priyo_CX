@@ -110,3 +110,10 @@ The complete production topology was not started on this laptop. Native runtime 
 ## Commercial release status
 
 **Not approved.** This delivery includes the researched foundation and six tested operations workflow areas. Full product completion requires the work packages in DELIVERY_PLAN.md, individual feature acceptance, actual provider onboarding, operational recovery and production qualification. Container startup or a passing bridge test suite is not evidence that the 568 requirements are complete.
+
+
+## 28 November — inline customer and ticket receipt recovery
+
+Synthetic browser: Bengali customer created from the New ticket form with one deliberately truncated committed response. Reload retained the immutable pending request and reopened its recovery controls; Check saved customer selected the original record. Specialist operations/high priority/private first note with sample file preserved the incoming-call visibility lock. A separate truncated ticket response reached the 60-second error; Check saved result opened ticket107/#10436 with one private article. Browser download bytes matched the selected fixture exactly. Directory and scoped queue contained one matching record each. No live delivery or production scanner claim.
+
+Local102 passed/6 skips; frontend10 passed; build/color drift check passed; disposable pinned PostgreSQL92 passed and removed its own container. Image1d1aa11d4f15 built normally and packaged smoke passed. Only preview fault support, preview customer detail fidelity and frontend recovery visibility changed; native/provider qualification remains the prior checkpoint.

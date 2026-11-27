@@ -88,3 +88,13 @@ User identified Live chat being mixed with ticket views. Extracted InboxNavigati
 DESIGN.md color vocabulary now generates design-tokens.css, checked by the production build. Docker builds include the generator and approved design file. Color enforcement does not claim to enforce all typography, component behavior or every inherited style.
 
 Final checks: 101 local passed/6 skipped, ten frontend tests/build passed,36 colors synchronized. Scoped independent review SHIP covers the rendered layout/system and Channels navigation only. Image9e2e6f0550df packaged smoke passed. First normal build ended143 during npm ci with unconfirmed cause; host-network build-only retry succeeded. No runtime isolation was weakened or unrelated containers/volumes stopped. Current catalogue/Zoho functions remain unfinished as tracked; live providers and scanner updating retain prior open checks.
+
+### 28 November — progress accounting and inline customer recovery
+
+User requested an honest completion percentage before continued implementation. Inspected the source registers: all 568 generated requirement entries remain unverified and all 44 Zoho families remain targets. Recorded PROGRESS.md explaining that these are scope registers, not a measured implementation percentage; no guessed overall figure or production readiness claim was supplied.
+
+Added an opt-in customer response interruption to the existing synthetic preview fault wrapper, independently selectable alongside ticket interruption. Regression checks cover validation failures, other write routes, one lost committed response and readable receipt lookup. Customer search now retains entered preview phone details. NewTicket automatically reveals a pending customer receipt after reload rather than hiding recovery behind Add a new customer.
+
+Browser qualification: entered a synthetic Bengali customer inside a new ticket, lost its committed response, reloaded, recovered the same customer, selected Specialist operations/high priority, attached the sample bytes to a private first note and observed the incoming-call lock. Lost the committed ticket response; its 60-second deadline exposed recovery, which opened ticket107/#10436 without resending. Its attachment downloaded with identical bytes. Directory and queue checks verify uniqueness. No actual provider, customer or notification was used. Fixture scanner only.
+
+Local suite102 passed/6 skips, frontend10 passed, production build passed, pinned PostgreSQL92 passed with scoped cleanup, rebuilt image1d1aa11d4f15 packaged smoke passed. Native/provider/ClamAV updater qualification is unchanged from the preceding evidence. All catalogue and Zoho additions remain targets until their individual acceptance is established.
