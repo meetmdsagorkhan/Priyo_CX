@@ -198,6 +198,12 @@ puts 'PRIYO_KB_FIXTURE=' + {ids: ids, reader_role_id: reader.id, reader_permissi
                 assert articles.status_code==200 and {r['id'] for r in articles.json()['items']}==set(fixture['ids'].values()), 'Populated editor knowledge listing failed.'
                 article=workspace.get('/cx/desk/knowledge/'+str(fixture['ids']['internal']))
                 assert article.status_code==200 and article.json()['body']=='Synthetic guidance only.' and article.json()['category']=='Synthetic procedures', 'Populated native knowledge body/category failed.'
+                insert_prefix=f"/cx/desk/tickets/{ticket['id']}/knowledge-inserts"
+                public_inserts=workspace.get(insert_prefix+'?mode=email')
+                assert public_inserts.status_code==200 and {r['id'] for r in public_inserts.json()['items']}=={fixture['ids']['public']}
+                assert workspace.get(insert_prefix+'/'+str(fixture['ids']['internal'])+'?mode=email').status_code==404
+                internal_insert=workspace.get(insert_prefix+'/'+str(fixture['ids']['internal'])+'?mode=note')
+                assert internal_insert.status_code==200 and internal_insert.json()['restricted'] and internal_insert.json()['body']=='Synthetic guidance only.'
                 native.request('POST','/api/v1/users',{'firstname':'Synthetic','lastname':'Knowledge reader','email':'kb-reader@priyo-test.invalid','password':password,'role_ids':[fixture['reader_role_id']],'active':True})
                 with httpx.Client(base_url=base,timeout=45,trust_env=False,headers={'X-Browser-Fingerprint':'priyo-synthetic-reader'}) as reader:
                     token=reader.get('/api/v1/signshow').headers['csrf-token']

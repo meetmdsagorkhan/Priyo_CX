@@ -1,3 +1,7 @@
+export function restoreDraftMode(savedMode:string|null,hasDraft:boolean,canReplyEmail:boolean,internalKnowledge:boolean):'note'|'email'{
+ if(internalKnowledge)return 'note'
+ return savedMode==='email'||(!savedMode&&canReplyEmail&&!hasDraft)?'email':'note'
+}
 export function insertDraftText(draft:string,text:string,start:number,end:number){
  const from=Math.max(0,Math.min(draft.length,start))
  const to=Math.max(from,Math.min(draft.length,end))

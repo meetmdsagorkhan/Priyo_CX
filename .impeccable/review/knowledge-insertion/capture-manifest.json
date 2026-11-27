@@ -1,0 +1,42 @@
+{
+  "scope": "Composer knowledge insertion and private-draft marker only",
+  "source_sha256": {
+    "apps/workspace/src/SavedReplies.tsx": "b2bafe60a31c89bf82a7e801496213deb52362c828149cc2bd90c271dfb2d618",
+    "apps/workspace/src/TicketDesk.tsx": "36b727d7abb86d1761461adb2ccab2dae3b6bae93dac82ab2064c4bbb6a03c17",
+    "apps/workspace/src/draftText.ts": "2085335cf49937824adb7f0bf5cbe622675938ac6270db55f6f01fe0c485e5cb",
+    "apps/workspace/src/design-system.css": "a3d488715fdb64128571254c5de19822ba6dca61a220a5ba2a4070f82879ada8",
+    "services/bridge/priyo_bridge/knowledge_insert.py": "897d39e07e2ff47a65d68dc98750b4065c2890c3d1dc573bfb1d003c72d28ca7",
+    "services/bridge/priyo_bridge/knowledge_visibility.py": "1fb10e419b52111f5a0b2f9f39148cc9c3c293efb4f968f27dc80e83442af278",
+    "services/bridge/priyo_bridge/inbox.py": "18e46e285ece9165abc3a42937cc530d3919227ef890dac12aec6b6846335e45"
+  },
+  "captures": {
+    "desktop-private-draft.jpg": [
+      1575,
+      839
+    ],
+    "desktop-public-library.jpg": [
+      1575,
+      839
+    ],
+    "phone-internal-preview.jpg": [
+      390,
+      844
+    ],
+    "desktop-public-preview.jpg": [
+      1575,
+      839
+    ],
+    "desktop-internal-preview.jpg": [
+      1575,
+      839
+    ]
+  },
+  "browser_checks": [
+    "Private insertion on email-capable ticket preserved existing text, set internal marker and disabled Reply.",
+    "Reload retained body, private mode and disabled Reply.",
+    "Explicit emptying the draft cleared marker and enabled Reply.",
+    "Email library listed only the two public synthetic articles; internal verification article absent.",
+    "Phone preview 390x844: document width390 and composer bottom835, no horizontal overflow.",
+    "Public article inserted into email draft, Reply remained pressed, no internal marker; no send performed."
+  ]
+}

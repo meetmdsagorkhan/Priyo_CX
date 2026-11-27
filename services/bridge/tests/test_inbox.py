@@ -599,3 +599,43 @@ def test_saved_reply_search_continues_across_native_pages_without_admin_endpoint
     assert later=={'items':[{'id':101,'name':'বাংলা উত্তর'}],'next_page':None}
     assert len(state['saved_reply_requests'])==6
     assert all(path=='/api/v1/text_modules' for path,_ in state['saved_reply_requests'])
+
+
+def test_knowledge_insertion_filters_public_audience_and_guards_case_access(desk):
+    c,h,state,as_user,*_=desk
+    state['knowledge_assets']={
+        'KnowledgeBaseAnswer':{str(i):{'id':i,'category_id':1,**status} for i,status in enumerate([
+            {'published_at':'2026-01-01T00:00:00Z'},
+            {'internal_at':'2026-01-01T00:00:00Z'},
+            {'published_at':'2999-01-01T00:00:00Z'},
+            {'published_at':'2026-01-01T00:00:00Z','archived_at':'2026-01-02T00:00:00Z'},
+        ],1)},
+        'KnowledgeBaseAnswerTranslation':{str(i):{'id':i,'answer_id':i,'content_id':i,'title':'Article '+str(i)} for i in range(1,5)}}
+    state['knowledge_contents']={'KnowledgeBaseAnswerTranslationContent':{str(i):{'id':i,'body':'<p>Article '+str(i)+' body</p>'} for i in range(1,5)}}
+    prefix='/cx/desk/tickets/101/knowledge-inserts'
+    assert [r['id'] for r in c.get(prefix+'?mode=email').json()['items']]==[1]
+    assert [r['id'] for r in c.get(prefix+'?mode=note').json()['items']]==[1,2,3]
+    public=c.get(prefix+'/1?mode=email').json()
+    assert public['insertable'] and public['body']=='Article 1 body' and not public['restricted']
+    internal=c.get(prefix+'/2?mode=note').json()
+    assert internal['insertable'] and internal['restricted'] and internal['visibility']=='internal'
+    assert c.get(prefix+'/2?mode=email').status_code==404
+    assert c.get(prefix+'/3?mode=email').status_code==404
+    assert c.get(prefix+'/4?mode=note').status_code==404
+    state['knowledge_assets']['KnowledgeBaseAnswer']['1']['published_at']=None
+    assert c.get(prefix+'/1?mode=email').status_code==404
+    state['knowledge_status']=403
+    assert c.get(prefix+'/2?mode=note').status_code==403
+    state['knowledge_status']=200;state['deny']=True
+    assert c.get(prefix+'?mode=note').status_code==403
+    state['deny']=False;as_user(8)
+    assert c.get(prefix+'/1?mode=note').status_code==403
+    as_user(9)
+    assert c.get(prefix+'?mode=note').status_code==403
+    assert not state['posts'] and not state['writes']
+
+
+@pytest.mark.parametrize('stamp',['2999-01-01T00:00:00Z','2026-01-01T00:00:00','not-a-date',True,None])
+def test_knowledge_insertion_never_treats_uncertain_publication_as_public(stamp):
+    from priyo_bridge.knowledge_insert import effective_visibility
+    assert effective_visibility({'published_at':stamp})!='public'

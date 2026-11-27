@@ -2,6 +2,14 @@
 
 Priyo CX is being built for Priyo's own internal support operation. This is not a completed catalogue or a production acceptance certificate. The 568 original requirements remain preserved in REQUIREMENTS.json; its generated entries deliberately remain unverified until individual acceptance is recorded.
 
+
+## 28 November — composer knowledge insertion
+
+Added case-scoped native knowledge search/preview/insertion beside saved replies in the approved composer. Email mode exposes only currently published public articles; internal/draft/future-public content remains private-note-only, archived content is excluded. Native access and publication are checked again before insertion. Plain text preserves the current draft/selection. Inserting internal content marks the draft private, disables public mode and survives reload; explicitly clearing the draft or a confirmed send removes that conservative marker. This is a composer safeguard, not a general DLP implementation.
+
+Validation: **113 local passed/6 skipped; 102 pinned PostgreSQL passed; 15 frontend tests passed; production build passed**. Disposable Zammad passed the new public/internal insertion assertions plus prior session/customer/ticket/attachment/saved-reply/knowledge checks; fixture scanner only; exact project cleanup confirmed. Browser verified private insertion, reload lock, explicit clear, public-only library, public insertion without sending and phone containment. Scoped review found public preview labels using private amber; fixed with separate info/public and amber/private treatment and fresh captures. Final image **c84b31021855** passed packaged smoke. Full knowledge authoring/multilingual qualification, live-provider delivery, scanner updater and full catalogue acceptance remain open.
+
+
 ## Approved design system and complete scope register
 
 The user approved the reference-led evergreen inbox on 27 November. The app now uses one full-height product rail, queue-local search/tabs, a central conversation with public/private treatments and a customer inspector. Shared tokens/control styling and DESIGN.md govern subsequent screens; responsive behavior and packaged verification are recorded in VERIFICATION.md. This visual increment does not implement every action drawn in the static concept.

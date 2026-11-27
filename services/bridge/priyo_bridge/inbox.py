@@ -12,6 +12,7 @@ from .attachments import MAX_DOWNLOAD_BYTES, MAX_FILES, Upload, download_headers
 from sqlalchemy.exc import IntegrityError
 from .native import identity, mutation
 from .domain import StrictModel
+from .knowledge_visibility import effective_visibility
 from .db import NativeAction
 
 router=APIRouter(prefix='/cx/desk')
@@ -333,7 +334,7 @@ def knowledge_rows(assets):
         answer=answers.get(row.get('answer_id'))
         if not answer:continue
         category=categories.get(answer.get('category_id'),{})
-        items.append({'id':row['id'],'answer_id':answer['id'],'title':row.get('title','Untitled article'),'content_id':row.get('content_id'),'locale_id':row.get('kb_locale_id'),'category':category_names.get((category.get('id'),row.get('kb_locale_id')),'Knowledge base'),'updated_at':row.get('updated_at'),'visibility':'public' if answer.get('published_at') else 'internal' if answer.get('internal_at') else 'draft'})
+        items.append({'id':row['id'],'answer_id':answer['id'],'title':row.get('title','Untitled article'),'content_id':row.get('content_id'),'locale_id':row.get('kb_locale_id'),'category':category_names.get((category.get('id'),row.get('kb_locale_id')),'Knowledge base'),'updated_at':row.get('updated_at'),'visibility':effective_visibility(answer)})
     return items
 
 
