@@ -34,3 +34,9 @@ The replacement should establish one navigation hierarchy, a deliberate reading 
 ## Design decision being prepared
 
 Three code-led first-viewport studies compare a cool slate workspace, a calm teal editorial workspace and a graphite workspace. They use the same synthetic case and familiar support controls. These are reviewable direction studies, not implemented features or a production workspace. They retain the required Tickets/Customers/Knowledge/Operations/Reports structure. Source direction seed: seed:24c0fb2ba24b8a56. DESIGN.md/sidecar remain untouched until the replacement direction is resolved.
+
+## User correction after the first studies
+
+The user rejected Cool Slate, Calm Teal and Graphite as still too classic and explicitly requested a unique modern/new-age interface. These concepts are not approved and must not be implemented or returned under new names. A second study set was prepared as metadata but never completed or shown; it is superseded. Bolder studies now change spatial composition, type scale, navigation emphasis and working density as well as color. Current seed: seed:1b0138536810ecac. Direction remains pending.
+
+Additional primary research: [Linear’s March 2026 UI refresh](https://linear.app/now/behind-the-latest-design-refresh) emphasizes stable action placement and reduced competing visual weight; [Front’s current inbox](https://help.front.com/en/articles/3889728) uses collapsible navigation and clearer conversation scope; [Attio’s actual working system](https://attio.com/blog/the-system-that-runs-our-gtm) emphasizes customer context across related workflows. These are comparison evidence, not an instruction to clone their interfaces.

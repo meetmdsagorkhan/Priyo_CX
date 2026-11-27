@@ -1,0 +1,243 @@
+{
+  "title": "A modern Priyo CX workspace",
+  "question": "Compare the same support case in three visual directions. Choose the workspace you want to use every day.",
+  "buildPath": {
+    "value": "code",
+    "toggle": true
+  },
+  "canon": true,
+  "steer": true,
+  "reroll": {
+    "registers": [
+      "safer",
+      "bolder"
+    ]
+  },
+  "options": [
+    {
+      "id": "slate",
+      "kind": "assigned",
+      "label": "Cool Slate",
+      "palette": [
+        "#f1f3f7",
+        "#ffffff",
+        "#252c3a",
+        "#5263e8"
+      ],
+      "materials": [
+        "crisp type",
+        "quiet dividers",
+        "clear selection"
+      ],
+      "thesis": "A precise support workspace with calm surfaces and a clear activity rhythm.",
+      "viewport": "Labeled navigation, scoped queue, generous conversation and an ordered customer timeline.",
+      "risk": "Can feel too restrained if spacing and type hierarchy are not carried through.",
+      "html": ".impeccable/mocks/decision/slate.html",
+      "htmlFrame": "1440x900",
+      "comp": ".impeccable/mocks/decision/slate.png",
+      "lineage": "Contemporary itinerary typography and aligned service records",
+      "raised": [
+        {
+          "from": "Dark workspace",
+          "raise": "Keep destructive actions isolated and make persistent panels unmistakable."
+        },
+        {
+          "from": "Transit wayfinding",
+          "raise": "Maintain a clear hierarchy between global, queue and case navigation."
+        },
+        {
+          "from": "Reference typography",
+          "raise": "Give long replies an intentional reading measure."
+        },
+        {
+          "from": "Catalog indexing",
+          "raise": "Make dense queues sortable and scannable."
+        },
+        {
+          "from": "Mixtape indexing",
+          "raise": "Show recency and next action without extra navigation."
+        },
+        {
+          "from": "High-contrast data",
+          "raise": "Verify text and status contrast across themes."
+        }
+      ]
+    },
+    {
+      "id": "teal",
+      "kind": "pick",
+      "label": "Calm Teal",
+      "palette": [
+        "#e8f2f0",
+        "#ffffff",
+        "#163c3a",
+        "#087f75"
+      ],
+      "materials": [
+        "crisp type",
+        "quiet dividers",
+        "clear selection"
+      ],
+      "thesis": "An approachable conversation desk with a quieter shell and clear customer context.",
+      "viewport": "One labeled sidebar, a focused inbox and a roomy thread with context on demand.",
+      "risk": "A familiar modern SaaS language; needs strong content hierarchy to avoid looking generic.",
+      "html": ".impeccable/mocks/decision/teal.html",
+      "htmlFrame": "1440x900",
+      "comp": ".impeccable/mocks/decision/teal.png",
+      "lineage": "Contemporary editorial indexes translated to daily support work",
+      "kicker": "IMPECCABLE\u2019S PICK"
+    },
+    {
+      "id": "graphite",
+      "kind": "challenger",
+      "label": "Graphite",
+      "palette": [
+        "#13171e",
+        "#1d242f",
+        "#e6edf4",
+        "#87a8ff"
+      ],
+      "materials": [
+        "crisp type",
+        "quiet dividers",
+        "clear selection"
+      ],
+      "thesis": "A dark support workspace with precise seams and restrained status color.",
+      "viewport": "Familiar ticket navigation, compact queue, bright conversation text and protected actions.",
+      "risk": "Needs careful contrast and a full light-theme counterpart for bright offices.",
+      "html": ".impeccable/mocks/decision/graphite.html",
+      "htmlFrame": "1440x900",
+      "comp": ".impeccable/mocks/decision/graphite.png",
+      "catalogId": "digital-design-canon-dark-first-developer-console",
+      "verdict": "competitive",
+      "case": "Competitive for sustained focus; the light directions are clearer in a bright office.",
+      "lineage": "Graphite working surfaces; platform controls and sans text",
+      "hero": "https://impeccable.style/worlds/cards/digital-design-canon-dark-first-developer-console-hero.webp",
+      "board": "https://impeccable.style/worlds/cards/digital-design-canon-dark-first-developer-console.webp"
+    },
+    {
+      "id": "declined-vernacular-ephemera-cassette-j-card",
+      "kind": "challenger",
+      "catalogId": "vernacular-ephemera-cassette-j-card",
+      "label": "Personal index",
+      "verdict": "declined",
+      "palette": [
+        "#fff",
+        "#173fa0"
+      ],
+      "materials": [
+        "typographic reference"
+      ],
+      "thesis": "A source discipline considered for the working desk.",
+      "viewport": "Familiar support navigation and case work remain the primary structure.",
+      "risk": "Its literal visual character would distract from everyday support work.",
+      "case": "Declined on audience identification and product clarity for this brief.",
+      "kept": "Recency and next-action discipline",
+      "hero": "https://impeccable.style/worlds/cards/vernacular-ephemera-cassette-j-card-hero.webp"
+    },
+    {
+      "id": "declined-wayfinding-cartography-signage-midnight-transit-diagram",
+      "kind": "challenger",
+      "catalogId": "wayfinding-cartography-signage-midnight-transit-diagram",
+      "label": "Transit system",
+      "verdict": "declined",
+      "palette": [
+        "#14243d",
+        "#e8edf3",
+        "#d94747"
+      ],
+      "materials": [
+        "typographic reference"
+      ],
+      "thesis": "A source discipline considered for the working desk.",
+      "viewport": "Familiar support navigation and case work remain the primary structure.",
+      "risk": "Its literal visual character would distract from everyday support work.",
+      "case": "Declined on audience identification and product clarity for this brief.",
+      "kept": "Navigation hierarchy",
+      "hero": "https://impeccable.style/worlds/cards/wayfinding-cartography-signage-midnight-transit-diagram-hero.webp"
+    },
+    {
+      "id": "declined-pop-culture-shelf-doujin-event-catalog",
+      "kind": "challenger",
+      "catalogId": "pop-culture-shelf-doujin-event-catalog",
+      "label": "Catalog index",
+      "verdict": "declined",
+      "palette": [
+        "#f3efe5",
+        "#252323"
+      ],
+      "materials": [
+        "typographic reference"
+      ],
+      "thesis": "A source discipline considered for the working desk.",
+      "viewport": "Familiar support navigation and case work remain the primary structure.",
+      "risk": "Its literal visual character would distract from everyday support work.",
+      "case": "Declined on audience identification and product clarity for this brief.",
+      "kept": "Dense queue scanability",
+      "hero": "https://impeccable.style/worlds/cards/pop-culture-shelf-doujin-event-catalog-hero.webp"
+    },
+    {
+      "id": "declined-rw-centre-rail-reference-setting",
+      "kind": "challenger",
+      "catalogId": "rw-centre-rail-reference-setting",
+      "label": "Reference edition",
+      "verdict": "declined",
+      "palette": [
+        "#eee6d6",
+        "#24211d",
+        "#a53d35"
+      ],
+      "materials": [
+        "typographic reference"
+      ],
+      "thesis": "A source discipline considered for the working desk.",
+      "viewport": "Familiar support navigation and case work remain the primary structure.",
+      "risk": "Its literal visual character would distract from everyday support work.",
+      "case": "Declined on audience identification and product clarity for this brief.",
+      "kept": "Reply reading measure",
+      "hero": "https://impeccable.style/worlds/cards/rw-centre-rail-reference-setting-hero.webp"
+    },
+    {
+      "id": "declined-ikeda-datamatics",
+      "kind": "challenger",
+      "catalogId": "ikeda-datamatics",
+      "label": "High-contrast data",
+      "verdict": "declined",
+      "palette": [
+        "#000",
+        "#fff"
+      ],
+      "materials": [
+        "typographic reference"
+      ],
+      "thesis": "A source discipline considered for the working desk.",
+      "viewport": "Familiar support navigation and case work remain the primary structure.",
+      "risk": "Its literal visual character would distract from everyday support work.",
+      "case": "Declined on audience identification and product clarity for this brief.",
+      "kept": "Contrast discipline",
+      "hero": "https://impeccable.style/worlds/cards/ikeda-datamatics-hero.webp"
+    }
+  ],
+  "canonCard": {
+    "id": "standard",
+    "kind": "canon",
+    "label": "Familiar support desk",
+    "palette": [
+      "#f6f7f9",
+      "#fff",
+      "#202a38",
+      "#326bdc"
+    ],
+    "materials": [
+      "crisp type",
+      "quiet dividers",
+      "clear selection"
+    ],
+    "thesis": "The standard support layout with consistent spacing and readable text.",
+    "viewport": "Familiar ticket navigation, queue, conversation and customer context.",
+    "risk": "The least distinctive direction; its quality depends entirely on execution.",
+    "html": ".impeccable/mocks/decision/standard.html",
+    "htmlFrame": "1440x900",
+    "comp": ".impeccable/mocks/decision/standard.png"
+  }
+}

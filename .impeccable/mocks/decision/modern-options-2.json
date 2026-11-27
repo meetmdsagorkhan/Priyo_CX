@@ -1,0 +1,238 @@
+{
+  "title": "Priyo CX \u2014 a different modern direction",
+  "question": "A new set with more distinct layouts: table-first, conversation-first, or compact enterprise. Choose the one you want to work in.",
+  "buildPath": {
+    "value": "code",
+    "toggle": true
+  },
+  "canon": true,
+  "steer": true,
+  "reroll": {
+    "registers": [
+      "safer",
+      "bolder"
+    ]
+  },
+  "options": [
+    {
+      "id": "precision",
+      "kind": "assigned",
+      "label": "Precision",
+      "palette": [
+        "#f3f4f5",
+        "#fff",
+        "#151d24",
+        "#16a386"
+      ],
+      "thesis": "A modern table-first desk built for reviewing a busy support queue.",
+      "viewport": "Broad ticket table and a focused right-hand conversation with customer details on demand.",
+      "risk": "Less immersive for long conversations; table density must remain adjustable.",
+      "materials": [
+        "precise typography",
+        "scannable rows",
+        "clear working areas"
+      ],
+      "html": ".impeccable/mocks/decision/precision.html",
+      "htmlFrame": "1440x900",
+      "comp": ".impeccable/mocks/decision/precision.png",
+      "lineage": "Contemporary service records and financial typography",
+      "raised": [
+        {
+          "from": "Catalog identity",
+          "raise": "Make ticket identity and selection immediately legible."
+        },
+        {
+          "from": "Reference manual",
+          "raise": "Keep every category discoverable."
+        },
+        {
+          "from": "Map notation",
+          "raise": "Give status color a stable meaning."
+        },
+        {
+          "from": "Focused media",
+          "raise": "Let the selected conversation own attention."
+        },
+        {
+          "from": "Type specimen",
+          "raise": "Give hierarchy a deliberate scale."
+        }
+      ]
+    },
+    {
+      "id": "violet",
+      "kind": "pick",
+      "label": "Violet Studio",
+      "palette": [
+        "#f0edff",
+        "#fff",
+        "#27223d",
+        "#6847e8"
+      ],
+      "thesis": "A fresh conversation workspace with a soft violet shell and strong reading hierarchy.",
+      "viewport": "One labeled product sidebar, a slim case list and a wide conversation with an integrated context strip.",
+      "risk": "A familiar contemporary product language; needs consistent controls to avoid a generic restyle.",
+      "materials": [
+        "precise typography",
+        "scannable rows",
+        "clear working areas"
+      ],
+      "html": ".impeccable/mocks/decision/violet.html",
+      "htmlFrame": "1440x900",
+      "comp": ".impeccable/mocks/decision/violet.png",
+      "lineage": "Contemporary editorial typography translated to support work",
+      "kicker": "IMPECCABLE\u2019S PICK"
+    },
+    {
+      "id": "signal",
+      "kind": "challenger",
+      "label": "Compact Signal",
+      "palette": [
+        "#fff",
+        "#f4f4f4",
+        "#202124",
+        "#d74040"
+      ],
+      "thesis": "A compact desk that keeps enterprise-level controls visible and organized.",
+      "viewport": "Ticket groups and queue remain visible beside a conversation and a structured case-property grid.",
+      "risk": "Too much density can overwhelm; readable text and collapse controls are essential.",
+      "materials": [
+        "precise typography",
+        "scannable rows",
+        "clear working areas"
+      ],
+      "html": ".impeccable/mocks/decision/signal.html",
+      "htmlFrame": "1440x900",
+      "comp": ".impeccable/mocks/decision/signal.png",
+      "catalogId": "japanese-high-density-web",
+      "verdict": "competitive",
+      "case": "More visible controls help complex support work; the other directions provide a calmer conversation.",
+      "hero": "https://impeccable.style/worlds/cards/japanese-high-density-web-hero.webp",
+      "board": "https://impeccable.style/worlds/cards/japanese-high-density-web.webp",
+      "lineage": "High-density information design with readable working text"
+    },
+    {
+      "id": "declined-brand-identity-canon-saville-catalog-sleeve",
+      "kind": "challenger",
+      "catalogId": "brand-identity-canon-saville-catalog-sleeve",
+      "label": "Catalog identity",
+      "verdict": "declined",
+      "thesis": "A source discipline considered for this workspace.",
+      "palette": [
+        "#111",
+        "#fff"
+      ],
+      "materials": [
+        "typographic reference"
+      ],
+      "viewport": "Standard support navigation, case context and safe actions stay primary.",
+      "case": "The literal style loses on audience identification and product clarity.",
+      "kept": "Clear ticket identity",
+      "risk": "Would distract from daily support work if applied literally.",
+      "hero": "https://impeccable.style/worlds/cards/brand-identity-canon-saville-catalog-sleeve-hero.webp"
+    },
+    {
+      "id": "declined-rw-manual-acetate-tab-board",
+      "kind": "challenger",
+      "catalogId": "rw-manual-acetate-tab-board",
+      "label": "Reference manual",
+      "verdict": "declined",
+      "thesis": "A source discipline considered for this workspace.",
+      "palette": [
+        "#fff7d6",
+        "#ad701d"
+      ],
+      "materials": [
+        "typographic reference"
+      ],
+      "viewport": "Standard support navigation, case context and safe actions stay primary.",
+      "case": "The literal style loses on audience identification and product clarity.",
+      "kept": "Category discoverability",
+      "risk": "Would distract from daily support work if applied literally.",
+      "hero": "https://impeccable.style/worlds/cards/rw-manual-acetate-tab-board-hero.webp"
+    },
+    {
+      "id": "declined-notation-diagram-systems-orienteering-map",
+      "kind": "challenger",
+      "catalogId": "notation-diagram-systems-orienteering-map",
+      "label": "Map notation",
+      "verdict": "declined",
+      "thesis": "A source discipline considered for this workspace.",
+      "palette": [
+        "#fff",
+        "#667b39",
+        "#8040a1"
+      ],
+      "materials": [
+        "typographic reference"
+      ],
+      "viewport": "Standard support navigation, case context and safe actions stay primary.",
+      "case": "The literal style loses on audience identification and product clarity.",
+      "kept": "Consistent status semantics",
+      "risk": "Would distract from daily support work if applied literally.",
+      "hero": "https://impeccable.style/worlds/cards/notation-diagram-systems-orienteering-map-hero.webp"
+    },
+    {
+      "id": "declined-pop-culture-shelf-vertical-video-feed-surface",
+      "kind": "challenger",
+      "catalogId": "pop-culture-shelf-vertical-video-feed-surface",
+      "label": "Focused media",
+      "verdict": "declined",
+      "thesis": "A source discipline considered for this workspace.",
+      "palette": [
+        "#111",
+        "#fff"
+      ],
+      "materials": [
+        "typographic reference"
+      ],
+      "viewport": "Standard support navigation, case context and safe actions stay primary.",
+      "case": "The literal style loses on audience identification and product clarity.",
+      "kept": "Selected-case focus",
+      "risk": "Would distract from daily support work if applied literally.",
+      "hero": "https://impeccable.style/worlds/cards/pop-culture-shelf-vertical-video-feed-surface-hero.webp"
+    },
+    {
+      "id": "declined-variable-font-specimen",
+      "kind": "challenger",
+      "catalogId": "variable-font-specimen",
+      "label": "Type specimen",
+      "verdict": "declined",
+      "thesis": "A source discipline considered for this workspace.",
+      "palette": [
+        "#fafafa",
+        "#171717"
+      ],
+      "materials": [
+        "typographic reference"
+      ],
+      "viewport": "Standard support navigation, case context and safe actions stay primary.",
+      "case": "The literal style loses on audience identification and product clarity.",
+      "kept": "Deliberate type hierarchy",
+      "risk": "Would distract from daily support work if applied literally.",
+      "hero": "https://impeccable.style/worlds/cards/variable-font-specimen-hero.webp"
+    }
+  ],
+  "canonCard": {
+    "id": "standard",
+    "kind": "canon",
+    "label": "Familiar support desk",
+    "palette": [
+      "#f6f7f9",
+      "#fff",
+      "#202a38",
+      "#326bdc"
+    ],
+    "materials": [
+      "crisp type",
+      "quiet dividers",
+      "clear selection"
+    ],
+    "thesis": "The standard support layout with consistent spacing and readable text.",
+    "viewport": "Familiar ticket navigation, queue, conversation and customer context.",
+    "risk": "The least distinctive direction; its quality depends entirely on execution.",
+    "html": ".impeccable/mocks/decision/standard.html",
+    "htmlFrame": "1440x900",
+    "comp": ".impeccable/mocks/decision/standard.png"
+  }
+}

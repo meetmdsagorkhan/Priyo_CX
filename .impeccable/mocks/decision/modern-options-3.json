@@ -1,0 +1,158 @@
+{
+  "title": "Priyo CX \u2014 beyond the classic helpdesk",
+  "question": "Three new structures with more expressive typography, spatial hierarchy and color. Expand each concept before choosing.",
+  "buildPath": {
+    "value": "code",
+    "toggle": true
+  },
+  "canon": true,
+  "steer": true,
+  "reroll": {
+    "registers": [
+      "safer",
+      "bolder"
+    ]
+  },
+  "options": [
+    {
+      "id": "focus-type",
+      "kind": "challenger",
+      "catalogId": "variable-font-specimen",
+      "label": "Focus / Type",
+      "verdict": "competitive",
+      "palette": [
+        "#f8f8f6",
+        "#141416",
+        "#654df0"
+      ],
+      "materials": [
+        "confident type",
+        "spatial working areas",
+        "intentional color"
+      ],
+      "thesis": "A bold type-led workspace that gives the selected conversation room to breathe.",
+      "viewport": "Compact navigation, a slim queue, a dominant conversation and integrated customer context.",
+      "risk": "Oversized headings must stay disciplined so case information remains fast to scan.",
+      "lineage": "A new digital working surface",
+      "case": "Keeps standard support controls while making the composition clearly different.",
+      "html": ".impeccable/mocks/decision/focus-type.html",
+      "htmlFrame": "1440x900",
+      "comp": ".impeccable/mocks/decision/focus-type.png",
+      "hero": "https://impeccable.style/worlds/cards/variable-font-specimen-hero.webp",
+      "board": "https://impeccable.style/worlds/cards/variable-font-specimen.webp"
+    },
+    {
+      "id": "soft-orbit",
+      "kind": "challenger",
+      "catalogId": "digital-design-canon-warm-consumer-app-surface",
+      "label": "Soft Orbit",
+      "verdict": "wins",
+      "palette": [
+        "#f6ece9",
+        "#fff",
+        "#3b2639",
+        "#b93465"
+      ],
+      "materials": [
+        "confident type",
+        "spatial working areas",
+        "intentional color"
+      ],
+      "thesis": "A warm spatial workspace with a reachable action dock and layered context.",
+      "viewport": "A large conversation surface, concise queue, customer context and a distinct floating composer.",
+      "risk": "The softer density needs a compact mode for teams working very large queues.",
+      "lineage": "A new digital working surface",
+      "case": "Keeps standard support controls while making the composition clearly different.",
+      "html": ".impeccable/mocks/decision/soft-orbit.html",
+      "htmlFrame": "1440x900",
+      "comp": ".impeccable/mocks/decision/soft-orbit.png",
+      "hero": "https://impeccable.style/worlds/cards/digital-design-canon-warm-consumer-app-surface-hero.webp",
+      "board": "https://impeccable.style/worlds/cards/digital-design-canon-warm-consumer-app-surface.webp"
+    },
+    {
+      "id": "prism",
+      "kind": "challenger",
+      "catalogId": "aww2-zoo-gardens-guide-map",
+      "label": "Prism",
+      "verdict": "competitive",
+      "palette": [
+        "#dff1c5",
+        "#8ed462",
+        "#23332c",
+        "#fff"
+      ],
+      "materials": [
+        "confident type",
+        "spatial working areas",
+        "intentional color"
+      ],
+      "thesis": "A bright chromatic workspace with a clear flow from queue to conversation.",
+      "viewport": "Top product navigation, a broad white case stage and compact contextual actions.",
+      "risk": "The expressive shell needs careful color semantics and a quieter alternative theme.",
+      "lineage": "A new digital working surface",
+      "case": "Keeps standard support controls while making the composition clearly different.",
+      "html": ".impeccable/mocks/decision/prism.html",
+      "htmlFrame": "1440x900",
+      "comp": ".impeccable/mocks/decision/prism.png",
+      "hero": "https://impeccable.style/worlds/cards/aww2-zoo-gardens-guide-map-hero.webp",
+      "board": "https://impeccable.style/worlds/cards/aww2-zoo-gardens-guide-map.webp"
+    },
+    {
+      "id": "declined-notation-diagram-systems-labanotation",
+      "kind": "challenger",
+      "catalogId": "notation-diagram-systems-labanotation",
+      "label": "Score-based composition",
+      "verdict": "declined",
+      "palette": [
+        "#fff",
+        "#222"
+      ],
+      "materials": [
+        "reference only"
+      ],
+      "thesis": "Excluded from the modern working directions.",
+      "viewport": "The case and safe actions must remain primary.",
+      "case": "Symmetry would constrain the thread and repeated marks would slow case scanning.",
+      "kept": "Clarity before decorative novelty.",
+      "risk": "Would distract from the requested modern support experience."
+    },
+    {
+      "id": "declined-rw-lexicon-shoulder-and-plate",
+      "kind": "challenger",
+      "catalogId": "rw-lexicon-shoulder-and-plate",
+      "label": "Reference-page composition",
+      "verdict": "declined",
+      "palette": [
+        "#fff",
+        "#222"
+      ],
+      "materials": [
+        "reference only"
+      ],
+      "thesis": "Excluded from the modern working directions.",
+      "viewport": "The case and safe actions must remain primary.",
+      "case": "The user explicitly rejected a classic-looking direction.",
+      "kept": "Clarity before decorative novelty.",
+      "risk": "Would distract from the requested modern support experience."
+    },
+    {
+      "id": "declined-vernacular-ephemera-cassette-j-card",
+      "kind": "challenger",
+      "catalogId": "vernacular-ephemera-cassette-j-card",
+      "label": "Handwritten index",
+      "verdict": "declined",
+      "palette": [
+        "#fff",
+        "#222"
+      ],
+      "materials": [
+        "reference only"
+      ],
+      "thesis": "Excluded from the modern working directions.",
+      "viewport": "The case and safe actions must remain primary.",
+      "case": "Already considered in the rejected first round; cannot return reworded.",
+      "kept": "Clarity before decorative novelty.",
+      "risk": "Would distract from the requested modern support experience."
+    }
+  ]
+}
