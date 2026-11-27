@@ -4,6 +4,7 @@ import argparse
 import base64
 import json
 import os
+import re
 import secrets
 import subprocess
 import sys
@@ -30,6 +31,14 @@ native=FastAPI(docs_url=None,redoc_url=None)
 
 CUSTOMERS={30:('Amina Begum','amina@example.invalid'),31:('Nabil Hassan','nabil@example.invalid'),32:('Farhan Ahmed','farhan@example.invalid'),33:('Nusrat Jahan','nusrat@example.invalid'),34:('Arif Rahman','arif@example.invalid'),35:('Jannat Islam','jannat@example.invalid')}
 PREVIEW_CUSTOMER_DETAILS={}
+PREVIEW_REPLY_READ_DELAY=0
+PREVIEW_SAVED_REPLIES=[
+ {'id':1,'name':'Payment investigation acknowledgement','keywords':'payment follow-up','active':True,'group_ids':[], 'content':'<p>Hello #{ticket.customer.firstname},</p><p>Thank you for contacting us about case ##{ticket.number}. We are checking the details and will update you in this conversation.</p>'},
+ {'id':2,'name':'ব্যক্তিগত তদন্ত নোট','keywords':'internal Bengali','active':True,'group_ids':[1], 'content':'<p>অভ্যন্তরীণ নোট: প্রাসঙ্গিক তথ্য যাচাই করে পরবর্তী পদক্ষেপ ঠিক করুন।</p>'},
+ {'id':3,'name':'Native-only dynamic reply','keywords':'unsupported','active':True,'group_ids':[], 'content':'<p>Review #{config.product_name} before sending.</p>'},
+ {'id':4,'name':'Specialist handover','keywords':'specialist','active':True,'group_ids':[2], 'content':'<p>Internal specialist investigation summary.</p>'},
+]
+
 PREVIEW_TICKETS=[]
 PREVIEW_MESSAGES={}
 for i,(title,channel,state,owner,priority) in enumerate([
@@ -63,6 +72,13 @@ def scan_sample(content):
 @native.get('/api/v1/{path:path}')
 def native_api(path:str, request:Request):
     if request.cookies.get('priyo_preview')!='sample-supervisor':return JSONResponse({'error':'No sample session'},status_code=401)
+    if path in ('text_modules','text_modules/search'):
+        rows=[r for r in PREVIEW_SAVED_REPLIES if request.query_params.get('query','').lower() in (r['name']+' '+r['keywords']).lower()]
+        page=int(request.query_params.get('page','1'));size=int(request.query_params.get('per_page','20'))
+        return rows[(page-1)*size:page*size]
+    if path.startswith('text_modules/'):
+        if PREVIEW_REPLY_READ_DELAY:time.sleep(PREVIEW_REPLY_READ_DELAY)
+        return next((r for r in PREVIEW_SAVED_REPLIES if str(r['id'])==path.rsplit('/',1)[1]),JSONResponse({},status_code=404))
     if path=='roles':return [{'id':2,'active':True,'default_at_signup':True,'permissions':['ticket.customer','user_preferences']}]
     if path=='signshow':return {'config':{'chat':True}}
     if path=='users/me':return {'id':3,'active':True,'firstname':'Nadia','lastname':'Rahman','role_ids':[1], 'group_ids':{'1':['full'],'2':['full']}}
@@ -253,7 +269,8 @@ class InterruptFirstTicketResponse:
         self.armed = True
 
     async def __call__(self, scope, receive, send):
-        candidate = scope['type'] == 'http' and scope.get('method') == 'POST' and scope.get('path') == self.path
+        pattern = re.escape(self.path).replace(r'\{id\}', r'[1-9][0-9]*')
+        candidate = scope['type'] == 'http' and scope.get('method') == 'POST' and re.fullmatch(pattern, scope.get('path', '')) is not None
         interrupt = False
 
         async def intercepted(message):
@@ -271,10 +288,14 @@ class InterruptFirstTicketResponse:
 
 
 def main():
+    global PREVIEW_REPLY_READ_DELAY
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--interrupt-first-ticket-response', action='store_true', help='Preview only: truncate the first successful ticket creation response after committing it.')
     parser.add_argument('--interrupt-first-customer-response', action='store_true', help='Preview only: truncate the first successful customer creation response after committing it.')
+    parser.add_argument('--interrupt-first-message-response', action='store_true', help='Preview only: truncate one committed article response to test locked drafts and receipt recovery.')
+    parser.add_argument('--saved-reply-read-delay', type=float, choices=[0,1,2,3,4,5], default=0, help='Preview only: delay native reply detail reads by this many seconds for draft-race checks.')
     args = parser.parse_args()
+    PREVIEW_REPLY_READ_DELAY=args.saved_reply_read_delay
     with tempfile.TemporaryDirectory(prefix='priyo-preview-') as folder:
         config=Settings(database_url='sqlite:///'+folder+'/sample.db',webhook_secret=secrets.token_hex(32),operator_token=secrets.token_hex(32),zammad_url='http://127.0.0.1:8111',public_origin='http://127.0.0.1:5173',preview=True)
         engine,sessions=connect(config.database_url.get_secret_value());migrate(engine);seed(sessions)
@@ -289,6 +310,7 @@ def main():
         served=app
         if args.interrupt_first_ticket_response:served=InterruptFirstTicketResponse(served)
         if args.interrupt_first_customer_response:served=InterruptFirstTicketResponse(served,path='/cx/desk/customers')
+        if args.interrupt_first_message_response:served=InterruptFirstTicketResponse(served,path='/cx/desk/tickets/{id}/messages')
         try:uvicorn.run(served,host='127.0.0.1',port=8100,log_level='warning',access_log=False)
         finally:stub.should_exit=True;thread.join(timeout=5);engine.dispose()
 

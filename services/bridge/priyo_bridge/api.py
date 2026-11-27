@@ -139,6 +139,8 @@ def create_app(config=None, engine=None, session_factory=None):
     app.include_router(inbox_router)
     from .customers import router as customer_router
     app.include_router(customer_router)
+    from .saved_replies import router as saved_replies_router
+    app.include_router(saved_replies_router)
     from pathlib import Path
     static = Path(__file__).parent / "static"
     if static.is_dir():

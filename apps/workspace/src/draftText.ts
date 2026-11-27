@@ -1,0 +1,7 @@
+export function insertDraftText(draft:string,text:string,start:number,end:number){
+ const from=Math.max(0,Math.min(draft.length,start))
+ const to=Math.max(from,Math.min(draft.length,end))
+ const body=draft.slice(0,from)+text+draft.slice(to)
+ if(body.length>40000)throw new Error('This reply would make the draft longer than 40,000 characters. Shorten the draft first.')
+ return {body,cursor:from+text.length}
+}

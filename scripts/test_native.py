@@ -129,6 +129,8 @@ def main():
                     signed=agent_http.post('/api/v1/signin',headers={'X-CSRF-Token':signshow.headers['csrf-token']},json={'username':'intake-agent@priyo-test.invalid','password':password})
                     assert signed.status_code==201,'Native intake agent login failed.'
                     workspace.cookies.clear();workspace.cookies.update(dict(agent_http.cookies))
+                    from native_saved_replies import qualify as qualify_saved_replies
+                    qualify_saved_replies(native,workspace,ticket,customer)
                     contact={'request_id':str(uuid4()),'firstname':'নতুন','lastname':'Synthetic Contact','email':'intake-customer@priyo-test.invalid','phone':'+880 1700 000000'}
                     intake=workspace.post('/cx/desk/customers',headers=headers,json=contact)
                     assert intake.status_code==200,f'Native agent customer creation failed: {intake.status_code} {intake.text}'

@@ -1,0 +1,26 @@
+{
+  "scope": "Native saved replies picker only; no catalogue or production acceptance",
+  "source_sha256": {
+    "apps/workspace/src/SavedReplies.tsx": "cd6a93a6d770af4e87222d91ff04d959306da9ebb7801ac36f5ff084c163406c",
+    "apps/workspace/src/TicketDesk.tsx": "486e2ef2ee2dbd6f38abf10edfb5fe2fb08d22578b14c2b490c06797cd446545",
+    "apps/workspace/src/draftText.ts": "7e839958882dbb76bd8412a8cdeb48dd1e2d6593bdc24df6da4b0848c7061192",
+    "apps/workspace/src/design-system.css": "431a02f2906bb65ecd90dab40c2827be4ab9cc3debd8192c300ef374477c6caf",
+    "services/bridge/priyo_bridge/saved_replies.py": "0686af9cd97b93393f490fc6819ee0d23fbecefeeb8e8788526d7cce96bb06cf"
+  },
+  "checks": {
+    "delayed_edit": "Three-second preview detail read: edited to Newer Bengali draft: নতুন তথ্য। during insertion refresh. Resolved reply appended to this newer draft, private-note mode retained.",
+    "send_interlock": "Clicked Insert then Add private note during three-second refresh. Callback canceled; exact Synthetic concurrent-send guard draft retained while Saving.",
+    "uncertain": "Committed synthetic article response truncated. After 60-second timeout, insertion and draft remained disabled and unchanged, receipt recovery available.",
+    "native": "Ordinary agent list/read/render, Bengali/newline, inactive revocation and unsupported variable block passed in disposable Zammad; exact project cleanup confirmed."
+  },
+  "captures": {
+    "desktop-after-fix.jpg": [
+      1575,
+      839
+    ],
+    "phone-after-fix.jpg": [
+      390,
+      844
+    ]
+  }
+}

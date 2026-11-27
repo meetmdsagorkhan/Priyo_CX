@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 
-@pytest.mark.parametrize('path', ['/cx/desk/tickets', '/cx/desk/customers'])
+@pytest.mark.parametrize('path', ['/cx/desk/tickets', '/cx/desk/customers', '/cx/desk/tickets/105/messages'])
 def test_ticket_response_fault_is_once_and_only_after_success(path):
     spec = importlib.util.spec_from_file_location('preview_fault_fixture', Path(__file__).resolve().parents[1] / 'scripts/preview_workspace.py')
     module = importlib.util.module_from_spec(spec)
@@ -20,7 +20,7 @@ def test_ticket_response_fault_is_once_and_only_after_success(path):
         await send({'type': 'http.response.start', 'status': status, 'headers': []})
         await send({'type': 'http.response.body', 'body': b'{"ticket":{"id":107}}'})
 
-    fault = module.InterruptFirstTicketResponse(app, path=path)
+    fault = module.InterruptFirstTicketResponse(app, path='/cx/desk/tickets/{id}/messages' if path.endswith('/messages') else path)
     messages = []
 
     async def send(message):

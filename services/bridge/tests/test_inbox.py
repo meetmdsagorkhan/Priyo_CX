@@ -13,10 +13,17 @@ def desk(system):
     state={'customer_posts':[], 'customer_roles':[{'id':3,'active':True,'default_at_signup':True,'permissions':['ticket.customer','user_preferences']}], 'customer_reject':False, 'chat_permission':False,'chat_enabled':True,'invalid_write':False,'created':[],'searches':[],'posts':[],'writes':[],'deny':False,'timeout':False,'email':True,'knowledge_status':200,'knowledge_assets':{},'knowledge_contents':{},'knowledge_requests':[],'counts':{'open':5,'unassigned':2,'high_priority':1,'closed':8}}
     ticket={'id':101,'number':'100101','title':'Synthetic case','group_id':1,'owner_id':7,'customer_id':30,'state_id':2,'priority_id':2,'state':'open','priority':'2 normal','customer':'Customer','owner':'Agent','updated_at':'2026-11-25T14:00:00Z','created_at':'2026-11-25T13:00:00Z'}
     articles=[{'id':1,'ticket_id':101,'sender':'Customer','type':'email','internal':False,'body':'<p>Hello</p><script>steal()</script><img onerror="bad()">','content_type':'text/html','attachments':[{'id':30,'filename':'sample.txt','size':5}]}]
+    state.update(saved_replies=[], saved_reply_requests=[], saved_reply_status=200)
     def handler(request):
         cookie=request.headers.get('cookie','');uid=next((n for n in (3,7,8,9) if f'desk_user={n}' in cookie),None)
         if uid is None:return httpx.Response(401)
         path=request.url.path
+        if path.startswith('/api/v1/text_modules'):
+            state['saved_reply_requests'].append((path,dict(request.url.params)))
+            if state['saved_reply_status']!=200:return httpx.Response(state['saved_reply_status'])
+            if path in ('/api/v1/text_modules','/api/v1/text_modules/search'):return httpx.Response(200,json=state.get('saved_reply_pages',{}).get(int(request.url.params.get('page',1)),state['saved_replies']))
+            row=next((r for r in state['saved_replies'] if r['id']==int(path.rsplit('/',1)[1])),None)
+            return httpx.Response(200,json=row) if row else httpx.Response(404)
         if path=='/api/v1/roles':return httpx.Response(200,json=state['customer_roles'])
         if path=='/api/v1/users/301':return httpx.Response(403) if state['deny'] else httpx.Response(200,json={'id':301,'firstname':'নমুনা','lastname':'Customer','email':'new@example.invalid','role_ids':[3]})
         if path=='/api/v1/signshow':return httpx.Response(200,json={'config':{'chat':state['chat_enabled']}})
@@ -525,3 +532,70 @@ def test_postgres_simultaneous_customer_creation_dispatches_once(desk):
     assert all(r.status_code in (200,409) for r in replies)
     assert len(state['customer_posts'])==1
     assert c.post('/cx/desk/customers',json=payload,headers=h).json()['duplicate'] is True
+
+
+def test_saved_replies_filter_by_current_department_and_recheck_live_access(desk):
+    c,h,state,as_user,*_=desk
+    state['saved_replies']=[
+        {'id':1,'name':'Global','active':True,'group_ids':[],'content':'Hello'},
+        {'id':2,'name':'Current','active':True,'group_ids':[1],'content':'Current team'},
+        {'id':3,'name':'Other','active':True,'group_ids':[2],'content':'Other team'},
+        {'id':4,'name':'Inactive','active':False,'group_ids':[],'content':'Do not use'},
+    ]
+    assert [r['id'] for r in c.get('/cx/desk/tickets/101/saved-replies?page=2').json()['items']]==[1,2]
+    path,params=state['saved_reply_requests'][-1]
+    assert path=='/api/v1/text_modules' and params=={'page':'2','per_page':'20','sort_by':'id','order_by':'asc'}
+    assert c.get('/cx/desk/tickets/101/saved-replies/3').status_code==404
+    assert c.get('/cx/desk/tickets/101/saved-replies/4').status_code==404
+    assert c.get('/cx/desk/tickets/101/saved-replies/1').status_code==200
+    state['saved_reply_status']=403
+    assert c.get('/cx/desk/tickets/101/saved-replies/1').status_code==403
+    state['saved_reply_status']=200;state['deny']=True
+    assert c.get('/cx/desk/tickets/101/saved-replies/1').status_code==403
+    state['deny']=False;as_user(8)
+    assert c.get('/cx/desk/tickets/101/saved-replies').status_code==403
+    as_user(9)
+    assert c.get('/cx/desk/tickets/101/saved-replies/1').status_code==403
+    assert not state['posts'] and not state['writes']
+
+
+def test_saved_reply_is_plain_text_with_allowlisted_variables_and_no_evaluation(desk):
+    c,h,state,*_=desk
+    row={'id':1,'name':'Follow up','active':True,'group_ids':[],
+         'content':'<p>Hello #{ticket.customer.firstname} &amp; team</p><script>steal()</script><p>Case #{ticket.number}: #{ticket.title}. #{user.fullname}</p>'}
+    state['saved_replies']=[row]
+    rendered=c.get('/cx/desk/tickets/101/saved-replies/1').json()
+    assert rendered['body']=='Hello Synthetic & team\n\nCase 100101: Synthetic case. Test'
+    assert rendered['insertable'] and rendered['format']=='plain_text'
+    row['content']='#{config.secret} #{ticket.customer.password} #{__import__("os")}'
+    blocked=c.get('/cx/desk/tickets/101/saved-replies/1').json()
+    assert not blocked['insertable'] and 'config.secret' in blocked['unresolved']
+    row['content']='<img src="private.png">'
+    assert not c.get('/cx/desk/tickets/101/saved-replies/1').json()['insertable']
+    row['content']='x'*40001
+    assert not c.get('/cx/desk/tickets/101/saved-replies/1').json()['insertable']
+    assert not state['posts'] and not state['writes']
+
+
+def test_saved_reply_pagination_and_invalid_native_scope_fail_closed(desk):
+    c,h,state,*_=desk
+    state['saved_replies']=[{'id':i+1,'name':'Other team','active':True,'group_ids':[2],'content':'No'} for i in range(20)]
+    assert c.get('/cx/desk/tickets/101/saved-replies').json()=={'items':[],'next_page':2}
+    state['saved_replies']=[{'id':1,'name':'Missing group metadata','active':True,'content':'No'}]
+    assert c.get('/cx/desk/tickets/101/saved-replies').status_code==503
+    assert c.get('/cx/desk/tickets/101/saved-replies/1').status_code==503
+    state['saved_replies']=[]
+    assert c.get('/cx/desk/tickets/101/saved-replies').json()=={'items':[],'next_page':None}
+
+
+def test_saved_reply_search_continues_across_native_pages_without_admin_endpoint(desk):
+    c,h,state,*_=desk
+    others=[{'id':i+1,'name':'Other team','active':True,'group_ids':[2],'content':'No'} for i in range(20)]
+    state['saved_reply_pages']={i:others for i in range(1,6)}
+    state['saved_reply_pages'][6]=[{'id':101,'name':'বাংলা উত্তর','keywords':'Followup','active':True,'group_ids':[],'content':'Yes'}]
+    first=c.get('/cx/desk/tickets/101/saved-replies?q=FOLLOWUP').json()
+    assert first=={'items':[],'next_page':6}
+    later=c.get('/cx/desk/tickets/101/saved-replies?q=FOLLOWUP&page=6').json()
+    assert later=={'items':[{'id':101,'name':'বাংলা উত্তর'}],'next_page':None}
+    assert len(state['saved_reply_requests'])==6
+    assert all(path=='/api/v1/text_modules' for path,_ in state['saved_reply_requests'])

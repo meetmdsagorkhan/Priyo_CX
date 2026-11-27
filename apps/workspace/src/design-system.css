@@ -298,3 +298,21 @@
 .customer-contact-details h3{font-size:12px;margin:0 0 1px;color:var(--cx-ink)}
 .customer-contact-details>a,.customer-contact-details>span{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--cx-muted);overflow-wrap:anywhere}
 @media(max-width:760px){.profile-note-action,.profile-quick-actions a{min-height:44px}.desk-ticket-properties select{min-height:44px}}
+
+/* Native saved replies extend the approved composer without changing its mode. */
+.saved-replies{padding:4px 12px 8px;min-width:0}
+.saved-replies>.desk-secondary{font-size:12px;min-height:36px;gap:6px}
+.saved-replies-panel{margin-top:8px;background:var(--cx-color-surface);border:1px solid var(--cx-color-border);border-radius:12px;overflow:hidden}
+.saved-replies-panel>header{display:flex;align-items:center;justify-content:space-between;padding:6px 12px;border-bottom:1px solid var(--cx-color-divider);font-size:14px}
+.saved-replies-content{padding:10px 12px;max-height:32dvh;overflow:auto;color:var(--cx-color-body);font-size:14px;overflow-wrap:anywhere}
+.saved-replies-content>.desk-search{width:100%;margin-bottom:6px}
+.saved-replies-content>h3{display:block;margin:8px 0;font-size:14px}
+.saved-replies-content>nav{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin-top:8px;font-size:12px}
+.saved-reply-list{list-style:none;padding:0;margin:0}
+.saved-reply-list button{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;text-align:left;border:0;background:transparent;color:var(--cx-color-ink);font:inherit;padding:10px 4px;min-height:44px;border-radius:6px}
+.saved-reply-list button:hover{background:var(--cx-color-selected)}
+.saved-reply-preview{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6}
+.saved-replies-back{display:inline-flex;align-items:center;gap:6px;border:0;background:transparent;color:var(--cx-color-primary);font:inherit;min-height:36px;padding:0}
+.saved-replies-panel>footer{font-size:12px;color:var(--cx-color-muted);padding:8px 12px;border-top:1px solid var(--cx-color-divider)}
+@media(max-width:760px){.saved-replies>.desk-secondary,.saved-replies-back{min-height:44px}.saved-replies-content{max-height:28dvh}.saved-replies-content input{font-size:16px}.saved-replies-panel .desk-primary{min-height:44px;font-size:13px}.saved-replies-panel .desk-icon{min-width:44px;min-height:44px}}
+.desk-composer{max-height:calc(100dvh - 200px);min-height:0;overflow-y:auto}
