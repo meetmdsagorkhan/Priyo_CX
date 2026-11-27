@@ -35,8 +35,10 @@ try:
    assert '.env' not in manifest['files'] and '.env.example' in manifest['files']
    for path,digest in manifest['files'].items():
     assert hashlib.sha256(bundle.extractfile('priyo-cx/'+path).read()).hexdigest()==digest
-   code=bundle.extractfile('priyo-cx/services/bridge/priyo_bridge/native.py').read()
-   assert code==__import__('pathlib').Path('/app/priyo_bridge/native.py').read_bytes()
+   runtime=__import__('pathlib').Path('/app/priyo_bridge')
+   for code in runtime.rglob('*.py'):
+    source='priyo-cx/services/bridge/priyo_bridge/'+str(code.relative_to(runtime))
+    assert bundle.extractfile(source).read()==code.read_bytes(), source
  raw=json.dumps({'ticket':{'id':7,'updated_at':'2026-11-25T10:00:00Z','state_id':2}}).encode()
  signature='sha256='+hmac.new(config.webhook_secret.get_secret_value().encode(),raw,hashlib.sha256).hexdigest()
  request=urllib.request.Request('http://127.0.0.1:8100/webhooks/zammad',data=raw,headers={'X-Hub-Signature-256':signature,'Content-Type':'application/json'},method='POST')

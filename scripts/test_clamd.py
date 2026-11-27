@@ -78,7 +78,7 @@ def main():
             Path(temp).chmod(0o755)
             conf.write_text(CONFIG)
             conf.chmod(0o444)
-            subprocess.run(['docker', 'run', '--detach', '--name', name, '--user', 'clamav', '--memory', '3g', '--memory-swap', '4g', '--read-only', '--tmpfs', '/tmp:rw,noexec,nosuid,size=128m,mode=1777', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges:true', '--publish', '127.0.0.1::3310', '--volume', str(conf) + ':/qualify.conf:ro', '--entrypoint', 'clamd', IMAGE, '--foreground=true', '--config-file=/qualify.conf'], check=True, capture_output=True)
+            subprocess.run(['docker', 'run', '--detach', '--name', name, '--user', 'clamav', '--env', 'TZ=UTC', '--memory', '3g', '--memory-swap', '4g', '--read-only', '--tmpfs', '/tmp:rw,noexec,nosuid,size=128m,mode=1777', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges:true', '--publish', '127.0.0.1::3310', '--volume', str(conf) + ':/qualify.conf:ro', '--entrypoint', 'clamd', IMAGE, '--foreground=true', '--config-file=/qualify.conf'], check=True, capture_output=True)
             started = True
             info = json.loads(subprocess.check_output(['docker', 'inspect', name]))[0]
             port = int(info['NetworkSettings']['Ports']['3310/tcp'][0]['HostPort'])

@@ -152,6 +152,7 @@ def test_private_scanner_profile_retains_limits_without_publishing_socket(tmp_pa
     config = json.loads(subprocess.run(command, capture_output=True, text=True, check=True).stdout)
     scanner = config['services']['priyo-clamd']
     assert not scanner.get('ports')
+    assert scanner['environment']['TZ'] == 'UTC'
     assert scanner['environment']['CLAMD_CONF_AlertExceedsMax'] == 'yes'
     assert scanner['environment']['CLAMD_CONF_StreamMaxLength'] == '25M'
     assert config['services']['priyo-bridge']['environment']['BRIDGE_CLAMD_HOST'] == 'priyo-clamd'

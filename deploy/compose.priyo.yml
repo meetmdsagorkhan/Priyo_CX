@@ -70,6 +70,7 @@ services:
     image: clamav/clamav:1.5@sha256:64e30c0bf976198024deb3dc6d5cfe2485fb969c0f73549ba0fdb364b9469614
     restart: unless-stopped
     environment:
+      TZ: UTC
       CLAMD_CONF_StreamMaxLength: 25M
       CLAMD_CONF_MaxFileSize: 25M
       CLAMD_CONF_MaxScanSize: 100M

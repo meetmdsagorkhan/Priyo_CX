@@ -1,5 +1,11 @@
 # Work log
 
+## 27 November 2026 — continuous scanner freshness
+
+Published the live-chat/scanner checkpoint as 2875e2b on private main, verified its Git tree locally, and independently cloned the portable bundle. Continued implementation: every production workspace scan now queries the loaded database VERSION and rejects missing, malformed, unframed, over-seven-day or more-than-five-minute future timestamps before transmitting file bytes. Bundled scanner explicitly uses UTC; external scanners must use UTC as documented. A running daemon/updater is not a freshness verdict.
+
+87 local tests passed/5 skipped; pinned PostgreSQL 77 passed. The actual daemon clean/EICAR/ZIP/stream-limit/unavailable checks and disposable native private-file round trip passed with the new gate. Exact rendered scanner profile startup, private socket, clean/EICAR and unprivileged daemon/updater process checks passed. FreshClam repeatedly timed out (28) downloading daily-28192.cdiff and daily.cvd from database.clamav.net; initial update did not finish within 240 seconds. Recorded this concrete network blocker; update/reload, retention and production scanner acceptance remain open. Both isolated scanner projects and the native project reported scoped cleanup. Final packaged evidence is in VERIFICATION.md.
+
 ## 27 November 2026 — live chat and real scanner, power-loss recovery
 
 Uncommitted implementation survived the electricity loss. Added native live chat under Tickets: cookie WebSocket login, explicit chat.agent capability check, availability, accept-next, public text replies, native acknowledgement/history, reconnect without message replay, uncertain-draft recovery, close confirmation and phone queue/conversation replacement. Browser synthetic checks passed. Independent finish reviewer scored its one message-discovery correction resolved (bottom-follow, preserve older-history position, accessible new-message jump); verdict/captures are in .impeccable/review/live-chat. DESIGN.md/sidecar preserved as an ordinary extension.

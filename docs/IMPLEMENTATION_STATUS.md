@@ -6,7 +6,7 @@ Priyo CX is being built for Priyo's own internal support operation. This is not 
 
 Tickets now includes a native WebSocket live-chat view with explicit availability, accept-next, active history, public text replies, acknowledgement/unknown states, no replay, close confirmation and phone layouts. Synthetic browser interactions and frontend tests pass. Actual disposable native agent/visitor exchange passed cookie authentication, queue/acceptance, Bengali messages both ways, acknowledgement/history, visitor reconnect and close/offline after recovering from a power cut; this channel is not production accepted. See LIVE_CHAT.md.
 
-Actual pinned ClamAV checks and a disposable native private-attachment round trip with the real daemon passed. An opt-in private scanner profile is configured. Production updater freshness/monitoring, retention/quarantine, provider-ingress scanning and full-channel acceptance remain open.
+Actual pinned ClamAV checks and a disposable native private-attachment round trip with the real daemon passed. An opt-in private scanner profile passed actual startup/clean/EICAR/unprivileged-process checks. Every workspace file request now rejects unconfirmed or stale loaded signatures before sending bytes. FreshClam downloads timed out on this connection; update/reload qualification and monitoring, retention/quarantine, provider-ingress scanning and full-channel acceptance remain open.
 
 ## Working extension workflows
 

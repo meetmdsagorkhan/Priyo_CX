@@ -2,6 +2,13 @@
 
 Updated: 27 November 2026 (Asia/Dhaka). This records observed checks for the implemented foundation, agent desk and operations workflows, not acceptance of the complete product.
 
+## 27 November: loaded-signature freshness follow-up
+
+- **87 local tests passed, 5 skipped; 77 pinned PostgreSQL passed.** Focused scanner/provisioning check: 17 passed. No frontend source changed from the reviewed ten-test/build checkpoint.
+- Every file request requires a framed loaded-database VERSION date within seven days and at most five minutes in the future. Tests cover malformed/missing/invalid/future/stale dates and rejection before file transmission. Scanner processes use UTC. The actual pinned daemon clean/EICAR/ZIP/size/unavailable checks and disposable native private-attachment byte/deduplication/customer-denial checks passed with the new gate; scoped cleanup confirmed.
+- Exact rendered scanner service startup, private socket, clean/EICAR and unprivileged daemon/updater process checks passed. **Updater qualification blocked:** repeated libcurl timeout (28) for https://database.clamav.net/daily-28192.cdiff and daily.cvd; initial update did not finish within 240 seconds. Local daily database remained 28191 (22 Nov), remote advertised 28194. This is not an update/reload or production acceptance. The isolated scanner project and volume/network were removed. Diagnostic log: ignored artifacts/scanner-profile.log.
+- Final image rebuilt and packaged smoke passed after these source/evidence changes: explicit migration, UID 10001/read-only/no-network, readiness, compiled workspace, exact source manifest and signed ingress/worker.
+
 ## 27 November: native chat / actual scanner increment
 
 - Actual pinned ClamAV 1.5.5 (image digest in deploy/images.lock.json) accepted clean bytes and blocked the harmless EICAR pattern directly and in a ZIP. Oversized INSTREAM and stopped-daemon paths failed closed. The isolated disposable Zammad private-first-note attachment path passed against this actual daemon, including checksum equality, duplicate-ticket protection, customer denial and prior native checks. Both test stacks reported scoped cleanup. This uses baked signatures, not a production FreshClam/update/freshness acceptance.
