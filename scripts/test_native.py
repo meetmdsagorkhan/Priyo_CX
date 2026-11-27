@@ -131,6 +131,22 @@ def main():
                     workspace.cookies.clear();workspace.cookies.update(dict(agent_http.cookies))
                     from native_saved_replies import qualify as qualify_saved_replies
                     qualify_saved_replies(native,workspace,ticket,customer)
+                    assignment_path='/cx/desk/tickets/'+str(ticket['id'])
+                    before=workspace.get(assignment_path).json()['ticket']
+                    assigned=workspace.put(assignment_path,headers=headers,json={'updated_at':before['updated_at'],'owner_id':agent_user['id']})
+                    assert assigned.status_code==200 and assigned.json()['owner_id']==agent_user['id'],f'Native eligible assignment failed: {assigned.status_code} {assigned.text}'
+                    # An active agent without full target-group access must not
+                    # be silently converted into an unassignment by Zammad.
+                    native.request('PUT','/api/v1/users/'+str(agent_user['id']),{'group_ids':{'1':['change']}})
+                    workspace.cookies.clear();workspace.cookies.update(dict(c.cookies))
+                    context_after_revocation=workspace.get(assignment_path)
+                    assert context_after_revocation.status_code==200,'Supervisor lost test ticket access.'
+                    before=context_after_revocation.json()['ticket']
+                    denied=workspace.put(assignment_path,headers=headers,json={'updated_at':before['updated_at'],'owner_id':agent_user['id']})
+                    assert denied.status_code==422,f'Native ineligible assignment was not rejected: {denied.status_code} {denied.text}'
+                    native.request('PUT','/api/v1/users/'+str(agent_user['id']),{'group_ids':{'1':['full']}})
+                    workspace.cookies.clear();workspace.cookies.update(dict(agent_http.cookies))
+                    print('PASS: ordinary native assignment and full-department-access revocation guard.',flush=True)
                     contact={'request_id':str(uuid4()),'firstname':'নতুন','lastname':'Synthetic Contact','email':'intake-customer@priyo-test.invalid','phone':'+880 1700 000000'}
                     intake=workspace.post('/cx/desk/customers',headers=headers,json=contact)
                     assert intake.status_code==200,f'Native agent customer creation failed: {intake.status_code} {intake.text}'
@@ -149,6 +165,9 @@ def main():
                 duplicate=workspace.post('/cx/desk/tickets/'+str(ticket['id'])+'/messages',headers=headers,json=action);assert duplicate.status_code==200 and duplicate.json()['duplicate']
                 context=workspace.get('/cx/desk/tickets/'+str(ticket['id'])).json();assert any(r['id']==note.json()['article_id'] and r['internal'] for r in context['messages'])
                 changed=workspace.put('/cx/desk/tickets/'+str(ticket['id']),headers=headers,json={'updated_at':context['ticket']['updated_at'],'priority_id':3});assert changed.status_code==200, f'Native priority update failed: {changed.status_code}'
+                stale=workspace.put('/cx/desk/tickets/'+str(ticket['id']),headers=headers,json={'updated_at':context['ticket']['updated_at'],'priority_id':2})
+                assert stale.status_code==409,'Stale native ticket edit was not rejected.'
+                assert workspace.get('/cx/desk/tickets/'+str(ticket['id'])).json()['ticket']['priority_id']==3,'Stale edit changed native priority.'
                 new_case={'request_id':str(uuid4()),'title':'Synthetic desk-created case','body':'Private initial case context.','group_id':1,'customer_id':intake_customer['id'],'kind':'note','priority_id':2,'attachments':[attachment]}
                 created_case=workspace.post('/cx/desk/tickets',headers=headers,json=new_case)
                 assert created_case.status_code==200, f'Native dashboard ticket creation failed: {created_case.status_code}'

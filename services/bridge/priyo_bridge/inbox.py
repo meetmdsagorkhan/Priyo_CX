@@ -290,6 +290,17 @@ def change(id:int,payload:Change,user=Depends(identity)):
     if payload.owner_id and payload.owner_id!=1:
         from .workspace import person
         person(user,payload.owner_id)
+        # Native check_owner_active silently replaces an ineligible owner with
+        # Unassigned. Use native direct/role group resolution before the write.
+        meta=result(user.client.get('/api/v1/ticket_overview'))
+        try:
+            eligible=meta['form_meta']['dependencies']['group_id'][str(payload.group_id or ticket['group_id'])]['owner_id']
+            if not isinstance(eligible,list) or any(type(value) is not int or value<=0 for value in eligible):
+                raise ValueError('Invalid native owner metadata')
+        except (KeyError,TypeError,ValueError):
+            raise HTTPException(503,'Could not verify department assignees. Refresh before assigning.') from None
+        if payload.owner_id not in eligible:
+            raise HTTPException(422,'Choose an active agent with full access to the selected department.')
     response=user.client.put(f'/api/v1/tickets/{id}',params={'expand':'true'},json=data)
     return ticket_summary(result(response))
 

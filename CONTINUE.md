@@ -70,12 +70,20 @@ Added case-scoped native knowledge search/preview/insertion beside saved replies
 
 Validation: **113 local passed/6 skipped; 102 pinned PostgreSQL passed; 15 frontend tests passed; production build passed**. Disposable Zammad passed the new public/internal insertion assertions plus prior session/customer/ticket/attachment/saved-reply/knowledge checks; fixture scanner only; exact project cleanup confirmed. Browser verified private insertion, reload lock, explicit clear, public-only library, public insertion without sending and phone containment. Scoped review found public preview labels using private amber; fixed with separate info/public and amber/private treatment and fresh captures. Final image **c84b31021855** passed packaged smoke. Full knowledge authoring/multilingual qualification, live-provider delivery, scanner updater and full catalogue acceptance remain open.
 
+## 28 November — assignment eligibility qualification
+
+Explicit owner changes now use native ticket-overview department dependencies (direct and role-group full access). Invalid/revoked assignees return422 before a native write; unavailable/malformed metadata fails closed. Unassign remains available. No new native privileges or schema change.
+
+**118 local passed/6 skipped; 107 pinned PostgreSQL passed**. Corrected disposable native run passed ordinary-agent assignment, full-group access revocation rejection, already-stale priority rejection with unchanged priority, and the preceding full customer/ticket/attachment/saved-reply/knowledge/session/event suite. Fixture scanner only; scoped project and volume cleanup confirmed. The first native run passed assignment but its test incorrectly attempted a ticket read after revoking the same actor's access; it failed on a non-ticket response and cleaned up. Rerun uses a still-authorized supervisor to check the revoked target. No production permission was expanded.
+
+Native conflict limitation remains: the bridge timestamp precheck is not atomic with the native update. Pinned native controller locking does not compare an expected revision inside the lock. Stronger native concurrency protection remains unfinished. Frontend15/build and approved design evidence are unchanged from the knowledge checkpoint; this increment changes backend eligibility and synthetic/native test support only.
+
 ## Immediate next work, in order
 
 1. Read the latest implementation status and verification record; inspect the private remote head before changing or publishing to avoid overwriting work from another computer.
 2. Continue channel qualification and agent workflow implementation from docs/DELIVERY_PLAN.md and docs/REQUIREMENTS.json. The new-ticket flow supports an existing customer with a private note and optional attachments, or an incoming-call record. Customer creation and synthetic inline browser recovery are qualified; dialing and outbound email creation remain open.
 3. Continue scanner deployment/updater and live-provider qualification; consult the current disposable Zammad result in docs/VERIFICATION.md. The desk supports scanned private-note and configured email attachments on existing tickets and on the private first note of a new ticket. Finish native and provider media qualification, delivery reconciliation and quarantine/retention. See docs/CHANNEL_MATRIX.md and docs/OPERATIONS.md.
-4. Qualify native conflict handling, owner/group eligibility, real multilingual knowledge and browser dispatch interruption/recovery. Expand knowledge authoring and reporting as defined by the original catalogue.
+4. Finish native conflict handling, real multilingual knowledge and browser dispatch interruption/recovery. Native REST update in pinned Zammad 7.3.0 has no observed compare-and-swap check inside its ticket lock; the bridge timestamp precheck does not close the read/write race. Do not pass updated_at as a supposed CAS token or claim atomic conflict protection. Explicit-owner eligibility now uses native direct/role-group resolution; qualification is recorded below. Expand knowledge authoring and reporting as defined by the original catalogue.
 5. Continue remaining automation, routing, AI, campaign/consent, surveys, coaching, workforce and admin features with individual acceptance evidence. Keep all original requirements; do not count navigation as implementation.
 6. Run appropriate checks, rebuild and smoke the exact image, update this handoff and publish coherent checkpoints. Provider accounts, the actual domain/server and production recovery/security qualification remain necessary before day-one internal deployment.
 
@@ -153,3 +161,5 @@ On the original laptop Docker build DNS needed `--network=host` **at build time 
 - `deploy/upstream/PROVENANCE.json`: exact upstream origin/commit; optional `vendor/` checkouts are not portable dependencies.
 
 No `.env`, real credentials, customer databases, backups, node_modules, venv, Docker volumes or browser sessions are part of the checkpoint. Recreate local environments; supply production secrets separately when production onboarding is authorized.
+
+Assignment follow-through: final image **adbbf6dfdae0** passed packaged smoke. Local preview restarted from the latest source and readiness returned200. Disposable native run completed and removed only its exact project/volumes; unrelated services retained.

@@ -8,6 +8,14 @@ Added case-scoped native knowledge search/preview/insertion beside saved replies
 
 Validation: **113 local passed/6 skipped; 102 pinned PostgreSQL passed; 15 frontend tests passed; production build passed**. Disposable Zammad passed the new public/internal insertion assertions plus prior session/customer/ticket/attachment/saved-reply/knowledge checks; fixture scanner only; exact project cleanup confirmed. Browser verified private insertion, reload lock, explicit clear, public-only library, public insertion without sending and phone containment. Scoped review found public preview labels using private amber; fixed with separate info/public and amber/private treatment and fresh captures. Final image **c84b31021855** passed packaged smoke. Full knowledge authoring/multilingual qualification, live-provider delivery, scanner updater and full catalogue acceptance remain open.
 
+## 28 November — assignment eligibility qualification
+
+Explicit owner changes now use native ticket-overview department dependencies (direct and role-group full access). Invalid/revoked assignees return422 before a native write; unavailable/malformed metadata fails closed. Unassign remains available. No new native privileges or schema change.
+
+**118 local passed/6 skipped; 107 pinned PostgreSQL passed**. Corrected disposable native run passed ordinary-agent assignment, full-group access revocation rejection, already-stale priority rejection with unchanged priority, and the preceding full customer/ticket/attachment/saved-reply/knowledge/session/event suite. Fixture scanner only; scoped project and volume cleanup confirmed. The first native run passed assignment but its test incorrectly attempted a ticket read after revoking the same actor's access; it failed on a non-ticket response and cleaned up. Rerun uses a still-authorized supervisor to check the revoked target. No production permission was expanded.
+
+Native conflict limitation remains: the bridge timestamp precheck is not atomic with the native update. Pinned native controller locking does not compare an expected revision inside the lock. Stronger native concurrency protection remains unfinished. Frontend15/build and approved design evidence are unchanged from the knowledge checkpoint; this increment changes backend eligibility and synthetic/native test support only.
+
 ## 28 November: approved design system and Channels navigation
 
 - 101 local passed/6 skipped; ten frontend tests, frontend production build and 36-color drift check passed. Original REQUIREMENTS.json is unchanged.
@@ -132,3 +140,5 @@ Local102 passed/6 skips; frontend10 passed; build/color drift check passed; disp
 Synthetic browser used opt-in three-second native detail latency. Editing the draft while refreshing a reply preserved the new Bengali text and private-note mode. Starting a private send during refresh canceled insertion. Its deliberately truncated committed response reached the60-second recovery state; the exact draft remained unchanged and insertion disabled. Receipt lookup recovered the original private note. The picker itself never dispatched an article. Native content is converted to plain text; unsupported variables and oversized/empty results are not inserted. Search is bounded forward pagination, with explicit continuation rather than administrator-only native search.
 
 Scoped independent review scored the stale callback issue fixed. Captures, source hashes and verdict are in `.impeccable/review/saved-replies/`. Approved design tokens were preserved. Image ecc1c37c9172 contains the final runtime/UI; packaged smoke passed (unprivileged/read-only runtime, explicit migration/readiness, workspace/source manifest and signed ingress/worker). No full requirement, live-provider or production release acceptance is claimed.
+
+Assignment follow-through: final image **adbbf6dfdae0** passed packaged smoke. Local preview restarted from the latest source and readiness returned200. Disposable native run completed and removed only its exact project/volumes; unrelated services retained.

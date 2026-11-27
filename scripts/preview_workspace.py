@@ -81,6 +81,7 @@ def native_api(path:str, request:Request):
         return next((r for r in PREVIEW_SAVED_REPLIES if str(r['id'])==path.rsplit('/',1)[1]),JSONResponse({},status_code=404))
     if path=='roles':return [{'id':2,'active':True,'default_at_signup':True,'permissions':['ticket.customer','user_preferences']}]
     if path=='signshow':return {'config':{'chat':True}}
+    if path=='ticket_overview':return {'form_meta':{'dependencies':{'group_id':{str(id):{'owner_id':list(PEOPLE)} for id in (1,2)}}}}
     if path=='users/me':return {'id':3,'active':True,'firstname':'Nadia','lastname':'Rahman','role_ids':[1], 'group_ids':{'1':['full'],'2':['full']}}
     if path.startswith('roles/'):return {'id':1,'active':True,'permissions':['ticket.agent','admin.role','chat.agent']}
     if path=='users/search' and request.query_params.get('permissions[]')=='ticket.customer':return [{**{'id':id,'active':True,'firstname':name.split()[0],'lastname':' '.join(name.split()[1:]),'email':email},**PREVIEW_CUSTOMER_DETAILS.get(id,{})} for id,(name,email) in CUSTOMERS.items() if request.query_params.get('query','').lower() in (name+' '+email).lower()]

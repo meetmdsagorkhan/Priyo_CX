@@ -117,3 +117,23 @@ Added case-scoped native knowledge search/preview/insertion beside saved replies
 
 Validation: **113 local passed/6 skipped; 102 pinned PostgreSQL passed; 15 frontend tests passed; production build passed**. Disposable Zammad passed the new public/internal insertion assertions plus prior session/customer/ticket/attachment/saved-reply/knowledge checks; fixture scanner only; exact project cleanup confirmed. Browser verified private insertion, reload lock, explicit clear, public-only library, public insertion without sending and phone containment. Scoped review found public preview labels using private amber; fixed with separate info/public and amber/private treatment and fresh captures. Final image **c84b31021855** passed packaged smoke. Full knowledge authoring/multilingual qualification, live-provider delivery, scanner updater and full catalogue acceptance remain open.
 
+
+## 28 November — native owner eligibility
+
+Explicit owner changes now consult Zammad's ticket-overview department dependencies, which include native direct and role-derived full-group eligibility. Ineligible owners return422 before dispatch; missing/malformed eligibility fails closed. Unassign remains available. Preview mirrors the native metadata shape; no new permission or shared token. Local118 passed/6 skipped; pinned PostgreSQL107 passed. Native qualification and final image evidence are followed below.
+
+Pinned native source inspection: tickets_controller#update locks the row but does not compare an expected revision inside that lock. The bridge updated_at precheck only rejects already-observed stale state; a concurrent native edit between read and write remains possible. A future native atomic extension is needed for stronger conflict protection; passing updated_at through would not establish it.
+
+First disposable native qualification confirmed ordinary-agent assignment, then its test tried reading with that same agent after revoking full group access and failed with KeyError on a non-ticket response. Scoped cleanup completed. Corrected the test to use a still-authorized supervisor to check the revoked target; permissions were not expanded. Rerun is being followed to completion.
+
+
+## 28 November — assignment eligibility qualification
+
+Explicit owner changes now use native ticket-overview department dependencies (direct and role-group full access). Invalid/revoked assignees return422 before a native write; unavailable/malformed metadata fails closed. Unassign remains available. No new native privileges or schema change.
+
+**118 local passed/6 skipped; 107 pinned PostgreSQL passed**. Corrected disposable native run passed ordinary-agent assignment, full-group access revocation rejection, already-stale priority rejection with unchanged priority, and the preceding full customer/ticket/attachment/saved-reply/knowledge/session/event suite. Fixture scanner only; scoped project and volume cleanup confirmed. The first native run passed assignment but its test incorrectly attempted a ticket read after revoking the same actor's access; it failed on a non-ticket response and cleaned up. Rerun uses a still-authorized supervisor to check the revoked target. No production permission was expanded.
+
+Native conflict limitation remains: the bridge timestamp precheck is not atomic with the native update. Pinned native controller locking does not compare an expected revision inside the lock. Stronger native concurrency protection remains unfinished. Frontend15/build and approved design evidence are unchanged from the knowledge checkpoint; this increment changes backend eligibility and synthetic/native test support only.
+
+
+Assignment follow-through: final image **adbbf6dfdae0** passed packaged smoke. Local preview restarted from the latest source and readiness returned200. Disposable native run completed and removed only its exact project/volumes; unrelated services retained.

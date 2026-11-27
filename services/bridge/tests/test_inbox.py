@@ -14,10 +14,12 @@ def desk(system):
     ticket={'id':101,'number':'100101','title':'Synthetic case','group_id':1,'owner_id':7,'customer_id':30,'state_id':2,'priority_id':2,'state':'open','priority':'2 normal','customer':'Customer','owner':'Agent','updated_at':'2026-11-25T14:00:00Z','created_at':'2026-11-25T13:00:00Z'}
     articles=[{'id':1,'ticket_id':101,'sender':'Customer','type':'email','internal':False,'body':'<p>Hello</p><script>steal()</script><img onerror="bad()">','content_type':'text/html','attachments':[{'id':30,'filename':'sample.txt','size':5}]}]
     state.update(saved_replies=[], saved_reply_requests=[], saved_reply_status=200)
+    state['assignee_meta']={'form_meta':{'dependencies':{'group_id':{'1':{'owner_id':[7]}}}}}
     def handler(request):
         cookie=request.headers.get('cookie','');uid=next((n for n in (3,7,8,9) if f'desk_user={n}' in cookie),None)
         if uid is None:return httpx.Response(401)
         path=request.url.path
+        if path=='/api/v1/ticket_overview':return httpx.Response(200,json=state['assignee_meta'])
         if path.startswith('/api/v1/text_modules'):
             state['saved_reply_requests'].append((path,dict(request.url.params)))
             if state['saved_reply_status']!=200:return httpx.Response(state['saved_reply_status'])
@@ -139,6 +141,25 @@ def test_native_ticket_edits_reject_stale_and_forbidden_changes(desk):
     assert c.put('/cx/desk/tickets/101',headers=h,json={**data,'customer_id':100}).status_code==422
     assert c.put('/cx/desk/tickets/101',headers=h,json=data).status_code==200
     assert state['writes']==[{'priority_id':3}]
+
+
+def test_assignment_uses_native_department_eligibility_and_rechecks_revocation(desk):
+    c,h,state,*_=desk
+    data={'updated_at':'2026-11-25T14:00:00Z','owner_id':7}
+    assert c.put('/cx/desk/tickets/101',headers=h,json=data).status_code==200
+    state['assignee_meta']['form_meta']['dependencies']['group_id']['1']['owner_id']=[]
+    assert c.put('/cx/desk/tickets/101',headers=h,json=data).status_code==422
+    assert state['writes']==[{'owner_id':7}]
+    assert c.put('/cx/desk/tickets/101',headers=h,json={**data,'owner_id':1}).status_code==200
+
+
+@pytest.mark.parametrize('metadata',[{},None,{'form_meta':{'dependencies':None}},{'form_meta':{'dependencies':{'group_id':{'1':{'owner_id':['7']}}}}}])
+def test_assignment_fails_closed_with_missing_or_invalid_native_eligibility(desk,metadata):
+    c,h,state,*_=desk
+    state['assignee_meta']=metadata
+    response=c.put('/cx/desk/tickets/101',headers=h,json={'updated_at':'2026-11-25T14:00:00Z','owner_id':7})
+    assert response.status_code==503
+    assert not state['writes']
 
 
 def test_revision_three_preserves_workspace_records(desk):
