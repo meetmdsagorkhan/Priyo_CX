@@ -199,6 +199,14 @@ def main():
                 open_calls=workspace.get('/cx/desk/tickets?view=open&source=phone')
                 assert open_calls.status_code==200 and not any(row['id']==phone_case.json()['ticket']['id'] for row in open_calls.json()['items']),'Closed call leaked into open source queue.'
                 print('PASS: native ticket creation-channel filter includes phone, excludes note and composes with closed/open status.',flush=True)
+                counts=workspace.get('/cx/desk/reports');assert counts.status_code==200,'Native structured counts failed.'
+                for report_view in ('open','unassigned','high_priority','closed'):
+                    report_queue=workspace.get('/cx/desk/tickets?view='+report_view)
+                    assert report_queue.status_code==200 and report_queue.json()['next_page'] is None,'Native report queue fixture exceeded a page or failed.'
+                    assert len(report_queue.json()['items'])==counts.json()['counts'][report_view],f'Native {report_view} count/queue mismatch.'
+                exact=workspace.get('/cx/desk/tickets',params={'view':'all','q':'id:'+str(phone_case.json()['ticket']['id'])})
+                assert exact.status_code==200 and [row['id'] for row in exact.json()['items']]==[phone_case.json()['ticket']['id']],'Native exact-case structured lookup failed.'
+                print('PASS: SQL-fallback report/queue parity and exact case lookup.',flush=True)
                 assert workspace.get('/cx/desk/reports').status_code==200, 'Native reporting counts failed.'
                 assert workspace.get('/cx/desk/knowledge').status_code==200, 'Native knowledge initialization failed.'
                 receipt=workspace.get('/cx/desk/tickets/'+str(ticket['id'])+'/messages/'+action['request_id'])

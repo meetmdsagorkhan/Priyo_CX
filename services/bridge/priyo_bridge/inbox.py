@@ -1,6 +1,7 @@
 """Scoped agent desk over native records; never a second ticket database."""
 import hashlib
 import json
+import re
 from html.parser import HTMLParser
 from typing import Literal
 from uuid import UUID
@@ -73,13 +74,19 @@ def live_chat_options(user=Depends(identity)):
     return {'enabled': config.get('chat') is True, 'websocket_path': '/ws'}
 
 
-def source_conditions(user,source,view):
+def ticket_filter_assets(user):
+    payload=result(user.client.get('/api/v1/signshow'))
+    assets=payload.get('assets') if isinstance(payload,dict) else None
+    if not isinstance(assets,dict):raise HTTPException(503,'Could not read native ticket filter metadata.')
+    return assets
+
+
+def queue_conditions(user,source,view,assets=None):
     # SQL search does not interpret Lucene field syntax. Native structured
     # selectors work with both database and indexed search. Resolve IDs from
     # the current session assets instead of assuming seed IDs.
-    payload=result(user.client.get('/api/v1/signshow'))
-    assets=payload.get('assets') if isinstance(payload,dict) else None
-    if not isinstance(assets,dict):raise HTTPException(503,'Could not read native ticket source metadata.')
+    if not source and view=='all':return {}
+    if assets is None:assets=ticket_filter_assets(user)
     def rows(name):
         data=assets.get(name)
         if not isinstance(data,(dict,list)):raise HTTPException(503,'Native ticket filter metadata is unavailable.')
@@ -87,9 +94,11 @@ def source_conditions(user,source,view):
         if any(not isinstance(row,dict) or type(row.get('id')) is not int or row['id']<=0 for row in values):
             raise HTTPException(503,'Native ticket filter metadata is invalid.')
         return values
-    ids=[row['id'] for row in rows('TicketArticleType') if row.get('name') in TICKET_SOURCES[source]]
-    if not ids:return None
-    conditions={'create_article_type_id':ids}
+    conditions={}
+    if source:
+        ids=[row['id'] for row in rows('TicketArticleType') if row.get('name') in TICKET_SOURCES[source]]
+        if not ids:return None
+        conditions['create_article_type_id']=ids
     if view!='all':
         wanted=('closed',) if view=='closed' else ('pending reminder','pending action') if view=='pending' else ('new','open','pending reminder','pending action') if view=='mine' else ('new','open')
         type_ids={row['id'] for row in rows('TicketStateType') if row.get('name') in wanted}
@@ -99,31 +108,28 @@ def source_conditions(user,source,view):
     return conditions
 
 
+def queue_parameters(user,view='all',q='',page=1,source=None,customer_id=None,group_id=None,assets=None):
+    conditions=queue_conditions(user,source,view,assets)
+    if conditions is None:return None
+    for field,value in (('owner_id',user.id if view=='mine' else 1 if view=='unassigned' else None),('priority_id',3 if view=='high_priority' else None),('customer_id',customer_id),('group_id',group_id)):
+        if value is not None:conditions[field]=[value]
+    exact_id=re.fullmatch(r'id:([1-9][0-9]{0,17})',q.strip())
+    if exact_id:
+        conditions['id']=[int(exact_id[1])]
+        q=''
+    params={'query':q or '*','page':page,'per_page':30,'expand':'true','sort_by':'updated_at','order_by':'desc'}
+    for field,values in conditions.items():
+        params['condition[ticket.'+field+'][operator]']='is'
+        params['condition[ticket.'+field+'][value][]']=[str(value) for value in values]
+    return params
+
+
 @router.get('/tickets')
 def tickets(q:str=Query(default='',max_length=200),view:Literal['open','pending','mine','unassigned','high_priority','closed','all']='open',page:int=Query(default=1,ge=1,le=10000),customer_id:int|None=Query(default=None,ge=1),group_id:int|None=Query(default=None,ge=1),source:Literal['email','whatsapp','facebook','messenger','telegram','sms','phone','web','x']|None=None,user=Depends(identity)):
     # Native search owns authorization, ranking and server-side pagination.
-    clauses=[]
-    if view=='closed':clauses.append('state_type:closed')
-    elif view=='pending':clauses.append('(state_type:"pending reminder" OR state_type:"pending action")')
-    elif view in ('open','unassigned','high_priority'):clauses.append('(state_type:new OR state_type:open)')
-    elif view!='all':clauses.append('(state_type:new OR state_type:open OR state_type:"pending reminder" OR state_type:"pending action")')
-    if view=='mine':clauses.append(f'owner_id:{user.id}')
-    if view=='unassigned':clauses.append('owner_id:1')
-    if view=='high_priority':clauses.append('priority_id:3')
-    if q:clauses.append('('+q+')')
-    if customer_id:clauses.append(f'customer_id:{customer_id}')
-    if group_id:
-        user.group(group_id);clauses.append(f'group_id:{group_id}')
-    params={'query':' AND '.join(clauses) or '*','page':page,'per_page':30,'expand':'true','sort_by':'updated_at','order_by':'desc'}
-    if source:
-        conditions=source_conditions(user,source,view)
-        if conditions is None:return {'items':[],'next_page':None}
-        for field,value in (('owner_id',user.id if view=='mine' else 1 if view=='unassigned' else None),('priority_id',3 if view=='high_priority' else None),('customer_id',customer_id),('group_id',group_id)):
-            if value is not None:conditions[field]=[value]
-        params['query']=q or '*'
-        for field,values in conditions.items():
-            params['condition[ticket.'+field+'][operator]']='is'
-            params['condition[ticket.'+field+'][value][]']=[str(value) for value in values]
+    if group_id:user.group(group_id)
+    params=queue_parameters(user,view,q,page,source,customer_id,group_id)
+    if params is None:return {'items':[],'next_page':None}
     data=result(user.client.get('/api/v1/tickets/search',params=params))
     if not isinstance(data,list):raise HTTPException(503,'Unexpected native ticket search response.')
     items=[]
@@ -359,11 +365,16 @@ def customers(q:str=Query(min_length=2,max_length=100),page:int=Query(default=1,
 
 @router.get('/reports')
 def reports(user=Depends(identity)):
-    queries={'open':'(state_type:new OR state_type:open)','unassigned':'(state_type:new OR state_type:open) AND owner_id:1','high_priority':'(state_type:new OR state_type:open) AND priority_id:3','closed':'state_type:closed'}
+    assets=ticket_filter_assets(user)
     counts={}
-    for name,query in queries.items():
-        data=result(user.client.get('/api/v1/tickets/search',params={'query':query,'only_total_count':'true'}))
-        if not isinstance(data,dict) or type(data.get('total_count')) is not int:raise HTTPException(503,'Native ticket counts are unavailable.')
+    for name in ('open','unassigned','high_priority','closed'):
+        params=queue_parameters(user,view=name,assets=assets)
+        if params is None:
+            counts[name]=0
+            continue
+        params['only_total_count']='true'
+        data=result(user.client.get('/api/v1/tickets/search',params=params))
+        if not isinstance(data,dict) or type(data.get('total_count')) is not int or data['total_count']<0:raise HTTPException(503,'Native ticket counts are unavailable.')
         counts[name]=data['total_count']
     from .db import utcnow
     return {'counts':counts,'scope':'Tickets visible to your Zammad account','as_of':utcnow()}

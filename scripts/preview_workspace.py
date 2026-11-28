@@ -115,7 +115,7 @@ def native_api(path:str, request:Request):
         if ids:
             allowed={name for i,name in enumerate(type_names,1) if str(i) in ids}
             rows=[r for r in rows if r.get('create_article_type') in allowed]
-        for field in ('state_id','group_id','customer_id','owner_id','priority_id'):
+        for field in ('state_id','group_id','customer_id','owner_id','priority_id','id'):
             values=request.query_params.getlist('condition[ticket.'+field+'][value][]')
             if values:rows=[r for r in rows if str(r.get(field)) in values]
         if 'state_type:closed' in query:rows=[r for r in rows if r['state']=='closed']
@@ -133,6 +133,8 @@ def native_api(path:str, request:Request):
         for expression in re.findall(r'\(([^()]*)\)',query):
             if not re.search(r'\w+:',expression):
                 needle=expression.strip(' \"').casefold();rows=[r for r in rows if needle in (r['title']+' '+r['customer']+' '+r['number']).casefold()]
+        if query!='*' and not re.search(r'[():]',query):
+            needle=query.strip(' \"*').casefold();rows=[r for r in rows if needle in (r['title']+' '+r['customer']+' '+r['number']).casefold()]
         if request.query_params.get('only_total_count')=='true':return {'total_count':len(rows)}
         rows.sort(key=lambda r:r['updated_at'],reverse=True)
         page=int(request.query_params.get('page',1));size=int(request.query_params.get('per_page',30))

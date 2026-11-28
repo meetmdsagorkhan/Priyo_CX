@@ -28,7 +28,7 @@ def desk(system):
             return httpx.Response(200,json=row) if row else httpx.Response(404)
         if path=='/api/v1/roles':return httpx.Response(200,json=state['customer_roles'])
         if path=='/api/v1/users/301':return httpx.Response(403) if state['deny'] else httpx.Response(200,json={'id':301,'firstname':'নমুনা','lastname':'Customer','email':'new@example.invalid','role_ids':[3]})
-        if path=='/api/v1/signshow':return httpx.Response(200,json=state.get('filter_metadata',{'config':{'chat':state['chat_enabled']},'assets':{'TicketArticleType':{str(i):{'id':i,'name':name} for i,name in enumerate(['email','whatsapp message','facebook feed post','facebook feed comment','facebook direct-message','phone'],1)},'TicketStateType':{'1':{'id':1,'name':'pending reminder'}},'TicketState':{'3':{'id':3,'state_type_id':1}}}}))
+        if path=='/api/v1/signshow':return httpx.Response(200,json=state.get('filter_metadata',{'config':{'chat':state['chat_enabled']},'assets':{'TicketArticleType':{str(i):{'id':i,'name':name} for i,name in enumerate(['email','whatsapp message','facebook feed post','facebook feed comment','facebook direct-message','phone'],1)},'TicketStateType':{str(i):{'id':i,'name':name} for i,name in enumerate(['new','open','pending reminder','closed','pending action'],1)},'TicketState':{str(i):{'id':i,'state_type_id':i} for i in range(1,6)}}}))
         if path=='/api/v1/users/me':return httpx.Response(200,headers={'CSRF-TOKEN':'native-session-csrf'},json={'id':uid,'active':True,'firstname':'Test','role_ids':[3 if uid==9 else 1 if uid==3 else 2],'group_ids':{'1':['read' if uid==8 else 'full']}})
         if path.startswith('/api/v1/roles/'):return httpx.Response(200,json={'active':True,'permissions':['ticket.customer'] if uid==9 else ['ticket.agent','admin']+(['chat.agent'] if state['chat_permission'] else []) if uid==3 else ['ticket.agent']+(['chat.agent'] if state['chat_permission'] else [])})
         if request.method in ('POST','PUT'):
@@ -55,9 +55,9 @@ def desk(system):
                 article={**data,'id':len(articles)+1};articles.append(article);return httpx.Response(201,json=article)
             if path=='/api/v1/tickets/101':state['writes'].append(data);ticket.update(data);return httpx.Response(200,json=ticket)
         if path=='/api/v1/tickets/search':
-            state['searches'].append({**dict(request.url.params),'source_type_ids':request.url.params.get_list('condition[ticket.create_article_type_id][value][]')})
+            state['searches'].append({**dict(request.url.params),'source_type_ids':request.url.params.get_list('condition[ticket.create_article_type_id][value][]'),'state_ids':request.url.params.get_list('condition[ticket.state_id][value][]')})
             if request.url.params.get('only_total_count')=='true':
-                query=request.url.params['query'];key='closed' if query=='state_type:closed' else 'unassigned' if 'owner_id:1' in query else 'high_priority' if 'priority_id:3' in query else 'open'
+                params=request.url.params;key='closed' if params.get_list('condition[ticket.state_id][value][]')==['4'] else 'unassigned' if params.get('condition[ticket.owner_id][value][]')=='1' else 'high_priority' if params.get('condition[ticket.priority_id][value][]')=='3' else 'open'
                 return httpx.Response(200,json={'total_count':state['counts'][key]})
             return httpx.Response(200,json=[ticket,{'id':202,'group_id':2,'title':'Hidden case'}])
         if path=='/api/v1/tickets/201' and state['created']:return httpx.Response(200,json={**ticket,**state['created'][0],'id':201,'number':'100201'})
@@ -230,8 +230,9 @@ def test_queue_report_links_use_matching_filters_and_recent_sort(desk):
         queue=state['searches'][-1]
         assert queue['sort_by']=='updated_at' and queue['order_by']=='desc'
         assert c.get('/cx/desk/reports').status_code==200
-        count_query=next(r['query'] for r in state['searches'][1:] if ('owner_id:1' if view=='unassigned' else 'priority_id:3') in r['query'])
-        assert queue['query']==count_query
+        field='condition[ticket.owner_id][value][]' if view=='unassigned' else 'condition[ticket.priority_id][value][]'
+        count=next(r for r in state['searches'][1:] if r.get(field)==('1' if view=='unassigned' else '3'))
+        assert {k:v for k,v in queue.items() if k.startswith('condition[')}=={k:v for k,v in count.items() if k.startswith('condition[')}
     assert c.get('/cx/desk/tickets?view=invalid').status_code==422
 
 
@@ -664,14 +665,13 @@ def test_knowledge_insertion_never_treats_uncertain_publication_as_public(stamp)
 
 def test_pending_queue_is_distinct_from_open_and_closed(desk):
     c,h,state,*_=desk
-    expected={'open':'(state_type:new OR state_type:open)',
-              'pending':'(state_type:"pending reminder" OR state_type:"pending action")',
-              'closed':'state_type:closed'}
-    for view,query in expected.items():
+    expected={'open':['1','2'],'pending':['3','5'],'closed':['4']}
+    for view,states in expected.items():
         assert c.get('/cx/desk/tickets?view='+view).status_code==200
-        assert state['searches'][-1]['query']==query
+        assert state['searches'][-1]['query']=='*'
+        assert state['searches'][-1]['state_ids']==states
     assert c.get('/cx/desk/reports').status_code==200
-    assert any(r['query']==expected['open'] and r.get('only_total_count')=='true' for r in state['searches'])
+    assert any(r['state_ids']==expected['open'] and r.get('only_total_count')=='true' for r in state['searches'])
 
 
 def test_source_filters_use_native_creation_channel_and_keep_other_filters(desk):
@@ -692,3 +692,25 @@ def test_source_filters_use_native_creation_channel_and_keep_other_filters(desk)
     state['filter_metadata']={}
     assert c.get('/cx/desk/tickets?source=email').status_code==503
     as_user(9);assert c.get('/cx/desk/tickets?source=email').status_code==403
+
+
+def test_structured_case_lookup_and_plain_search_preserve_scope(desk):
+    c,h,state,*_=desk
+    assert c.get('/cx/desk/tickets',params={'view':'all','q':'id:101','group_id':1,'customer_id':30}).status_code==200
+    params=state['searches'][-1]
+    assert params['query']=='*' and params['condition[ticket.id][value][]']=='101'
+    assert params['condition[ticket.group_id][value][]']=='1'
+    assert params['condition[ticket.customer_id][value][]']=='30'
+    assert c.get('/cx/desk/tickets',params={'view':'mine','q':'পেমেন্ট'}).status_code==200
+    params=state['searches'][-1]
+    assert params['query']=='পেমেন্ট' and params['condition[ticket.owner_id][value][]']=='3'
+    assert params['state_ids']==['1','2','3','5']
+
+
+def test_queue_metadata_failure_and_negative_counts_fail_closed(desk):
+    c,h,state,*_=desk
+    state['counts']['closed']=-1
+    assert c.get('/cx/desk/reports').status_code==503
+    state['filter_metadata']={}
+    assert c.get('/cx/desk/tickets?view=open').status_code==503
+    assert c.get('/cx/desk/reports').status_code==503

@@ -81,3 +81,5 @@ The compiled image also serves its exact development source bundle at `/priyo/wo
 ## Channel navigation —28 November
 
 The shared inbox sidebar includes native creation-source filters (Email, WhatsApp, Facebook, Messenger, Telegram, SMS, Phone, Web forms, X), an all-source reset and dedicated Live chat. Typed source filtering uses current native metadata and structured native conditions, preserving status/department/customer constraints without filtering only the current page. Real disposable SQL search qualified phone/note isolation and open/closed status composition. Actual provider connections, all-channel outbound coverage and the full source/channel acceptance matrix remain unfinished. See CHANNEL_MATRIX.md and VERIFICATION.md.
+
+Native queue/report filters now use shared structured selectors for preset state/owner/priority/customer/department/source constraints and exact ticket-ID lookup. Real SQL fallback qualified count/queue parity and exact-case results; general advanced Lucene text search still requires native indexed support. No new frontend, schema or customer dispatch behavior in this follow-up.
