@@ -1,6 +1,12 @@
-export function restoreDraftMode(savedMode:string|null,hasDraft:boolean,canReplyEmail:boolean,internalKnowledge:boolean):'note'|'email'{
+export type DraftMode='note'|'email'|'web'
+export function restoreDraftMode(savedMode:string|null,hasDraft:boolean,canReplyEmail:boolean,internalKnowledge:boolean,canReplyWeb=false):DraftMode{
  if(internalKnowledge)return 'note'
- return savedMode==='email'||(!savedMode&&canReplyEmail&&!hasDraft)?'email':'note'
+ if(savedMode==='email'||savedMode==='web')return savedMode
+ if(!savedMode&&!hasDraft)return canReplyWeb?'web':canReplyEmail?'email':'note'
+ return 'note'
+}
+export function canChangeDraftMode(current:DraftMode,next:DraftMode,hasDraft:boolean,hasFiles:boolean,internalKnowledge:boolean){
+ return current===next||(!hasFiles&&(next==='note'||(!hasDraft&&!internalKnowledge)))
 }
 export function insertDraftText(draft:string,text:string,start:number,end:number){
  const from=Math.max(0,Math.min(draft.length,start))

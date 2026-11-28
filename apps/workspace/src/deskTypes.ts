@@ -2,7 +2,7 @@ export type Ticket={id:number;number:string;title:string;group_id:number;owner_i
 export type Customer={id:number;name:string;email:string;phone:string;organization_id:number|null;created_at?:string}
 export type EmailDelivery={status:'transport_accepted'|'attempt_failed'|'unconfirmed';attempts:number|null;updated_at:string|null}
 export type Message={id:number;created_at:string;from:string;to:string;body:string;type:string;sender:string;internal:boolean;delivery:EmailDelivery|null;attachments:{id:number;filename:string;size:number}[]}
-export type Conversation={ticket:Ticket;customer:Customer;messages:Message[];channel:string;can_write:boolean;can_reply_email:boolean;email_from:string|null;attachment_uploads:boolean}
+export type Conversation={ticket:Ticket;customer:Customer;messages:Message[];channel:string;can_write:boolean;can_reply_email:boolean;can_reply_web:boolean;email_from:string|null;attachment_uploads:boolean}
 export type Option={id:number;name:string}
 const channels=new Map([
  ['email','Email'],['sms','SMS'],['chat','Live chat'],['phone','Phone'],['web','Web form'],['fax','Fax'],

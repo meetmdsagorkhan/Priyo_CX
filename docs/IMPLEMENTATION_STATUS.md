@@ -91,3 +91,6 @@ A separate native customer-session read API now supplies personal request search
 
 
 Public reply API follow-up: native customer web follow-ups and an explicit agent web reply API now support scanned files, duplicate protection and actor-private customer recovery with unknown outcomes blocked from replay. Real disposable two-way article/file/receipt and revocation checks passed. Customer and agent web composers are not exposed yet; current frontend still offers private note and eligible email. Recorded means stored, not notified/delivered. No schema change. Full portal/site and remaining catalogue acceptance are unfinished.
+
+
+Agent web composer: explicit public web mode is enabled for eligible native web conversations. It preserves private/file/knowledge locks, public-channel draft identity and uncertain-result recovery. Synthetic browser file/recovery and scoped finish review passed. Customer-facing website and request creation remain unfinished. Approved shared design unchanged.

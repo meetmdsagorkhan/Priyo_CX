@@ -2,6 +2,13 @@
 
 Updated: 28 November 2026 (Asia/Dhaka). This records observed checks for the implemented foundation, agent desk and operations workflows, not acceptance of the complete product.
 
+## 28 November — explicit agent public web composer
+
+- 190 local passed/8 skipped;17 frontend passed/build passed,36-color drift check passed. No backend/schema change; prior181 PostgreSQL/full native web API evidence remains scoped to6cff558.
+- Browser: private/web draft and mode reload, private-content lock, public-only knowledge, file visibility lock, interrupted committed reply/reload receipt recovery, one native sample web reply/file and matching49-byte download. Phone390x844/no horizontal overflow/44px controls, desktop1440x1000 and user1575x679 captured.
+- Fresh independent finish review: ship for this extension; all6 captures valid, no material fixes. DESIGN.md/sidecar unchanged. Static changed-target detector returned[]. Evidence and exact hashes: .impeccable/review/web-composer/manifest.json and VERDICT.md. No raster assets added to the shipped UI.
+- Runtimecb24a490127b passed packaged smoke; final documentation/source-package image/smoke recorded in the commit message. Synthetic fixture scanner and sample data only. Customer website, request creation, native notifications, real provider/scanner/production and full catalogue acceptance remain unfinished.
+
 ## 28 November — public customer and agent web reply APIs
 
 - 190 local passed/8 skipped;181 pinned PostgreSQL passed, including concurrent customer submissions with one native dispatch. Fixed customer/public/web payload, extra-field rejection, scanner-before-reservation, duplicate replay, unknown outcome without automatic replay, receipt namespace isolation and ownership/private-visibility revocation passed.

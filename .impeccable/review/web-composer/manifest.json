@@ -1,0 +1,61 @@
+{
+  "scope": "Public web composer extension; synthetic browser evidence, not provider delivery or full product acceptance",
+  "captures": [
+    {
+      "file": "desktop-public.jpg",
+      "sha256": "d4fd5d391398305f7d2d1b5d303471245e9a14bd7c594044a997a29cf9b8b2a9"
+    },
+    {
+      "file": "desktop-recovered.jpg",
+      "sha256": "e2941d8715d0befee4bdf009af3d9964434917b73c93b3106d9779ec89f6ffbc"
+    },
+    {
+      "file": "mobile-public.jpg",
+      "sha256": "0d2452bd3e3adec23fb360c1ece549506b1af81f163b5444e7c113b2902e2588"
+    },
+    {
+      "file": "mobile-recovered.jpg",
+      "sha256": "ee948e766e533c0400e8ef0dab4a45a5b45e7929aa16a2f5f57c7c60762d93c2"
+    },
+    {
+      "file": "mobile-uncertain.jpg",
+      "sha256": "fb64fd8c3bac185232fe3ae76046c92cde0deb252343d0f1da6bc7295b5a2091"
+    },
+    {
+      "file": "user-private-lock.jpg",
+      "sha256": "f75df32e0670215428b74d616c62b635d7dcdf25459714a912d6d342267d5247"
+    }
+  ],
+  "viewports": {
+    "user-private-lock.jpg": "1575x679",
+    "desktop-public.jpg": "1440x1000",
+    "desktop-recovered.jpg": "1440x1000",
+    "mobile-public.jpg": "390x844",
+    "mobile-uncertain.jpg": "390x844",
+    "mobile-recovered.jpg": "390x844"
+  },
+  "source_sha256": {
+    "apps/workspace/src/TicketDesk.tsx": "41c85b966ee0e22811de50de3ebcd2221c036cf5730ad9c54fbada12873baac4",
+    "apps/workspace/src/SavedReplies.tsx": "e7600cc23132b4997173961cab3b60e99c5c27808fd5d417011277a748440a10",
+    "apps/workspace/src/draftText.ts": "7d9626e9a39c386bcb7dba673123c8cc16dea88e220f87ba408270b99deae412",
+    "apps/workspace/src/deskTypes.ts": "d66e48defdb1c24af5c90581d92d1f7fd089c59561152e885c162049b677abed",
+    "apps/workspace/src/design-system.css": "b3b244643672f8da9836af22e51f0ec6decb1e9cf3ad4cf9b1dea27536976ce5",
+    "apps/workspace/src/design-tokens.css": "85e5cf36b2d96347819114ea21f8c77822c2fa6d3b11dc3d677a79e66fe6f2e7",
+    "DESIGN.md": "b692cc68ae14b3a406efb9b2dbe5a27cce3a0d31006242ecc222827e3341c093",
+    ".impeccable/design.json": "1b573e962a77ad274a30957c249c9c463bd1e2dc76012dedf4d78c2c8627b934"
+  },
+  "checks": [
+    "private mode and body survive reload; public switch disabled until cleared",
+    "web mode/body survive reload",
+    "public-only knowledge rows in web mode",
+    "selected files lock visibility",
+    "interrupted committed web response recovered by receipt without resend",
+    "one public agent web article and one file; downloaded49bytes match",
+    "390px controls44px, no horizontal overflow"
+  ],
+  "limitations": [
+    "synthetic fixture scanner only",
+    "no independent live provider delivery, notification, production or full catalogue acceptance",
+    "customer website still unfinished"
+  ]
+}

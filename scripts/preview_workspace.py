@@ -307,7 +307,11 @@ def main():
     parser.add_argument('--interrupt-first-message-response', action='store_true', help='Preview only: truncate one committed article response to test locked drafts and receipt recovery.')
     parser.add_argument('--saved-reply-read-delay', type=float, choices=[0,1,2,3,4,5], default=0, help='Preview only: delay native reply detail reads by this many seconds for draft-race checks.')
     parser.add_argument('--email-status-fixture', choices=['unconfirmed','success','fail'], default='unconfirmed', help='Synthetic native email metadata for interface checks; never real delivery.')
+    parser.add_argument('--web-conversation-fixture', action='store_true', help='Synthetic only: make sample104 a web request for composer qualification.')
     args = parser.parse_args()
+    if args.web_conversation_fixture:
+        next(row for row in PREVIEW_TICKETS if row['id']==104)['create_article_type']='web'
+        PREVIEW_MESSAGES[104][0]['type']='web'
     PREVIEW_MESSAGES[101][1]['preferences']={} if args.email_status_fixture=='unconfirmed' else {'delivery_status':args.email_status_fixture,'delivery_retry':1,'delivery_status_date':utcnow().isoformat()}
     PREVIEW_REPLY_READ_DELAY=args.saved_reply_read_delay
     with tempfile.TemporaryDirectory(prefix='priyo-preview-') as folder:
