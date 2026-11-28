@@ -33,7 +33,7 @@ class Identity:
         return self.tickets[ticket_id]
 
 
-def identity(request: Request):
+def _session_identity(request: Request, permission: str):
     config = request.app.state.config
     cookies = request.headers.get('cookie', '')
     if not cookies:
@@ -49,35 +49,81 @@ def identity(request: Request):
             if response.headers.get('csrf-token'):
                 client.headers['X-CSRF-Token'] = response.headers['csrf-token']
             user = response.json()
-            if not user.get('active') or not isinstance(user.get('id'), int):
+            if not isinstance(user, dict) or user.get('active') is not True or type(user.get('id')) is not int or user['id'] <= 0:
                 raise HTTPException(403, 'Your account is not active.')
             permissions, role_ids = set(), user.get('role_ids', [])
-            if len(role_ids) > 64:
+            if not isinstance(role_ids, list) or len(role_ids) > 64:
                 raise HTTPException(403, 'Account role configuration needs administrator review.')
+            permission_assets = None
             for role_id in role_ids:
-                if not isinstance(role_id, int) or role_id <= 0:
+                if type(role_id) is not int or role_id <= 0:
                     raise HTTPException(403, 'Invalid account role.')
                 role = client.get(f'/api/v1/roles/{role_id}', params={'expand': 'true'})
                 if role.status_code != 200:
                     raise HTTPException(503, 'Could not verify account permissions.')
                 role = role.json()
-                if role.get('active'):
-                    permissions.update(p for p in role.get('permissions', []) if isinstance(p, str))
+                if not isinstance(role, dict) or type(role.get('active')) is not bool:
+                    raise HTTPException(503, 'Could not verify account permissions.')
+                names = role.get('permissions')
+                if names is None:
+                    # Native customer field scoping returns permission IDs even
+                    # with expand=true. Resolve only those IDs against current
+                    # authenticated session assets, never a hard-coded seed ID.
+                    ids = role.get('permission_ids')
+                    if not isinstance(ids, list) or len(ids) > 2048 or any(type(value) is not int or value <= 0 for value in ids):
+                        raise HTTPException(503, 'Could not verify account permissions.')
+                    if permission_assets is None:
+                        session = client.get('/api/v1/signshow')
+                        if session.status_code != 200:
+                            raise HTTPException(503, 'Could not verify account permissions.')
+                        session = session.json()
+                        if not isinstance(session, dict) or not isinstance(session.get('session'), dict) or type(session['session'].get('id')) is not int or session['session']['id'] != user['id']:
+                            raise HTTPException(503, 'Could not verify the current account.')
+                        assets = session.get('assets')
+                        permission_assets = assets.get('Permission') if isinstance(assets, dict) else None
+                        if not isinstance(permission_assets, dict):
+                            raise HTTPException(503, 'Could not verify account permissions.')
+                    names = []
+                    for value in ids:
+                        item = permission_assets.get(str(value))
+                        if not isinstance(item, dict) or type(item.get('id')) is not int or item['id'] != value or type(item.get('active')) is not bool or not isinstance(item.get('name'), str):
+                            raise HTTPException(503, 'Could not verify account permissions.')
+                        if item['active']:
+                            names.append(item['name'])
+                if not isinstance(names, list) or any(not isinstance(name, str) for name in names):
+                    raise HTTPException(503, 'Could not verify account permissions.')
+                if role['active']:
+                    permissions.update(names)
             manager = bool({'admin', 'admin.role'}.intersection(permissions) or set(role_ids).intersection(config.manager_role_ids))
-            if 'ticket.agent' not in permissions:
-                raise HTTPException(403, 'This workspace is for support staff. Use the customer portal for your requests.')
-            groups = {int(key): value for key, value in user.get('group_ids', {}).items() if str(key).isdigit() and isinstance(value, list)}
-            zone = user.get('preferences', {}).get('timezone', config.organization_timezone)
+            if permission not in permissions:
+                raise HTTPException(403, 'This workspace is for support staff. Use the customer portal for your requests.' if permission=='ticket.agent' else 'A customer account is required for personal support requests.')
+            native_groups = user.get('group_ids', {})
+            preferences = user.get('preferences', {})
+            if not isinstance(native_groups, dict) or not isinstance(preferences, dict):
+                raise HTTPException(503, 'The support service returned invalid account metadata.')
+            groups = {int(key): value for key, value in native_groups.items() if str(key).isdigit() and int(key) > 0 and isinstance(value, list) and all(isinstance(right, str) for right in value)}
+            zone = preferences.get('timezone', config.organization_timezone)
             try:
                 from zoneinfo import ZoneInfo
                 ZoneInfo(zone)
             except (KeyError, ValueError, TypeError):
                 zone = config.organization_timezone
-            yield Identity(permissions=permissions, timezone=zone, supervisor_role_ids=config.manager_role_ids, id=user['id'], name=' '.join(filter(None, [user.get('firstname'), user.get('lastname')])) or user.get('login', 'Agent'), manager=manager, groups=groups, client=client)
+            name = ' '.join(part for part in (user.get('firstname'), user.get('lastname')) if isinstance(part, str) and part)
+            login = user.get('login')
+            yield Identity(permissions=permissions, timezone=zone, supervisor_role_ids=config.manager_role_ids, id=user['id'], name=name or (login if isinstance(login, str) and login else 'Account'), manager=manager, groups=groups, client=client)
     except httpx.HTTPError:
         raise HTTPException(503, 'Could not verify your support session. Try again shortly.') from None
     except (ValueError, KeyError, TypeError):
         raise HTTPException(503, 'The support service returned an invalid authorization response.') from None
+
+
+def identity(request: Request):
+    # A fixed server-side permission; no query/body field can change the gate.
+    yield from _session_identity(request, 'ticket.agent')
+
+
+def customer_identity(request: Request):
+    yield from _session_identity(request, 'ticket.customer')
 
 
 def manager(user=Depends(identity)):

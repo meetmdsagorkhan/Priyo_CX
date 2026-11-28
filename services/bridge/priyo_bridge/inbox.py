@@ -241,12 +241,20 @@ def ticket_request(request_id:UUID,request:Request,user=Depends(identity)):
 
 def ticket_articles(user, id):
     articles=result(user.client.get(f'/api/v1/ticket_articles/by_ticket/{id}',params={'expand':'true'}))
-    if not isinstance(articles,list):raise HTTPException(503,'Could not read the conversation.')
+    if not isinstance(articles,list) or any(not isinstance(row,dict) for row in articles):raise HTTPException(503,'Could not read the conversation.')
     return articles
 
 
 def article_attachments(article):
-    return (article.get('attachments') or []) + (article.get('inline_attachments') or [])
+    files = []
+    for key in ('attachments', 'inline_attachments'):
+        rows = article.get(key)
+        if rows is None:
+            continue
+        if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
+            raise HTTPException(503, 'Could not verify attachment metadata.')
+        files.extend(rows)
+    return files
 
 
 @router.get('/tickets/{id}')
@@ -275,6 +283,11 @@ def download_attachment(id: int, article_id: int, attachment_id: int, request: R
     attachment = next((item for item in article_attachments(article) if item.get('id') == attachment_id), None) if article else None
     if attachment is None:
         raise HTTPException(404, 'The attachment is unavailable.')
+    return native_attachment_download(user,id,article_id,attachment_id,attachment,request)
+
+
+def native_attachment_download(user,id,article_id,attachment_id,attachment,request):
+    # Callers must independently authorize the ticket, article and file first.
     with user.client.stream('GET', f'/api/v1/ticket_attachment/{id}/{article_id}/{attachment_id}', headers={'Accept': 'application/octet-stream', 'Accept-Encoding': 'identity'}) as response:
         if response.status_code != 200:
             result(response)

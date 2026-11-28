@@ -143,6 +143,8 @@ def create_app(config=None, engine=None, session_factory=None):
     app.include_router(saved_replies_router)
     from .knowledge_insert import router as knowledge_insert_router
     app.include_router(knowledge_insert_router)
+    from .portal import router as portal_router
+    app.include_router(portal_router)
     from pathlib import Path
     static = Path(__file__).parent / "static"
     if static.is_dir():

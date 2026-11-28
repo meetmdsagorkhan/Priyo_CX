@@ -111,6 +111,14 @@ def main():
                 app.state.attachment_scanner=scan_fixture
             print('Attachment scanner: actual clamd' if settings.clamd_host else 'Attachment scanner: fixture only', flush=True)
             with TestClient(app) as workspace:
+                # Check the actual customer authorization shape before long staff probes.
+                with httpx.Client(base_url=base,timeout=45,trust_env=False,headers={'X-Browser-Fingerprint':'priyo-portal-identity-probe'}) as probe:
+                    token=probe.get('/api/v1/signshow').headers['csrf-token']
+                    signed=probe.post('/api/v1/signin',headers={'X-CSRF-Token':token},json={'username':'customer@priyo-test.invalid','password':password})
+                    assert signed.status_code==201
+                    workspace.cookies.update(dict(probe.cookies))
+                    portal_me=workspace.get('/cx/portal/me')
+                    assert portal_me.status_code==200,f'Native customer portal identity: {portal_me.status_code} {portal_me.text}'
                 workspace.cookies.update(dict(c.cookies));me=workspace.get('/cx/me');assert me.status_code==200 and me.json()['manager']
                 assert workspace.get('/cx/people?q=Synthetic&supervisors=true').status_code==200
                 packaged=httpx.get(f'http://127.0.0.1:{bridge_port}/cx/me',cookies=dict(c.cookies),timeout=55,trust_env=False)
@@ -293,12 +301,47 @@ puts 'PRIYO_KB_FIXTURE=' + {ids: ids, reader_role_id: reader.id, reader_permissi
                     revoke=f"role=Role.find({fixture['reader_role_id']});role.permissions.delete(Permission.find({fixture['reader_permission_id']}))"
                     run('exec','-T','rails','bundle','exec','rails','runner',revoke)
                     assert workspace.get('/cx/desk/knowledge/'+str(fixture['ids']['internal'])).status_code in (403,404), 'Revoked knowledge access was retained.'
+                # Synthetic organization sharing is intentionally broader in
+                # native Zammad. Priyo's personal portal must still show only own
+                # requests and explicitly public articles/files.
+                portal_attachment={**attachment,'mime-type':'text/plain'}
+                portal_public=native.request('POST','/api/v1/ticket_articles',{'ticket_id':ticket['id'],'subject':'Synthetic portal history','body':'Public portal fixture — নমুনা','content_type':'text/plain','type':'email','sender':'Customer','internal':False,'from':'customer@priyo-test.invalid','to':'support@priyo-test.invalid','attachments':[portal_attachment]})
+                portal_private=native.request('POST','/api/v1/ticket_articles',{'ticket_id':ticket['id'],'body':'Private portal exclusion fixture','content_type':'text/plain','type':'note','sender':'Agent','internal':True,'attachments':[portal_attachment]})
+                native_articles=native.request('GET','/api/v1/ticket_articles/by_ticket/'+str(ticket['id']))
+                private_file=next(row for row in native_articles if row['id']==portal_private['id'])['attachments'][0]
+                organization=native.request('POST','/api/v1/organizations',{'name':'Synthetic portal sharing boundary','shared':True,'active':True})
+                for contact_id in (customer['id'],intake_customer['id']):
+                    native.request('PUT','/api/v1/users/'+str(contact_id),{'organization_id':organization['id']})
+                for case_id in (ticket['id'],created_case.json()['ticket']['id']):
+                    native.request('PUT','/api/v1/tickets/'+str(case_id),{'organization_id':organization['id']})
                 workspace.cookies.clear();assert workspace.get('/cx/me').status_code==401
                 with httpx.Client(base_url=base,timeout=45,trust_env=False,headers={'X-Browser-Fingerprint':'priyo-synthetic-customer'}) as account:
                     token=account.get('/api/v1/signshow').headers['csrf-token']
                     result=account.post('/api/v1/signin',headers={'X-CSRF-Token':token},json={'username':'customer@priyo-test.invalid','password':password});assert result.status_code==201
                     workspace.cookies.update(dict(account.cookies));assert workspace.get('/cx/me').status_code==403
                     assert workspace.get(attachment_url).status_code == 403, 'Customer session accessed a private attachment.'
+                    assert workspace.get('/cx/portal/me').status_code==200,'Native customer portal session failed.'
+                    portal_case=workspace.get('/cx/portal/tickets/'+str(ticket['id']))
+                    assert portal_case.status_code==200,f'Native personal portal history failed: {portal_case.status_code} {portal_case.text}'
+                    public_messages=portal_case.json()['messages']
+                    assert portal_private['id'] not in [row['id'] for row in public_messages] and 'Private portal exclusion fixture' not in portal_case.text
+                    public_message=next(row for row in public_messages if row['id']==portal_public['id'])
+                    [public_file]=public_message['attachments']
+                    public_url=f"/cx/portal/tickets/{ticket['id']}/articles/{portal_public['id']}/attachments/{public_file['id']}"
+                    public_download=workspace.get(public_url)
+                    assert public_download.status_code==200 and public_download.content==fixture_bytes,'Customer public-file bytes failed.'
+                    private_url=f"/cx/portal/tickets/{ticket['id']}/articles/{portal_private['id']}/attachments/{private_file['id']}"
+                    assert workspace.get(private_url).status_code==404,'Customer portal exposed a private article file.'
+                    foreign_id=created_case.json()['ticket']['id']
+                    assert account.get('/api/v1/tickets/'+str(foreign_id)).status_code==200,'Synthetic native sharing fixture did not establish organization access.'
+                    assert workspace.get('/cx/portal/tickets/'+str(foreign_id)).status_code==404,'Personal portal exposed shared-organization case.'
+                    own_queue=workspace.get('/cx/portal/tickets')
+                    assert own_queue.status_code==200 and [row['id'] for row in own_queue.json()['items']]==[ticket['id']],f'Native customer search was not own scoped: {own_queue.text}'
+                    native.request('PUT','/api/v1/tickets/'+str(ticket['id']),{'customer_id':intake_customer['id']})
+                    assert workspace.get('/cx/portal/tickets/'+str(ticket['id'])).status_code==404 and workspace.get(public_url).status_code==404,'Portal retained access after ownership change.'
+                    native.request('PUT','/api/v1/tickets/'+str(ticket['id']),{'customer_id':customer['id']})
+                    print('PASS: native customer own history/search/public-file bytes, private exclusion, shared-organization boundary and ownership revocation; staff APIs remain denied.',flush=True)
+
             if args.with_chat:
                 from native_chat_probe import qualify_chat
                 qualify_chat(base, c.cookies, run, me.json()['id'])

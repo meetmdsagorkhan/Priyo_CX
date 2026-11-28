@@ -12,6 +12,7 @@ def desk(system):
     client,config,engine,sessions=system
     state={'customer_posts':[], 'customer_roles':[{'id':3,'active':True,'default_at_signup':True,'permissions':['ticket.customer','user_preferences']}], 'customer_reject':False, 'chat_permission':False,'chat_enabled':True,'invalid_write':False,'created':[],'searches':[],'posts':[],'writes':[],'deny':False,'timeout':False,'email':True,'knowledge_status':200,'knowledge_assets':{},'knowledge_contents':{},'knowledge_requests':[],'counts':{'open':5,'unassigned':2,'high_priority':1,'closed':8}}
     ticket={'id':101,'number':'100101','title':'Synthetic case','group_id':1,'owner_id':7,'customer_id':30,'state_id':2,'priority_id':2,'state':'open','priority':'2 normal','customer':'Customer','owner':'Agent','updated_at':'2026-11-25T14:00:00Z','created_at':'2026-11-25T13:00:00Z'}
+    state['ticket']=ticket
     articles=[{'id':1,'ticket_id':101,'sender':'Customer','type':'email','internal':False,'body':'<p>Hello</p><script>steal()</script><img onerror="bad()">','content_type':'text/html','attachments':[{'id':30,'filename':'sample.txt','size':5}]}]
     state.update(saved_replies=[], saved_reply_requests=[], saved_reply_status=200)
     state['assignee_meta']={'form_meta':{'dependencies':{'group_id':{'1':{'owner_id':[7]}}}}}
@@ -28,9 +29,10 @@ def desk(system):
             return httpx.Response(200,json=row) if row else httpx.Response(404)
         if path=='/api/v1/roles':return httpx.Response(200,json=state['customer_roles'])
         if path=='/api/v1/users/301':return httpx.Response(403) if state['deny'] else httpx.Response(200,json={'id':301,'firstname':'নমুনা','lastname':'Customer','email':'new@example.invalid','role_ids':[3]})
+        if path=='/api/v1/signshow' and 'auth_session' in state:return httpx.Response(200,json=state['auth_session'])
         if path=='/api/v1/signshow':return httpx.Response(200,json=state.get('filter_metadata',{'config':{'chat':state['chat_enabled']},'assets':{'TicketArticleType':{str(i):{'id':i,'name':name} for i,name in enumerate(['email','whatsapp message','facebook feed post','facebook feed comment','facebook direct-message','phone'],1)},'TicketStateType':{str(i):{'id':i,'name':name} for i,name in enumerate(['new','open','pending reminder','closed','pending action'],1)},'TicketState':{str(i):{'id':i,'state_type_id':i} for i in range(1,6)}}}))
-        if path=='/api/v1/users/me':return httpx.Response(200,headers={'CSRF-TOKEN':'native-session-csrf'},json={'id':uid,'active':True,'firstname':'Test','role_ids':[3 if uid==9 else 1 if uid==3 else 2],'group_ids':{'1':['read' if uid==8 else 'full']}})
-        if path.startswith('/api/v1/roles/'):return httpx.Response(200,json={'active':True,'permissions':['ticket.customer'] if uid==9 else ['ticket.agent','admin']+(['chat.agent'] if state['chat_permission'] else []) if uid==3 else ['ticket.agent']+(['chat.agent'] if state['chat_permission'] else [])})
+        if path=='/api/v1/users/me':return httpx.Response(200,headers={'CSRF-TOKEN':'native-session-csrf'},json=state.get('session_user',{'id':uid,'active':True,'firstname':'Test','role_ids':[3 if uid==9 else 1 if uid==3 else 2],'group_ids':{'1':['read' if uid==8 else 'full']}}))
+        if path.startswith('/api/v1/roles/'):return httpx.Response(200,json=state.get('session_role',{'active':True,'permissions':['ticket.customer'] if uid==9 else ['ticket.agent','admin']+(['chat.agent'] if state['chat_permission'] else []) if uid==3 else ['ticket.agent']+(['chat.agent'] if state['chat_permission'] else [])}))
         if request.method in ('POST','PUT'):
             assert request.headers.get('x-csrf-token')=='native-session-csrf'
             data=json.loads(request.content)
@@ -804,3 +806,107 @@ def test_email_attempt_metadata_is_scoped_and_raw_diagnostics_are_not_exposed(de
     assert 'sensitive SMTP' not in response.text and 'preferences' not in response.json()['messages'][0]
     state['deny']=True
     assert c.get('/cx/desk/tickets/101').status_code==403
+
+
+def test_portal_customer_session_does_not_relax_staff_authorization(desk):
+    c,h,state,as_user,*_=desk
+    as_user(9)
+    assert c.get('/cx/portal/me').json()['id']==9
+    assert c.get('/cx/desk/tickets?permission=ticket.customer&required_permission=ticket.customer').status_code==403
+    assert c.get('/cx/me?permission=ticket.customer').status_code==403
+    assert c.get('/cx/groups').status_code==403
+    assert c.post('/cx/portal/tickets',headers=h,json={'title':'No public write API yet'}).status_code==405
+    as_user(7);assert c.get('/cx/portal/me').status_code==403
+    c.cookies.clear();assert c.get('/cx/portal/me').status_code==401
+
+
+def test_portal_search_is_own_customer_scoped_and_does_not_return_staff_fields(desk):
+    c,h,state,as_user,*_=desk;as_user(9);state['ticket']['customer_id']=9
+    result=c.get('/cx/portal/tickets?q=নমুনা&page=2')
+    assert result.status_code==200
+    assert [row['id'] for row in result.json()['items']]==[101]
+    row=result.json()['items'][0]
+    assert 'owner_id' not in row and 'customer_id' not in row and 'group_id' not in row
+    search=state['searches'][-1]
+    assert search['condition[ticket.customer_id][operator]']=='is' and search['condition[ticket.customer_id][value][]']=='9'
+    assert search['query']=='নমুনা' and search['page']=='2' and search['per_page']=='20'
+    state['ticket']['customer_id']=30
+    assert c.get('/cx/portal/tickets').json()=={'items':[],'next_page':None}
+
+
+def test_portal_detail_excludes_private_missing_visibility_and_other_case_articles(desk):
+    c,h,state,as_user,*_=desk;as_user(9);state['ticket']['customer_id']=9
+    base={'ticket_id':101,'type':'email','sender':'Agent','body':'Public text','internal':False,'attachments':[]}
+    state['articles']=[{**base,'id':1,'content_type':'text/html','body':'<p>Public</p><script>secret()</script>','preferences':{'delivery_status_message':'private diagnostics'}},{**base,'id':2,'internal':True,'body':'Private note'},{**base,'id':3,'internal':None,'body':'Unknown visibility'},{**base,'id':4,'ticket_id':202,'body':'Other customer'}]
+    result=c.get('/cx/portal/tickets/101')
+    assert result.status_code==200
+    assert result.json()['messages']==[{'id':1,'created_at':None,'from':None,'type':'email','sender':'Agent','body':'Public','attachments':[]}]
+    assert 'Private note' not in result.text and 'private diagnostics' not in result.text
+    state['ticket']['customer_id']=30
+    assert c.get('/cx/portal/tickets/101').status_code==404
+    state['ticket']['customer_id']=9;state['deny']=True
+    assert c.get('/cx/portal/tickets/101').status_code==404
+
+
+def test_portal_download_requires_current_ownership_public_article_and_scan(desk):
+    c,h,state,as_user,*_=desk;as_user(9);state['ticket']['customer_id']=9
+    url='/cx/portal/tickets/101/articles/1/attachments/30'
+    assert c.get(url).status_code==424
+    scanned=[];c.app.state.attachment_scanner=scanned.append
+    file=c.get(url)
+    assert file.status_code==200 and file.content==b'hello' and scanned==[b'hello']
+    assert file.headers['content-disposition'].startswith('attachment;')
+    state['articles']=[{'id':1,'ticket_id':101,'type':'note','internal':True,'body':'Private','attachments':[{'id':30,'filename':'private.txt'}]}]
+    assert c.get(url).status_code==404
+    assert scanned==[b'hello']
+    state['articles'][0]['internal']=False;state['ticket']['customer_id']=30
+    assert c.get(url).status_code==404 and scanned==[b'hello']
+
+
+@pytest.mark.parametrize('override', [[], {'id': True}, {'id': 0}, {'id': -1}, {'active': 'true'}, {'role_ids': {}}, {'role_ids': [True]}, {'preferences': []}, {'group_ids': []}])
+def test_session_rejects_malformed_identity_before_portal_access(desk, override):
+    c,h,state,as_user,*_=desk;as_user(9)
+    baseline={'id':9,'active':True,'firstname':'Customer','role_ids':[3],'group_ids':{}}
+    state['session_user']={**baseline,**override} if isinstance(override,dict) else override
+    assert c.get('/cx/portal/me').status_code in (403,503)
+    assert c.get('/cx/desk/tickets').status_code in (403,503)
+    assert state['posts']==[]
+
+
+@pytest.mark.parametrize('role', [[], {'active':'true','permissions':['ticket.customer']}, {'active':True,'permissions':'ticket.customer'}, {'active':True,'permissions':[{'name':'ticket.customer'}]}])
+def test_session_rejects_malformed_role_permissions(desk, role):
+    c,h,state,as_user,*_=desk;as_user(9);state['session_role']=role
+    assert c.get('/cx/portal/me').status_code==503
+    assert c.get('/cx/desk/tickets').status_code==503
+
+
+@pytest.mark.parametrize('metadata', [True, {'id':30}, [None], ['30']])
+def test_portal_invalid_attachment_metadata_fails_before_download(desk, metadata):
+    c,h,state,as_user,*_=desk;as_user(9);state['ticket']['customer_id']=9
+    state['articles']=[{'id':1,'ticket_id':101,'internal':False,'body':'Public','attachments':metadata}]
+    scanned=[];c.app.state.attachment_scanner=scanned.append
+    assert c.get('/cx/portal/tickets/101').status_code==503
+    assert c.get('/cx/portal/tickets/101/articles/1/attachments/30').status_code==503
+    assert scanned==[]
+
+
+def test_customer_scoped_permission_ids_resolve_live_session_assets_without_staff_access(desk):
+    c,h,state,as_user,*_=desk;as_user(9)
+    state['session_role']={'id':3,'active':True,'permission_ids':[70]}
+    state['auth_session']={'session':{'id':9},'assets':{'Permission':{'70':{'id':70,'name':'ticket.customer','active':True},'71':{'id':71,'name':'ticket.agent','active':True}}}}
+    assert c.get('/cx/portal/me').status_code==200
+    assert c.get('/cx/me').status_code==403
+    # An unrelated staff permission in the catalogue must never be granted.
+    state['auth_session']['assets']['Permission']['70']['active']=False
+    assert c.get('/cx/portal/me').status_code==403
+    state['auth_session']['assets']['Permission']['70']['active']=True
+    state['session_role']['active']=False
+    assert c.get('/cx/portal/me').status_code==403
+
+
+@pytest.mark.parametrize('session', [{}, {'session':{'id':8},'assets':{'Permission':{}}}, {'session':{'id':True},'assets':{'Permission':{}}}, {'session':{'id':9},'assets':{'Permission':[]}}, {'session':{'id':9},'assets':{'Permission':{}}}, {'session':{'id':9},'assets':{'Permission':{'70':{'id':71,'name':'ticket.customer','active':True}}}}])
+def test_customer_permission_resolution_rejects_mismatch_missing_or_malformed_assets(desk, session):
+    c,h,state,as_user,*_=desk;as_user(9)
+    state['session_role']={'id':3,'active':True,'permission_ids':[70]};state['auth_session']=session
+    assert c.get('/cx/portal/me').status_code==503
+    assert state['posts']==[]

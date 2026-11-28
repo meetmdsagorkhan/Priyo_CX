@@ -2,6 +2,14 @@
 
 Updated: 28 November 2026 (Asia/Dhaka). This records observed checks for the implemented foundation, agent desk and operations workflows, not acceptance of the complete product.
 
+## 28 November — native customer personal-read boundary
+
+- 180 local tests passed/7 skipped;170 pinned least-privileged PostgreSQL tests passed; frontend production build passed. Malformed account/role/permission/session/file metadata fails closed. Customer and staff permission dependencies remain fixed separately.
+- Initial native direct-file fixture returned422 because MIME metadata was absent; corrected text/plain fixture. The next run exposed customer Role field scoping: expand=true still returns permission_ids. Resolved IDs only against the matching authenticated session's current native Permission assets, excluding inactive entries. No hard-coded permission IDs or shared privileged credential.
+- Corrected complete disposable native run passed own-request queue/history, identical public attachment bytes, private article/file denial, actual native shared-organization access with narrower personal portal404, and ownership-change revocation. The preceding complete native suite passed. Fixture scanner only; no scheduler or real customer/provider send. Exact projectpriyo-native-test-110d9dfe60 and its disposable volumes removed; unrelated services retained.
+- A separate probe passed actual customer identity and staff-route denial through rebuilt containera314ab2ee5be. The same runtime image passed packaged smoke. Final checkpoint documentation/source-package build and smoke are recorded in the Git commit message.
+- Scope: API reads only; customer website, create/reply/recovery, registration/password recovery, public knowledge/help center, milestones, preferences/notifications/surveys and full catalogue acceptance remain open. No frontend/design or schema change. No live provider delivery, scanner updater or production qualification implied.
+
 ## 28 November — composer knowledge insertion
 
 Added case-scoped native knowledge search/preview/insertion beside saved replies in the approved composer. Email mode exposes only currently published public articles; internal/draft/future-public content remains private-note-only, archived content is excluded. Native access and publication are checked again before insertion. Plain text preserves the current draft/selection. Inserting internal content marks the draft private, disables public mode and survives reload; explicitly clearing the draft or a confirmed send removes that conservative marker. This is a composer safeguard, not a general DLP implementation.
