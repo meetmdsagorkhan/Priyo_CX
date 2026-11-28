@@ -48,3 +48,9 @@ Home-machine follow-up: disposable Zammad 7.3.0 private-first-note attachment by
 ## Native website chat checkpoint — 27 November 2026
 
 Tickets → Live chat uses the native same-origin WebSocket and cookie session. Actual disposable Zammad passed visitor queue, agent acceptance, two-way Bengali text, native acknowledgements/history, visitor reconnect and close/offline. The synthetic browser verified agent controls and responsive message discovery. Production website installation, identity/consent, attachments, ticket transcript linking and live browser recovery remain open; see LIVE_CHAT.md. No social-media account is connected by this implementation.
+
+## Channel-source navigation — 28 November
+
+Channels now separates native creation-source ticket filters from the dedicated Live chat workspace. Email, WhatsApp, Facebook feed, Messenger, Telegram, SMS, Phone, Web forms and X filters are navigation over native tickets, not connection status or proof of outbound support. Filters use the creation article type; the inspector still identifies the current conversation channel. New provider adapters and all live qualification in this matrix remain open.
+
+Native selector references: [indexed creation attributes](https://docs.zammad.org/en/latest/install/elasticsearch/indexed-attributes.html), [ticket search and conditions](https://docs.zammad.org/en/latest/api/intro.html). SQL fallback does not interpret Lucene query text as these field conditions; the source filter uses structured conditions with native IDs.

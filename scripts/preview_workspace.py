@@ -49,7 +49,7 @@ for i,(title,channel,state,owner,priority) in enumerate([
  ('A refund is still showing as pending','telegram personal-message','pending reminder',4,'2 normal'),
  ('Thank you for helping with my account','facebook feed comment','closed',7,'1 low')]):
  id=101+i;customer=30+i;created=(utcnow()-timedelta(minutes=48-i*5)).isoformat()
- PREVIEW_TICKETS.append({'id':id,'number':str(10430+i),'title':title,'group_id':1,'group':'Customer support','owner_id':owner,'owner':PEOPLE.get(owner,'Unassigned'),'customer_id':customer,'customer':CUSTOMERS[customer][0],'state':state,'state_type':state,'state_id':{'new':1,'open':2,'pending reminder':3,'closed':4}[state],'priority':priority,'priority_id':int(priority[0]),'created_at':created,'updated_at':created,'escalation_at':None})
+ PREVIEW_TICKETS.append({'id':id,'number':str(10430+i),'title':title,'group_id':1,'group':'Customer support','owner_id':owner,'owner':PEOPLE.get(owner,'Unassigned'),'customer_id':customer,'customer':CUSTOMERS[customer][0],'state':state,'state_type':state,'state_id':{'new':1,'open':2,'pending reminder':3,'closed':4}[state],'priority':priority,'priority_id':int(priority[0]),'created_at':created,'updated_at':created,'escalation_at':None,'create_article_type':channel})
  customer_body=['Hi, I completed a payment about an hour ago, but the confirmation has not appeared in my account. Could you help me check it?','I need to update my verification details. Which documents should I provide?','I have tried requesting a sign-in code twice, but nothing has arrived yet.','Where can I update the notification preferences for my account?','My refund was confirmed yesterday. Can you check when it will appear?','Everything is working now. Thank you for your help!'][i]
  PREVIEW_MESSAGES[id]=[{'id':id*10,'ticket_id':id,'created_at':created,'created_by_id':customer,'from':CUSTOMERS[customer][0],'to':'Priyo Support','subject':title,'type':channel,'sender':'Customer','internal':False,'body':customer_body,'content_type':'text/plain','attachments':[]}]
  if i==0:
@@ -80,7 +80,7 @@ def native_api(path:str, request:Request):
         if PREVIEW_REPLY_READ_DELAY:time.sleep(PREVIEW_REPLY_READ_DELAY)
         return next((r for r in PREVIEW_SAVED_REPLIES if str(r['id'])==path.rsplit('/',1)[1]),JSONResponse({},status_code=404))
     if path=='roles':return [{'id':2,'active':True,'default_at_signup':True,'permissions':['ticket.customer','user_preferences']}]
-    if path=='signshow':return {'config':{'chat':True}}
+    if path=='signshow':return {'config':{'chat':True},'assets':{'TicketArticleType':{str(i):{'id':i,'name':name} for i,name in enumerate(['email','whatsapp message','facebook feed post','facebook feed comment','facebook direct-message','telegram personal-message','sms','phone','web','twitter status','twitter direct-message'],1)},'TicketStateType':{str(i):{'id':i,'name':name} for i,name in [(1,'new'),(2,'open'),(3,'pending reminder'),(4,'closed')]},'TicketState':{str(i):{'id':i,'state_type_id':i} for i in range(1,5)}}}
     if path=='ticket_overview':return {'form_meta':{'dependencies':{'group_id':{str(id):{'owner_id':list(PEOPLE)} for id in (1,2)}}}}
     if path=='users/me':return {'id':3,'active':True,'firstname':'Nadia','lastname':'Rahman','role_ids':[1], 'group_ids':{'1':['full'],'2':['full']}}
     if path.startswith('roles/'):return {'id':1,'active':True,'permissions':['ticket.agent','admin.role','chat.agent']}
@@ -110,10 +110,17 @@ def native_api(path:str, request:Request):
         return next((row for row in PREVIEW_TICKETS if row['id']==id),{'id':id,'group_id':1 if id<200 else 2,'title':'Sample support case','customer_id':30,'updated_at':utcnow().isoformat()}) if 100<=id<=299 else JSONResponse({},status_code=404)
     if path in ('tickets','tickets/search'):
         query=request.query_params.get('query','');rows=PREVIEW_TICKETS[:]
+        type_names=['email','whatsapp message','facebook feed post','facebook feed comment','facebook direct-message','telegram personal-message','sms','phone','web','twitter status','twitter direct-message']
+        ids=request.query_params.getlist('condition[ticket.create_article_type_id][value][]')
+        if ids:
+            allowed={name for i,name in enumerate(type_names,1) if str(i) in ids}
+            rows=[r for r in rows if r.get('create_article_type') in allowed]
+        for field in ('state_id','group_id','customer_id','owner_id','priority_id'):
+            values=request.query_params.getlist('condition[ticket.'+field+'][value][]')
+            if values:rows=[r for r in rows if str(r.get(field)) in values]
         if 'state_type:closed' in query:rows=[r for r in rows if r['state']=='closed']
         elif 'state_type:' in query and 'state_type:open' not in query:rows=[r for r in rows if r['state'] in ('pending reminder','pending action')]
         elif 'state_type:' in query:rows=[r for r in rows if r['state']!='closed' and ('pending reminder' in query or r['state']!='pending reminder')]
-        import re
         match=re.search(r'owner_id:(\d+)',query)
         if match:rows=[r for r in rows if r['owner_id']==int(match[1])]
         if 'priority_id:3' in query:rows=[r for r in rows if r['priority_id']==3]
@@ -162,7 +169,7 @@ async def sample_customer(request:Request):
 async def sample_ticket(request:Request):
     if request.cookies.get('priyo_preview')!='sample-supervisor':return JSONResponse({},status_code=401)
     data=await request.json();customer_id=data['customer_id'];id=max(r['id'] for r in PREVIEW_TICKETS)+1;created=utcnow().isoformat()
-    ticket={'id':id,'number':str(10430+id-101),'title':data['title'],'group_id':data['group_id'],'group':next(g['name'] for g in GROUPS if g['id']==data['group_id']),'owner_id':1,'owner':'Unassigned','customer_id':customer_id,'customer':CUSTOMERS[customer_id][0],'state':'new','state_type':'new','state_id':1,'priority_id':data['priority_id'],'priority':{1:'1 low',2:'2 normal',3:'3 high'}[data['priority_id']],'created_at':created,'updated_at':created,'escalation_at':None}
+    ticket={'id':id,'number':str(10430+id-101),'title':data['title'],'group_id':data['group_id'],'group':next(g['name'] for g in GROUPS if g['id']==data['group_id']),'owner_id':1,'owner':'Unassigned','customer_id':customer_id,'customer':CUSTOMERS[customer_id][0],'state':'new','state_type':'new','state_id':1,'priority_id':data['priority_id'],'priority':{1:'1 low',2:'2 normal',3:'3 high'}[data['priority_id']],'created_at':created,'updated_at':created,'escalation_at':None,'create_article_type':data['article']['type']}
     PREVIEW_TICKETS.append(ticket)
     row={**data['article'],'id':id*10,'ticket_id':id,'created_at':created,'created_by_id':3,'from':CUSTOMERS[customer_id][0] if data['article']['sender']=='Customer' else PEOPLE[3],'to':'Priyo Support','attachments':[]}
     save_sample_attachments(data['article'],row)

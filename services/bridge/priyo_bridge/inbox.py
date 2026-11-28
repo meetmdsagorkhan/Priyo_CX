@@ -17,6 +17,15 @@ from .db import NativeAction
 
 router=APIRouter(prefix='/cx/desk')
 
+TICKET_SOURCES={
+    'email':('email',), 'whatsapp':('whatsapp message',),
+    'facebook':('facebook feed post','facebook feed comment'),
+    'messenger':('facebook direct-message',), 'telegram':('telegram personal-message',),
+    'sms':('sms',), 'phone':('phone',), 'web':('web',),
+    'x':('twitter status','twitter direct-message'),
+}
+
+
 
 def result(response, expected=(200,)):
     if response.status_code in (401,403,404):
@@ -64,8 +73,34 @@ def live_chat_options(user=Depends(identity)):
     return {'enabled': config.get('chat') is True, 'websocket_path': '/ws'}
 
 
+def source_conditions(user,source,view):
+    # SQL search does not interpret Lucene field syntax. Native structured
+    # selectors work with both database and indexed search. Resolve IDs from
+    # the current session assets instead of assuming seed IDs.
+    payload=result(user.client.get('/api/v1/signshow'))
+    assets=payload.get('assets') if isinstance(payload,dict) else None
+    if not isinstance(assets,dict):raise HTTPException(503,'Could not read native ticket source metadata.')
+    def rows(name):
+        data=assets.get(name)
+        if not isinstance(data,(dict,list)):raise HTTPException(503,'Native ticket filter metadata is unavailable.')
+        values=list(data.values()) if isinstance(data,dict) else data
+        if any(not isinstance(row,dict) or type(row.get('id')) is not int or row['id']<=0 for row in values):
+            raise HTTPException(503,'Native ticket filter metadata is invalid.')
+        return values
+    ids=[row['id'] for row in rows('TicketArticleType') if row.get('name') in TICKET_SOURCES[source]]
+    if not ids:return None
+    conditions={'create_article_type_id':ids}
+    if view!='all':
+        wanted=('closed',) if view=='closed' else ('pending reminder','pending action') if view=='pending' else ('new','open','pending reminder','pending action') if view=='mine' else ('new','open')
+        type_ids={row['id'] for row in rows('TicketStateType') if row.get('name') in wanted}
+        states=[row['id'] for row in rows('TicketState') if row.get('state_type_id') in type_ids]
+        if not states:return None
+        conditions['state_id']=states
+    return conditions
+
+
 @router.get('/tickets')
-def tickets(q:str=Query(default='',max_length=200),view:Literal['open','pending','mine','unassigned','high_priority','closed','all']='open',page:int=Query(default=1,ge=1,le=10000),customer_id:int|None=Query(default=None,ge=1),group_id:int|None=Query(default=None,ge=1),user=Depends(identity)):
+def tickets(q:str=Query(default='',max_length=200),view:Literal['open','pending','mine','unassigned','high_priority','closed','all']='open',page:int=Query(default=1,ge=1,le=10000),customer_id:int|None=Query(default=None,ge=1),group_id:int|None=Query(default=None,ge=1),source:Literal['email','whatsapp','facebook','messenger','telegram','sms','phone','web','x']|None=None,user=Depends(identity)):
     # Native search owns authorization, ranking and server-side pagination.
     clauses=[]
     if view=='closed':clauses.append('state_type:closed')
@@ -79,7 +114,17 @@ def tickets(q:str=Query(default='',max_length=200),view:Literal['open','pending'
     if customer_id:clauses.append(f'customer_id:{customer_id}')
     if group_id:
         user.group(group_id);clauses.append(f'group_id:{group_id}')
-    data=result(user.client.get('/api/v1/tickets/search',params={'query':' AND '.join(clauses) or '*','page':page,'per_page':30,'expand':'true','sort_by':'updated_at','order_by':'desc'}))
+    params={'query':' AND '.join(clauses) or '*','page':page,'per_page':30,'expand':'true','sort_by':'updated_at','order_by':'desc'}
+    if source:
+        conditions=source_conditions(user,source,view)
+        if conditions is None:return {'items':[],'next_page':None}
+        for field,value in (('owner_id',user.id if view=='mine' else 1 if view=='unassigned' else None),('priority_id',3 if view=='high_priority' else None),('customer_id',customer_id),('group_id',group_id)):
+            if value is not None:conditions[field]=[value]
+        params['query']=q or '*'
+        for field,values in conditions.items():
+            params['condition[ticket.'+field+'][operator]']='is'
+            params['condition[ticket.'+field+'][value][]']=[str(value) for value in values]
+    data=result(user.client.get('/api/v1/tickets/search',params=params))
     if not isinstance(data,list):raise HTTPException(503,'Unexpected native ticket search response.')
     items=[]
     for row in data:

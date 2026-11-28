@@ -1,0 +1,30 @@
+{
+  "scope": "Native creation-source filters and shared channel navigation; not connected provider acceptance",
+  "source_sha256": {
+    "apps/workspace/src/InboxNavigation.tsx": "32083f205b534d89dce135ad4024e749f2358d803be30db90482127d10d01357",
+    "apps/workspace/src/TicketDesk.tsx": "ebe56de297c95ed2a3f067336fa23254665c0709b642b165ea4cd0273eb19dbf",
+    "apps/workspace/src/ticketSources.ts": "d6b7d15b99b59c8811b43eff89301aba0b60f077d42d03d58649297ca1c982b2",
+    "apps/workspace/src/design-system.css": "ed32e590fe8f3904d17a1620f6631c71ac46b08b6c5b2bb369004504720c6abd",
+    "services/bridge/priyo_bridge/inbox.py": "6541b44cfe0200afce14a40283a080271cd63fbe98015088b9e0fa3f055b94a9",
+    "apps/workspace/src/ChannelIcon.tsx": "e82e59f14cfeb1280ea8eaf242efba6eb631216e43759d05b7bb19c4cd546cab",
+    "apps/workspace/src/brandPaths.ts": "4b4ff1c3fc85550cdee9f450527b43bd787cc3c0267f4882e486433751caa012"
+  },
+  "captures": {
+    "desktop-facebook.jpg": [
+      1280,
+      720
+    ],
+    "phone-drawer.jpg": [
+      390,
+      844
+    ]
+  },
+  "checks": [
+    "WhatsApp returns one synthetic case; Email returns two; Facebook returns one closed case.",
+    "Facebook/Open empty, Facebook/Closed one; selected source survives status switch.",
+    "All ticket sources resets to six sample tickets.",
+    "Phone390x844 drawer selects WhatsApp, closes, restores focus; document width390.",
+    "Live chat shares source list and retains separate chat workspace.",
+    "Corrected phone drawer: after488px sidebar scroll, sticky Close bounds202,24,44,44; click dismisses drawer and restores toggle focus. Official pinned Simple Icons package integrity verified, four brand paths and public attribution/provenance added."
+  ]
+}

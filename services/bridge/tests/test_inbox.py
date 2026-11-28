@@ -28,7 +28,7 @@ def desk(system):
             return httpx.Response(200,json=row) if row else httpx.Response(404)
         if path=='/api/v1/roles':return httpx.Response(200,json=state['customer_roles'])
         if path=='/api/v1/users/301':return httpx.Response(403) if state['deny'] else httpx.Response(200,json={'id':301,'firstname':'নমুনা','lastname':'Customer','email':'new@example.invalid','role_ids':[3]})
-        if path=='/api/v1/signshow':return httpx.Response(200,json={'config':{'chat':state['chat_enabled']}})
+        if path=='/api/v1/signshow':return httpx.Response(200,json=state.get('filter_metadata',{'config':{'chat':state['chat_enabled']},'assets':{'TicketArticleType':{str(i):{'id':i,'name':name} for i,name in enumerate(['email','whatsapp message','facebook feed post','facebook feed comment','facebook direct-message','phone'],1)},'TicketStateType':{'1':{'id':1,'name':'pending reminder'}},'TicketState':{'3':{'id':3,'state_type_id':1}}}}))
         if path=='/api/v1/users/me':return httpx.Response(200,headers={'CSRF-TOKEN':'native-session-csrf'},json={'id':uid,'active':True,'firstname':'Test','role_ids':[3 if uid==9 else 1 if uid==3 else 2],'group_ids':{'1':['read' if uid==8 else 'full']}})
         if path.startswith('/api/v1/roles/'):return httpx.Response(200,json={'active':True,'permissions':['ticket.customer'] if uid==9 else ['ticket.agent','admin']+(['chat.agent'] if state['chat_permission'] else []) if uid==3 else ['ticket.agent']+(['chat.agent'] if state['chat_permission'] else [])})
         if request.method in ('POST','PUT'):
@@ -55,7 +55,7 @@ def desk(system):
                 article={**data,'id':len(articles)+1};articles.append(article);return httpx.Response(201,json=article)
             if path=='/api/v1/tickets/101':state['writes'].append(data);ticket.update(data);return httpx.Response(200,json=ticket)
         if path=='/api/v1/tickets/search':
-            state['searches'].append(dict(request.url.params))
+            state['searches'].append({**dict(request.url.params),'source_type_ids':request.url.params.get_list('condition[ticket.create_article_type_id][value][]')})
             if request.url.params.get('only_total_count')=='true':
                 query=request.url.params['query'];key='closed' if query=='state_type:closed' else 'unassigned' if 'owner_id:1' in query else 'high_priority' if 'priority_id:3' in query else 'open'
                 return httpx.Response(200,json={'total_count':state['counts'][key]})
@@ -672,3 +672,23 @@ def test_pending_queue_is_distinct_from_open_and_closed(desk):
         assert state['searches'][-1]['query']==query
     assert c.get('/cx/desk/reports').status_code==200
     assert any(r['query']==expected['open'] and r.get('only_total_count')=='true' for r in state['searches'])
+
+
+def test_source_filters_use_native_creation_channel_and_keep_other_filters(desk):
+    c,h,state,as_user,*_=desk
+    for source,ids in {'email':['1'],'whatsapp':['2'],'facebook':['3','4'],'messenger':['5']}.items():
+        r=c.get('/cx/desk/tickets',params={'source':source,'view':'pending','group_id':1,'customer_id':30,'page':2})
+        assert r.status_code==200
+        params=state['searches'][-1]
+        assert params['query']=='*'
+        assert params['condition[ticket.create_article_type_id][operator]']=='is'
+        assert params['source_type_ids']==ids
+        assert params['condition[ticket.state_id][value][]']=='3'
+        assert params['condition[ticket.group_id][value][]']=='1'
+        assert params['condition[ticket.customer_id][value][]']=='30'
+        assert params['page']=='2'
+    assert c.get('/cx/desk/tickets?source=unknown').status_code==422
+    assert c.get('/cx/desk/tickets?source=email&group_id=2').status_code==403
+    state['filter_metadata']={}
+    assert c.get('/cx/desk/tickets?source=email').status_code==503
+    as_user(9);assert c.get('/cx/desk/tickets?source=email').status_code==403

@@ -858,3 +858,9 @@ WhatsApp icon: Simple Icons (CC0 1.0 Universal).
 Source: https://raw.githubusercontent.com/simple-icons/simple-icons/develop/icons/whatsapp.svg
 License: https://github.com/simple-icons/simple-icons/blob/develop/LICENSE.md
 Used to identify the WhatsApp channel. Brand marks remain the property of their owners.
+
+Facebook, Messenger, Telegram and X icons: Simple Icons 16.0.0 (CC0-1.0).
+Source: https://github.com/simple-icons/simple-icons/tree/16.0.0/icons
+License: https://github.com/simple-icons/simple-icons/blob/16.0.0/LICENSE.md
+Pinned package integrity and selected icon names: brand-icons-provenance.json.
+Used for channel identification. Brand marks remain the property of their owners.

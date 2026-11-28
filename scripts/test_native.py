@@ -188,6 +188,17 @@ def main():
                 assert phone_case.status_code==200, f'Native call-record ticket failed: {phone_case.status_code}'
                 call_context=workspace.get('/cx/desk/tickets/'+str(phone_case.json()['ticket']['id'])).json()
                 assert call_context['channel']=='phone' and call_context['messages'][0]['internal'] is False
+                phone_queue=workspace.get('/cx/desk/tickets?view=all&source=phone')
+                assert phone_queue.status_code==200 and any(row['id']==phone_case.json()['ticket']['id'] for row in phone_queue.json()['items']),f'Native source filter missed recorded call: {phone_queue.status_code} {phone_queue.text[:700]}'
+                assert not any(row['id']==created_case.json()['ticket']['id'] for row in phone_queue.json()['items']),'Native source filter included private-note-created ticket.'
+                closed_state=next(row['id'] for row in native.request('GET','/api/v1/ticket_states') if row['name']=='closed')
+                close_call=workspace.put('/cx/desk/tickets/'+str(phone_case.json()['ticket']['id']),headers=headers,json={'updated_at':call_context['ticket']['updated_at'],'state_id':closed_state})
+                assert close_call.status_code==200,'Could not close test call.'
+                closed_calls=workspace.get('/cx/desk/tickets?view=closed&source=phone')
+                assert closed_calls.status_code==200 and any(row['id']==phone_case.json()['ticket']['id'] for row in closed_calls.json()['items']),f'Closed-source selector failed: {closed_calls.status_code} {closed_calls.text[:700]}'
+                open_calls=workspace.get('/cx/desk/tickets?view=open&source=phone')
+                assert open_calls.status_code==200 and not any(row['id']==phone_case.json()['ticket']['id'] for row in open_calls.json()['items']),'Closed call leaked into open source queue.'
+                print('PASS: native ticket creation-channel filter includes phone, excludes note and composes with closed/open status.',flush=True)
                 assert workspace.get('/cx/desk/reports').status_code==200, 'Native reporting counts failed.'
                 assert workspace.get('/cx/desk/knowledge').status_code==200, 'Native knowledge initialization failed.'
                 receipt=workspace.get('/cx/desk/tickets/'+str(ticket['id'])+'/messages/'+action['request_id'])
