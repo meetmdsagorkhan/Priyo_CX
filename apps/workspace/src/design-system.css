@@ -331,3 +331,9 @@
   .new-ticket-kind{gap:6px}
   .new-ticket-kind label{min-height:44px}
 }
+
+.message-delivery{display:flex;align-items:flex-start;gap:8px;margin-top:12px;padding-top:10px;border-top:1px solid var(--cx-divider);color:var(--cx-color-body);font-size:12px;line-height:1.6;overflow-wrap:anywhere}
+.message-delivery>svg{flex:none;margin-top:3px}
+.message-delivery>div{min-width:0;display:grid;gap:3px}
+.message-delivery strong{font-weight:600}
+.message-delivery.delivery-failed{color:var(--cx-danger)}

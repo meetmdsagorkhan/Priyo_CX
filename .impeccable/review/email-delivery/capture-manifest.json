@@ -1,0 +1,41 @@
+{
+  "scope": "Synthetic fixture states; no real transport acceptance or recipient delivery",
+  "files": {
+    "apps/workspace/src/EmailDelivery.tsx": "f64f84488a34da55ac0a53ad7cbf44167b2ba4c632aef7fbf9c93f0825363e7f",
+    "apps/workspace/src/TicketDesk.tsx": "8b657f4e339f279a8f8fa27a68a3f10bf42796f1e010cb56dda7d59e0e3fc1e5",
+    "apps/workspace/src/deskTypes.ts": "da16f433f829e514d3c793a654f4decb2af0220dbb82d12d5351300d11ca4667",
+    "apps/workspace/src/design-system.css": "b3b244643672f8da9836af22e51f0ec6decb1e9cf3ad4cf9b1dea27536976ce5",
+    "DESIGN.md": "b692cc68ae14b3a406efb9b2dbe5a27cce3a0d31006242ecc222827e3341c093"
+  },
+  "captures": {
+    "desktop-failed.jpg": [
+      1280,
+      800
+    ],
+    "phone-failed.jpg": [
+      390,
+      844
+    ],
+    "desktop-accepted.jpg": [
+      1280,
+      800
+    ],
+    "phone-accepted.jpg": [
+      390,
+      844
+    ],
+    "phone-unconfirmed.jpg": [
+      390,
+      844
+    ]
+  },
+  "browser_checks": {
+    "refresh_preserves_draft": true,
+    "refresh_retains_keyboard_focus": true,
+    "refresh_does_not_increase_article_count": true,
+    "phone_refresh_target": [
+      44,
+      44
+    ]
+  }
+}

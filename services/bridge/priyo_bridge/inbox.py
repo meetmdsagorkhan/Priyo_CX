@@ -15,6 +15,7 @@ from .native import identity, mutation
 from .domain import StrictModel
 from .knowledge_visibility import effective_visibility
 from .db import NativeAction
+from .delivery import email_delivery
 
 router=APIRouter(prefix='/cx/desk')
 
@@ -261,7 +262,7 @@ def detail(id:int,request:Request,user=Depends(identity)):
         channel=next((a.get('type') for a in reversed(articles) if a.get('sender')=='Agent' and a.get('internal') is False and a.get('type')=='email'),None)
     messages=[]
     for article in articles:
-        messages.append({key:article.get(key) for key in ('id','created_at','created_by_id','from','to','subject','type','sender','internal','preferences')}|{'body':body_text(article),'attachments':[{'id':a['id'],'filename':a.get('filename','Attachment'),'size':a.get('size')} for a in article_attachments(article) if 'id' in a]})
+        messages.append({key:article.get(key) for key in ('id','created_at','created_by_id','from','to','subject','type','sender','internal')}|{'body':body_text(article),'delivery':email_delivery(article),'attachments':[{'id':a['id'],'filename':a.get('filename','Attachment'),'size':a.get('size')} for a in article_attachments(article) if 'id' in a]})
     can_write=bool(set(user.groups.get(ticket['group_id'],[])).intersection({'change','full'}))
     return {'ticket':ticket_summary(ticket),'customer':{'id':customer['id'],'name':person_name(customer),'email':customer.get('email'),'phone':customer.get('phone'),'organization_id':customer.get('organization_id'),'created_at':customer.get('created_at')},'messages':messages,'channel':channel or 'note','can_write':can_write,'can_reply_email':bool(can_write and channel=='email' and email_from and customer.get('email')),'email_from':email_from,'attachment_uploads':scanner_configured(request)}
 

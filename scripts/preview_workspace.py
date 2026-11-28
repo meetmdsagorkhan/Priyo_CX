@@ -306,7 +306,9 @@ def main():
     parser.add_argument('--interrupt-first-customer-response', action='store_true', help='Preview only: truncate the first successful customer creation response after committing it.')
     parser.add_argument('--interrupt-first-message-response', action='store_true', help='Preview only: truncate one committed article response to test locked drafts and receipt recovery.')
     parser.add_argument('--saved-reply-read-delay', type=float, choices=[0,1,2,3,4,5], default=0, help='Preview only: delay native reply detail reads by this many seconds for draft-race checks.')
+    parser.add_argument('--email-status-fixture', choices=['unconfirmed','success','fail'], default='unconfirmed', help='Synthetic native email metadata for interface checks; never real delivery.')
     args = parser.parse_args()
+    PREVIEW_MESSAGES[101][1]['preferences']={} if args.email_status_fixture=='unconfirmed' else {'delivery_status':args.email_status_fixture,'delivery_retry':1,'delivery_status_date':utcnow().isoformat()}
     PREVIEW_REPLY_READ_DELAY=args.saved_reply_read_delay
     with tempfile.TemporaryDirectory(prefix='priyo-preview-') as folder:
         config=Settings(database_url='sqlite:///'+folder+'/sample.db',webhook_secret=secrets.token_hex(32),operator_token=secrets.token_hex(32),zammad_url='http://127.0.0.1:8111',public_origin='http://127.0.0.1:5173',preview=True)

@@ -211,6 +211,16 @@ Group.find(1).update!(email_address: address)
                 email_bytes=workspace.get(f"/cx/desk/tickets/{email_id}/articles/{email_article['id']}/attachments/{email_file['id']}")
                 assert email_bytes.status_code==200 and email_bytes.content==fixture_bytes
                 assert workspace.get('/cx/desk/ticket-requests/'+outgoing['request_id']).json()['ticket']['id']==email_id
+                assert email_article['delivery']['status']=='unconfirmed','Missing native attempt was presented as recipient delivery.'
+                # Deliberately exercise only the isolated loopback SMTP fixture.
+                # No scheduler is running and no real recipient can be reached.
+                fail_attempt=f"begin; TicketArticleCommunicateEmailJob.perform_now({email_article['id']}); rescue StandardError; end"
+                run('exec','-T','rails','bundle','exec','rails','runner',fail_attempt)
+                failed_context=workspace.get('/cx/desk/tickets/'+str(email_id)).json()
+                failed_article=next(row for row in failed_context['messages'] if row['id']==email_article['id'])
+                assert failed_article['delivery']['status']=='attempt_failed' and failed_article['delivery']['attempts']>=1,'Native failed SMTP attempt was not reconciled.'
+                assert 'preferences' not in failed_article,'Raw native provider diagnostics escaped into desk payload.'
+                print('PASS: native loopback-only failed email attempt metadata; no recipient delivery or automatic Priyo resend.',flush=True)
                 workspace.cookies.clear();workspace.cookies.update(dict(c.cookies))
                 print('PASS: ordinary-agent outbound first email, duplicate receipt, public envelope, reply eligibility and scanned attachment bytes; storage/queue only.',flush=True)
                 phone_case=workspace.post('/cx/desk/tickets',headers=headers,json={**new_case,'request_id':str(uuid4()),'kind':'phone','title':'Synthetic recorded call','attachments':[]})

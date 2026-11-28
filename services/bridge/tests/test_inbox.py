@@ -793,3 +793,14 @@ def test_outgoing_first_email_requires_scan_before_reserving(desk):
     assert c.post('/cx/desk/tickets',json=payload,headers=h).status_code==424
     assert not state['created']
     with sessions() as db:assert db.get(NativeAction,payload['request_id']) is None
+
+
+def test_email_attempt_metadata_is_scoped_and_raw_diagnostics_are_not_exposed(desk):
+    c,h,state,*_=desk
+    state['articles']=[{'id':1,'type':'email','sender':'Agent','internal':False,'body':'Hello','preferences':{'delivery_status':'fail','delivery_retry':1,'delivery_status_message':'sensitive SMTP configuration','delivery_status_date':'2026-11-28T12:00:00Z'}}]
+    response=c.get('/cx/desk/tickets/101')
+    assert response.status_code==200
+    assert response.json()['messages'][0]['delivery']=={'status':'attempt_failed','attempts':1,'updated_at':'2026-11-28T12:00:00Z'}
+    assert 'sensitive SMTP' not in response.text and 'preferences' not in response.json()['messages'][0]
+    state['deny']=True
+    assert c.get('/cx/desk/tickets/101').status_code==403

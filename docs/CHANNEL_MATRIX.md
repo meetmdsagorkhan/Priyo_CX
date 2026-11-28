@@ -54,3 +54,8 @@ Tickets → Live chat uses the native same-origin WebSocket and cookie session. 
 Channels now separates native creation-source ticket filters from the dedicated Live chat workspace. Email, WhatsApp, Facebook feed, Messenger, Telegram, SMS, Phone, Web forms and X filters are navigation over native tickets, not connection status or proof of outbound support. Filters use the creation article type; the inspector still identifies the current conversation channel. New provider adapters and all live qualification in this matrix remain open.
 
 Native selector references: [indexed creation attributes](https://docs.zammad.org/en/latest/install/elasticsearch/indexed-attributes.html), [ticket search and conditions](https://docs.zammad.org/en/latest/api/intro.html). SQL fallback does not interpret Lucene query text as these field conditions; the source filter uses structured conditions with native IDs.
+
+
+## Email attempt reconciliation — 28 November
+
+Public outgoing email now shows native mail-transport acceptance, last-attempt failure or unconfirmed status. These do not establish recipient delivery or read status. Failed native jobs may still retry; the workspace adds no automatic resend. Read-only conversation refresh keeps the draft and focus. Actual isolated loopback SMTP failure metadata passed; transport-success UI fixtures are synthetic. Successful real mailbox round trips, bounces, delivery receipts and provider reconciliation remain unqualified.
