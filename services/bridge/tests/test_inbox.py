@@ -54,7 +54,7 @@ def desk(system):
                 state['posts'].append(data)
                 if state['timeout']:raise httpx.ReadTimeout('Synthetic timeout',request=request)
                 if state['invalid_write']:return httpx.Response(201,json={'unexpected':'result'})
-                article={**data,'id':len(articles)+1};articles.append(article);return httpx.Response(201,json=article)
+                article={**data,'created_by_id':uid,'id':len(articles)+1};articles.append(article);return httpx.Response(201,json=article)
             if path=='/api/v1/tickets/101':state['writes'].append(data);ticket.update(data);return httpx.Response(200,json=ticket)
         if path=='/api/v1/tickets/search':
             state['searches'].append({**dict(request.url.params),'source_type_ids':request.url.params.get_list('condition[ticket.create_article_type_id][value][]'),'state_ids':request.url.params.get_list('condition[ticket.state_id][value][]')})
@@ -910,3 +910,96 @@ def test_customer_permission_resolution_rejects_mismatch_missing_or_malformed_as
     state['session_role']={'id':3,'active':True,'permission_ids':[70]};state['auth_session']=session
     assert c.get('/cx/portal/me').status_code==503
     assert state['posts']==[]
+
+
+def test_customer_public_reply_is_native_scoped_scanned_and_duplicate_protected(desk):
+    from priyo_bridge.portal_reply import receipt_key
+    c,h,state,as_user,sessions,_=desk;as_user(9);state['ticket']['customer_id']=9
+    import base64
+    data={'request_id':str(uuid4()),'body':'Customer follow-up — নমুনা','attachments':[{'filename':'reply.txt','data':base64.b64encode(b'public fixture').decode()}]}
+    url='/cx/portal/tickets/101/messages'
+    assert c.post(url,json=data).status_code==403
+    assert c.post(url,headers=h,json=data).status_code==424
+    with sessions() as db:assert db.get(NativeAction,receipt_key(data['request_id'])) is None
+    scanned=[];c.app.state.attachment_scanner=scanned.append
+    first=c.post(url,headers=h,json=data);assert first.status_code==200
+    second=c.post(url,headers=h,json=data);assert second.status_code==200 and second.json()['duplicate']
+    assert len(state['posts'])==1 and scanned==[b'public fixture']
+    article=state['posts'][0]
+    assert article['type']=='web' and article['sender']=='Customer' and article['internal'] is False
+    assert article['attachments'][0]['mime-type']=='text/plain'
+    assert first.json()['delivery']=='recorded'
+    assert c.get(url+'/'+data['request_id']).json()['article_id']==first.json()['article_id']
+    assert c.post(url,headers=h,json={**data,'body':'Changed'}).status_code==409
+    with sessions() as db:
+        action=db.get(NativeAction,receipt_key(data['request_id']));assert action.actor_id==9 and action.status=='posted'
+        assert data['body'] not in str(action.__dict__)
+    # Native edits to private visibility revoke receipt access as well as reads.
+    state['articles']=[{**article,'id':first.json()['article_id'],'created_by_id':9,'internal':True}]
+    assert c.get(url+'/'+data['request_id']).status_code==404
+    assert c.post(url,headers=h,json=data).status_code==404
+    assert len(state['posts'])==1
+
+
+@pytest.mark.parametrize('extra', [{'internal':True},{'sender':'Agent'},{'type':'email'},{'to':'other@example.invalid'},{'mode':'note'}])
+def test_customer_reply_cannot_select_visibility_sender_or_envelope(desk, extra):
+    c,h,state,as_user,*_=desk;as_user(9);state['ticket']['customer_id']=9
+    secret='Private attempt data'
+    response=c.post('/cx/portal/tickets/101/messages',headers=h,json={'request_id':str(uuid4()),'body':secret,**extra})
+    assert response.status_code==422 and secret not in response.text
+    assert state['posts']==[]
+
+
+def test_customer_reply_unknown_outcome_never_replays_and_ownership_revokes_receipt(desk):
+    c,h,state,as_user,*_=desk;as_user(9);state['ticket']['customer_id']=9;state['timeout']=True
+    data={'request_id':str(uuid4()),'body':'Uncertain public reply'};url='/cx/portal/tickets/101/messages'
+    assert c.post(url,headers=h,json=data).status_code==409
+    assert c.post(url,headers=h,json=data).status_code==409
+    assert len(state['posts'])==1
+    assert c.get(url+'/'+data['request_id']).json()=={'status':'unknown','article_id':None,'delivery':'not_confirmed'}
+    state['ticket']['customer_id']=30
+    assert c.get(url+'/'+data['request_id']).status_code==404
+    assert c.post(url,headers=h,json=data).status_code==404
+    as_user(7);assert c.get(url+'/'+data['request_id']).status_code==403
+    assert len(state['posts'])==1
+
+
+def test_agent_public_web_reply_is_distinct_from_private_note_and_email(desk):
+    c,h,state,*_=desk;state['channel']='web'
+    context=c.get('/cx/desk/tickets/101').json();assert context['can_reply_web'] and not context['can_reply_email']
+    data={'request_id':str(uuid4()),'body':'Visible in your support request','mode':'web'}
+    first=c.post('/cx/desk/tickets/101/messages',headers=h,json=data)
+    assert first.status_code==200 and first.json()['delivery']=='recorded'
+    assert state['posts'][0]['internal'] is False and state['posts'][0]['sender']=='Agent' and state['posts'][0]['type']=='web'
+    assert c.post('/cx/desk/tickets/101/messages',headers=h,json=data).json()['duplicate']
+    state['channel']='whatsapp message'
+    assert c.post('/cx/desk/tickets/101/messages',headers=h,json={**data,'request_id':str(uuid4())}).status_code==409
+    assert len(state['posts'])==1
+
+
+def test_postgres_customer_reply_concurrent_dispatch_posts_once(desk):
+    from concurrent.futures import ThreadPoolExecutor
+    c,h,state,as_user,_,engine=desk
+    if engine.dialect.name!='postgresql':pytest.skip('Requires PostgreSQL compare-and-swap behavior.')
+    as_user(9);state['ticket']['customer_id']=9;c.app.state.attachment_scanner=lambda content:None
+    data={'request_id':str(uuid4()),'body':'Concurrent customer follow-up','attachments':[{'filename':'sample.txt','data':'aGVsbG8='}]}
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        responses=list(pool.map(lambda _:c.post('/cx/portal/tickets/101/messages',headers=h,json=data),range(3)))
+    assert all(r.status_code in (200,409) for r in responses) and any(r.status_code==200 for r in responses)
+    assert len(state['posts'])==1
+
+
+def test_customer_reply_malformed_success_is_unknown_and_cannot_replay(desk):
+    c,h,state,as_user,*_=desk;as_user(9);state['ticket']['customer_id']=9;state['invalid_write']=True
+    data={'request_id':str(uuid4()),'body':'Unconfirmed customer reply'};url='/cx/portal/tickets/101/messages'
+    assert c.post(url,headers=h,json=data).status_code==409
+    assert c.post(url,headers=h,json=data).status_code==409
+    assert len(state['posts'])==1 and c.get(url+'/'+data['request_id']).json()['status']=='unknown'
+
+
+def test_customer_reply_receipt_namespace_cannot_read_staff_private_receipt(desk):
+    c,h,state,as_user,sessions,_=desk;as_user(9);state['ticket']['customer_id']=9
+    request_id=str(uuid4())
+    with sessions() as db:
+        db.add(NativeAction(id=request_id,actor_id=9,ticket_id=101,fingerprint='a'*64,status='posted',article_id=99));db.commit()
+    assert c.get('/cx/portal/tickets/101/messages/'+request_id).status_code==404

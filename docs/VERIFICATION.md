@@ -2,6 +2,13 @@
 
 Updated: 28 November 2026 (Asia/Dhaka). This records observed checks for the implemented foundation, agent desk and operations workflows, not acceptance of the complete product.
 
+## 28 November — public customer and agent web reply APIs
+
+- 190 local passed/8 skipped;181 pinned PostgreSQL passed, including concurrent customer submissions with one native dispatch. Fixed customer/public/web payload, extra-field rejection, scanner-before-reservation, duplicate replay, unknown outcome without automatic replay, receipt namespace isolation and ownership/private-visibility revocation passed.
+- Complete disposable native Zammad run passed customer public web reply, file bytes, duplicate/receipt, paired ordinary-agent public web response and receipt revocation, plus the preceding full native suite. Exact projectpriyo-native-test-f7f0a50327 and its volumes removed. Fixture-only scanner; no real provider/customer delivery. Native automation notifications are not qualified by recorded article storage.
+- Runtime image5a58b250e97f passed packaged smoke. Final documentation/source-package image and smoke are recorded in the commit message. No frontend or schema change. The approved design and existing note/email composers are unchanged; agent web mode and customer composer UI are not enabled yet.
+- Browser tool could not reconnect to the existing error page because of its protocol policy; no workaround attempted. User asked to restore the existing tab to the healthy localhost preview. This blocks browser verification of the next UI work, not the completed API/native tests.
+
 ## 28 November — native customer personal-read boundary
 
 - 180 local tests passed/7 skipped;170 pinned least-privileged PostgreSQL tests passed; frontend production build passed. Malformed account/role/permission/session/file metadata fails closed. Customer and staff permission dependencies remain fixed separately.

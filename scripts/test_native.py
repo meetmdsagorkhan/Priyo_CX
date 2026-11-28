@@ -337,8 +337,36 @@ puts 'PRIYO_KB_FIXTURE=' + {ids: ids, reader_role_id: reader.id, reader_permissi
                     assert workspace.get('/cx/portal/tickets/'+str(foreign_id)).status_code==404,'Personal portal exposed shared-organization case.'
                     own_queue=workspace.get('/cx/portal/tickets')
                     assert own_queue.status_code==200 and [row['id'] for row in own_queue.json()['items']]==[ticket['id']],f'Native customer search was not own scoped: {own_queue.text}'
+                    # A customer follow-up and ordinary-agent public response
+                    # remain native web articles; the API confirms storage only.
+                    reply_path=f"/cx/portal/tickets/{ticket['id']}/messages"
+                    reply_data={'request_id':str(uuid4()),'body':'Customer public follow-up — নমুনা','attachments':[attachment]}
+                    reply=workspace.post(reply_path,headers=headers,json=reply_data)
+                    assert reply.status_code==200,f'Native customer reply failed: {reply.status_code} {reply.text}'
+                    repeated=workspace.post(reply_path,headers=headers,json=reply_data)
+                    assert repeated.status_code==200 and repeated.json()['duplicate'] and repeated.json()['article_id']==reply.json()['article_id']
+                    assert workspace.get(reply_path+'/'+reply_data['request_id']).json()['status']=='posted'
+                    reply_history=workspace.get('/cx/portal/tickets/'+str(ticket['id'])).json()['messages']
+                    reply_article=next(row for row in reply_history if row['id']==reply.json()['article_id'])
+                    assert reply_article['sender']=='Customer' and reply_article['type']=='web' and reply_article['body']==reply_data['body']
+                    [reply_file]=reply_article['attachments']
+                    reply_url=f"/cx/portal/tickets/{ticket['id']}/articles/{reply_article['id']}/attachments/{reply_file['id']}"
+                    assert workspace.get(reply_url).content==fixture_bytes
+                    with httpx.Client(base_url=base,timeout=45,trust_env=False,headers={'X-Browser-Fingerprint':'priyo-public-web-agent'}) as web_agent:
+                        token=web_agent.get('/api/v1/signshow').headers['csrf-token']
+                        assert web_agent.post('/api/v1/signin',headers={'X-CSRF-Token':token},json={'username':'intake-agent@priyo-test.invalid','password':password}).status_code==201
+                        workspace.cookies.clear();workspace.cookies.update(dict(web_agent.cookies))
+                        assert workspace.get('/cx/desk/tickets/'+str(ticket['id'])).json()['can_reply_web']
+                        response=workspace.post(f"/cx/desk/tickets/{ticket['id']}/messages",headers=headers,json={'request_id':str(uuid4()),'mode':'web','body':'Agent public portal response — নমুনা','attachments':[attachment]})
+                        assert response.status_code==200 and response.json()['delivery']=='recorded',f'Native agent web reply failed: {response.text}'
+                    workspace.cookies.clear();workspace.cookies.update(dict(account.cookies))
+                    refreshed=workspace.get('/cx/portal/tickets/'+str(ticket['id'])).json()['messages']
+                    assert any(row['id']==response.json()['article_id'] and row['body']=='Agent public portal response — নমুনা' and row['sender']=='Agent' and row['type']=='web' for row in refreshed)
+                    assert sum(row['id']==reply.json()['article_id'] for row in refreshed)==1
+                    print('PASS: native customer public web reply/file/duplicate/receipt and ordinary-agent public web response; recorded, not email delivery.',flush=True)
                     native.request('PUT','/api/v1/tickets/'+str(ticket['id']),{'customer_id':intake_customer['id']})
                     assert workspace.get('/cx/portal/tickets/'+str(ticket['id'])).status_code==404 and workspace.get(public_url).status_code==404,'Portal retained access after ownership change.'
+                    assert workspace.get(reply_path+'/'+reply_data['request_id']).status_code==404,'Portal retained a reply receipt after ownership change.'
                     native.request('PUT','/api/v1/tickets/'+str(ticket['id']),{'customer_id':customer['id']})
                     print('PASS: native customer own history/search/public-file bytes, private exclusion, shared-organization boundary and ownership revocation; staff APIs remain denied.',flush=True)
 

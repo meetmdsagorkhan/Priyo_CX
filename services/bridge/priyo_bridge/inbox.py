@@ -272,7 +272,7 @@ def detail(id:int,request:Request,user=Depends(identity)):
     for article in articles:
         messages.append({key:article.get(key) for key in ('id','created_at','created_by_id','from','to','subject','type','sender','internal')}|{'body':body_text(article),'delivery':email_delivery(article),'attachments':[{'id':a['id'],'filename':a.get('filename','Attachment'),'size':a.get('size')} for a in article_attachments(article) if 'id' in a]})
     can_write=bool(set(user.groups.get(ticket['group_id'],[])).intersection({'change','full'}))
-    return {'ticket':ticket_summary(ticket),'customer':{'id':customer['id'],'name':person_name(customer),'email':customer.get('email'),'phone':customer.get('phone'),'organization_id':customer.get('organization_id'),'created_at':customer.get('created_at')},'messages':messages,'channel':channel or 'note','can_write':can_write,'can_reply_email':bool(can_write and channel=='email' and email_from and customer.get('email')),'email_from':email_from,'attachment_uploads':scanner_configured(request)}
+    return {'ticket':ticket_summary(ticket),'customer':{'id':customer['id'],'name':person_name(customer),'email':customer.get('email'),'phone':customer.get('phone'),'organization_id':customer.get('organization_id'),'created_at':customer.get('created_at')},'messages':messages,'channel':channel or 'note','can_write':can_write,'can_reply_web':bool(can_write and channel=='web'),'can_reply_email':bool(can_write and channel=='email' and email_from and customer.get('email')),'email_from':email_from,'attachment_uploads':scanner_configured(request)}
 
 
 @router.get('/tickets/{id}/articles/{article_id}/attachments/{attachment_id}')
@@ -306,7 +306,7 @@ def native_attachment_download(user,id,article_id,attachment_id,attachment,reque
 
 class Message(StrictModel):
     request_id:UUID
-    mode:Literal['note','email']
+    mode:Literal['note','email','web']
     body:str=Field(min_length=1,max_length=40000)
     attachments:list[Upload]=Field(default_factory=list,max_length=MAX_FILES)
 
@@ -319,6 +319,9 @@ def message(id:int,payload:Message,request:Request,user=Depends(identity)):
         context=detail(id,request,user)
         if not context['can_reply_email']:raise HTTPException(409,'Email replies need a connected email group and an email conversation. Use the native channel composer for other channels.')
         data.update(type='email',internal=False,to=context['customer']['email'],**{'from':context['email_from']},subject='Re: '+ticket['title'])
+    if payload.mode=='web':
+        if not detail(id,request,user)['can_reply_web']:raise HTTPException(409,'Public web replies require a web conversation and current write access.')
+        data.update(type='web',internal=False)
     files=prepare_uploads(payload.attachments)
     if files:data['attachments']=[file for file, _ in files]
     fingerprint=hashlib.sha256(json.dumps(data,sort_keys=True).encode()).hexdigest();key=str(payload.request_id)
@@ -334,7 +337,7 @@ def message(id:int,payload:Message,request:Request,user=Depends(identity)):
         if existing.actor_id!=user.id or existing.ticket_id!=id or existing.fingerprint!=fingerprint:
             raise HTTPException(409,'This request identifier was already used for another action.')
         # Only the transaction which created the reservation may dispatch.
-        if existing.status=='posted':return {'article_id':existing.article_id,'status':'posted','duplicate':True,'delivery':'queued' if payload.mode=='email' else 'internal'}
+        if existing.status=='posted':return {'article_id':existing.article_id,'status':'posted','duplicate':True,'delivery':'queued' if payload.mode=='email' else 'recorded' if payload.mode=='web' else 'internal'}
         # A pre-existing reservation is handled below through the atomic claim.
         from sqlalchemy import update
         claim=db.execute(update(NativeAction).where(NativeAction.id==key,NativeAction.status=='pending').values(status='sending'))
@@ -355,7 +358,7 @@ def message(id:int,payload:Message,request:Request,user=Depends(identity)):
             existing.status='unknown';db.commit()
             raise HTTPException(409,'The service returned an unconfirmed message result. Check the conversation before sending again.') from None
         existing.status='posted';existing.article_id=native['id'];db.commit()
-        return {'article_id':native['id'],'status':'posted','duplicate':False,'delivery':'queued' if payload.mode=='email' else 'internal'}
+        return {'article_id':native['id'],'status':'posted','duplicate':False,'delivery':'queued' if payload.mode=='email' else 'recorded' if payload.mode=='web' else 'internal'}
 
 
 @router.get('/tickets/{id}/messages/{request_id}')
