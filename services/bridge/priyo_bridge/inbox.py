@@ -148,6 +148,29 @@ def options(request:Request,user=Depends(identity)):
     return {'attachment_uploads':scanner_configured(request),'states':[{'id':r['id'],'name':r['name'],'state_type':r.get('state_type')} for r in states if r.get('active',True) and r.get('state_type') not in ('merged','removed')], 'priorities':[{'id':r['id'],'name':r['name']} for r in priorities if r.get('active',True)]}
 
 
+def single_email(value):
+    # Native directory values only; reject lists, display names and controls.
+    return isinstance(value,str) and bool(re.fullmatch(r'[^\s@<>\x00-\x1f\x7f,;]+@[^\s@<>\x00-\x1f\x7f,;]+\.[^\s@<>\x00-\x1f\x7f,;]+',value))
+
+
+def group_email(user,group_id):
+    group=result(user.client.get('/api/v1/groups/'+str(group_id)))
+    if not isinstance(group,dict) or group.get('active') is False:return None
+    address_id=group.get('email_address_id')
+    if type(address_id) is not int or address_id<=0:return None
+    response=user.client.get('/api/v1/email_addresses/'+str(address_id))
+    if response.status_code!=200:return None
+    address=response.json()
+    if not isinstance(address,dict) or address.get('active') is not True or not single_email(address.get('email')):return None
+    return address['email']
+
+
+@router.get('/new-ticket-email')
+def new_ticket_email(group_id:int=Query(ge=1),user=Depends(identity)):
+    user.group(group_id,True)
+    return {'email_from':group_email(user,group_id)}
+
+
 class NewTicket(StrictModel):
     request_id:UUID
     title:str=Field(min_length=1,max_length=200)
@@ -155,7 +178,7 @@ class NewTicket(StrictModel):
     group_id:int=Field(gt=0,strict=True)
     customer_id:int=Field(gt=0,strict=True)
     priority_id:int=Field(default=2,gt=0,strict=True)
-    kind:Literal['note','phone']='note'
+    kind:Literal['note','phone','email']='note'
     attachments:list[Upload]=Field(default_factory=list,max_length=MAX_FILES)
 
 
@@ -165,8 +188,15 @@ def create_ticket(payload:NewTicket,request:Request,user=Depends(identity)):
     customer=result(user.client.get('/api/v1/users/'+str(payload.customer_id)))
     if not customer.get('active',True):raise HTTPException(422,'Choose an active customer.')
     data={'title':payload.title,'group_id':payload.group_id,'customer_id':payload.customer_id,'priority_id':payload.priority_id,'state':'new','article':{'subject':payload.title,'body':payload.body,'content_type':'text/plain','type':payload.kind,'sender':'Customer' if payload.kind=='phone' else 'Agent','internal':payload.kind=='note'}}
-    if payload.attachments and payload.kind!='note':
-        raise HTTPException(422,'Attachments on a new ticket require a private first note.')
+    if payload.kind=='email':
+        sender=group_email(user,payload.group_id)
+        if not sender:raise HTTPException(422,'Choose a department with an active native email address before queuing an email.')
+        if not single_email(customer.get('email')):raise HTTPException(422,'The customer needs a single valid email address before you can queue an email.')
+        if any(ord(c)<32 or ord(c)==127 for c in payload.title):raise HTTPException(422,'Remove control characters from the email subject.')
+        data['state']='open'
+        data['article'].update(to=customer['email'],**{'from':sender})
+    if payload.attachments and payload.kind=='phone':
+        raise HTTPException(422,'Attachments on a new ticket require a private first note or an outgoing email.')
     files=prepare_uploads(payload.attachments)
     if files:data['article']['attachments']=[file for file, _ in files]
     fingerprint=hashlib.sha256(json.dumps({'operation':'create_ticket','data':data},sort_keys=True).encode()).hexdigest();key=str(payload.request_id)
@@ -181,7 +211,7 @@ def create_ticket(payload:NewTicket,request:Request,user=Depends(identity)):
             raise HTTPException(409,'This request identifier was already used for another action.')
         if action.status=='posted':
             ticket=checked(user,action.ticket_id)
-            return {'ticket':ticket_summary(ticket),'duplicate':True}
+            return {'ticket':ticket_summary(ticket),'duplicate':True,'delivery':'queued' if payload.kind=='email' else 'internal' if payload.kind=='note' else 'recorded'}
         from sqlalchemy import update
         claim=db.execute(update(NativeAction).where(NativeAction.id==key,NativeAction.status=='pending').values(status='sending'));db.commit()
         if claim.rowcount!=1:raise HTTPException(409,'This creation request is already submitted or uncertain. Check its saved result before creating another ticket.')
@@ -196,7 +226,7 @@ def create_ticket(payload:NewTicket,request:Request,user=Depends(identity)):
             action.status='unknown';db.commit()
             raise HTTPException(409,'The connection ended before ticket creation was confirmed. Check the queue; this request will not be resent automatically.') from None
         action.status='posted';action.ticket_id=native['id'];db.commit()
-        return {'ticket':ticket_summary(native),'duplicate':False}
+        return {'ticket':ticket_summary(native),'duplicate':False,'delivery':'queued' if payload.kind=='email' else 'internal' if payload.kind=='note' else 'recorded'}
 
 
 @router.get('/ticket-requests/{request_id}')
@@ -223,12 +253,12 @@ def detail(id:int,request:Request,user=Depends(identity)):
     ticket=checked(user,id)
     articles=ticket_articles(user,id)
     customer=result(user.client.get('/api/v1/users/'+str(ticket['customer_id'])))
-    email_from=None
-    group=result(user.client.get('/api/v1/groups/'+str(ticket['group_id'])))
-    if group.get('email_address_id'):
-        address=user.client.get('/api/v1/email_addresses/'+str(group['email_address_id']))
-        if address.status_code==200 and address.json().get('active'):email_from=address.json().get('email')
+    email_from=group_email(user,ticket['group_id'])
     channel=next((a.get('type') for a in reversed(articles) if a.get('sender')=='Customer' and a.get('internal') is False),None)
+    # Agent-initiated email has no inbound customer article yet. Do not
+    # override an actual inbound channel when selecting its composer.
+    if channel is None:
+        channel=next((a.get('type') for a in reversed(articles) if a.get('sender')=='Agent' and a.get('internal') is False and a.get('type')=='email'),None)
     messages=[]
     for article in articles:
         messages.append({key:article.get(key) for key in ('id','created_at','created_by_id','from','to','subject','type','sender','internal','preferences')}|{'body':body_text(article),'attachments':[{'id':a['id'],'filename':a.get('filename','Attachment'),'size':a.get('size')} for a in article_attachments(article) if 'id' in a]})

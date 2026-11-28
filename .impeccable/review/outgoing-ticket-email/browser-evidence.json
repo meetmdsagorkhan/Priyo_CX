@@ -1,0 +1,30 @@
+{
+  "environment": "Synthetic local preview; fixture-only scanner; no real customer delivery",
+  "checks": {
+    "private_body_blocks_email_and_phone": true,
+    "email_mode_and_bengali_body_survive_reload": true,
+    "explicit_native_envelope": true,
+    "public_first_email_created": true,
+    "post_commit_response_deliberately_truncated": true,
+    "sixty_second_body_deadline_exposes_recovery": true,
+    "creation_disabled_while_uncertain": true,
+    "saved_result_recovers_ticket_without_post_replay": true,
+    "title_search_matching_tickets": 1,
+    "recovered_ticket_id": 107,
+    "recovered_article_count": 1,
+    "attachment_download_bytes_identical": true,
+    "phone_width": 390,
+    "phone_document_scroll_width": 390,
+    "phone_radio_label_heights": [
+      44,
+      44,
+      44
+    ]
+  },
+  "limitations": [
+    "Synthetic browser only",
+    "No real SMTP delivery",
+    "No production scanner updater or live provider qualification",
+    "Screenshots are viewport captures, not whole-form proof at every width"
+  ]
+}

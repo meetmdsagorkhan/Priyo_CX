@@ -184,6 +184,35 @@ def main():
                 downloaded = workspace.get(attachment_url)
                 assert downloaded.status_code == 200 and downloaded.content == fixture_bytes, 'Native attachment bytes did not round-trip.'
                 assert downloaded.headers['content-disposition'].startswith('attachment;')
+                # No scheduler service exists in this disposable stack. This
+                # channel uses loopback/discard and synthetic .invalid envelopes;
+                # qualify native queued storage only, never actual delivery.
+                email_seed=r"""
+channel = Channel.create!(area: 'Email::Account', options: {outbound: {adapter: 'smtp', options: {host: '127.0.0.1', port: 9, ssl: false}}}, active: true, created_by_id: 1, updated_by_id: 1)
+address = EmailAddress.create!(name: 'Synthetic Support', email: 'support@priyo-test.invalid', channel: channel, created_by_id: 1, updated_by_id: 1)
+Group.find(1).update!(email_address: address)
+"""
+                run('exec','-T','rails','bundle','exec','rails','runner',email_seed)
+                workspace.cookies.clear();workspace.cookies.update(dict(agent_http.cookies))
+                sender_options=workspace.get('/cx/desk/new-ticket-email?group_id=1')
+                assert sender_options.status_code==200 and sender_options.json()['email_from']=='support@priyo-test.invalid',f'Ordinary agent sender check failed: {sender_options.text}'
+                outgoing={**new_case,'request_id':str(uuid4()),'kind':'email','title':'Synthetic queued outgoing email','body':'নমুনা queued email only.'}
+                email_case=workspace.post('/cx/desk/tickets',headers=headers,json=outgoing)
+                assert email_case.status_code==200,f'Native outgoing ticket failed: {email_case.status_code} {email_case.text}'
+                assert email_case.json()['delivery']=='queued'
+                assert workspace.post('/cx/desk/tickets',headers=headers,json=outgoing).json()['duplicate']
+                email_id=email_case.json()['ticket']['id']
+                email_context=workspace.get('/cx/desk/tickets/'+str(email_id)).json()
+                assert email_context['channel']=='email' and email_context['can_reply_email']
+                [email_article]=[row for row in email_context['messages'] if row['sender']=='Agent' and row['type']=='email']
+                assert not email_article['internal'] and email_article['body']==outgoing['body']
+                assert 'support@priyo-test.invalid' in email_article['from'] and 'intake-customer@priyo-test.invalid' in email_article['to']
+                [email_file]=email_article['attachments']
+                email_bytes=workspace.get(f"/cx/desk/tickets/{email_id}/articles/{email_article['id']}/attachments/{email_file['id']}")
+                assert email_bytes.status_code==200 and email_bytes.content==fixture_bytes
+                assert workspace.get('/cx/desk/ticket-requests/'+outgoing['request_id']).json()['ticket']['id']==email_id
+                workspace.cookies.clear();workspace.cookies.update(dict(c.cookies))
+                print('PASS: ordinary-agent outbound first email, duplicate receipt, public envelope, reply eligibility and scanned attachment bytes; storage/queue only.',flush=True)
                 phone_case=workspace.post('/cx/desk/tickets',headers=headers,json={**new_case,'request_id':str(uuid4()),'kind':'phone','title':'Synthetic recorded call','attachments':[]})
                 assert phone_case.status_code==200, f'Native call-record ticket failed: {phone_case.status_code}'
                 call_context=workspace.get('/cx/desk/tickets/'+str(phone_case.json()['ticket']['id'])).json()

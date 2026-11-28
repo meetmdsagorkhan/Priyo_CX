@@ -63,14 +63,14 @@ def desk(system):
         if path=='/api/v1/tickets/201' and state['created']:return httpx.Response(200,json={**ticket,**state['created'][0],'id':201,'number':'100201'})
         if path=='/api/v1/tickets/101':return httpx.Response(403) if state['deny'] else httpx.Response(200,json=ticket)
         if path=='/api/v1/ticket_articles/by_ticket/101':
-            return httpx.Response(200,json=[{**articles[0],'type':state.get('channel','email')},*articles[1:]])
+            return httpx.Response(200,json=state.get('articles',[{**articles[0],'type':state.get('channel','email')},*articles[1:]]))
         if path=='/api/v1/ticket_attachment/101/1/30':
             return httpx.Response(state.get('download_status',200),content=b'hello')
-        if path=='/api/v1/users/30':return httpx.Response(200,json={'id':30,'firstname':'Synthetic','lastname':'Customer','email':'customer@example.invalid','phone':'','active':True})
+        if path=='/api/v1/users/30':return httpx.Response(200,json={'id':30,'firstname':'Synthetic','lastname':'Customer','email':state.get('customer_email','customer@example.invalid'),'phone':'','active':True})
         if path=='/api/v1/users/search':return httpx.Response(200,json=[{'id':7,'active':True,'firstname':'Agent'}])
         if path=='/api/v1/groups':return httpx.Response(200,json=[{'id':1,'name':'Support','active':True},{'id':2,'name':'Other','active':True}])
         if path=='/api/v1/groups/1':return httpx.Response(200,json={'id':1,'email_address_id':1 if state['email'] else None})
-        if path=='/api/v1/email_addresses/1':return httpx.Response(200,json={'id':1,'email':'support@example.invalid','active':True})
+        if path=='/api/v1/email_addresses/1':return httpx.Response(200,json=state.get('email_address',{'id':1,'email':'support@example.invalid','active':True}))
         if path=='/api/v1/ticket_states':return httpx.Response(200,json=[{'id':2,'name':'open','active':True},{'id':4,'name':'closed','active':True}])
         if path=='/api/v1/ticket_priorities':return httpx.Response(200,json=[{'id':2,'name':'2 normal','active':True}])
         return httpx.Response(404)
@@ -286,11 +286,12 @@ def test_create_ticket_ambiguous_outcome_blocks_retry(desk):
     assert c.get('/cx/desk/ticket-requests/'+payload['request_id']).json()=={'status':'unknown','ticket':None}
 
 
-def test_postgres_concurrent_creation_never_creates_twice(desk):
+@pytest.mark.parametrize('kind',['note','email'])
+def test_postgres_concurrent_creation_never_creates_twice(desk,kind):
     from concurrent.futures import ThreadPoolExecutor
     c,h,state,_,_,engine=desk
     if engine.dialect.name!='postgresql':pytest.skip('Requires PostgreSQL compare-and-swap behavior.')
-    payload={'request_id':str(uuid4()),'title':'Concurrent synthetic case','body':'Only one case should exist.','group_id':1,'customer_id':30}
+    payload={'request_id':str(uuid4()),'title':'Concurrent synthetic case','body':'Only one case should exist.','group_id':1,'customer_id':30,'kind':kind}
     with ThreadPoolExecutor(max_workers=3) as pool:
         results=list(pool.map(lambda _:c.post('/cx/desk/tickets',json=payload,headers=h),range(3)))
     assert all(r.status_code in (200,409) for r in results) and any(r.status_code==200 for r in results)
@@ -714,3 +715,81 @@ def test_queue_metadata_failure_and_negative_counts_fail_closed(desk):
     state['filter_metadata']={}
     assert c.get('/cx/desk/tickets?view=open').status_code==503
     assert c.get('/cx/desk/reports').status_code==503
+
+
+def test_outgoing_first_email_uses_native_envelope_and_one_scanned_write(desk):
+    c,h,state,as_user,sessions,_=desk
+    scanned=[];c.app.state.attachment_scanner=scanned.append
+    assert c.get('/cx/desk/new-ticket-email?group_id=1').json()=={'email_from':'support@example.invalid'}
+    assert c.get('/cx/desk/new-ticket-email?group_id=2').status_code==403
+    payload={'request_id':str(uuid4()),'title':'নতুন email','body':'Customer-visible first message','group_id':1,'customer_id':30,'kind':'email','attachments':[{'filename':'context.txt','data':'aGVsbG8='}]}
+    assert c.post('/cx/desk/tickets',json={**payload,'from':'other@example.invalid'},headers=h).status_code==422
+    first=c.post('/cx/desk/tickets',json=payload,headers=h)
+    repeated=c.post('/cx/desk/tickets',json=payload,headers=h)
+    assert first.status_code==repeated.status_code==200 and repeated.json()['duplicate']
+    assert first.json()['delivery']==repeated.json()['delivery']=='queued'
+    assert len(state['created'])==1 and scanned==[b'hello']
+    created=state['created'][0];article=created['article']
+    assert created['state']=='open'
+    assert article['type']=='email' and article['sender']=='Agent' and article['internal'] is False
+    assert article['from']=='support@example.invalid' and article['to']=='customer@example.invalid'
+    assert article['attachments'][0]['data']=='aGVsbG8='
+    assert c.get('/cx/desk/ticket-requests/'+payload['request_id']).json()['ticket']['id']==first.json()['ticket']['id']
+    as_user(7);assert c.get('/cx/desk/ticket-requests/'+payload['request_id']).status_code==404
+    as_user(8);assert c.get('/cx/desk/new-ticket-email?group_id=1').status_code==403
+
+
+@pytest.mark.parametrize('address',[{'active':False,'email':'support@example.invalid'},{'active':True,'email':'one@example.invalid,two@example.invalid'},{'active':True,'email':'support@example.invalid\r\nBcc:bad@example.invalid'},{}])
+def test_new_email_fails_closed_before_reservation_when_sender_is_invalid(desk,address):
+    c,h,state,_,sessions,_=desk;state['email_address']=address
+    assert c.get('/cx/desk/new-ticket-email?group_id=1').json()=={'email_from':None}
+    payload={'request_id':str(uuid4()),'title':'New email','body':'Hello','group_id':1,'customer_id':30,'kind':'email'}
+    assert c.post('/cx/desk/tickets',json=payload,headers=h).status_code==422
+    assert not state['created']
+    with sessions() as db:assert db.get(NativeAction,payload['request_id']) is None
+
+
+@pytest.mark.parametrize('recipient',['',None,'one@example.invalid;two@example.invalid','Customer <one@example.invalid>','one@example.invalid\nBcc:bad@example.invalid'])
+def test_new_email_requires_a_single_native_customer_address(desk,recipient):
+    c,h,state,*_=desk;state['customer_email']=recipient
+    payload={'request_id':str(uuid4()),'title':'New email','body':'Hello','group_id':1,'customer_id':30,'kind':'email'}
+    assert c.post('/cx/desk/tickets',json=payload,headers=h).status_code==422
+    assert not state['created']
+
+
+def test_ambiguous_first_email_never_replays(desk):
+    c,h,state,*_=desk;state['timeout']=True
+    payload={'request_id':str(uuid4()),'title':'New email','body':'Hello','group_id':1,'customer_id':30,'kind':'email'}
+    assert c.post('/cx/desk/tickets',json=payload,headers=h).status_code==409
+    assert c.post('/cx/desk/tickets',json=payload,headers=h).status_code==409
+    assert c.get('/cx/desk/ticket-requests/'+payload['request_id']).json()['status']=='unknown'
+    assert len(state['created'])==1
+
+
+def test_new_email_rechecks_sender_on_submit_and_rejects_subject_controls(desk):
+    c,h,state,*_=desk
+    payload={'request_id':str(uuid4()),'title':'New email','body':'Hello','group_id':1,'customer_id':30,'kind':'email'}
+    assert c.get('/cx/desk/new-ticket-email?group_id=1').json()['email_from']
+    state['email']=False
+    assert c.post('/cx/desk/tickets',json=payload,headers=h).status_code==422
+    state['email']=True
+    assert c.post('/cx/desk/tickets',json={**payload,'title':'Hello\r\nBcc:bad@example.invalid'},headers=h).status_code==422
+    assert not state['created']
+
+
+def test_agent_initiated_email_enables_followup_without_overriding_inbound_channel(desk):
+    c,h,state,*_=desk
+    state['articles']=[{'id':1,'type':'email','sender':'Agent','internal':False,'body':'Hello'}]
+    context=c.get('/cx/desk/tickets/101').json()
+    assert context['channel']=='email' and context['can_reply_email']
+    state['articles'].append({'id':2,'type':'whatsapp message','sender':'Customer','internal':False,'body':'Reply'})
+    context=c.get('/cx/desk/tickets/101').json()
+    assert context['channel']=='whatsapp message' and not context['can_reply_email']
+
+
+def test_outgoing_first_email_requires_scan_before_reserving(desk):
+    c,h,state,_,sessions,_=desk
+    payload={'request_id':str(uuid4()),'title':'Email with file','body':'Hello','group_id':1,'customer_id':30,'kind':'email','attachments':[{'filename':'context.txt','data':'aGVsbG8='}]}
+    assert c.post('/cx/desk/tickets',json=payload,headers=h).status_code==424
+    assert not state['created']
+    with sessions() as db:assert db.get(NativeAction,payload['request_id']) is None

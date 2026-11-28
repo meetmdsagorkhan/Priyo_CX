@@ -1,0 +1,39 @@
+{
+  "scope": "Outgoing first-email UI; synthetic preview only",
+  "files": {
+    "apps/workspace/src/NewTicket.tsx": "fb93d6e6f752416e2bedfccf5ccd1c6b5b7b516085d4c5f8f5c48a8d0a370c7a",
+    "apps/workspace/src/design-system.css": "968dc6e098f934ab21fdba650b9b6b2dcae2c6d8d084293e5a0e8bc2affecd3f",
+    "apps/workspace/src/design-tokens.css": "85e5cf36b2d96347819114ea21f8c77822c2fa6d3b11dc3d677a79e66fe6f2e7",
+    "apps/workspace/src/desk.css": "f6f0dbd786e33c81c7a9a478bcd6b80a177a3c9b0aa2f476bb884a6ec35bc50c",
+    "DESIGN.md": "b692cc68ae14b3a406efb9b2dbe5a27cce3a0d31006242ecc222827e3341c093"
+  },
+  "captures": {
+    "desktop-form.jpg": [
+      1280,
+      1000
+    ],
+    "phone-top.jpg": [
+      390,
+      844
+    ],
+    "phone-email.jpg": [
+      390,
+      844
+    ]
+  },
+  "phone_radio_label_heights": [
+    44,
+    44,
+    44
+  ],
+  "additional_browser_evidence": {
+    "receipt-recovery.jpg": [
+      1280,
+      1100
+    ],
+    "recovered-ticket.jpg": [
+      717,
+      616
+    ]
+  }
+}

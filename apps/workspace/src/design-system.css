@@ -325,3 +325,9 @@
 .composer-channel-note[role=status]{font-size:12px;line-height:1.5;color:var(--cx-color-private-text)}
 
 .channel-filter-hint{color:var(--cx-color-muted);font-size:12px;line-height:1.5;margin:8px 12px 14px}
+
+/* First-entry radios remain distinct touch targets in stacked intake forms. */
+@media(max-width:760px){
+  .new-ticket-kind{gap:6px}
+  .new-ticket-kind label{min-height:44px}
+}

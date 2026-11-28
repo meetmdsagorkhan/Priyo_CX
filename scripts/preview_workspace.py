@@ -171,9 +171,9 @@ async def sample_customer(request:Request):
 async def sample_ticket(request:Request):
     if request.cookies.get('priyo_preview')!='sample-supervisor':return JSONResponse({},status_code=401)
     data=await request.json();customer_id=data['customer_id'];id=max(r['id'] for r in PREVIEW_TICKETS)+1;created=utcnow().isoformat()
-    ticket={'id':id,'number':str(10430+id-101),'title':data['title'],'group_id':data['group_id'],'group':next(g['name'] for g in GROUPS if g['id']==data['group_id']),'owner_id':1,'owner':'Unassigned','customer_id':customer_id,'customer':CUSTOMERS[customer_id][0],'state':'new','state_type':'new','state_id':1,'priority_id':data['priority_id'],'priority':{1:'1 low',2:'2 normal',3:'3 high'}[data['priority_id']],'created_at':created,'updated_at':created,'escalation_at':None,'create_article_type':data['article']['type']}
+    ticket={'id':id,'number':str(10430+id-101),'title':data['title'],'group_id':data['group_id'],'group':next(g['name'] for g in GROUPS if g['id']==data['group_id']),'owner_id':1,'owner':'Unassigned','customer_id':customer_id,'customer':CUSTOMERS[customer_id][0],'state':data.get('state','new'),'state_type':data.get('state','new'),'state_id':2 if data.get('state')=='open' else 1,'priority_id':data['priority_id'],'priority':{1:'1 low',2:'2 normal',3:'3 high'}[data['priority_id']],'created_at':created,'updated_at':created,'escalation_at':None,'create_article_type':data['article']['type']}
     PREVIEW_TICKETS.append(ticket)
-    row={**data['article'],'id':id*10,'ticket_id':id,'created_at':created,'created_by_id':3,'from':CUSTOMERS[customer_id][0] if data['article']['sender']=='Customer' else PEOPLE[3],'to':'Priyo Support','attachments':[]}
+    row={**data['article'],'id':id*10,'ticket_id':id,'created_at':created,'created_by_id':3,'from':CUSTOMERS[customer_id][0] if data['article']['sender']=='Customer' else data['article'].get('from',PEOPLE[3]),'to':data['article'].get('to','Priyo Support'),'attachments':[]}
     save_sample_attachments(data['article'],row)
     PREVIEW_MESSAGES[id]=[row]
     return ticket
