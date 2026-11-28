@@ -12,7 +12,7 @@ export function encodeFile(file:File):Promise<{filename:string;data:string}> {
  })
 }
 
-export default function AttachmentPicker({files,disabled,onChange,onError}:{files:File[];disabled:boolean;onChange:(files:File[])=>void;onError:(message:string)=>void}) {
+export default function AttachmentPicker({files,disabled,onChange,onError,visibilityHint='Remove attachments to change message visibility.'}:{visibilityHint?:string;files:File[];disabled:boolean;onChange:(files:File[])=>void;onError:(message:string)=>void}) {
  function addFiles(picked:File[]) {
   if(!picked.length)return
   const combined=[...files,...picked]
@@ -25,6 +25,6 @@ export default function AttachmentPicker({files,disabled,onChange,onError}:{file
 
  return <div className="composer-files">
   <label><Paperclip size={14}/>Attach files<input type="file" aria-label="Attach files" accept=".pdf,.png,.jpg,.jpeg,.txt" multiple disabled={disabled} onChange={e=>{addFiles(Array.from(e.target.files??[]));e.target.value=''}}/></label>
-  {files.length>0&&<><small>Remove attachments to change message visibility.</small><ul>{files.map((file,i)=><li key={i}>{file.name}<button type="button" className="desk-icon" aria-label={'Remove '+file.name} disabled={disabled} onClick={()=>onChange(files.filter((_,j)=>i!==j))}><X size={14}/></button></li>)}</ul></>}
+  {files.length>0&&<><small>{visibilityHint}</small><ul>{files.map((file,i)=><li key={i}>{file.name}<button type="button" className="desk-icon" aria-label={'Remove '+file.name} disabled={disabled} onClick={()=>onChange(files.filter((_,j)=>i!==j))}><X size={14}/></button></li>)}</ul></>}
  </div>
 }

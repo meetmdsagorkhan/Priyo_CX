@@ -5,6 +5,7 @@ No customer credentials, privileged tokens or separate case records are stored.
 """
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from .native import customer_identity
+from .attachments import scanner_configured
 from .inbox import article_attachments, body_text, native_attachment_download, result, ticket_articles
 
 router = APIRouter(prefix='/cx/portal')
@@ -16,7 +17,7 @@ def summary(ticket):
 
 def own_ticket(user, ticket_id):
     try:
-        ticket = user.ticket(ticket_id)
+        ticket = user.ticket(ticket_id, expand=True)
     except HTTPException as error:
         if error.status_code in (403,404):
             raise HTTPException(404, 'This support request is unavailable.') from None
@@ -52,11 +53,11 @@ def tickets(q: str = Query(default='', max_length=200), page: int = Query(defaul
 
 
 @router.get('/tickets/{id}')
-def detail(id: int, user=Depends(customer_identity)):
+def detail(id: int, request: Request, user=Depends(customer_identity)):
     ticket = own_ticket(user, id)
     messages = [{key: row.get(key) for key in ('id', 'created_at', 'from', 'type', 'sender')} |
                 {'body': body_text(row), 'attachments': files(row)} for row in public_articles(user, id)]
-    return {'ticket': summary(ticket), 'messages': messages}
+    return {'ticket': summary(ticket), 'messages': messages, 'attachment_uploads': scanner_configured(request)}
 
 
 @router.get('/tickets/{id}/articles/{article_id}/attachments/{attachment_id}')

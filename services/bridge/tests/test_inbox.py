@@ -63,7 +63,9 @@ def desk(system):
                 return httpx.Response(200,json={'total_count':state['counts'][key]})
             return httpx.Response(200,json=[ticket,{'id':202,'group_id':2,'title':'Hidden case'}])
         if path=='/api/v1/tickets/201' and state['created']:return httpx.Response(200,json={**ticket,**state['created'][0],'id':201,'number':'100201'})
-        if path=='/api/v1/tickets/101':return httpx.Response(403) if state['deny'] else httpx.Response(200,json=ticket)
+        if path=='/api/v1/tickets/101':
+            state.setdefault('ticket_reads',[]).append(dict(request.url.params))
+            return httpx.Response(403) if state['deny'] else httpx.Response(200,json=ticket)
         if path=='/api/v1/ticket_articles/by_ticket/101':
             return httpx.Response(200,json=state.get('articles',[{**articles[0],'type':state.get('channel','email')},*articles[1:]]))
         if path=='/api/v1/ticket_attachment/101/1/30':
@@ -1003,3 +1005,13 @@ def test_customer_reply_receipt_namespace_cannot_read_staff_private_receipt(desk
     with sessions() as db:
         db.add(NativeAction(id=request_id,actor_id=9,ticket_id=101,fingerprint='a'*64,status='posted',article_id=99));db.commit()
     assert c.get('/cx/portal/tickets/101/messages/'+request_id).status_code==404
+
+
+def test_customer_detail_requests_native_expanded_status_and_current_file_capability(desk):
+    c,h,state,as_user,*_=desk;as_user(9);state['ticket']['customer_id']=9
+    response=c.get('/cx/portal/tickets/101')
+    assert response.status_code==200 and response.json()['ticket']['state']=='open'
+    assert state['ticket_reads'][-1]=={'expand':'true'}
+    assert response.json()['attachment_uploads'] is False
+    c.app.state.attachment_scanner=lambda content:None
+    assert c.get('/cx/portal/tickets/101').json()['attachment_uploads'] is True

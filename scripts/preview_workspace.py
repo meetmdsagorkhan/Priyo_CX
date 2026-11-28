@@ -71,7 +71,13 @@ def scan_sample(content):
 
 @native.get('/api/v1/{path:path}')
 def native_api(path:str, request:Request):
-    if request.cookies.get('priyo_preview')!='sample-supervisor':return JSONResponse({'error':'No sample session'},status_code=401)
+    customer_session=request.cookies.get('priyo_preview')=='sample-customer'
+    if request.cookies.get('priyo_preview') not in ('sample-supervisor','sample-customer'):return JSONResponse({'error':'No sample session'},status_code=401)
+    if customer_session:
+        if path=='users/me':return {'id':33,'active':True,'firstname':'Nusrat','lastname':'Jahan','role_ids':[2],'group_ids':{}}
+        if path=='roles/2':return {'id':2,'active':True,'permissions':['ticket.customer']}
+        allowed=path=='tickets/search' or path.startswith(('tickets/','ticket_articles/by_ticket/','ticket_attachment/'))
+        if not allowed:return JSONResponse({},status_code=403)
     if path in ('text_modules','text_modules/search'):
         rows=[r for r in PREVIEW_SAVED_REPLIES if request.query_params.get('query','').lower() in (r['name']+' '+r['keywords']).lower()]
         page=int(request.query_params.get('page','1'));size=int(request.query_params.get('per_page','20'))
@@ -100,16 +106,27 @@ def native_api(path:str, request:Request):
     if path=='ticket_states':return [{'id':i,'name':name,'active':True,'state_type':name} for i,name in [(1,'new'),(2,'open'),(3,'pending reminder'),(4,'closed')]]
     if path=='ticket_priorities':return [{'id':i,'name':name,'active':True} for i,name in [(1,'1 low'),(2,'2 normal'),(3,'3 high')]]
     if path.startswith('ticket_attachment/'):
+        if customer_session:
+            keys=path.split('/')[1:]
+            if not all(value.isdigit() for value in keys) or len(keys)!=3:return Response(status_code=404)
+            case,article,file=map(int,keys)
+            own=next((row for row in PREVIEW_TICKETS if row['id']==case and row['customer_id']==33),None)
+            public=next((row for row in PREVIEW_MESSAGES.get(case,[]) if row['id']==article and row['internal'] is False and any(a['id']==file for a in row['attachments'])),None)
+            if not own or not public:return Response(status_code=403)
         keys = path.split('/')[1:]
         content = PREVIEW_FILES.get(tuple(map(int, keys))) if all(key.isdigit() for key in keys) else None
         return Response(content, media_type='application/octet-stream') if content is not None else Response(status_code=404)
-    if path.startswith('ticket_articles/by_ticket/'):return PREVIEW_MESSAGES.get(int(path.rsplit('/',1)[1]),[])
+    if path.startswith('ticket_articles/by_ticket/'):
+        case=int(path.rsplit('/',1)[1])
+        if customer_session and not any(row['id']==case and row['customer_id']==33 for row in PREVIEW_TICKETS):return JSONResponse({},status_code=403)
+        return [row for row in PREVIEW_MESSAGES.get(case,[]) if not customer_session or row['internal'] is False]
     if path.startswith('tickets/') and path!='tickets/search':
         try:id=int(path.rsplit('/',1)[1])
         except ValueError:return JSONResponse({},status_code=404)
+        if customer_session and not any(row['id']==id and row['customer_id']==33 for row in PREVIEW_TICKETS):return JSONResponse({},status_code=403)
         return next((row for row in PREVIEW_TICKETS if row['id']==id),{'id':id,'group_id':1 if id<200 else 2,'title':'Sample support case','customer_id':30,'updated_at':utcnow().isoformat()}) if 100<=id<=299 else JSONResponse({},status_code=404)
     if path in ('tickets','tickets/search'):
-        query=request.query_params.get('query','');rows=PREVIEW_TICKETS[:]
+        query=request.query_params.get('query','');rows=[row for row in PREVIEW_TICKETS if not customer_session or row['customer_id']==33]
         type_names=['email','whatsapp message','facebook feed post','facebook feed comment','facebook direct-message','telegram personal-message','sms','phone','web','twitter status','twitter direct-message']
         ids=request.query_params.getlist('condition[ticket.create_article_type_id][value][]')
         if ids:
@@ -188,8 +205,13 @@ def save_sample_attachments(data, row):
 
 @native.post('/api/v1/ticket_articles',status_code=201)
 async def sample_article(request:Request):
-    if request.cookies.get('priyo_preview')!='sample-supervisor':return JSONResponse({},status_code=401)
-    data=await request.json();id=data['ticket_id'];row={**data,'id':int(time.time()*1000000),'created_at':utcnow().isoformat(),'created_by_id':3,'from':'Nadia Rahman','attachments':[]}
+    customer_session=request.cookies.get('priyo_preview')=='sample-customer'
+    if request.cookies.get('priyo_preview') not in ('sample-supervisor','sample-customer'):return JSONResponse({},status_code=401)
+    data=await request.json();id=data['ticket_id']
+    if customer_session:
+        if not any(row['id']==id and row['customer_id']==33 for row in PREVIEW_TICKETS):return JSONResponse({},status_code=403)
+        data.update(sender='Customer',type='web',internal=False)
+    row={**data,'id':int(time.time()*1000000),'created_at':utcnow().isoformat(),'created_by_id':33 if customer_session else 3,'from':CUSTOMERS[33][0] if customer_session else 'Nadia Rahman','attachments':[]}
     save_sample_attachments(data,row)
     PREVIEW_MESSAGES.setdefault(id,[]).append(row)
     for ticket in PREVIEW_TICKETS:
@@ -307,11 +329,14 @@ def main():
     parser.add_argument('--interrupt-first-message-response', action='store_true', help='Preview only: truncate one committed article response to test locked drafts and receipt recovery.')
     parser.add_argument('--saved-reply-read-delay', type=float, choices=[0,1,2,3,4,5], default=0, help='Preview only: delay native reply detail reads by this many seconds for draft-race checks.')
     parser.add_argument('--email-status-fixture', choices=['unconfirmed','success','fail'], default='unconfirmed', help='Synthetic native email metadata for interface checks; never real delivery.')
+    parser.add_argument('--interrupt-first-portal-response', action='store_true', help='Synthetic only: truncate a committed customer reply response.')
     parser.add_argument('--web-conversation-fixture', action='store_true', help='Synthetic only: make sample104 a web request for composer qualification.')
     args = parser.parse_args()
     if args.web_conversation_fixture:
         next(row for row in PREVIEW_TICKETS if row['id']==104)['create_article_type']='web'
         PREVIEW_MESSAGES[104][0]['type']='web'
+        PREVIEW_MESSAGES[104].append({'id':10499,'ticket_id':104,'created_at':utcnow().isoformat(),'created_by_id':3,'from':'Nadia Rahman','type':'note','sender':'Agent','internal':True,'body':'Sample private staff-only note — never shown in customer requests.','content_type':'text/plain','attachments':[{'id':1,'filename':'sample-private.txt','size':len(SAMPLE_FILE)}]})
+        PREVIEW_FILES[104,10499,1]=SAMPLE_FILE
     PREVIEW_MESSAGES[101][1]['preferences']={} if args.email_status_fixture=='unconfirmed' else {'delivery_status':args.email_status_fixture,'delivery_retry':1,'delivery_status_date':utcnow().isoformat()}
     PREVIEW_REPLY_READ_DELAY=args.saved_reply_read_delay
     with tempfile.TemporaryDirectory(prefix='priyo-preview-') as folder:
@@ -322,6 +347,9 @@ def main():
         @app.post('/cx/preview/session',dependencies=[Depends(mutation)])
         def sample_session():
             response=JSONResponse({'sample_session':True});response.set_cookie('priyo_preview','sample-supervisor',httponly=True,samesite='strict',path='/');return response
+        @app.post('/cx/preview/customer-session',dependencies=[Depends(mutation)])
+        def sample_customer_session():
+            response=JSONResponse({'sample_session':True});response.set_cookie('priyo_preview','sample-customer',httponly=True,samesite='strict',path='/');return response
         stub=uvicorn.Server(uvicorn.Config(native,host='127.0.0.1',port=8111,log_level='warning',access_log=False))
         thread=threading.Thread(target=stub.run,daemon=True);thread.start()
         print('LOCAL PREVIEW: sample data only. API :8100, sample native service :8111. No real customer data. Start the Vite workspace on :5173.',flush=True)
@@ -329,6 +357,7 @@ def main():
         if args.interrupt_first_ticket_response:served=InterruptFirstTicketResponse(served)
         if args.interrupt_first_customer_response:served=InterruptFirstTicketResponse(served,path='/cx/desk/customers')
         if args.interrupt_first_message_response:served=InterruptFirstTicketResponse(served,path='/cx/desk/tickets/{id}/messages')
+        if args.interrupt_first_portal_response:served=InterruptFirstTicketResponse(served,path='/cx/portal/tickets/{id}/messages')
         try:uvicorn.run(served,host='127.0.0.1',port=8100,log_level='warning',access_log=False)
         finally:stub.should_exit=True;thread.join(timeout=5);engine.dispose()
 

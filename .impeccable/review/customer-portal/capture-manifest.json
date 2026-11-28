@@ -1,0 +1,48 @@
+{
+  "scope": "Customer personal-request website; synthetic browser evidence, not production acceptance",
+  "viewports": {
+    "desktop": [
+      1440,
+      1000
+    ],
+    "mobile": [
+      390,
+      844
+    ],
+    "user": [
+      1575,
+      679
+    ]
+  },
+  "captures": {
+    "mobile-queue.jpg": "d579c7908e54701cc45b12ee550e8044779454b5a912a4590670aa72365351c3",
+    "mobile-unavailable.jpg": "17998f3465301b3cd81ff0c2069580e54ffea4891f2333589e09beeb307b508a",
+    "mobile-uncertain.jpg": "78e9df91d9ef0268ac745e4964bf650d9e0b0ec0cd37a1620747822858a10261",
+    "user-history.jpg": "81de533ca0751c4731b24ff7b449102661e4721ff9611b61cfa668548a7c0f4f",
+    "desktop-draft-reload.jpg": "d87dcb36e514c2aaebcdb7792e1f78caf8f67f1307cc842976cfe3c9d662cdf3",
+    "desktop-history.jpg": "b0fc38d87f9f5b61bdde64deff797be5881da92a5fa387951792e7810bfc63d3",
+    "mobile-recovered.jpg": "0a87336e396ff6e73323f5d1fa3fd19f4f02f81c344fe30e625296a6df8f98f5"
+  },
+  "sources": {
+    "apps/workspace/src/CustomerPortal.tsx": "430de8952dc68eee74a71d7a1dfbc399a7651cef27c73e99575e4216530491e8",
+    "apps/workspace/src/portal.css": "adccaa570a96c07ea26fddf55ddd6af28283595d38652958987e74a07c26a68a",
+    "apps/workspace/src/App.tsx": "1ad18928bd1f24b780a8ce806709a95c7a9acc66082ddacf305fed87809a7ae4",
+    "apps/workspace/src/AttachmentPicker.tsx": "2a4387016fbce6a36f9a7d096d38368ca52fbd539741e806f51534009efe19ee",
+    "apps/workspace/src/design-system.css": "b3b244643672f8da9836af22e51f0ec6decb1e9cf3ad4cf9b1dea27536976ce5",
+    "apps/workspace/src/design-tokens.css": "85e5cf36b2d96347819114ea21f8c77822c2fa6d3b11dc3d677a79e66fe6f2e7",
+    "DESIGN.md": "b692cc68ae14b3a406efb9b2dbe5a27cce3a0d31006242ecc222827e3341c093",
+    ".impeccable/design.json": "1b573e962a77ad274a30957c249c9c463bd1e2dc76012dedf4d78c2c8627b934"
+  },
+  "detector": [],
+  "browser_acceptance": [
+    "personal search empty and clear",
+    "private article and file excluded",
+    "foreign request unavailable",
+    "phone Back returns queue and search focus",
+    "customer staff route redirects to portal",
+    "draft reload keeps body but blocks send until missing files resolved",
+    "committed reply response interrupted, reload receipt recovered without resend",
+    "one new customer public article and file",
+    "download equals49-byte sample"
+  ]
+}

@@ -22,15 +22,16 @@ class Identity:
         if not allowed.intersection(rights):
             raise HTTPException(403, 'You do not have access to this support group.')
 
-    def ticket(self, ticket_id):
-        if ticket_id not in self.tickets:
-            response = self.client.get(f'/api/v1/tickets/{ticket_id}')
+    def ticket(self, ticket_id, *, expand=False):
+        key = (ticket_id, expand)
+        if key not in self.tickets:
+            response = self.client.get(f'/api/v1/tickets/{ticket_id}', params={'expand':'true'} if expand else None)
             if response.status_code in (401, 403, 404):
                 raise HTTPException(403, 'You do not have access to the linked ticket.')
             if response.status_code != 200:
                 raise HTTPException(503, 'Could not verify ticket access. Try again.')
-            self.tickets[ticket_id] = response.json()
-        return self.tickets[ticket_id]
+            self.tickets[key] = response.json()
+        return self.tickets[key]
 
 
 def _session_identity(request: Request, permission: str):

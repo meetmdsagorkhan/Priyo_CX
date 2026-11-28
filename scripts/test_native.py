@@ -323,6 +323,7 @@ puts 'PRIYO_KB_FIXTURE=' + {ids: ids, reader_role_id: reader.id, reader_permissi
                     assert workspace.get('/cx/portal/me').status_code==200,'Native customer portal session failed.'
                     portal_case=workspace.get('/cx/portal/tickets/'+str(ticket['id']))
                     assert portal_case.status_code==200,f'Native personal portal history failed: {portal_case.status_code} {portal_case.text}'
+                    assert isinstance(portal_case.json()['ticket']['state'],str) and portal_case.json()['attachment_uploads'] is True,'Native expanded portal status/file capability failed.'
                     public_messages=portal_case.json()['messages']
                     assert portal_private['id'] not in [row['id'] for row in public_messages] and 'Private portal exclusion fixture' not in portal_case.text
                     public_message=next(row for row in public_messages if row['id']==portal_public['id'])
