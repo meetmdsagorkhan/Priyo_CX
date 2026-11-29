@@ -28,5 +28,13 @@
 .portal-empty{padding:32px 24px;color:var(--cx-muted)}.portal-empty h2{font-size:18px}.portal-empty p{line-height:1.7}.portal-selection{align-self:center;text-align:center}
 .portal-notice{padding:12px 16px;margin:0;background:var(--cx-color-success-surface);color:var(--cx-color-success-text)}.portal-loading{padding:12px 16px;margin:0;color:var(--cx-muted)}
 .portal-error{margin:12px 16px}.portal-file-note{padding:8px 12px;font-size:12px;color:var(--cx-muted)}.portal-file-note button{background:none;border:0;text-decoration:underline;color:var(--cx-primary)}
+.portal-queue>header>.desk-primary{margin-left:auto;white-space:nowrap}.portal-queue>header>a+.desk-icon{margin-left:0}
+.portal-intake{overflow:auto;padding:clamp(16px,4vw,32px);line-height:1.6}
+.portal-intake form{max-width:640px}.portal-intake-fields{display:grid;gap:16px;min-width:0;padding:0;margin:0;border:0}
+.portal-intake-fields>label{display:grid;gap:6px;color:var(--cx-ink);font-weight:600}
+.portal-intake-fields :is(input:not([type=file]),select,textarea){width:100%;min-width:0;min-height:44px;padding:8px 12px;border:1px solid var(--cx-color-control-border);border-radius:8px;background:var(--cx-surface);color:var(--cx-ink);font:inherit;font-weight:400;font-size:16px}
+.portal-intake-fields textarea{resize:vertical}.portal-intake-fields>p{margin:0;color:var(--cx-muted)}
+.portal-intake-fields>.desk-primary{justify-self:start}.portal-intake .desk-error{margin-top:16px}
+@media(max-width:340px){.portal-queue>header{flex-wrap:wrap}.portal-queue>header>.desk-primary{margin-left:0}.portal-queue>header>a+.desk-icon{margin-left:auto}}
 @media(max-width:1200px){.portal-detail-layout{grid-template-columns:minmax(0,1fr)}.portal-inspector{display:none}}
 @media(max-width:760px){.portal-layout{grid-template-columns:minmax(0,1fr)}.portal-has-selection .portal-queue{display:none}.customer-portal:not(.portal-has-selection) .portal-selection{display:none}.customer-portal .portal-thread-header .portal-back{display:flex}.portal-queue{border-right:0}.portal-thread-header{padding:12px 8px}.portal-thread-header h2{font-size:14px}.portal-thread .composer-type{flex-wrap:wrap}.portal-thread .composer-type small{font-size:12px}.portal-search input{font-size:16px}.portal-thread .desk-composer textarea{font-size:16px;min-height:76px}.portal-thread .desk-composer{max-height:65dvh;overflow:auto}}

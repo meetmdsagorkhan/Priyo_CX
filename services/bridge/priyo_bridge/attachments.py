@@ -17,7 +17,7 @@ MAX_FILE_BYTES = 5 * 1024 * 1024
 MAX_TOTAL_BYTES = 8 * 1024 * 1024
 MAX_DOWNLOAD_BYTES = 25 * 1024 * 1024
 ATTACHMENT_BODY_LIMIT = 12 * 1024 * 1024
-ATTACHMENT_WRITE_PATH = re.compile(r'/cx/(?:desk/tickets(?:/[^/]+/messages)?|portal/tickets/[^/]+/messages)/?')
+ATTACHMENT_WRITE_PATH = re.compile(r'/cx/(?:desk|portal)/tickets(?:/[^/]+/messages)?/?')
 
 
 class Upload(StrictModel):

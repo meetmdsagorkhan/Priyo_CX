@@ -338,6 +338,28 @@ puts 'PRIYO_KB_FIXTURE=' + {ids: ids, reader_role_id: reader.id, reader_permissi
                     assert workspace.get('/cx/portal/tickets/'+str(foreign_id)).status_code==404,'Personal portal exposed shared-organization case.'
                     own_queue=workspace.get('/cx/portal/tickets')
                     assert own_queue.status_code==200 and [row['id'] for row in own_queue.json()['items']]==[ticket['id']],f'Native customer search was not own scoped: {own_queue.text}'
+                    create_options = workspace.get('/cx/portal/request-options')
+                    assert create_options.status_code == 200, create_options.text
+                    assert 1 in [row['id'] for row in create_options.json()['groups']], create_options.text
+                    request_data = {'request_id': str(uuid4()), 'title': 'Synthetic customer request — নমুনা',
+                                    'body': 'Customer request with a scanned attachment.', 'group_id': 1,
+                                    'attachments': [attachment]}
+                    created_request = workspace.post('/cx/portal/tickets', headers=headers, json=request_data)
+                    assert created_request.status_code == 200, created_request.text
+                    request_ticket = created_request.json()['ticket']
+                    repeated_request = workspace.post('/cx/portal/tickets', headers=headers, json=request_data)
+                    assert repeated_request.json()['duplicate'] and repeated_request.json()['ticket']['id'] == request_ticket['id']
+                    creation_receipt = '/cx/portal/ticket-requests/' + request_data['request_id']
+                    assert workspace.get(creation_receipt).json()['ticket']['id'] == request_ticket['id']
+                    request_path = '/cx/portal/tickets/' + str(request_ticket['id'])
+                    first_article, = workspace.get(request_path).json()['messages']
+                    assert (first_article['sender'], first_article['type'], first_article['body']) == ('Customer', 'web', request_data['body'])
+                    first_file, = first_article['attachments']
+                    first_download = workspace.get(f"{request_path}/articles/{first_article['id']}/attachments/{first_file['id']}")
+                    assert first_download.status_code == 200 and first_download.content == fixture_bytes
+                    native.request('PUT', '/api/v1/tickets/'+str(request_ticket['id']), {'customer_id': intake_customer['id']})
+                    assert workspace.get(creation_receipt).status_code == 404
+                    print('PASS: native customer request creation, first public web article and scanned file bytes, duplicate recovery and ownership revocation.', flush=True)
                     # A customer follow-up and ordinary-agent public response
                     # remain native web articles; the API confirms storage only.
                     reply_path=f"/cx/portal/tickets/{ticket['id']}/messages"

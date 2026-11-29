@@ -30,6 +30,8 @@ def desk(system):
         if path=='/api/v1/roles':return httpx.Response(200,json=state['customer_roles'])
         if path=='/api/v1/users/301':return httpx.Response(403) if state['deny'] else httpx.Response(200,json={'id':301,'firstname':'নমুনা','lastname':'Customer','email':'new@example.invalid','role_ids':[3]})
         if path=='/api/v1/signshow' and 'auth_session' in state:return httpx.Response(200,json=state['auth_session'])
+        if path=='/api/v1/signshow' and uid==9:
+            return httpx.Response(200,json={'session':{'id':uid},'config':state.get('portal_config',{'customer_ticket_create':True,'customer_ticket_create_group_ids':[1]})})
         if path=='/api/v1/signshow':return httpx.Response(200,json=state.get('filter_metadata',{'config':{'chat':state['chat_enabled']},'assets':{'TicketArticleType':{str(i):{'id':i,'name':name} for i,name in enumerate(['email','whatsapp message','facebook feed post','facebook feed comment','facebook direct-message','phone'],1)},'TicketStateType':{str(i):{'id':i,'name':name} for i,name in enumerate(['new','open','pending reminder','closed','pending action'],1)},'TicketState':{str(i):{'id':i,'state_type_id':i} for i in range(1,6)}}}))
         if path=='/api/v1/users/me':return httpx.Response(200,headers={'CSRF-TOKEN':'native-session-csrf'},json=state.get('session_user',{'id':uid,'active':True,'firstname':'Test','role_ids':[3 if uid==9 else 1 if uid==3 else 2],'group_ids':{'1':['read' if uid==8 else 'full']}}))
         if path.startswith('/api/v1/roles/'):return httpx.Response(200,json=state.get('session_role',{'active':True,'permissions':['ticket.customer'] if uid==9 else ['ticket.agent','admin']+(['chat.agent'] if state['chat_permission'] else []) if uid==3 else ['ticket.agent']+(['chat.agent'] if state['chat_permission'] else [])}))
@@ -817,7 +819,8 @@ def test_portal_customer_session_does_not_relax_staff_authorization(desk):
     assert c.get('/cx/desk/tickets?permission=ticket.customer&required_permission=ticket.customer').status_code==403
     assert c.get('/cx/me?permission=ticket.customer').status_code==403
     assert c.get('/cx/groups').status_code==403
-    assert c.post('/cx/portal/tickets',headers=h,json={'title':'No public write API yet'}).status_code==405
+    invalid = c.post('/cx/portal/tickets',headers=h,json={'title':'Missing required fields'})
+    assert invalid.status_code==422 and 'Missing required fields' not in invalid.text
     as_user(7);assert c.get('/cx/portal/me').status_code==403
     c.cookies.clear();assert c.get('/cx/portal/me').status_code==401
 
@@ -1015,3 +1018,76 @@ def test_customer_detail_requests_native_expanded_status_and_current_file_capabi
     assert response.json()['attachment_uploads'] is False
     c.app.state.attachment_scanner=lambda content:None
     assert c.get('/cx/portal/tickets/101').json()['attachment_uploads'] is True
+
+
+def test_portal_creation_is_scoped_and_has_an_actor_private_receipt(desk):
+    c, headers, state, as_user, sessions, _ = desk
+    as_user(9)
+    url = '/cx/portal/tickets'
+    payload = {'request_id': str(uuid4()), 'title': 'New request', 'body': 'Customer message', 'group_id': 1,
+               'attachments': [{'filename': 'context.txt', 'data': 'aGVsbG8='}]}
+    scanned = []
+    c.app.state.attachment_scanner = scanned.append
+    assert c.get('/cx/portal/request-options').json() == {
+        'groups': [{'id': 1, 'name': 'Support'}], 'attachment_uploads': True,
+    }
+    assert c.post(url, json=payload).status_code == 403
+    assert c.post(url, headers=headers, json={**payload, 'customer_id': 30}).status_code == 422
+    assert c.post(url, headers=headers, json={**payload, 'group_id': 2}).status_code == 422
+    assert not state['created']
+
+    first = c.post(url, headers=headers, json=payload)
+    assert first.status_code == 200, first.text
+    assert first.json()['ticket']['id'] == 201
+    assert 'customer_id' not in first.json()['ticket']
+    native, = state['created']
+    assert native['customer_id'] == 9
+    article = native['article']
+    assert (article['type'], article['sender'], article['internal']) == ('web', 'Customer', False)
+    assert article['attachments'][0]['data'] == 'aGVsbG8='
+    assert scanned[-1] == b'hello'
+
+    state['portal_config'] = {'customer_ticket_create': False}
+    assert c.get('/cx/portal/request-options').json()['groups'] == []
+    assert c.post(url, headers=headers, json={**payload, 'request_id': str(uuid4())}).status_code == 422
+    assert c.post(url, headers=headers, json=payload).json()['duplicate'] is True
+    assert c.post(url, headers=headers, json={**payload, 'body': 'Edited'}).status_code == 409
+    assert len(state['created']) == 1
+    receipt_url = '/cx/portal/ticket-requests/'+payload['request_id']
+    assert c.get(receipt_url).json()['ticket']['id'] == 201
+    with sessions() as db:
+        assert db.get(NativeAction, payload['request_id']) is None
+    as_user(7)
+    assert c.get(receipt_url).status_code == 403
+    assert c.post(url, headers=headers, json=payload).status_code == 403
+    as_user(9)
+    native['customer_id'] = 30
+    assert c.get(receipt_url).status_code == 404
+
+
+@pytest.mark.parametrize('failure', ['timeout', 'invalid_write'])
+def test_portal_creation_never_replays_an_unconfirmed_native_write(desk, failure):
+    c, headers, state, as_user, *_ = desk
+    as_user(9)
+    state[failure] = True
+    payload = {'request_id': str(uuid4()), 'title': 'New request', 'body': 'Uncertain save', 'group_id': 1}
+    url = '/cx/portal/tickets'
+    for _ in range(2):
+        assert c.post(url, headers=headers, json=payload).status_code == 409
+    assert len(state['created']) == 1
+    assert c.get('/cx/portal/ticket-requests/'+payload['request_id']).json() == {'status': 'unknown', 'ticket': None}
+
+
+def test_postgres_portal_creation_concurrent_dispatch_posts_once(desk):
+    from concurrent.futures import ThreadPoolExecutor
+
+    c, headers, state, as_user, _, engine = desk
+    if engine.dialect.name != 'postgresql':
+        pytest.skip('Requires PostgreSQL compare-and-swap behavior.')
+    as_user(9)
+    payload = {'request_id': str(uuid4()), 'title': 'New request', 'body': 'Concurrent submissions', 'group_id': 1}
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        replies = list(pool.map(lambda _: c.post('/cx/portal/tickets', headers=headers, json=payload), range(3)))
+    assert all(reply.status_code in (200, 409) for reply in replies)
+    assert any(reply.status_code == 200 for reply in replies)
+    assert len(state['created']) == 1

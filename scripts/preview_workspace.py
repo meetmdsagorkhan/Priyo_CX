@@ -76,6 +76,8 @@ def native_api(path:str, request:Request):
     if customer_session:
         if path=='users/me':return {'id':33,'active':True,'firstname':'Nusrat','lastname':'Jahan','role_ids':[2],'group_ids':{}}
         if path=='roles/2':return {'id':2,'active':True,'permissions':['ticket.customer']}
+        if path=='signshow':return {'session':{'id':33},'config':{'customer_ticket_create':True,'customer_ticket_create_group_ids':[1]}}
+        if path=='groups':return [{**group,'active':True} for group in GROUPS]
         allowed=path=='tickets/search' or path.startswith(('tickets/','ticket_articles/by_ticket/','ticket_attachment/'))
         if not allowed:return JSONResponse({},status_code=403)
     if path in ('text_modules','text_modules/search'):
@@ -124,7 +126,9 @@ def native_api(path:str, request:Request):
         try:id=int(path.rsplit('/',1)[1])
         except ValueError:return JSONResponse({},status_code=404)
         if customer_session and not any(row['id']==id and row['customer_id']==33 for row in PREVIEW_TICKETS):return JSONResponse({},status_code=403)
-        return next((row for row in PREVIEW_TICKETS if row['id']==id),{'id':id,'group_id':1 if id<200 else 2,'title':'Sample support case','customer_id':30,'updated_at':utcnow().isoformat()}) if 100<=id<=299 else JSONResponse({},status_code=404)
+        found=next((row for row in PREVIEW_TICKETS if row['id']==id),None)
+        if found:return found
+        return {'id':id,'group_id':1 if id<200 else 2,'title':'Sample support case','customer_id':30,'updated_at':utcnow().isoformat()} if 100<=id<=299 else JSONResponse({},status_code=404)
     if path in ('tickets','tickets/search'):
         query=request.query_params.get('query','');rows=[row for row in PREVIEW_TICKETS if not customer_session or row['customer_id']==33]
         type_names=['email','whatsapp message','facebook feed post','facebook feed comment','facebook direct-message','telegram personal-message','sms','phone','web','twitter status','twitter direct-message']
@@ -186,11 +190,17 @@ async def sample_customer(request:Request):
 
 @native.post('/api/v1/tickets',status_code=201)
 async def sample_ticket(request:Request):
-    if request.cookies.get('priyo_preview')!='sample-supervisor':return JSONResponse({},status_code=401)
-    data=await request.json();customer_id=data['customer_id'];id=max(r['id'] for r in PREVIEW_TICKETS)+1;created=utcnow().isoformat()
+    mode=request.cookies.get('priyo_preview')
+    if mode not in ('sample-supervisor','sample-customer'):return JSONResponse({},status_code=401)
+    data=await request.json()
+    customer_id=33 if mode=='sample-customer' else data['customer_id']
+    if mode=='sample-customer' and (data['group_id']!=1 or data['article']['type']!='web' or data['article']['internal'] is not False):
+        return JSONResponse({},status_code=422)
+    data.setdefault('priority_id',2)
+    id=max(r['id'] for r in PREVIEW_TICKETS)+1;created=utcnow().isoformat()
     ticket={'id':id,'number':str(10430+id-101),'title':data['title'],'group_id':data['group_id'],'group':next(g['name'] for g in GROUPS if g['id']==data['group_id']),'owner_id':1,'owner':'Unassigned','customer_id':customer_id,'customer':CUSTOMERS[customer_id][0],'state':data.get('state','new'),'state_type':data.get('state','new'),'state_id':2 if data.get('state')=='open' else 1,'priority_id':data['priority_id'],'priority':{1:'1 low',2:'2 normal',3:'3 high'}[data['priority_id']],'created_at':created,'updated_at':created,'escalation_at':None,'create_article_type':data['article']['type']}
     PREVIEW_TICKETS.append(ticket)
-    row={**data['article'],'id':id*10,'ticket_id':id,'created_at':created,'created_by_id':3,'from':CUSTOMERS[customer_id][0] if data['article']['sender']=='Customer' else data['article'].get('from',PEOPLE[3]),'to':data['article'].get('to','Priyo Support'),'attachments':[]}
+    row={**data['article'],'id':id*10,'ticket_id':id,'created_at':created,'created_by_id':33 if mode=='sample-customer' else 3,'from':CUSTOMERS[customer_id][0] if data['article']['sender']=='Customer' else data['article'].get('from',PEOPLE[3]),'to':data['article'].get('to','Priyo Support'),'attachments':[]}
     save_sample_attachments(data['article'],row)
     PREVIEW_MESSAGES[id]=[row]
     return ticket
@@ -331,6 +341,7 @@ def main():
     parser.add_argument('--email-status-fixture', choices=['unconfirmed','success','fail'], default='unconfirmed', help='Synthetic native email metadata for interface checks; never real delivery.')
     parser.add_argument('--interrupt-first-portal-response', action='store_true', help='Synthetic only: truncate a committed customer reply response.')
     parser.add_argument('--web-conversation-fixture', action='store_true', help='Synthetic only: make sample104 a web request for composer qualification.')
+    parser.add_argument('--interrupt-first-portal-creation', action='store_true', help='Synthetic only: truncate a committed customer creation response.')
     args = parser.parse_args()
     if args.web_conversation_fixture:
         next(row for row in PREVIEW_TICKETS if row['id']==104)['create_article_type']='web'
@@ -357,6 +368,7 @@ def main():
         if args.interrupt_first_ticket_response:served=InterruptFirstTicketResponse(served)
         if args.interrupt_first_customer_response:served=InterruptFirstTicketResponse(served,path='/cx/desk/customers')
         if args.interrupt_first_message_response:served=InterruptFirstTicketResponse(served,path='/cx/desk/tickets/{id}/messages')
+        if args.interrupt_first_portal_creation:served=InterruptFirstTicketResponse(served,path='/cx/portal/tickets')
         if args.interrupt_first_portal_response:served=InterruptFirstTicketResponse(served,path='/cx/portal/tickets/{id}/messages')
         try:uvicorn.run(served,host='127.0.0.1',port=8100,log_level='warning',access_log=False)
         finally:stub.should_exit=True;thread.join(timeout=5);engine.dispose()
