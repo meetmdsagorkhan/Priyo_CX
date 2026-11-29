@@ -352,8 +352,14 @@ puts 'PRIYO_KB_FIXTURE=' + {ids: ids, reader_role_id: reader.id, reader_permissi
                     creation_receipt = '/cx/portal/ticket-requests/' + request_data['request_id']
                     assert workspace.get(creation_receipt).json()['ticket']['id'] == request_ticket['id']
                     request_path = '/cx/portal/tickets/' + str(request_ticket['id'])
-                    first_article, = workspace.get(request_path).json()['messages']
-                    assert (first_article['sender'], first_article['type'], first_article['body']) == ('Customer', 'web', request_data['body'])
+                    request_history = workspace.get(request_path)
+                    assert request_history.status_code == 200, request_history.text
+                    # Configured native actions can add other public entries.
+                    messages = request_history.json()['messages']
+                    customer_messages = [row for row in messages if row['sender'] == 'Customer']
+                    assert len(customer_messages) == 1, messages
+                    first_article = customer_messages[0]
+                    assert (first_article['type'], first_article['body']) == ('web', request_data['body'])
                     first_file, = first_article['attachments']
                     first_download = workspace.get(f"{request_path}/articles/{first_article['id']}/attachments/{first_file['id']}")
                     assert first_download.status_code == 200 and first_download.content == fixture_bytes
