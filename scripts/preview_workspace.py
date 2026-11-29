@@ -17,7 +17,7 @@ from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'services/bridge'))
 from fastapi import FastAPI, HTTPException, Request, Depends, WebSocket, WebSocketDisconnect
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, Response
 import uvicorn
 from priyo_bridge.api import create_app
 from priyo_bridge.db import WorkspaceRecord, WorkspaceAudit, connect, utcnow
@@ -28,6 +28,18 @@ from priyo_bridge.native import mutation
 PEOPLE={3:'Nadia Rahman',4:'Sadia Islam',7:'Rafi Ahmed',8:'Mehedi Hasan',12:'Tasnim Akter',16:'Imran Khan'}
 GROUPS=[{'id':1,'name':'Customer support','active':True},{'id':2,'name':'Specialist operations','active':True}]
 native=FastAPI(docs_url=None,redoc_url=None)
+
+
+@native.get('/help', response_class=HTMLResponse)
+def sample_help_center():
+    return """<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Priyo CX Help Center</title>
+<main><h1>Priyo CX Help Center</h1><p>Local preview · sample help articles</p>
+<h2>Checking a delayed payment confirmation</h2>
+<p>Check your payment history and keep the transaction reference for your support request.</p>
+<h2>Troubleshooting a missing sign-in code</h2>
+<p>Confirm your contact details and wait before requesting another code. Keep your sign-in code private.</p>
+<a href="/priyo/workspace/#portal">Go to your support requests</a></main></html>"""
 
 CUSTOMERS={30:('Amina Begum','amina@example.invalid'),31:('Nabil Hassan','nabil@example.invalid'),32:('Farhan Ahmed','farhan@example.invalid'),33:('Nusrat Jahan','nusrat@example.invalid'),34:('Arif Rahman','arif@example.invalid'),35:('Jannat Islam','jannat@example.invalid')}
 PREVIEW_CUSTOMER_DETAILS={}

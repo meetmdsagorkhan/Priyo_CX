@@ -1091,3 +1091,23 @@ def test_postgres_portal_creation_concurrent_dispatch_posts_once(desk):
     assert all(reply.status_code in (200, 409) for reply in replies)
     assert any(reply.status_code == 200 for reply in replies)
     assert len(state['created']) == 1
+
+
+@pytest.mark.parametrize(('status', 'headers', 'available'), [
+    (302, {'Location': '/help/en-us'}, True),
+    (200, {'Content-Type': 'text/html; charset=utf-8'}, True),
+    (404, {}, False),
+    (503, {}, False),
+])
+def test_portal_help_availability_uses_guest_access(system, status, headers, available):
+    c, *_ = system
+
+    def public_help(request):
+        assert request.url.path == '/help'
+        assert 'cookie' not in request.headers and 'authorization' not in request.headers
+        assert not request.url.query
+        return httpx.Response(status, headers=headers)
+
+    c.app.state.native_transport = httpx.MockTransport(public_help)
+    c.cookies.set('customer_session', 'synthetic')
+    assert c.get('/cx/portal/help?preview_token=synthetic').json() == {'available': available}

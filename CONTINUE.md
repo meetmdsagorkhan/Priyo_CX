@@ -281,3 +281,7 @@ Active next implementation: customer request creation over the current native cu
 ### 29 November — customer request intake
 
 Zoho Desk guides the Priyo CX workflows and interface. Zammad remains the underlying service for identity, tickets and delivery. Customer request creation is implemented at /priyo/workspace/#portal?new=1 with live intake settings, optional scanned files and actor-private saved-result recovery. Continue the customer self-service work with public knowledge once intake qualification is complete. Registration, account recovery, forms, notifications and remaining catalogue work are still open.
+
+### 29 November — public Help Center entry
+
+Customer request intake passed [the full verification workflow](https://github.com/meetmdsagorkhan/Priyo_CX/actions/runs/46237552103), including PostgreSQL and the disposable native workflow. The customer portal now links to the published Help Center from sign-in and the customer rail when the guest route responds. Customers can keep their current request open while browsing help. The built-in publication rules govern the help pages. Next, qualify customer registration and account recovery, then continue forms and notifications.

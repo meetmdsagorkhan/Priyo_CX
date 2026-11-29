@@ -268,17 +268,31 @@ kb = KnowledgeBase.create!(active: true, iconset: 'FontAwesome', color_highlight
 locale = kb.kb_locales.first
 category = KnowledgeBase::Category.create!(knowledge_base: kb, category_icon: 'f115', translations_attributes: [{kb_locale: locale, title: 'Synthetic procedures'}])
 ids = {}
+answer_ids = {}
 {public: 'Synthetic public procedure', internal: 'Synthetic internal procedure', draft: 'Synthetic draft procedure'}.each do |visibility,title|
   answer = KnowledgeBase::Answer.create!(category: category)
   translation = KnowledgeBase::Answer::Translation.create!(answer: answer, kb_locale: locale, title: title, content_attributes: {body: '<p>Synthetic guidance only.</p>'})
   answer.update!(published_at: 1.hour.ago) if visibility == :public
   answer.update!(internal_at: 1.hour.ago) if visibility == :internal
   ids[visibility] = translation.id
+  answer_ids[visibility] = answer.id
 end
-puts 'PRIYO_KB_FIXTURE=' + {ids: ids, reader_role_id: reader.id, reader_permission_id: Permission.find_by!(name: 'knowledge_base.reader').id}.to_json
+puts 'PRIYO_KB_FIXTURE=' + {ids: ids, answer_ids: answer_ids, category_id: category.id, reader_role_id: reader.id, reader_permission_id: Permission.find_by!(name: 'knowledge_base.reader').id}.to_json
 """
+                assert workspace.get('/cx/portal/help').json() == {'available': False}, 'Help was advertised before an active knowledge base existed.'
                 seeded=run('exec','-T','rails','bundle','exec','rails','runner',kb_seed)
+                assert workspace.get('/cx/portal/help').json() == {'available': True}, 'Public help was unavailable with the active knowledge base.'
                 fixture=json.loads(next(line.split('=',1)[1] for line in seeded.splitlines() if line.startswith('PRIYO_KB_FIXTURE=')))
+                with httpx.Client(base_url=base, timeout=45, follow_redirects=True, trust_env=False) as visitor:
+                    public_help = visitor.get('/help')
+                    assert public_help.status_code == 200, 'Guest could not open public help.'
+                    help_category = public_help.url.path.rstrip('/') + '/' + str(fixture['category_id'])
+                    category_page = visitor.get(help_category)
+                    assert category_page.status_code == 200 and 'Synthetic public procedure' in category_page.text
+                    assert 'Synthetic internal procedure' not in category_page.text and 'Synthetic draft procedure' not in category_page.text
+                    for visibility, answer_id in fixture['answer_ids'].items():
+                        answer_page = visitor.get(f'{help_category}/{answer_id}')
+                        assert answer_page.status_code == (200 if visibility == 'public' else 404), visibility
                 articles=workspace.get('/cx/desk/knowledge')
                 assert articles.status_code==200 and {r['id'] for r in articles.json()['items']}==set(fixture['ids'].values()), 'Populated editor knowledge listing failed.'
                 article=workspace.get('/cx/desk/knowledge/'+str(fixture['ids']['internal']))

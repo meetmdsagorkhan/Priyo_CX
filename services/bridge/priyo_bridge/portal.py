@@ -3,6 +3,7 @@
 Organization sharing and staff case access do not broaden this own-request API.
 No customer credentials, privileged tokens or separate case records are stored.
 """
+import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from .native import customer_identity
 from .attachments import scanner_configured
@@ -34,6 +35,21 @@ def public_articles(user, ticket_id):
 def files(article):
     return [{'id': row['id'], 'filename': row.get('filename', 'Attachment'), 'size': row.get('size')}
             for row in article_attachments(article) if type(row.get('id')) is int and row['id'] > 0]
+
+
+@router.get('/help')
+def help_center(request: Request):
+    # Check the visitor route without forwarding account cookies or preview tokens.
+    config = request.app.state.config
+    try:
+        with httpx.Client(base_url=config.zammad_url, timeout=5, trust_env=False,
+                          transport=getattr(request.app.state, 'native_transport', None)) as client:
+            with client.stream('GET', '/help', headers={'Accept': 'text/html'}) as response:
+                if response.status_code == 200:
+                    return {'available': response.headers.get('content-type', '').startswith('text/html')}
+                return {'available': response.has_redirect_location}
+    except httpx.HTTPError:
+        return {'available': False}
 
 
 @router.get('/me')

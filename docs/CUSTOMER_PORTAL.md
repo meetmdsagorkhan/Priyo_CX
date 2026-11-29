@@ -57,3 +57,7 @@ Active next implementation: customer request creation over the current native cu
 ### 29 November — customer request intake
 
 The portal has a new-request form, per-account tab drafts and a saved-result check for interrupted submissions. Department choices come from the current native customer intake settings. The bridge uses the current customer account, stores the first message as a public web article and scans files before dispatch. Confirmation opens the new conversation. If confirmation is interrupted, check the saved result or review your requests before starting another submission.
+
+### 29 November — public Help Center navigation
+
+The portal exposes the public Help Center before sign-in and from the customer navigation rail when available. The rail opens it in a separate tab to preserve the current request and draft. The availability check sends a guest request to the native public help route. The local preview serves synthetic help articles. Live publication and access follow the native Help Center configuration.

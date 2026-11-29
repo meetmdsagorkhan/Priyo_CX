@@ -259,3 +259,7 @@ Continued from 65b2763. Zoho Desk remains the feature and workflow benchmark for
 Local checks so far: TypeScript and the production frontend build passed, along with all 17 frontend tests. The synthetic preview round-tripped a public first message and attachment bytes and returned the same ticket on duplicate submission and receipt lookup. The initial disposable PostgreSQL run timed out initializing the application role. Native and packaged verification results are tracked separately from these local checks.
 
 The targeted portal tests passed (4 passed, with the PostgreSQL-only test skipped locally). A Chromium check passed at 320px and desktop widths, including draft reload, a response interrupted after the write, recovery without resending, and identical downloaded file bytes. CI passed the Python 3.14 job and packaged smoke. Its first native run reached creation and receipt recovery, then exposed an overly strict test assumption about total public history entries. The revised test checks that the original customer message appears exactly once while allowing native entries.
+
+### 29 November — Help Center from the customer portal
+
+Added a guest Help Center availability check and customer links for signed-out and signed-in visitors. The signed-in link opens separately to preserve draft work. Local preview uses sample articles. The disposable native test checks that guests can open the published procedure and receive unavailable responses for direct internal and draft article URLs.
