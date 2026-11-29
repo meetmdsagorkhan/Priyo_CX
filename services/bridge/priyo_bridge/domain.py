@@ -53,6 +53,7 @@ class FormField(StrictModel):
 
 
 class DynamicForm(StrictModel):
+    audience: Literal['staff', 'customer'] = 'staff'
     title: str = Field(min_length=3, max_length=240)
     description: str = Field(default='', max_length=2000)
     status: Literal['draft', 'published', 'archived'] = 'draft'

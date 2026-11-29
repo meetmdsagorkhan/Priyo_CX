@@ -267,3 +267,7 @@ Added a guest Help Center availability check and customer links for signed-out a
 ### 29 November — customer account entry and recovery
 
 Added policy-aware registration and password reset links, with synthetic preview unchanged. Browser checks passed for enabled, disabled and sample options at 375px. Five targeted bridge tests and all 17 frontend tests passed, and the production frontend build succeeded. Added disposable checks for signup, verification, password reset, one-use tokens and customer-only access using a pinned mailbox container. Local Docker was unavailable, so full native qualification runs in GitHub Actions.
+
+### 29 November — customer issue types and forms
+
+Reused supervisor-managed forms and existing server-side conditional validation. Customer visibility requires explicit publication for an eligible department, and answers are stored in the native ticket's first web message. Verified cross-department and stale/archived-form rejection, missing and hidden answers, and duplicate receipt recovery after archival. Local targeted bridge checks passed (9 passed, 1 PostgreSQL-only skip), all 17 frontend tests and the production frontend build passed, and Chromium accepted a conditional form at 375px after draft reload. Structured response reporting remains a separate workflow.

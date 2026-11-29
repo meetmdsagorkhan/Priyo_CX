@@ -187,6 +187,8 @@ def create(kind: str, payload: CreateRecord, request: Request, user=Depends(iden
     data = validate(kind, payload.data)
     if kind != 'approvals' and not user.manager:
         raise HTTPException(403, 'A supervisor must create this record.')
+    if kind == 'forms' and data['audience'] == 'customer' and payload.ticket_id is not None:
+        raise HTTPException(422, 'Customer request forms must be linked to a department only.')
     checked_ticket(user, payload.ticket_id, payload.group_id)
     if kind in ('approvals', 'reviews') and payload.ticket_id is None:
         raise HTTPException(422, 'Link this record to its support ticket.')
@@ -219,6 +221,8 @@ def update_record(id: str, payload: UpdateRecord, request: Request, user=Depends
         if row.kind == 'reviews' and row.data['status'] == 'published':
             raise HTTPException(409, 'Published reviews are frozen. Record a new evaluation to correct a score.')
         data = validate(row.kind, payload.data)
+        if row.kind == 'forms' and data['audience'] == 'customer' and row.ticket_id is not None:
+            raise HTTPException(422, 'Customer request forms must be linked to a department only.')
         if row.kind == 'incidents':
             allowed = {'investigating': {'investigating','identified'}, 'identified': {'identified','investigating','monitoring'}, 'monitoring': {'monitoring','identified','resolved'}, 'resolved': {'resolved','investigating'}}
             if data['status'] not in allowed[row.data['status']]:

@@ -65,3 +65,7 @@ The portal exposes the public Help Center before sign-in and from the customer n
 ### 29 November — registration and account recovery
 
 The signed-out portal shows registration and password reset links when enabled in the native security settings. These open the same-origin native account screens. The Priyo bridge returns only availability flags. Synthetic preview continues to use sample sessions. The disposable acceptance test exercises email verification and a one-use reset through a project-local mailbox.
+
+### 29 November — issue-specific request intake
+
+In Operations → Forms, a supervisor can select Customer portal as the audience, choose the support department, and publish the form. The form must be department-scoped. Customers choose an eligible issue type in New request, or use General request. The portal preserves form drafts, validates conditional answers against the selected version, and adds the accepted answers to the first message with the selected attachments. When a form changes, customers choose a current form or continue with a general request.

@@ -289,3 +289,7 @@ Customer request intake passed [the full verification workflow](https://github.c
 ### 29 November — customer account entry
 
 The Help Center checkpoint passed [full CI](https://github.com/meetmdsagorkhan/Priyo_CX/actions/runs/46242680790). Customer sign-in now links to native registration and password reset when the native security settings allow them. The local synthetic preview stays in sample mode. Verification covers anonymous option discovery and the disposable account flow through a local SMTP mailbox. Next self-service work includes issue forms and customer notifications. Production email and channel acceptance still need staging configuration and provider access.
+
+### 29 November — customer issue forms
+
+Supervisors can publish a department form to the customer portal. The request composer offers eligible issue types, retains a draft, and collects versioned conditional answers. Answers appear in the first public message on the resulting ticket. Staff, draft, archived, and case-bound forms do not appear in the customer portal. Browser and bridge checks passed locally. The disposable native workflow checks the answers in the resulting ticket history. Next: customer case notifications and the remaining catalogue packages.

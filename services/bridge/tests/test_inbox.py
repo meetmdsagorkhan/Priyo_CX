@@ -1029,7 +1029,7 @@ def test_portal_creation_is_scoped_and_has_an_actor_private_receipt(desk):
     scanned = []
     c.app.state.attachment_scanner = scanned.append
     assert c.get('/cx/portal/request-options').json() == {
-        'groups': [{'id': 1, 'name': 'Support'}], 'attachment_uploads': True,
+        'groups': [{'id': 1, 'name': 'Support'}], 'attachment_uploads': True, 'forms': [],
     }
     assert c.post(url, json=payload).status_code == 403
     assert c.post(url, headers=headers, json={**payload, 'customer_id': 30}).status_code == 422
@@ -1133,3 +1133,48 @@ def test_customer_account_options_are_public_flags_only(system, config, expected
     response = c.get('/cx/portal/account-options?ignored=1')
     assert response.status_code == 200
     assert response.json() == dict(zip(('registration', 'password_reset'), expected))
+
+
+def test_customer_forms_are_explicitly_published_and_versioned(desk):
+    c, headers, state, as_user, sessions, _ = desk
+    fields = [
+        {'key': 'method', 'label': 'Payment method', 'type': 'select', 'required': True, 'options': ['Bank', 'Card']},
+        {'key': 'reference', 'label': 'Transfer reference', 'required': True, 'visible_if': {'field': 'method', 'equals': 'Bank'}},
+    ]
+    definition = {'title': 'Payment confirmation', 'audience': 'customer', 'status': 'published', 'fields': fields}
+    created = c.post('/cx/records/forms', headers=headers, json={'group_id': 1, 'data': definition})
+    assert created.status_code == 201, created.text
+    public = created.json()
+    for overrides in ({'audience': 'staff'}, {'status': 'draft'}, {'status': 'archived'}):
+        assert c.post('/cx/records/forms', headers=headers, json={'group_id': 1, 'data': definition | overrides}).status_code == 201
+    assert c.post('/cx/records/forms', headers=headers, json={'group_id': 1, 'ticket_id': 101, 'data': definition}).status_code == 422
+    with sessions() as db:
+        db.add(WorkspaceRecord(id='f' * 32, kind='forms', group_id=2, author_id=3, data=public['data']))
+        db.commit()
+
+    as_user(9)
+    assert c.get('/cx/records/forms').status_code == 403
+    form, = c.get('/cx/portal/request-options').json()['forms']
+    assert form['id'] == public['id'] and form['version'] == public['version'] and form['group_id'] == 1
+    assert set(form) == {'id', 'version', 'group_id', 'title', 'description', 'fields'}
+    payload = {'request_id': str(uuid4()), 'title': 'New request', 'body': 'The payment is still pending.', 'group_id': 1}
+    form_data = {'id': form['id'], 'version': form['version'], 'values': {'method': 'Bank', 'reference': 'SAMPLE-001'}}
+    for invalid in (form_data | {'version': 99}, form_data | {'id': 'f' * 32},
+                    form_data | {'values': {'method': 'Card', 'reference': 'Unexpected'}},
+                    form_data | {'values': {'method': 'Bank'}}):
+        assert c.post('/cx/portal/tickets', headers=headers, json=payload | {'form': invalid}).status_code == 422
+    assert not state['created']
+
+    request = payload | {'form': form_data}
+    assert c.post('/cx/portal/tickets', headers=headers, json=request).status_code == 200
+    article = state['created'][0]['article']
+    assert article['body'] == 'The payment is still pending.\n\nPayment confirmation\nPayment method: Bank\nTransfer reference: SAMPLE-001'
+    assert article['internal'] is False
+    as_user(3)
+    archive = c.put('/cx/record/'+form['id'], headers=headers, json={'version': form['version'], 'data': definition | {'status': 'archived'}})
+    assert archive.status_code == 200
+    as_user(9)
+    assert c.get('/cx/portal/request-options').json()['forms'] == []
+    assert c.post('/cx/portal/tickets', headers=headers, json=request).json()['duplicate'] is True
+    assert c.post('/cx/portal/tickets', headers=headers, json=request | {'request_id': str(uuid4())}).status_code == 422
+    assert len(state['created']) == 1

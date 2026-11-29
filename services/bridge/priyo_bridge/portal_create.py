@@ -6,12 +6,12 @@ from uuid import UUID, NAMESPACE_URL, uuid5
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import Field
-from sqlalchemy import update
+from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 
 from .attachments import MAX_FILES, Upload, prepare_uploads, scan, scanner_configured
-from .db import NativeAction
-from .domain import StrictModel
+from .db import NativeAction, WorkspaceRecord
+from .domain import StrictModel, validate_submission
 from .inbox import result
 from .native import customer_identity, mutation
 from .portal import own_ticket, summary
@@ -19,11 +19,18 @@ from .portal import own_ticket, summary
 router = APIRouter(prefix='/cx/portal')
 
 
+class RequestForm(StrictModel):
+    id: str = Field(pattern=r'^[a-f0-9]{32}$')
+    version: int = Field(gt=0, strict=True)
+    values: dict[str, str | int | float | bool | None] = Field(max_length=40)
+
+
 class NewRequest(StrictModel):
     request_id: UUID
     title: str = Field(min_length=1, max_length=200)
     body: str = Field(min_length=1, max_length=40000)
     group_id: int = Field(gt=0, strict=True)
+    form: RequestForm | None = None
     attachments: list[Upload] = Field(default_factory=list, max_length=MAX_FILES)
 
 
@@ -60,9 +67,48 @@ def request_groups(user):
     raise HTTPException(503, unavailable)
 
 
+def portal_forms(db, group_ids):
+    return select(WorkspaceRecord).where(
+        WorkspaceRecord.kind == 'forms',
+        WorkspaceRecord.ticket_id.is_(None),
+        WorkspaceRecord.group_id.in_(group_ids),
+        WorkspaceRecord.data['status'].as_string() == 'published',
+        WorkspaceRecord.data['audience'].as_string() == 'customer',
+    )
+
+
 @router.get('/request-options')
 def options(request: Request, user=Depends(customer_identity)):
-    return {'groups': request_groups(user), 'attachment_uploads': scanner_configured(request)}
+    groups = request_groups(user)
+    with request.app.state.sessions() as db:
+        forms = [
+            {'id': row.id, 'version': row.version, 'group_id': row.group_id,
+             'title': row.data['title'], 'description': row.data['description'], 'fields': row.data['fields']}
+            for row in db.scalars(portal_forms(db, [group['id'] for group in groups]).order_by(WorkspaceRecord.id))
+        ]
+    return {'groups': groups, 'attachment_uploads': scanner_configured(request), 'forms': forms}
+
+
+def request_body(db, payload, body):
+    form = payload.form
+    if form is None:
+        return body
+    record = db.scalar(portal_forms(db, [payload.group_id]).where(WorkspaceRecord.id == form.id))
+    if record is None or record.version != form.version:
+        raise HTTPException(422, 'This request form has changed or is no longer available. Refresh the form and review your answers.')
+    answers = validate_submission(record.data, form.values)
+    lines = [body, '', record.data['title']]
+    for field in record.data['fields']:
+        key = field['key']
+        if key in answers:
+            value = answers[key]
+            if isinstance(value, bool):
+                value = 'Yes' if value else 'No'
+            lines.append(f"{field['label']}: {value}")
+    article_body = '\n'.join(lines)
+    if len(article_body) > 40000:
+        raise HTTPException(422, 'Shorten the request and form answers to fit within 40,000 characters.')
+    return article_body
 
 
 def receipt_key(request_id):
@@ -80,26 +126,28 @@ def create(payload: NewRequest, request: Request, user=Depends(customer_identity
     if files:
         article['attachments'] = [file for file, _ in files]
     data = {'title': title, 'group_id': payload.group_id, 'customer_id': user.id, 'article': article}
-    fingerprint = hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
+    submission = {'ticket': data, 'form': payload.form.model_dump()} if payload.form else data
+    fingerprint = hashlib.sha256(json.dumps(submission, sort_keys=True).encode()).hexdigest()
     key = receipt_key(payload.request_id)
 
     with request.app.state.sessions() as db:
         action = db.get(NativeAction, key)
-        if action is None:
-            for _, content in files:
-                scan(request, content)
+        own_pending = action is not None and action.status == 'pending' and action.actor_id == user.id and action.fingerprint == fingerprint
+        if action is None or own_pending:
+            if action is None:
+                for _, content in files:
+                    scan(request, content)
             if not any(group['id'] == payload.group_id for group in request_groups(user)):
                 raise HTTPException(422, 'Choose a support department currently accepting requests.')
-            action = NativeAction(id=key, actor_id=user.id, ticket_id=0, fingerprint=fingerprint, status='pending')
-            try:
-                db.add(action)
-                db.commit()
-            except IntegrityError:
-                db.rollback()
-                action = db.get(NativeAction, key)
-        elif action.status == 'pending' and action.actor_id == user.id and action.fingerprint == fingerprint:
-            if not any(group['id'] == payload.group_id for group in request_groups(user)):
-                raise HTTPException(422, 'Choose a support department currently accepting requests.')
+            article['body'] = request_body(db, payload, body)
+            if action is None:
+                action = NativeAction(id=key, actor_id=user.id, ticket_id=0, fingerprint=fingerprint, status='pending')
+                try:
+                    db.add(action)
+                    db.commit()
+                except IntegrityError:
+                    db.rollback()
+                    action = db.get(NativeAction, key)
 
         if action.actor_id != user.id or action.fingerprint != fingerprint:
             raise HTTPException(409, 'This request identifier was already used for another action.')

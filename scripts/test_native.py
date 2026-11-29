@@ -317,6 +317,15 @@ puts 'PRIYO_KB_FIXTURE=' + {ids: ids, answer_ids: answer_ids, category_id: categ
                     revoke=f"role=Role.find({fixture['reader_role_id']});role.permissions.delete(Permission.find({fixture['reader_permission_id']}))"
                     run('exec','-T','rails','bundle','exec','rails','runner',revoke)
                     assert workspace.get('/cx/desk/knowledge/'+str(fixture['ids']['internal'])).status_code in (403,404), 'Revoked knowledge access was retained.'
+                workspace.cookies.clear()
+                workspace.cookies.update(dict(c.cookies))
+                published_form = workspace.post('/cx/records/forms', headers=headers, json={
+                    'group_id': 1, 'data': {'title': 'Synthetic payment request', 'status': 'published', 'audience': 'customer', 'fields': [
+                        {'key': 'reference', 'label': 'Payment reference', 'required': True},
+                    ]},
+                })
+                assert published_form.status_code == 201, published_form.text
+                form = published_form.json()
                 # Synthetic organization sharing is intentionally broader in
                 # native Zammad. Priyo's personal portal must still show only own
                 # requests and explicitly public articles/files.
@@ -357,9 +366,11 @@ puts 'PRIYO_KB_FIXTURE=' + {ids: ids, answer_ids: answer_ids, category_id: categ
                     create_options = workspace.get('/cx/portal/request-options')
                     assert create_options.status_code == 200, create_options.text
                     assert 1 in [row['id'] for row in create_options.json()['groups']], create_options.text
+                    assert [row['id'] for row in create_options.json()['forms']] == [form['id']]
                     request_data = {'request_id': str(uuid4()), 'title': 'Synthetic customer request — নমুনা',
                                     'body': 'Customer request with a scanned attachment.', 'group_id': 1,
-                                    'attachments': [attachment]}
+                                    'attachments': [attachment],
+                                    'form': {'id': form['id'], 'version': form['version'], 'values': {'reference': 'SAMPLE-10430'}}}
                     created_request = workspace.post('/cx/portal/tickets', headers=headers, json=request_data)
                     assert created_request.status_code == 200, created_request.text
                     request_ticket = created_request.json()['ticket']
@@ -375,7 +386,8 @@ puts 'PRIYO_KB_FIXTURE=' + {ids: ids, answer_ids: answer_ids, category_id: categ
                     customer_messages = [row for row in messages if row['sender'] == 'Customer']
                     assert len(customer_messages) == 1, messages
                     first_article = customer_messages[0]
-                    assert (first_article['type'], first_article['body']) == ('web', request_data['body'])
+                    assert first_article['type'] == 'web'
+                    assert first_article['body'] == request_data['body'] + '\n\nSynthetic payment request\nPayment reference: SAMPLE-10430'
                     first_file, = first_article['attachments']
                     first_download = workspace.get(f"{request_path}/articles/{first_article['id']}/attachments/{first_file['id']}")
                     assert first_download.status_code == 200 and first_download.content == fixture_bytes

@@ -32,7 +32,8 @@
 .portal-intake{overflow:auto;padding:clamp(16px,4vw,32px);line-height:1.6}
 .portal-intake form{max-width:640px}.portal-intake-fields{display:grid;gap:16px;min-width:0;padding:0;margin:0;border:0}
 .portal-intake-fields>label{display:grid;gap:6px;color:var(--cx-ink);font-weight:600}
-.portal-intake-fields :is(input:not([type=file]),select,textarea){width:100%;min-width:0;min-height:44px;padding:8px 12px;border:1px solid var(--cx-color-control-border);border-radius:8px;background:var(--cx-surface);color:var(--cx-ink);font:inherit;font-weight:400;font-size:16px}
+.portal-intake-fields :is(input:not([type=file],[type=checkbox]),select,textarea){width:100%;min-width:0;min-height:44px;padding:8px 12px;border:1px solid var(--cx-color-control-border);border-radius:8px;background:var(--cx-surface);color:var(--cx-ink);font:inherit;font-weight:400;font-size:16px}
+.portal-intake-fields>.portal-question-check{display:flex;align-items:center;min-height:44px;gap:8px}.portal-question-check input{margin:0;accent-color:var(--cx-primary)}
 .portal-intake-fields textarea{resize:vertical}.portal-intake-fields>p{margin:0;color:var(--cx-muted)}
 .portal-intake-fields>.desk-primary{justify-self:start}.portal-intake .desk-error{margin-top:16px}
 @media(max-width:340px){.portal-queue>header{flex-wrap:wrap}.portal-queue>header>.desk-primary{margin-left:0}.portal-queue>header>a+.desk-icon{margin-left:auto}}
