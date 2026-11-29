@@ -171,6 +171,18 @@ def create_app(config=None, engine=None, session_factory=None):
     app.include_router(bulk_actions_router)
     from .macros import router as macros_router
     app.include_router(macros_router)
+    from .sla_routing import router as sla_routing_router
+    app.include_router(sla_routing_router)
+    from .gamification import router as gamification_router
+    app.include_router(gamification_router)
+    from .consent import router as consent_router
+    app.include_router(consent_router)
+    from .community import router as community_router
+    app.include_router(community_router)
+    from .copilot import router as copilot_router
+    app.include_router(copilot_router)
+    from .custom_objects import router as custom_objects_router
+    app.include_router(custom_objects_router)
     from .widget import router as widget_router
     app.include_router(widget_router)
     from pathlib import Path
