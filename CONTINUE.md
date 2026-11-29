@@ -293,3 +293,7 @@ The Help Center checkpoint passed [full CI](https://github.com/meetmdsagorkhan/P
 ### 29 November — customer issue forms
 
 Supervisors can publish a department form to the customer portal. The request composer offers eligible issue types, retains a draft, and collects versioned conditional answers. Answers appear in the first public message on the resulting ticket. Staff, draft, archived, and case-bound forms do not appear in the customer portal. Browser and bridge checks passed locally. The disposable native workflow checks the answers in the resulting ticket history. Next: customer case notifications and the remaining catalogue packages.
+
+### 29 November — embedded support widget
+
+The customer front door is the support widget in Priyo Dashboard and on the Priyo website. The separate customer portal remains available in the source for its shared components and APIs. The widget includes chat, signed-in ticket creation, and published knowledge search and reading. Administrators can manage appearance and origins and copy the installation script. See [widget installation](docs/SUPPORT_WIDGET.md). The actual dashboard session handoff and placement need the host applications and staging configuration.

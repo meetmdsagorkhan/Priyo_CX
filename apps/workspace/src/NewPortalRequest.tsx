@@ -15,8 +15,8 @@ function readFormDraft(key:string):FormDraft|null {
 }
 type Receipt={status:string;ticket:{id:number;number:string}|null}
 
-export default function NewPortalRequest({userId,onBack,onSaved,onExpired}:{
- userId:number;onBack:()=>void;onSaved:(id:number,message:string)=>void;onExpired:(message:string)=>void
+export default function NewPortalRequest({userId,onBack,onSaved,onExpired,embedded=false}:{
+ embedded?:boolean;userId:number;onBack:()=>void;onSaved:(id:number,message:string)=>void;onExpired:(message:string)=>void
 }){
  const key='priyo-portal-new:'+userId+':'
  const [title,setTitle]=useState(()=>sessionStorage.getItem(key+'title')||'')
@@ -144,7 +144,7 @@ export default function NewPortalRequest({userId,onBack,onSaved,onExpired}:{
 
  return <section className="portal-thread" aria-labelledby="portal-new-title">
   <header className="portal-thread-header">
-   <button className="desk-icon" aria-label="Back to your requests" disabled={!!busy} onClick={onBack}><ArrowLeft size={18}/></button>
+   {!embedded&&<button className="desk-icon" aria-label="Back to your requests" disabled={!!busy} onClick={onBack}><ArrowLeft size={18}/></button>}
    <div><h2 id="portal-new-title" ref={heading} tabIndex={-1}>New support request</h2></div>
   </header>
   <div className="portal-intake">
@@ -181,7 +181,7 @@ export default function NewPortalRequest({userId,onBack,onSaved,onExpired}:{
    {receipt&&busy!=='submit'&&<div className="desk-error" role="status">
     <p>Your request may already be saved. Check its result before submitting again.</p>
     <button disabled={!!busy} onClick={()=>void check()}>{busy==='check'?'Checking…':'Check saved result'}</button>
-    <button disabled={!!busy} onClick={onBack}>Review your requests</button>
+    {!embedded&&<button disabled={!!busy} onClick={onBack}>Review your requests</button>}
     <button disabled={!!busy} onClick={()=>{store('request','');setReceipt('');setError('')}}>I checked my requests. Start another submission</button>
    </div>}
   </div>

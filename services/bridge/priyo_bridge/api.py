@@ -41,6 +41,18 @@ def create_app(config=None, engine=None, session_factory=None):
         response.headers['Referrer-Policy'] = 'strict-origin-when-cross-origin'
         response.headers['Content-Security-Policy'] = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'; object-src 'none'"
         response.headers['Cross-Origin-Resource-Policy'] = 'same-origin'
+        if request.url.path in ('/workspace/widget.js', '/workspace/widget.html'):
+            response.headers['Cross-Origin-Resource-Policy'] = 'cross-origin'
+        if request.url.path == '/workspace/widget.html':
+            from .widget import stored_settings
+            widget, _ = stored_settings(request)
+            origins = ' '.join(widget.origins) if widget.enabled else ''
+            socket_origin = request.app.state.config.public_origin.replace('http', 'ws', 1)
+            response.headers['Content-Security-Policy'] = (
+                "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+                f"img-src 'self' data:; connect-src 'self' {socket_origin}; base-uri 'none'; form-action 'self'; object-src 'none'; "
+                f"frame-ancestors 'self' {origins}"
+            )
         return response
 
     @app.exception_handler(RequestValidationError)
@@ -149,6 +161,8 @@ def create_app(config=None, engine=None, session_factory=None):
     app.include_router(portal_reply_router)
     from .portal_create import router as portal_create_router
     app.include_router(portal_create_router)
+    from .widget import router as widget_router
+    app.include_router(widget_router)
     from pathlib import Path
     static = Path(__file__).parent / "static"
     if static.is_dir():
@@ -160,6 +174,23 @@ def create_app(config=None, engine=None, session_factory=None):
         @app.get("/license")
         def license_text():
             return FileResponse(license_path, media_type="text/plain")
+
+    class StripPriyoPrefixMiddleware:
+        def __init__(self, inner):
+            self.inner = inner
+
+        async def __call__(self, scope, receive, send):
+            if scope['type'] in ('http', 'websocket'):
+                path = scope.get('path', '')
+                if path == '/priyo' or path.startswith('/priyo/'):
+                    scope = dict(scope)
+                    scope['path'] = path[6:] or '/'
+                    raw_path = scope.get('raw_path')
+                    if isinstance(raw_path, (bytes, bytearray)) and raw_path.startswith(b'/priyo'):
+                        scope['raw_path'] = raw_path[6:] or b'/'
+            await self.inner(scope, receive, send)
+
+    app.add_middleware(StripPriyoPrefixMiddleware)
     return app
 
 

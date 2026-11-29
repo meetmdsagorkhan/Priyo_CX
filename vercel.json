@@ -1,0 +1,25 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "services": {
+    "workspace": {
+      "root": "apps/workspace",
+      "framework": "vite",
+      "buildCommand": "npm run build && rm -rf dist-vercel && mkdir -p dist-vercel/priyo/workspace && cp -r dist/* dist-vercel/priyo/workspace/",
+      "outputDirectory": "dist-vercel"
+    },
+    "bridge": {
+      "root": "services/bridge",
+      "framework": "fastapi",
+      "entrypoint": "priyo_bridge/api.py"
+    }
+  },
+  "redirects": [
+    { "source": "/", "destination": "/priyo/workspace/", "permanent": false }
+  ],
+  "rewrites": [
+    { "source": "/priyo/workspace", "destination": { "service": "workspace" } },
+    { "source": "/priyo/workspace/(.*)", "destination": { "service": "workspace" } },
+    { "source": "/priyo/(.*)", "destination": { "service": "bridge" } },
+    { "source": "/(.*)", "destination": { "service": "workspace" } }
+  ]
+}

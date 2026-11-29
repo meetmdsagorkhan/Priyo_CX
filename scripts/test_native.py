@@ -279,7 +279,7 @@ answer_ids = {}
   ids[visibility] = translation.id
   answer_ids[visibility] = answer.id
 end
-puts 'PRIYO_KB_FIXTURE=' + {ids: ids, answer_ids: answer_ids, category_id: category.id, reader_role_id: reader.id, reader_permission_id: Permission.find_by!(name: 'knowledge_base.reader').id}.to_json
+puts 'PRIYO_KB_FIXTURE=' + {ids: ids, answer_ids: answer_ids, category_id: category.id, knowledge_base_id: kb.id, reader_role_id: reader.id, reader_permission_id: Permission.find_by!(name: 'knowledge_base.reader').id}.to_json
 """
                 assert workspace.get('/cx/portal/help').json() == {'available': False}, 'Help was advertised before an active knowledge base existed.'
                 seeded=run('exec','-T','rails','bundle','exec','rails','runner',kb_seed)
@@ -295,6 +295,25 @@ puts 'PRIYO_KB_FIXTURE=' + {ids: ids, answer_ids: answer_ids, category_id: categ
                     for visibility, answer_id in fixture['answer_ids'].items():
                         answer_page = visitor.get(f'{help_category}/{answer_id}')
                         assert answer_page.status_code == (200 if visibility == 'public' else 404), visibility
+                widget = workspace.get('/cx/widget/settings')
+                assert widget.status_code == 200, 'Administrator could not read widget settings.'
+                saved_widget = workspace.put('/cx/widget/settings', headers=headers, json={
+                    'version': widget.json()['version'],
+                    'settings': widget.json()['settings'] | {'enabled': True, 'knowledge_base': fixture['knowledge_base_id']},
+                })
+                assert saved_widget.status_code == 200, saved_widget.text
+                widget_results = workspace.get('/cx/widget/knowledge?q=Synthetic')
+                assert widget_results.status_code == 200, widget_results.text
+                assert [row['title'] for row in widget_results.json()['items']] == ['Synthetic public procedure']
+                widget_article = workspace.get('/cx/widget/article', params={'path': widget_results.json()['items'][0]['url']})
+                assert widget_article.status_code == 200 and widget_article.json()['body'] == 'Synthetic guidance only.'
+                private_article = f"/help/en-us/{fixture['category_id']}/{fixture['answer_ids']['internal']}"
+                assert workspace.get('/cx/widget/article', params={'path': private_article}).status_code == 404
+                packaged_frame = httpx.get(f'http://127.0.0.1:{bridge_port}/workspace/widget.html', timeout=15, trust_env=False)
+                assert packaged_frame.status_code == 200 and 'Priyo Support' in packaged_frame.text
+                packaged_loader = httpx.get(f'http://127.0.0.1:{bridge_port}/workspace/widget.js', timeout=15, trust_env=False)
+                assert packaged_loader.status_code == 200 and packaged_loader.headers['Cross-Origin-Resource-Policy'] == 'cross-origin'
+                print('PASS: native widget settings, public-only knowledge search and packaged embed assets.', flush=True)
                 articles=workspace.get('/cx/desk/knowledge')
                 assert articles.status_code==200 and {r['id'] for r in articles.json()['items']}==set(fixture['ids'].values()), 'Populated editor knowledge listing failed.'
                 article=workspace.get('/cx/desk/knowledge/'+str(fixture['ids']['internal']))

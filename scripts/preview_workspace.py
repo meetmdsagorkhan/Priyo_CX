@@ -176,6 +176,28 @@ def native_api(path:str, request:Request):
     return JSONResponse({},status_code=404)
 
 
+@native.post('/api/v1/knowledge_bases/search')
+async def sample_public_knowledge(request: Request):
+    query = (await request.json()).get('query', '').casefold()
+    items = [
+        {'title': 'Checking a delayed payment confirmation', 'body': 'Check your payment history and keep the transaction reference.'},
+        {'title': 'Troubleshooting a missing sign-in code', 'body': 'Confirm your contact details and keep your sign-in code private.'},
+    ]
+    return {'details': [
+        {**row, 'type': 'KnowledgeBase::Answer::Translation', 'url': f'/help/en-us/1/{i}'}
+        for i, row in enumerate(items, 1)
+        if query in (row['title'] + ' ' + row['body']).casefold()
+    ]}
+
+
+@native.get('/help/en-us/1/{id}', response_class=HTMLResponse)
+def sample_help_article(id: int):
+    articles = {1: 'Check your payment history and keep the transaction reference.', 2: 'Confirm your contact details and keep your sign-in code private.'}
+    if id not in articles:
+        raise HTTPException(404)
+    return f'<article><div class="article-content"><p>{articles[id]}</p></div></article>'
+
+
 @native.post('/api/v1/knowledge_bases/init')
 async def sample_knowledge(request:Request):
     if request.cookies.get('priyo_preview')!='sample-supervisor':return JSONResponse({},status_code=401)
@@ -287,10 +309,13 @@ def seed(sessions):
 
 @native.websocket('/ws')
 async def sample_chat(socket: WebSocket):
-    if socket.cookies.get('priyo_preview') != 'sample-supervisor' or socket.headers.get('origin') != 'http://127.0.0.1:5173':
+    if socket.headers.get('origin') not in ('http://127.0.0.1:5173', 'http://localhost:5173'):
         await socket.close(code=1008)
         return
     await socket.accept()
+    if socket.cookies.get('priyo_preview') != 'sample-supervisor':
+        await sample_visitor(socket)
+        return
     active = False
     session = None
     async def emit(event, data):
@@ -317,6 +342,33 @@ async def sample_chat(socket: WebSocket):
             elif event == 'chat_session_close' and session:
                 session['state']='closed'
                 await emit('chat_session_closed', {'session_id':session['session_id']})
+    except WebSocketDisconnect:
+        pass
+
+
+async def sample_visitor(socket: WebSocket):
+    session_id = secrets.token_hex(16)
+    messages = []
+
+    async def emit(event, data):
+        await socket.send_json([{'event': event, 'data': data}])
+
+    try:
+        while True:
+            row = await socket.receive_json()
+            event, data = row.get('event'), row.get('data', {})
+            if event == 'ping':
+                await emit('pong', {})
+            elif event == 'chat_status_customer':
+                await emit(event, {'state': 'online'})
+            elif event == 'chat_session_init':
+                await emit('chat_session_queue', {'session_id': session_id, 'position': 1})
+                await emit('chat_session_start', {'session_id': session_id})
+            elif event == 'chat_session_message' and data.get('session_id') == session_id:
+                for author, content in [(None, str(data.get('content', ''))[:4000]), (3, 'This is a sample reply from Priyo Support.')]:
+                    message = {'id': len(messages)+1, 'created_by_id': author, 'content': content}
+                    messages.append(message)
+                    await emit(event, {'session_id': session_id, 'message': message, 'self_written': author is None})
     except WebSocketDisconnect:
         pass
 

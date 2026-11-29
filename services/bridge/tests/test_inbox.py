@@ -1178,3 +1178,67 @@ def test_customer_forms_are_explicitly_published_and_versioned(desk):
     assert c.post('/cx/portal/tickets', headers=headers, json=request).json()['duplicate'] is True
     assert c.post('/cx/portal/tickets', headers=headers, json=request | {'request_id': str(uuid4())}).status_code == 422
     assert len(state['created']) == 1
+
+
+def test_widget_admin_versions_origins_and_public_search(desk):
+    c, headers, _, as_user, _, _ = desk
+    assert c.get('/cx/widget/config').json() == {'enabled': False}
+    as_user(7)
+    assert c.get('/cx/widget/settings').status_code == 403
+    as_user(3)
+    empty = c.get('/cx/widget/settings').json()
+    assert empty['version'] == 0
+    settings = empty['settings'] | {
+        'enabled': True, 'origins': ['https://dashboard.example.invalid:443/', 'https://www.example.invalid'],
+        'knowledge_base': 1, 'chat_topic': 3, 'title': 'Website support',
+    }
+    for forbidden in ('https://*.example.invalid', 'https://example.invalid/settings', 'http://example.invalid'):
+        assert c.put('/cx/widget/settings', headers=headers, json={'version': 0, 'settings': settings | {'origins': [forbidden]}}).status_code == 422
+    assert c.put('/cx/widget/settings', json={'version': 0, 'settings': settings}).status_code == 403
+    saved = c.put('/cx/widget/settings', headers=headers, json={'version': 0, 'settings': settings})
+    assert saved.status_code == 200, saved.text
+    assert saved.json()['version'] == 1
+    assert saved.json()['settings']['origins'] == ['https://dashboard.example.invalid', 'https://www.example.invalid']
+    assert c.put('/cx/widget/settings', headers=headers, json={'version': 0, 'settings': settings}).status_code == 409
+    assert c.put('/cx/widget/settings', headers=headers, json={'version': 1, 'settings': settings | {'position': 'left'}}).json()['version'] == 2
+
+    as_user(9)
+    assert c.get('/cx/widget/settings').status_code == 403
+    public = c.get('/cx/widget/config').json()
+    assert public['title'] == 'Website support' and public['position'] == 'left' and 'origins' not in public
+    assert "frame-ancestors 'self' https://dashboard.example.invalid https://www.example.invalid" in c.get('/workspace/widget.html').headers['Content-Security-Policy']
+    assert c.get('/workspace/widget.js').headers['Cross-Origin-Resource-Policy'] == 'cross-origin'
+    assert "frame-ancestors 'self';" in c.get('/workspace/').headers['Content-Security-Policy']
+
+    def public_search(request):
+        assert request.url.path == '/api/v1/knowledge_bases/search'
+        assert 'cookie' not in request.headers and 'authorization' not in request.headers
+        lookup = json.loads(request.content)
+        assert lookup['flavor'] == 'public' and lookup['index'] == 'KnowledgeBase::Answer::Translation'
+        assert lookup['knowledge_base_id'] == 1 and lookup['query'] == 'payment'
+        return httpx.Response(200, json={'details': [
+            {'type': lookup['index'], 'title': 'Payment &amp; support', 'body': '<p>Keep your reference.</p><script>hide</script>', 'url': '/help/en-us/1/2'},
+            {'type': lookup['index'], 'title': 'Unusable link', 'body': 'ignored', 'url': '//other.example.invalid/help/en-us/1/3'},
+            {'type': 'KnowledgeBase::Category::Translation', 'title': 'Category', 'body': 'ignored', 'url': '/help/en-us/1'},
+        ]})
+
+    c.app.state.native_transport = httpx.MockTransport(public_search)
+    assert c.get('/cx/widget/knowledge?q=payment').json() == {'items': [
+        {'title': 'Payment & support', 'excerpt': 'Keep your reference.', 'url': '/help/en-us/1/2'},
+    ]}
+
+    def public_article(request):
+        assert request.url.path == '/help/en-us/1/2'
+        assert not request.url.query and 'cookie' not in request.headers
+        return httpx.Response(200, headers={'Content-Type': 'text/html'}, text=(
+            '<header>Not in the article</header><div class="article-content"><p>Public answer.</p>'
+            '<div><p>Second paragraph.</p></div><script>hide</script></div><footer>Not included</footer>'
+        ))
+
+    c.app.state.native_transport = httpx.MockTransport(public_article)
+    article = c.get('/cx/widget/article', params={'path': '/help/en-us/1/2'})
+    assert article.status_code == 200
+    assert [line for line in article.json()['body'].splitlines() if line] == ['Public answer.', 'Second paragraph.']
+    for unsafe in ('/api/v1/users', '//example.invalid/help/en-us/1/2', '/help/en-us/1/2?preview_token=secret',
+                   '/help/en-us/1/2%2f..'):
+        assert c.get('/cx/widget/article', params={'path': unsafe}).status_code == 404
