@@ -458,6 +458,11 @@ puts 'PRIYO_KB_FIXTURE=' + {ids: ids, answer_ids: answer_ids, category_id: categ
             run('exec','-T','priyo-bridge','python','-c','from priyo_bridge.settings import settings; from priyo_bridge.db import connect; from priyo_bridge.worker import run_once; c=settings();e,s=connect(c.database_url.get_secret_value());assert run_once(s,c);e.dispose()')
             events=httpx.get(f'http://127.0.0.1:{bridge_port}/ops/events',headers=ops,trust_env=False).json();assert any(row['ticket_id']==ticket['id'] and row['status']=='processed' for row in events)
             print('PASS: real native setup/login, roles, supervisor lookup, repeated bootstrap, linked incident, ticket search/conversation/private note/idempotency/priority/ticket creation and deduplication/private attachment round trip with reported scanner mode/call record/reporting/send receipt/populated knowledge editor-reader-draft-revocation checks, anonymous/customer denial, signed ticket webhook and worker projection.',flush=True)
+        except BaseException:
+            # Preserve bounded diagnostics from this disposable bridge before
+            # cleanup; never inspect unrelated containers or environment data.
+            subprocess.run([*command, 'logs', '--no-color', '--tail', '25', 'priyo-bridge'], check=False)
+            raise
         finally:
             run('down','--volumes','--remove-orphans')
             print('Removed only this test project and its disposable volumes.',flush=True)

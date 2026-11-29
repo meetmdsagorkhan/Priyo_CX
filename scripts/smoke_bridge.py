@@ -18,7 +18,7 @@ assert __import__('pathlib').Path('/app/priyo_bridge/static/source.tar.gz').is_f
 config=settings()
 engine,sessions=connect(config.database_url.get_secret_value())
 migrate(engine)
-server=subprocess.Popen(['uvicorn','priyo_bridge.api:app','--host','127.0.0.1','--port','8100','--no-access-log'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+server=subprocess.Popen(['uvicorn','priyo_bridge.api:app','--host','127.0.0.1','--port','8100','--no-access-log'],stdout=subprocess.DEVNULL)
 try:
  for attempt in range(60):
   try:
@@ -29,6 +29,12 @@ try:
  else: raise RuntimeError('Packaged API did not become ready.')
  with urllib.request.urlopen('http://127.0.0.1:8100/workspace/') as response:
   assert b'Priyo CX' in response.read()
+ for asset in ('widget.html','widget.js'):
+  with urllib.request.urlopen('http://127.0.0.1:8100/workspace/'+asset) as response:
+   assert response.status==200 and response.read()
+   assert response.headers['Cross-Origin-Resource-Policy']=='cross-origin'
+   if asset=='widget.html':
+    assert "frame-ancestors 'self'" in response.headers['Content-Security-Policy']
  with urllib.request.urlopen('http://127.0.0.1:8100/workspace/source.tar.gz') as response:
   with tarfile.open(fileobj=io.BytesIO(response.read()),mode='r:gz') as bundle:
    manifest=json.load(bundle.extractfile('priyo-cx/SOURCE_MANIFEST.json'))

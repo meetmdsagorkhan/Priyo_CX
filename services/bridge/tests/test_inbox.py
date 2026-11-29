@@ -1183,6 +1183,7 @@ def test_customer_forms_are_explicitly_published_and_versioned(desk):
 def test_widget_admin_versions_origins_and_public_search(desk):
     c, headers, _, as_user, _, _ = desk
     assert c.get('/cx/widget/config').json() == {'enabled': False}
+    assert c.get('/workspace/widget.html').headers['Content-Security-Policy'].endswith("frame-ancestors 'self'")
     as_user(7)
     assert c.get('/cx/widget/settings').status_code == 403
     as_user(3)

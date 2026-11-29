@@ -52,7 +52,7 @@ def create_app(config=None, engine=None, session_factory=None):
                 "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
                 f"img-src 'self' data:; connect-src 'self' {socket_origin}; base-uri 'none'; form-action 'self'; object-src 'none'; "
                 f"frame-ancestors 'self' {origins}"
-            )
+            ).rstrip()
         return response
 
     @app.exception_handler(RequestValidationError)
