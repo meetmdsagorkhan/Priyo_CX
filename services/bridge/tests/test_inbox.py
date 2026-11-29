@@ -58,6 +58,7 @@ def desk(system):
                 if state['invalid_write']:return httpx.Response(201,json={'unexpected':'result'})
                 article={**data,'created_by_id':uid,'id':len(articles)+1};articles.append(article);return httpx.Response(201,json=article)
             if path=='/api/v1/tickets/101':state['writes'].append(data);ticket.update(data);return httpx.Response(200,json=ticket)
+            if path=='/api/v1/users/30':state.setdefault('customer_30',{'id':30,'firstname':'Synthetic','lastname':'Customer','email':'customer@example.invalid','phone':'','note':'','vip':False,'active':True}).update(data);return httpx.Response(200,json=state['customer_30'])
         if path=='/api/v1/tickets/search':
             state['searches'].append({**dict(request.url.params),'source_type_ids':request.url.params.get_list('condition[ticket.create_article_type_id][value][]'),'state_ids':request.url.params.get_list('condition[ticket.state_id][value][]')})
             if request.url.params.get('only_total_count')=='true':
@@ -73,7 +74,9 @@ def desk(system):
         if path=='/api/v1/ticket_attachment/101/1/30':
             return httpx.Response(state.get('download_status',200),content=b'hello')
         if path=='/api/v1/users/30':return httpx.Response(200,json={'id':30,'firstname':'Synthetic','lastname':'Customer','email':state.get('customer_email','customer@example.invalid'),'phone':'','active':True})
-        if path=='/api/v1/users/search':return httpx.Response(200,json=[{'id':7,'active':True,'firstname':'Agent'}])
+        if path=='/api/v1/users/search':
+            if request.url.params.get('ids[]')=='30':return httpx.Response(200,json=[state.get('customer_30',{'id':30,'firstname':'Synthetic','lastname':'Customer','email':'customer@example.invalid','phone':'','note':'','vip':False,'active':True})])
+            return httpx.Response(200,json=[{'id':7,'active':True,'firstname':'Agent'}])
         if path=='/api/v1/groups':return httpx.Response(200,json=[{'id':1,'name':'Support','active':True},{'id':2,'name':'Other','active':True}])
         if path=='/api/v1/groups/1':return httpx.Response(200,json={'id':1,'email_address_id':1 if state['email'] else None})
         if path=='/api/v1/email_addresses/1':return httpx.Response(200,json=state.get('email_address',{'id':1,'email':'support@example.invalid','active':True}))
@@ -176,7 +179,7 @@ def test_revision_three_preserves_workspace_records(desk):
     NativeAction.__table__.drop(engine);migrate(engine)
     with sessions() as db:
         assert db.get(WorkspaceRecord,'preserved').data['title']=='Preserve me'
-        assert list(db.scalars(select(SchemaRevision.version)))==[4]
+        assert list(db.scalars(select(SchemaRevision.version)))==[5]
         assert db.get(NativeAction,'unused') is None
 
 
@@ -547,7 +550,7 @@ def test_revision_four_preserves_native_receipts_and_customer_migration(desk):
     CustomerCreation.__table__.drop(engine);migrate(engine);migrate(engine)
     with sessions() as db:
         assert db.get(NativeAction,'preserved-native').article_id==4
-        assert list(db.scalars(select(SchemaRevision.version)))==[4]
+        assert list(db.scalars(select(SchemaRevision.version)))==[5]
         assert db.get(CustomerCreation,'missing') is None
 
 
@@ -1243,3 +1246,297 @@ def test_widget_admin_versions_origins_and_public_search(desk):
     for unsafe in ('/api/v1/users', '//example.invalid/help/en-us/1/2', '/help/en-us/1/2?preview_token=secret',
                    '/help/en-us/1/2%2f..'):
         assert c.get('/cx/widget/article', params={'path': unsafe}).status_code == 404
+
+
+def test_portal_notifications_are_customer_scoped_and_track_read_state(desk):
+    c, h, state, as_user, *_ = desk
+    as_user(9)
+    state['ticket']['customer_id'] = 9
+    state['ticket']['created_at'] = '2026-11-29T10:00:00Z'
+    state['ticket']['updated_at'] = '2026-11-29T10:15:00Z'
+    state['ticket']['last_contact_agent_at'] = '2026-11-29T10:15:00Z'
+
+    feed = c.get('/cx/portal/notifications')
+    assert feed.status_code == 200
+    body = feed.json()
+    assert body['unread_count'] == 1
+    assert body['items'] == [{
+        'ticket_id': 101,
+        'number': state['ticket']['number'],
+        'title': state['ticket']['title'],
+        'state': 'open',
+        'kind': 'reply',
+        'updated_at': '2026-11-29T10:15:00Z',
+        'unread': True,
+    }]
+
+    # Marking own ticket read clears unread without affecting newer future updates.
+    assert c.post('/cx/portal/notifications/read', headers=h, json={'ticket_id': 101, 'seen_updated_at': '2026-11-29T10:15:00Z'}).status_code == 200
+    assert c.get('/cx/portal/notifications').json()['unread_count'] == 0
+
+    # Advancing updated_at produces a new unread alert; mark_all clears it.
+    state['ticket']['updated_at'] = '2026-11-29T10:30:00Z'
+    state['ticket']['state'] = 'closed'
+    refreshed = c.get('/cx/portal/notifications').json()
+    assert refreshed['unread_count'] == 1
+    assert refreshed['items'][0]['kind'] == 'resolved'
+
+    assert c.post('/cx/portal/notifications/read', headers=h, json={'mark_all': True, 'seen_updated_at': '2026-11-29T10:30:00Z'}).status_code == 200
+    assert c.get('/cx/portal/notifications').json()['unread_count'] == 0
+
+    # Foreign ticket cannot be marked read, and staff cannot access customer notifications.
+    state['ticket']['customer_id'] = 30
+    assert c.post('/cx/portal/notifications/read', headers=h, json={'ticket_id': 101}).status_code == 404
+    as_user(7)
+    assert c.get('/cx/portal/notifications').status_code == 403
+
+
+def test_portal_notification_preferences_filter_and_persist(desk):
+    c, h, state, as_user, *_ = desk
+    as_user(9)
+    state['ticket']['customer_id'] = 9
+    state['ticket']['created_at'] = '2026-11-29T10:00:00Z'
+    state['ticket']['updated_at'] = '2026-11-29T10:15:00Z'
+    state['ticket']['last_contact_agent_at'] = '2026-11-29T10:15:00Z'
+
+    assert c.get('/cx/portal/notifications/preferences').json() == {
+        'notify_on_reply': True,
+        'notify_on_status': True,
+        'digest_mode': 'immediate',
+    }
+    assert c.put('/cx/portal/notifications/preferences', headers=h, json={
+        'notify_on_reply': False,
+        'notify_on_status': True,
+        'digest_mode': 'daily_summary',
+    }).status_code == 200
+
+    # Reply notification is filtered when notify_on_reply is false.
+    assert c.get('/cx/portal/notifications').json()['items'] == []
+
+    # Status notification still appears when ticket resolves.
+    state['ticket']['state'] = 'closed'
+    res = c.get('/cx/portal/notifications').json()
+    assert res['unread_count'] == 1
+    assert res['items'][0]['kind'] == 'resolved'
+    assert res['preferences']['digest_mode'] == 'daily_summary'
+
+    # Invalid inputs fail validation.
+    assert c.put('/cx/portal/notifications/preferences', headers=h, json={'notify_on_reply': True, 'notify_on_status': True, 'digest_mode': 'sms'}).status_code == 422
+    assert c.post('/cx/portal/notifications/read', headers=h, json={'mark_all': True, 'seen_updated_at': '2026-11-29T10:00:00'}).status_code == 422
+
+
+def test_portal_csat_and_group_scoped_reporting(desk):
+    c, h, state, as_user, *_ = desk
+    as_user(9)
+    state['ticket']['customer_id'] = 9
+    state['ticket']['group_id'] = 1
+    state['ticket']['state'] = 'open'
+
+    # Open ticket is not eligible for CSAT yet.
+    assert c.get('/cx/portal/tickets/101/csat').json()['eligible'] is False
+    assert c.post('/cx/portal/tickets/101/csat', headers=h, json={'rating': 5, 'comment': 'Too early'}).status_code == 422
+
+    # Closed own ticket accepts one rating; duplicate submission returns 409.
+    state['ticket']['state'] = 'closed'
+    assert c.get('/cx/portal/tickets/101/csat').json()['eligible'] is True
+    created = c.post('/cx/portal/tickets/101/csat', headers=h, json={'rating': 5, 'comment': 'Fast resolution!'})
+    assert created.status_code == 201
+    assert created.json()['rating'] == 5
+    assert c.post('/cx/portal/tickets/101/csat', headers=h, json={'rating': 1, 'comment': 'Duplicate'}).status_code == 409
+
+    # Foreign customer cannot read or rate; customer cannot read staff CSAT report.
+    state['ticket']['customer_id'] = 30
+    assert c.get('/cx/portal/tickets/101/csat').status_code == 404
+    assert c.get('/cx/desk/reports/csat').status_code == 403
+
+    # Staff agent with group 1 access sees the CSAT aggregate; agent without group 1 access does not.
+    as_user(7)
+    report = c.get('/cx/desk/reports/csat')
+    assert report.status_code == 200
+    assert report.json()['total_responses'] == 1
+    assert report.json()['average_rating'] == 5.0
+    assert report.json()['satisfied_percent'] == 100.0
+    assert report.json()['recent'][0]['comment'] == 'Fast resolution!'
+
+    state['session_user'] = {'id': 7, 'active': True, 'firstname': 'Test', 'role_ids': [2], 'group_ids': {'2': ['full']}}
+    assert c.get('/cx/desk/reports/csat').json()['total_responses'] == 0
+
+
+def test_portal_milestones_and_public_incidents(desk):
+    from priyo_bridge.db import WorkspaceRecord
+    from priyo_bridge.domain import Incident
+    c, h, state, as_user, sessions, _ = desk
+    as_user(3)
+    # Incident with customer_visible=True requires a public_note.
+    bad = c.post('/cx/records/incidents', headers=h, json={
+        'group_id': 1,
+        'data': {'title': 'Gateway latency', 'summary': 'Internal stack trace', 'severity': 'major', 'status': 'investigating', 'coordinator_id': 3, 'customer_visible': True, 'public_note': ''},
+    })
+    assert bad.status_code == 422
+
+    internal_data = Incident.model_validate({'title': 'Internal DB alert', 'summary': 'Private infra note', 'severity': 'minor', 'status': 'investigating', 'coordinator_id': 3, 'customer_visible': False, 'public_note': ''}).model_dump(mode='json')
+    public_data = Incident.model_validate({'title': 'Payment delay', 'summary': 'Internal root cause', 'severity': 'major', 'status': 'identified', 'coordinator_id': 3, 'customer_visible': True, 'public_note': 'Card confirmations may take up to 15 minutes.'}).model_dump(mode='json')
+    with sessions.begin() as db:
+        db.add(WorkspaceRecord(id='inc-internal', kind='incidents', group_id=1, author_id=3, data=internal_data))
+        db.add(WorkspaceRecord(id='inc-public', kind='incidents', group_id=1, author_id=3, data=public_data))
+
+    as_user(9)
+    state['ticket']['customer_id'] = 9
+    state['ticket']['state'] = 'pending reminder'
+    detail = c.get('/cx/portal/tickets/101')
+    assert detail.status_code == 200
+    milestones = detail.json()['milestones']
+    assert milestones['current'] == 'Awaiting Information'
+    assert [s['key'] for s in milestones['stages']] == ['received', 'under_review', 'awaiting_info', 'in_progress', 'resolved']
+
+    advisories = c.get('/cx/portal/incidents')
+    assert advisories.status_code == 200
+    items = advisories.json()['items']
+    assert len(items) == 1
+    assert items[0]['title'] == 'Payment delay'
+    assert items[0]['public_note'] == 'Card confirmations may take up to 15 minutes.'
+    assert 'summary' not in items[0] and 'coordinator_id' not in items[0] and 'Internal root cause' not in advisories.text
+    assert 'Internal DB alert' not in advisories.text
+
+
+def test_desk_case_links_and_parent_child_cycle_guard(desk):
+    c, h, state, as_user, *_ = desk
+    as_user(3)
+    state['created'] = [{'title': 'Child case', 'group_id': 1}]
+    # Self-link is rejected.
+    assert c.post('/cx/desk/tickets/101/links', headers=h, json={'target_ticket_id': 101, 'relation': 'related'}).status_code == 422
+
+    # Link 101 as parent of 201 (which is open).
+    created = c.post('/cx/desk/tickets/101/links', headers=h, json={'target_ticket_id': 201, 'relation': 'parent'})
+    assert created.status_code == 201
+    link_id = created.json()['id']
+
+    parent_view = c.get('/cx/desk/tickets/101/links')
+    assert parent_view.status_code == 200
+    assert parent_view.json()['has_open_children'] is True
+    assert parent_view.json()['items'][0]['relation'] == 'child'
+
+    child_view = c.get('/cx/desk/tickets/201/links')
+    assert child_view.status_code == 200
+    assert child_view.json()['has_open_children'] is False
+    assert child_view.json()['items'][0]['relation'] == 'parent'
+
+    # Cycle guard rejects making 201 parent of 101.
+    assert c.post('/cx/desk/tickets/201/links', headers=h, json={'target_ticket_id': 101, 'relation': 'parent'}).status_code == 422
+
+    # Read-only agent (8) and customer (9) cannot mutate links.
+    as_user(8)
+    assert c.post('/cx/desk/tickets/101/links', headers=h, json={'target_ticket_id': 201, 'relation': 'related'}).status_code == 403
+    assert c.post(f'/cx/desk/tickets/101/links/{link_id}/delete', headers=h, json={}).status_code == 403
+    as_user(9)
+    assert c.get('/cx/desk/tickets/101/links').status_code == 403
+
+    as_user(3)
+    assert c.post(f'/cx/desk/tickets/101/links/{link_id}/delete', headers=h, json={}).status_code == 200
+    assert c.get('/cx/desk/tickets/101/links').json()['items'] == []
+
+
+def test_desk_bulk_update_respects_eligibility_and_reports_partial_failures(desk):
+    c, h, state, as_user, *_ = desk
+    as_user(3)
+    state['created'] = [{'title': 'Second case', 'group_id': 1}]
+
+    # Empty field selection fails validation.
+    assert c.post('/cx/desk/tickets/bulk', headers=h, json={'ticket_ids': [101]}).status_code == 422
+
+    # Valid bulk priority/state update on accessible ticket 101 and missing ticket 999 reports partial results.
+    res = c.post('/cx/desk/tickets/bulk', headers=h, json={'ticket_ids': [101, 999], 'priority_id': 3, 'state_id': 4})
+    assert res.status_code == 200
+    body = res.json()
+    assert body['updated'] == [101]
+    assert len(body['failed']) == 1 and body['failed'][0]['ticket_id'] == 999
+
+    # Read-only agent (8) cannot bulk update.
+    as_user(8)
+    denied = c.post('/cx/desk/tickets/bulk', headers=h, json={'ticket_ids': [101], 'priority_id': 2})
+    assert denied.status_code == 200
+    assert denied.json()['updated'] == [] and len(denied.json()['failed']) == 1
+
+    # Customer (9) is rejected at route level.
+    as_user(9)
+    assert c.post('/cx/desk/tickets/bulk', headers=h, json={'ticket_ids': [101], 'priority_id': 2}).status_code == 403
+
+
+def test_desk_customer_profile_read_and_update(desk):
+    c, h, state, as_user, *_ = desk
+    as_user(3)
+    profile = c.get('/cx/desk/customers/30')
+    assert profile.status_code == 200
+    assert profile.json()['id'] == 30
+
+    updated = c.put('/cx/desk/customers/30', headers=h, json={
+        'firstname': 'Amina',
+        'lastname': 'Begum',
+        'phone': '+8801700000000',
+        'note': 'VIP escalation contact',
+        'vip': True,
+    })
+    assert updated.status_code == 200
+    assert updated.json()['name'] == 'Amina Begum'
+    assert updated.json()['note'] == 'VIP escalation contact'
+    assert updated.json()['vip'] is True
+
+    # Read-only agent (8) cannot update customer profile; customer (9) cannot access.
+    as_user(8)
+    assert c.put('/cx/desk/customers/30', headers=h, json={'firstname': 'Amina'}).status_code == 403
+    as_user(9)
+    assert c.get('/cx/desk/customers/30').status_code == 403
+
+
+def test_desk_channel_reports_returns_all_eight_sources(desk):
+    c, h, state, as_user, *_ = desk
+    as_user(3)
+    res = c.get('/cx/desk/reports/channels')
+    assert res.status_code == 200
+    channels = res.json()['channels']
+    assert set(channels) == {'email', 'whatsapp', 'facebook', 'telegram', 'sms', 'phone', 'web', 'x'}
+    as_user(9)
+    assert c.get('/cx/desk/reports/channels').status_code == 403
+
+
+def test_desk_macros_crud_and_apply(desk):
+    c, h, state, as_user, *_ = desk
+    as_user(3)
+    # Empty macro is rejected.
+    assert c.post('/cx/desk/macros', headers=h, json={'group_id': 1, 'title': 'Empty macro'}).status_code == 422
+
+    created = c.post('/cx/desk/macros', headers=h, json={
+        'group_id': 1,
+        'title': 'Close with internal note',
+        'state_id': 4,
+        'priority_id': 3,
+        'note_body': 'Resolved via macro',
+    })
+    assert created.status_code == 201
+    macro_id = created.json()['id']
+
+    # Ordinary agent (7) cannot create or delete macros, but can list and apply to writable ticket 101.
+    as_user(7)
+    assert c.post('/cx/desk/macros', headers=h, json={'group_id': 1, 'title': 'Denied', 'state_id': 4}).status_code == 403
+    assert c.post(f'/cx/desk/macros/{macro_id}/delete', headers=h, json={}).status_code == 403
+    assert len(c.get('/cx/desk/macros?group_id=1').json()['items']) == 1
+
+    applied = c.post(f'/cx/desk/tickets/101/macros/{macro_id}', headers=h, json={})
+    assert applied.status_code == 200
+    assert applied.json() == {'ticket_id': 101, 'applied': 'Close with internal note', 'updated_ticket': True, 'added_note': True}
+    assert state['writes'][-1] == {'state_id': 4, 'priority_id': 3}
+    assert state['posts'][-1]['internal'] is True and state['posts'][-1]['body'] == 'Resolved via macro'
+
+    # Read-only agent (8) cannot apply; customer (9) cannot list.
+    as_user(8)
+    assert c.post(f'/cx/desk/tickets/101/macros/{macro_id}', headers=h, json={}).status_code == 403
+    as_user(9)
+    assert c.get('/cx/desk/macros').status_code == 403
+
+    as_user(3)
+    assert c.post(f'/cx/desk/macros/{macro_id}/delete', headers=h, json={}).status_code == 200
+    assert c.get('/cx/desk/macros?group_id=1').json()['items'] == []
+
+
+
+

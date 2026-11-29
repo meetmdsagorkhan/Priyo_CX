@@ -110,6 +110,53 @@ def create_customer(payload: NewCustomer, request: Request, user=Depends(identit
         return {'customer': summary(row), 'duplicate': False}
 
 
+class UpdateCustomer(StrictModel):
+    firstname: str = Field(min_length=1, max_length=80)
+    lastname: str = Field(default='', max_length=80)
+    phone: str = Field(default='', max_length=100)
+    note: str = Field(default='', max_length=4000)
+    vip: bool | None = None
+
+    @field_validator('firstname', 'lastname', 'phone', 'note')
+    @classmethod
+    def no_control_characters(cls, value):
+        if any(ord(c) < 32 and c not in ('\n', '\t') or ord(c) == 127 for c in value):
+            raise ValueError('Remove control characters from customer details.')
+        return value
+
+
+def _customer_profile(row):
+    return {
+        'id': row['id'],
+        'firstname': row.get('firstname') or '',
+        'lastname': row.get('lastname') or '',
+        'name': person_name(row),
+        'email': row.get('email'),
+        'phone': row.get('phone') or '',
+        'note': row.get('note') or '',
+        'vip': bool(row.get('vip')),
+        'organization': row.get('organization'),
+        'active': bool(row.get('active', True)),
+        'updated_at': row.get('updated_at'),
+    }
+
+
+def _verified_customer(user, customer_id: int):
+    rows = result(user.client.get('/api/v1/users/search', params={
+        'ids[]': customer_id,
+        'permissions[]': 'ticket.customer',
+        'per_page': 1,
+        'page': 1,
+        'expand': 'true',
+    }))
+    if not isinstance(rows, list):
+        raise HTTPException(503, 'Could not read customer record.')
+    row = next((item for item in rows if isinstance(item, dict) and item.get('id') == customer_id), None)
+    if row is None:
+        raise HTTPException(404, 'Customer not found.')
+    return row
+
+
 @router.get('/customer-requests/{request_id}')
 def customer_request(request_id: UUID, request: Request, user=Depends(identity)):
     creation_access(user)
@@ -121,3 +168,17 @@ def customer_request(request_id: UUID, request: Request, user=Depends(identity))
         if receipt.status == 'posted':
             customer = summary(result(user.client.get('/api/v1/users/' + str(receipt.customer_id))))
         return {'status': receipt.status, 'customer': customer}
+
+
+@router.get('/customers/{id}')
+def customer_detail(id: int, user=Depends(identity)):
+    return _customer_profile(_verified_customer(user, id))
+
+
+@router.put('/customers/{id}', dependencies=[Depends(mutation)])
+def update_customer(id: int, payload: UpdateCustomer, user=Depends(identity)):
+    creation_access(user)
+    _verified_customer(user, id)
+    data = payload.model_dump(exclude_none=True)
+    row = result(user.client.put(f'/api/v1/users/{id}', params={'expand': 'true'}, json=data))
+    return _customer_profile(row)

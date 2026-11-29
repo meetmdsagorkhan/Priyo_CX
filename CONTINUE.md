@@ -1,6 +1,6 @@
 # Resume Priyo CX from this checkpoint
 
-Checkpoint date: 28 November 2026, Asia/Dhaka. Development version: **0.3.0**. Database schema: **4**. This is work in progress, not a completed catalogue or production release.
+Checkpoint date: 29 November 2026, Asia/Dhaka. Development version: **0.3.0**. Database schema: **5**. This is work in progress, not a completed catalogue or production release.
 
 Conversation decisions and a fresh-chat resume prompt are saved in [docs/CONVERSATION_CHECKPOINT.md](docs/CONVERSATION_CHECKPOINT.md).
 
@@ -315,3 +315,19 @@ The packaged asset regression failed before the fix, then passed on image51dd029
 205 local passed/9 skipped;197 pinned PostgreSQL passed on the synced baseline;17 frontend passed/build passed. The CSP-only runtime change does not alter database behavior or frontend source. The final documentation/source-package image and smoke result are recorded in the checkpoint commit message. Initial bdfadd7d97 native failure was diagnosed and resolved; its cleanup was confirmed. Stashed superseded intake source remains at1654c750c53c7d9094d696acd355ac2b8df3633a; do not overwrite the newer implementation with it.
 
 The user liked the compact floating design but asked for more futuristic refinement. The current proposed mock adds stronger typography, an overlapping help search, a compact navigation dock, a resumable sample request and draft retention between tabs; the earlier direction is retained as earlier.html. Both are design studies, not native-capability proof. The user requested pushing the refined design further. Do not integrate either earlier sketch yet; prepare structurally different widget concepts for review before production widget UI changes. Agent workspace and global design-system files remain unchanged.
+
+### 29 November — customer notifications, CSAT, milestones, public advisories, and linked cases
+
+Continued building without changing the approved design (`DESIGN.md`, `design-system.css`, and `design-tokens.css` unchanged):
+
+- **Schema revision 5** (`db.py`, `migrate.py`): added `CustomerTicketRead`, `CustomerNotificationPref`, and `CustomerSatisfaction` tables with explicit non-destructive migration from revisions 1–4.
+- **Customer case notifications** (`portal_notifications.py`, `CustomerPortal.tsx`): customer-scoped `/cx/portal/notifications`, `/cx/portal/notifications/read` (per-ticket monotonic cursor + mark-all), and `/cx/portal/notifications/preferences` (`notify_on_reply`, `notify_on_status`, `digest_mode`). Viewing a ticket automatically marks it read; staff routes remain denied.
+- **Customer satisfaction (CSAT) & reporting** (`portal_csat.py`, `CustomerPortal.tsx`, `Reports.tsx`): single-submission `1–5` rating + optional comment on resolved (`closed`) own requests (`/cx/portal/tickets/{id}/csat`), duplicate-survey `409` protection, and group-scoped CSAT aggregation (`/cx/desk/reports/csat`).
+- **Case milestones & public service advisories** (`portal.py`, `domain.py`, `Editor.tsx`, `CustomerPortal.tsx`): deterministic 5-stage progress milestones on `/cx/portal/tickets/{id}`, and opt-in `customer_visible` + `public_note` on incidents exposed via `/cx/portal/incidents` without leaking internal summaries or staff links.
+- **Linked cases & parent-child dependencies** (`case_links.py`, `TicketDesk.tsx`, `CaseLinks.tsx`): `/cx/desk/tickets/{id}/links` supporting `parent`, `child`, `related`, and `duplicate` links with deterministic deduplication, cycle prevention, `has_open_children` flag, and live native ticket/group permission checks.
+- **Bulk ticket actions** (`bulk_actions.py`, `TicketDesk.tsx`): `/cx/desk/tickets/bulk` and table-mode multi-select bar for bulk status, priority, and owner updates with per-ticket native eligibility checks.
+- **Customer 360° profile editing & handling notes** (`customers.py`, `Customers.tsx`): `/cx/desk/customers/{id}` (`GET`/`PUT`) for updating customer details, VIP status, and internal staff-only handling notes.
+- **Channel breakdown & CSV export** (`inbox.py`, `Reports.tsx`): `/cx/desk/reports/channels` for open workload by source channel and formula-safe CSV export of queue, channel, and CSAT reports.
+- **Quick ticket macros** (`macros.py`, `QuickMacros.tsx`, `TicketDesk.tsx`): department-scoped `/cx/desk/macros` and `/cx/desk/tickets/{id}/macros/{macro_id}` for supervisor-defined one-click status/priority updates and internal notes.
+
+Validation: **214 local passed / 9 skipped**, **206 pinned PostgreSQL 15 passed**, **17 frontend tests passed**, production build + 36 color-token check passed, packaged smoke on `78644134ef22` passed; disposable Zammad 7.3.0 `--with-chat` passed through CSAT/notifications/milestones/advisories prior to the bulk/Customer360/macros additions. Remaining catalogue modules (automation/SLA rules, AI copilot/retrieval, workforce capacity/coaching, in-app knowledge authoring, and live provider qualification) remain open.

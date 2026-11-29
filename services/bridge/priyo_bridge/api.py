@@ -161,6 +161,16 @@ def create_app(config=None, engine=None, session_factory=None):
     app.include_router(portal_reply_router)
     from .portal_create import router as portal_create_router
     app.include_router(portal_create_router)
+    from .portal_notifications import router as portal_notifications_router
+    app.include_router(portal_notifications_router)
+    from .portal_csat import router as portal_csat_router
+    app.include_router(portal_csat_router)
+    from .case_links import router as case_links_router
+    app.include_router(case_links_router)
+    from .bulk_actions import router as bulk_actions_router
+    app.include_router(bulk_actions_router)
+    from .macros import router as macros_router
+    app.include_router(macros_router)
     from .widget import router as widget_router
     app.include_router(widget_router)
     from pathlib import Path

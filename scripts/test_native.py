@@ -368,6 +368,8 @@ puts 'PRIYO_KB_FIXTURE=' + {ids: ids, answer_ids: answer_ids, category_id: categ
                     portal_case=workspace.get('/cx/portal/tickets/'+str(ticket['id']))
                     assert portal_case.status_code==200,f'Native personal portal history failed: {portal_case.status_code} {portal_case.text}'
                     assert isinstance(portal_case.json()['ticket']['state'],str) and portal_case.json()['attachment_uploads'] is True,'Native expanded portal status/file capability failed.'
+                    assert portal_case.json()['milestones']['current'] and len(portal_case.json()['milestones']['stages'])==5,'Native portal milestones failed.'
+                    assert workspace.get('/cx/portal/incidents').status_code==200,'Native portal incidents endpoint failed.'
                     public_messages=portal_case.json()['messages']
                     assert portal_private['id'] not in [row['id'] for row in public_messages] and 'Private portal exclusion fixture' not in portal_case.text
                     public_message=next(row for row in public_messages if row['id']==portal_public['id'])
@@ -439,7 +441,23 @@ puts 'PRIYO_KB_FIXTURE=' + {ids: ids, answer_ids: answer_ids, category_id: categ
                     refreshed=workspace.get('/cx/portal/tickets/'+str(ticket['id'])).json()['messages']
                     assert any(row['id']==response.json()['article_id'] and row['body']=='Agent public portal response — নমুনা' and row['sender']=='Agent' and row['type']=='web' for row in refreshed)
                     assert sum(row['id']==reply.json()['article_id'] for row in refreshed)==1
-                    print('PASS: native customer public web reply/file/duplicate/receipt and ordinary-agent public web response; recorded, not email delivery.',flush=True)
+                    notif_feed=workspace.get('/cx/portal/notifications')
+                    assert notif_feed.status_code==200,f'Native customer notifications failed: {notif_feed.status_code} {notif_feed.text}'
+                    notif_item=next((row for row in notif_feed.json()['items'] if row['ticket_id']==ticket['id']),None)
+                    assert notif_item and notif_item['kind']=='reply' and notif_item['unread'] is True,f'Expected unread reply notification: {notif_feed.json()}'
+                    assert workspace.post('/cx/portal/notifications/read',headers=headers,json={'ticket_id':ticket['id']}).status_code==200
+                    after_read=workspace.get('/cx/portal/notifications').json()
+                    assert next(row for row in after_read['items'] if row['ticket_id']==ticket['id'])['unread'] is False
+                    assert workspace.put('/cx/portal/notifications/preferences',headers=headers,json={'notify_on_reply':False,'notify_on_status':True,'digest_mode':'portal_only'}).status_code==200
+                    assert all(row['ticket_id']!=ticket['id'] for row in workspace.get('/cx/portal/notifications').json()['items'])
+                    assert workspace.put('/cx/portal/notifications/preferences',headers=headers,json={'notify_on_reply':True,'notify_on_status':True,'digest_mode':'immediate'}).status_code==200
+                    # Close the customer's ticket temporarily to qualify native CSAT submission and staff report.
+                    assert workspace.get('/cx/portal/tickets/'+str(ticket['id'])+'/csat').json()['eligible'] is False
+                    native.request('PUT','/api/v1/tickets/'+str(ticket['id']),{'state':'closed'})
+                    assert workspace.post('/cx/portal/tickets/'+str(ticket['id'])+'/csat',headers=headers,json={'rating':5,'comment':'Helpful native support — ধন্যবাদ'}).status_code==201
+                    assert workspace.post('/cx/portal/tickets/'+str(ticket['id'])+'/csat',headers=headers,json={'rating':2,'comment':'Duplicate'}).status_code==409
+                    native.request('PUT','/api/v1/tickets/'+str(ticket['id']),{'state':'open'})
+                    print('PASS: native customer public web reply/file/duplicate/receipt, case notifications/read-state/preferences, CSAT and ordinary-agent public web response; recorded, not email delivery.',flush=True)
                     native.request('PUT','/api/v1/tickets/'+str(ticket['id']),{'customer_id':intake_customer['id']})
                     assert workspace.get('/cx/portal/tickets/'+str(ticket['id'])).status_code==404 and workspace.get(public_url).status_code==404,'Portal retained access after ownership change.'
                     assert workspace.get(reply_path+'/'+reply_data['request_id']).status_code==404,'Portal retained a reply receipt after ownership change.'

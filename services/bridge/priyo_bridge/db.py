@@ -105,3 +105,34 @@ class CustomerCreation(Base):
     status: Mapped[str] = mapped_column(String(20), default='pending')
     customer_id: Mapped[int | None]
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class CustomerTicketRead(Base):
+    """Tracks the latest native ticket updated_at a customer viewed in the portal."""
+    __tablename__ = 'customer_ticket_reads'
+    customer_id: Mapped[int] = mapped_column(primary_key=True)
+    ticket_id: Mapped[int] = mapped_column(primary_key=True)
+    seen_updated_at: Mapped[str] = mapped_column(String(40))
+    seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class CustomerNotificationPref(Base):
+    """Customer portal notification preferences and bulk read cursor."""
+    __tablename__ = 'customer_notification_prefs'
+    customer_id: Mapped[int] = mapped_column(primary_key=True)
+    notify_on_reply: Mapped[bool] = mapped_column(default=True)
+    notify_on_status: Mapped[bool] = mapped_column(default=True)
+    digest_mode: Mapped[str] = mapped_column(String(20), default='immediate')
+    all_read_before: Mapped[str | None] = mapped_column(String(40))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class CustomerSatisfaction(Base):
+    """Single customer satisfaction rating per resolved native ticket."""
+    __tablename__ = 'customer_satisfaction'
+    ticket_id: Mapped[int] = mapped_column(primary_key=True)
+    customer_id: Mapped[int] = mapped_column(index=True)
+    group_id: Mapped[int] = mapped_column(index=True)
+    rating: Mapped[int]
+    comment: Mapped[str] = mapped_column(String(1000), default='')
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
