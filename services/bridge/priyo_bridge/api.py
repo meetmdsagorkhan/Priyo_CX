@@ -197,6 +197,12 @@ def create_app(config=None, engine=None, session_factory=None):
     app.include_router(staff_notifications_router)
     from .knowledge_author import router as knowledge_author_router
     app.include_router(knowledge_author_router)
+    from .time_tracking import router as time_tracking_router
+    app.include_router(time_tracking_router)
+    from .coaching import router as coaching_router
+    app.include_router(coaching_router)
+    from .channel_adapter import router as channel_adapter_router
+    app.include_router(channel_adapter_router)
     from .widget import router as widget_router
     app.include_router(widget_router)
     from pathlib import Path
