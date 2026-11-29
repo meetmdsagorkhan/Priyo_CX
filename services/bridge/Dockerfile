@@ -16,7 +16,7 @@ FROM python:3.13-slim@sha256:7249d5587b78209a006dc4a3b5340678f84ea729239193aa559
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 WORKDIR /app
 COPY services/bridge/requirements.txt services/bridge/requirements.lock ./
-RUN pip install --no-cache-dir -r requirements.txt && useradd --uid 10001 --create-home priyo
+RUN pip install --no-cache-dir -c requirements.lock -r requirements.txt && useradd --uid 10001 --create-home priyo
 COPY services/bridge/priyo_bridge ./priyo_bridge
 COPY services/bridge/LICENSE ./LICENSE
 COPY --from=workspace-build /workspace/apps/workspace/dist ./priyo_bridge/static
