@@ -183,6 +183,14 @@ def create_app(config=None, engine=None, session_factory=None):
     app.include_router(copilot_router)
     from .custom_objects import router as custom_objects_router
     app.include_router(custom_objects_router)
+    from .capacity import router as capacity_router
+    app.include_router(capacity_router)
+    from .campaigns import router as campaigns_router
+    app.include_router(campaigns_router)
+    from .migrations import router as migrations_router
+    app.include_router(migrations_router)
+    from .ai_eval import router as ai_eval_router
+    app.include_router(ai_eval_router)
     from .widget import router as widget_router
     app.include_router(widget_router)
     from pathlib import Path
