@@ -191,6 +191,12 @@ def create_app(config=None, engine=None, session_factory=None):
     app.include_router(migrations_router)
     from .ai_eval import router as ai_eval_router
     app.include_router(ai_eval_router)
+    from .privacy import router as privacy_router
+    app.include_router(privacy_router)
+    from .staff_notifications import router as staff_notifications_router
+    app.include_router(staff_notifications_router)
+    from .knowledge_author import router as knowledge_author_router
+    app.include_router(knowledge_author_router)
     from .widget import router as widget_router
     app.include_router(widget_router)
     from pathlib import Path
