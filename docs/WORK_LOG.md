@@ -271,3 +271,5 @@ Added policy-aware registration and password reset links, with synthetic preview
 ### 29 November — customer issue types and forms
 
 Reused supervisor-managed forms and existing server-side conditional validation. Customer visibility requires explicit publication for an eligible department, and answers are stored in the native ticket's first web message. Verified cross-department and stale/archived-form rejection, missing and hidden answers, and duplicate receipt recovery after archival. Local targeted bridge checks passed (9 passed, 1 PostgreSQL-only skip), all 17 frontend tests and the production frontend build passed, and Chromium accepted a conditional form at 375px after draft reload. Structured response reporting remains a separate workflow.
+
+The first native account run completed signup, mail delivery, verification, one-use password reset and customer access. Its final assertion read disabled settings immediately after a separate Rails process changed them. The test now waits for the native settings cache to expire before checking the portal options.

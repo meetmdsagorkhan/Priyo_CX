@@ -84,5 +84,13 @@ end
 
     workspace.cookies.clear()
     rails("Setting.set('user_create_account', false); Setting.set('user_lost_password', false)")
-    assert workspace.get('/cx/portal/account-options').json() == {'registration': False, 'password_reset': False}
+    # A separate native web process may hold the previous settings for 15 seconds.
+    disabled = {'registration': False, 'password_reset': False}
+    for _ in range(45):
+        options = workspace.get('/cx/portal/account-options').json()
+        if options == disabled:
+            break
+        time.sleep(0.5)
+    else:
+        raise AssertionError(f'Account options did not reflect disabled native settings: {options}')
     print('PASS: customer registration, local verification/reset email, one-use reset, customer access and disabled account options.', flush=True)
