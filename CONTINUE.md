@@ -285,3 +285,7 @@ Zoho Desk guides the Priyo CX workflows and interface. Zammad remains the underl
 ### 29 November — public Help Center entry
 
 Customer request intake passed [the full verification workflow](https://github.com/meetmdsagorkhan/Priyo_CX/actions/runs/46237552103), including PostgreSQL and the disposable native workflow. The customer portal now links to the published Help Center from sign-in and the customer rail when the guest route responds. Customers can keep their current request open while browsing help. The built-in publication rules govern the help pages. Next, qualify customer registration and account recovery, then continue forms and notifications.
+
+### 29 November — customer account entry
+
+The Help Center checkpoint passed [full CI](https://github.com/meetmdsagorkhan/Priyo_CX/actions/runs/46242680790). Customer sign-in now links to native registration and password reset when the native security settings allow them. The local synthetic preview stays in sample mode. Verification covers anonymous option discovery and the disposable account flow through a local SMTP mailbox. Next self-service work includes issue forms and customer notifications. Production email and channel acceptance still need staging configuration and provider access.

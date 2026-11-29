@@ -26,6 +26,7 @@ from priyo_bridge.settings import Settings
 from priyo_bridge.db import connect
 from priyo_bridge.migrate import migrate
 from bootstrap_zammad import configure
+from native_account_probe import MAILPIT_IMAGE, qualify_accounts
 
 
 def free_port():
@@ -41,7 +42,7 @@ def main():
     project = 'priyo-native-test-'+secrets.token_hex(5)
     with tempfile.TemporaryDirectory(prefix=project+'-') as directory:
         folder=Path(directory);folder.chmod(0o700)
-        port,bridge_port=free_port(),free_port()
+        port,bridge_port,mail_port=free_port(),free_port(),free_port()
         password=secrets.token_urlsafe(24)+'aA1!';secret=secrets.token_hex(32);operator=secrets.token_hex(32)
         locked=json.loads((ROOT/'deploy/images.lock.json').read_text())['images']
         upstream=json.loads(subprocess.check_output(['docker','compose','-f',str(ROOT/'deploy/upstream/compose.yml'),'config','--format','json'],stderr=subprocess.DEVNULL))
@@ -52,6 +53,7 @@ def main():
             'db':{'image':locked['postgresql']['locked'],'environment':{'POSTGRES_USER':'postgres','POSTGRES_PASSWORD':password,'ZAMMAD_DB':'zammad_test','ZAMMAD_DB_USER':'zammad','ZAMMAD_DB_PASS':password},'volumes':['db:/var/lib/postgresql/data',str(folder/'init.sh')+':/docker-entrypoint-initdb.d/10-init.sh:ro'],'mem_limit':'256m'},
             'redis':{'image':locked['redis']['locked'],'mem_limit':'96m'},
             'cache':{'image':locked['memcached']['locked'],'command':['memcached','-m','32'],'mem_limit':'64m'},
+            'mail':{'image':MAILPIT_IMAGE,'ports':[f'127.0.0.1:{mail_port}:8025'],'environment':{'MP_MAX_MESSAGES':'30'},'mem_limit':'64m'},
             'init':{**app,'command':['zammad-init'],'user':'0:0'},
             'rails':{**app,'command':['zammad-railsserver']},
             'nginx':{**app,'environment':{**env,'ZAMMAD_RAILSSERVER_HOST':'rails'},'command':['zammad-nginx'],'ports':[f'127.0.0.1:{port}:8080'],'mem_limit':'96m'},
@@ -66,7 +68,7 @@ def main():
             return subprocess.run([*command,*args],check=True,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True).stdout
         try:
             print('Starting isolated native dependencies…',flush=True)
-            run('up','-d','db','redis','cache','priyo-bridge');run('run','--rm','init');run('up','-d','rails','nginx', *(['websocket'] if args.with_chat else []))
+            run('up','-d','db','redis','cache','priyo-bridge','mail');run('run','--rm','init');run('up','-d','rails','nginx', *(['websocket'] if args.with_chat else []))
             print('Native database initialized; checking real sessions…',flush=True)
             base=f'http://127.0.0.1:{port}'
             c=httpx.Client(base_url=base,timeout=45,trust_env=False,headers={'X-Browser-Fingerprint':'priyo-disposable-qualification'})
@@ -412,6 +414,8 @@ puts 'PRIYO_KB_FIXTURE=' + {ids: ids, answer_ids: answer_ids, category_id: categ
                     assert workspace.get(reply_path+'/'+reply_data['request_id']).status_code==404,'Portal retained a reply receipt after ownership change.'
                     native.request('PUT','/api/v1/tickets/'+str(ticket['id']),{'customer_id':customer['id']})
                     print('PASS: native customer own history/search/public-file bytes, private exclusion, shared-organization boundary and ownership revocation; staff APIs remain denied.',flush=True)
+
+                qualify_accounts(base, f'http://127.0.0.1:{mail_port}', run, workspace, password)
 
             if args.with_chat:
                 from native_chat_probe import qualify_chat

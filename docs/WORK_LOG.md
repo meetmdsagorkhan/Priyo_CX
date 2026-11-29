@@ -263,3 +263,7 @@ The targeted portal tests passed (4 passed, with the PostgreSQL-only test skippe
 ### 29 November — Help Center from the customer portal
 
 Added a guest Help Center availability check and customer links for signed-out and signed-in visitors. The signed-in link opens separately to preserve draft work. Local preview uses sample articles. The disposable native test checks that guests can open the published procedure and receive unavailable responses for direct internal and draft article URLs.
+
+### 29 November — customer account entry and recovery
+
+Added policy-aware registration and password reset links, with synthetic preview unchanged. Browser checks passed for enabled, disabled and sample options at 375px. Five targeted bridge tests and all 17 frontend tests passed, and the production frontend build succeeded. Added disposable checks for signup, verification, password reset, one-use tokens and customer-only access using a pinned mailbox container. Local Docker was unavailable, so full native qualification runs in GitHub Actions.

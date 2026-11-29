@@ -61,3 +61,7 @@ The portal has a new-request form, per-account tab drafts and a saved-result che
 ### 29 November — public Help Center navigation
 
 The portal exposes the public Help Center before sign-in and from the customer navigation rail when available. The rail opens it in a separate tab to preserve the current request and draft. The availability check sends a guest request to the native public help route. The local preview serves synthetic help articles. Live publication and access follow the native Help Center configuration.
+
+### 29 November — registration and account recovery
+
+The signed-out portal shows registration and password reset links when enabled in the native security settings. These open the same-origin native account screens. The Priyo bridge returns only availability flags. Synthetic preview continues to use sample sessions. The disposable acceptance test exercises email verification and a one-use reset through a project-local mailbox.

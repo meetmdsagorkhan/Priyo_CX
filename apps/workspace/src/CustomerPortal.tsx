@@ -7,6 +7,7 @@ import AttachmentPicker,{encodeFile} from './AttachmentPicker'
 import NewPortalRequest from './NewPortalRequest'
 import './portal.css'
 
+type AccountOptions={registration:boolean;password_reset:boolean}
 type Customer={id:number;name:string;timezone:string;scope:string}
 type SupportRequest={id:number;number:string;title:string;state:string|null;created_at:string;updated_at:string}
 type History={ticket:SupportRequest;attachment_uploads:boolean;messages:{id:number;created_at:string;from:string|null;sender:string;body:string;attachments:{id:number;filename:string}[]}[]}
@@ -15,12 +16,19 @@ const stamp=(value:string)=>typeof value==='string'&&value&&!Number.isNaN(Date.p
 const stateLabel=(value:string|null)=>typeof value!=='string'||!value?'Status unavailable':value.startsWith('pending')?'Pending':['new','open'].includes(value)?'Open':value[0].toUpperCase()+value.slice(1)
 
 export default function CustomerPortal(){
- const [user,setUser]=useState<Customer|null>(null),[loading,setLoading]=useState(true),[error,setError]=useState(''),[preview,setPreview]=useState(false),[helpAvailable,setHelpAvailable]=useState(false)
+ const [user,setUser]=useState<Customer|null>(null),[loading,setLoading]=useState(true),[error,setError]=useState(''),[preview,setPreview]=useState(false),[helpAvailable,setHelpAvailable]=useState(false),[accountOptions,setAccountOptions]=useState<AccountOptions|null>(null)
  async function connect(){setLoading(true);setError('');try{const me=await api<Customer>('/portal/me');setDisplayTimezone(me.timezone);setUser(me)}catch(e){if(!(e instanceof ApiError&&e.status===401))setError((e as Error).message)}finally{setLoading(false)}}
- useEffect(()=>{void api<{preview:boolean}>('/status').then(v=>setPreview(v.preview)).catch(()=>{});void api<{available:boolean}>('/portal/help').then(v=>setHelpAvailable(v.available)).catch(()=>{});void connect()},[])
+ useEffect(()=>{
+  void api<{preview:boolean}>('/status').then(v=>setPreview(v.preview)).catch(()=>{})
+  void api<{available:boolean}>('/portal/help').then(v=>setHelpAvailable(v.available)).catch(()=>{})
+  void connect()
+ },[])
+ useEffect(()=>{
+  if(!loading&&!user&&!preview)void api<AccountOptions>('/portal/account-options').then(setAccountOptions).catch(()=>{})
+ },[loading,user,preview])
  async function sample(){try{await api('/preview/customer-session','POST',{});await connect()}catch(e){setError((e as Error).message)}}
  if(user)return <Requests user={user} preview={preview} helpAvailable={helpAvailable} onExpired={message=>{setUser(null);setError(message);setLoading(false)}}/>
- return <div className="desk-signin"><div className="desk-wordmark"><span>P</span>Priyo <b>CX</b></div><section><Inbox size={28}/><h1>Your support requests.</h1><p>Read your conversations and follow up with Priyo Support.</p>{loading?<p role="status">Checking your customer session…</p>:<>{preview?<><p className="desk-sample">Local preview · synthetic customer requests</p><button className="desk-primary" onClick={()=>void sample()}><LogIn size={16}/>Open sample customer requests</button></>:<a className="desk-primary" href="/">Sign in with your customer account</a>}<button className="desk-secondary" onClick={()=>void connect()}>Check session again</button>{helpAvailable&&<a href="/help">Help center</a>}<a href="#tickets">Agent workspace</a></>}{error&&<p className="desk-error" role="alert">{error}</p>}</section></div>
+ return <div className="desk-signin"><div className="desk-wordmark"><span>P</span>Priyo <b>CX</b></div><section><Inbox size={28}/><h1>Your support requests.</h1><p>Read your conversations and follow up with Priyo Support.</p>{loading?<p role="status">Checking your customer session…</p>:<>{preview?<><p className="desk-sample">Local preview · synthetic customer requests</p><button className="desk-primary" onClick={()=>void sample()}><LogIn size={16}/>Open sample customer requests</button></>:<><a className="desk-primary" href="/">Sign in with your customer account</a>{accountOptions?.registration&&<a href="/#signup">Create a customer account</a>}{accountOptions?.password_reset&&<a href="/#password_reset">Reset your password</a>}</>}<button className="desk-secondary" onClick={()=>void connect()}>Check session again</button>{helpAvailable&&<a href="/help">Help center</a>}<a href="#tickets">Agent workspace</a></>}{error&&<p className="desk-error" role="alert">{error}</p>}</section></div>
 }
 
 function Requests({user,preview,helpAvailable,onExpired}:{user:Customer;preview:boolean;helpAvailable:boolean;onExpired:(message:string)=>void}){

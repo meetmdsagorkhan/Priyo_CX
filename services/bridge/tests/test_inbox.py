@@ -1111,3 +1111,25 @@ def test_portal_help_availability_uses_guest_access(system, status, headers, ava
     c.app.state.native_transport = httpx.MockTransport(public_help)
     c.cookies.set('customer_session', 'synthetic')
     assert c.get('/cx/portal/help?preview_token=synthetic').json() == {'available': available}
+
+
+@pytest.mark.parametrize(('config', 'expected'), [
+    ({'user_create_account': True, 'user_lost_password': True}, (True, True)),
+    ({'user_create_account': False, 'user_lost_password': True}, (False, True)),
+    ({'user_create_account': True, 'user_lost_password': True, 'user_show_password_login': False}, (False, False)),
+    ({'user_create_account': 'true', 'user_lost_password': None}, (False, False)),
+    (None, (False, False)),
+])
+def test_customer_account_options_are_public_flags_only(system, config, expected):
+    c, *_ = system
+
+    def signin_metadata(request):
+        assert request.url.path == '/api/v1/signshow'
+        assert not request.url.query and 'cookie' not in request.headers and 'authorization' not in request.headers
+        return httpx.Response(200, json={'config': config, 'session': {'name': 'Synthetic guest'}})
+
+    c.app.state.native_transport = httpx.MockTransport(signin_metadata)
+    c.cookies.set('synthetic_session', 'fixture')
+    response = c.get('/cx/portal/account-options?ignored=1')
+    assert response.status_code == 200
+    assert response.json() == dict(zip(('registration', 'password_reset'), expected))

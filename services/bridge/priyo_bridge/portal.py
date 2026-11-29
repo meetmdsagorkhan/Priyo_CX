@@ -52,6 +52,29 @@ def help_center(request: Request):
         return {'available': False}
 
 
+@router.get('/account-options')
+def account_options(request: Request):
+    """Expose only the two native options relevant to the customer entry page."""
+    config = request.app.state.config
+    disabled = {'registration': False, 'password_reset': False}
+    if config.preview:
+        return disabled
+    try:
+        with httpx.Client(base_url=config.zammad_url, timeout=5, trust_env=False,
+                          transport=getattr(request.app.state, 'native_transport', None)) as client:
+            response = client.get('/api/v1/signshow')
+            metadata = response.json() if response.status_code == 200 else None
+    except (httpx.HTTPError, ValueError):
+        return disabled
+    options = metadata.get('config') if isinstance(metadata, dict) else None
+    if not isinstance(options, dict) or options.get('user_show_password_login') is False:
+        return disabled
+    return {
+        'registration': options.get('user_create_account') is True,
+        'password_reset': options.get('user_lost_password') is True,
+    }
+
+
 @router.get('/me')
 def me(user=Depends(customer_identity)):
     return {'id': user.id, 'name': user.name, 'timezone': user.timezone, 'scope': 'Your own support requests'}
