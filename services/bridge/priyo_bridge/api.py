@@ -203,6 +203,10 @@ def create_app(config=None, engine=None, session_factory=None):
     app.include_router(coaching_router)
     from .channel_adapter import router as channel_adapter_router
     app.include_router(channel_adapter_router)
+    from .admin_governance import router as admin_governance_router
+    app.include_router(admin_governance_router)
+    from .reminders import router as reminders_router
+    app.include_router(reminders_router)
     from .widget import router as widget_router
     app.include_router(widget_router)
     from pathlib import Path
