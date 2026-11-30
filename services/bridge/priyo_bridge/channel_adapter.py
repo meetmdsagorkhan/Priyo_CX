@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import Field
 from sqlalchemy import select
 
-from .db import Operation, WorkspaceRecord
+from .db import WorkspaceRecord
 from .domain import StrictModel
 from .native import manager, mutation
 from .workspace import timestamp
@@ -40,6 +40,8 @@ def register_adapter(payload: ChannelAdapterPayload, request: Request, user=Depe
     user.group(payload.group_id, write=True)
     if payload.enabled and not payload.webhook_secret_configured:
         raise HTTPException(422, 'Configure provider webhook credentials before enabling this channel adapter.')
+    if payload.enabled:
+        raise HTTPException(501, 'Live provider adapters are not implemented. Register this adapter disabled; a configuration flag does not establish credentials or delivery.')
     row = WorkspaceRecord(
         id=secrets.token_hex(16),
         kind='channel_adapters',
@@ -67,7 +69,4 @@ async def channel_webhook(adapter_id: str, request: Request):
     if not hmac.compare_digest(request.headers.get('x-priyo-channel-signature', '').encode(), expected.encode()):
         raise HTTPException(401, 'Invalid channel webhook signature.')
 
-    digest = hashlib.sha256(raw).hexdigest()
-    with request.app.state.sessions.begin() as db:
-        db.add(Operation(id=secrets.token_hex(16), action='channel.webhook', event_id=digest))
-    return {'accepted': True, 'adapter_id': adapter_id}
+    raise HTTPException(501, 'Provider event processing is not implemented. This event was not accepted or queued.')

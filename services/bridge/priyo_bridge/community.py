@@ -4,8 +4,10 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import Field
 from sqlalchemy import select
 
-from .db import WorkspaceRecord, utcnow
+from .db import WorkspaceAudit, WorkspaceRecord, utcnow
 from .domain import StrictModel
+from .inbox import NewTicket, checked, create_ticket
+from uuid import NAMESPACE_URL, uuid5
 from .native import customer_identity, identity, mutation
 from .workspace import timestamp
 
@@ -163,3 +165,42 @@ def portal_accept(topic_id: str, reply_id: str, request: Request, user=Depends(c
         topic.data = data
         topic.updated_at = utcnow()
     return {'accepted_reply_id': reply_id}
+
+
+class EscalateTopicPayload(StrictModel):
+    group_id: int = Field(gt=0, strict=True)
+
+
+@router.post('/desk/community/{topic_id}/escalate', status_code=201, dependencies=[Depends(mutation)])
+def escalate_to_ticket(topic_id: str, payload: EscalateTopicPayload, request: Request, user=Depends(identity)):
+    user.group(payload.group_id, write=True)
+    with request.app.state.sessions() as db:
+        topic = db.get(WorkspaceRecord, topic_id)
+        if topic is None or topic.kind != 'community_topics':
+            raise HTTPException(404, 'Community topic not found.')
+        data = dict(topic.data or {})
+        if data.get('escalated_ticket_id'):
+            # Recheck the actual ticket, including after a department transfer.
+            checked(user, data['escalated_ticket_id'])
+            return {'ticket_id': data['escalated_ticket_id'], 'duplicate': True}
+        title = data.get('title', 'Community question')
+        body = data.get('body', '')
+        customer_id = topic.author_id
+
+    # One stable receipt across staff and retries. An uncertain native result
+    # stays reserved; it must never create another ticket automatically.
+    saved = create_ticket(NewTicket(
+        request_id=uuid5(NAMESPACE_URL, 'priyo-cx:community-escalation:' + topic_id),
+        title=f"[Community] {title}"[:200],
+        body=f"Escalated from community topic {topic_id}.\n\n{body}",
+        group_id=payload.group_id, customer_id=customer_id, kind='note',
+    ), request, user)
+    ticket_id = saved['ticket']['id']
+    with request.app.state.sessions.begin() as db:
+        topic = db.get(WorkspaceRecord, topic_id)
+        data = dict(topic.data or {})
+        data['escalated_ticket_id'] = ticket_id
+        topic.data = data
+        topic.updated_at = utcnow()
+        db.add(WorkspaceAudit(id=secrets.token_hex(16), record_id=topic_id, actor_id=user.id, action='community.escalated', detail={'ticket_id': ticket_id}))
+    return {'ticket_id': ticket_id, 'duplicate': saved['duplicate']}

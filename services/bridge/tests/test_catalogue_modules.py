@@ -109,6 +109,16 @@ def test_community_qa_forum_and_solution_acceptance(desk):
     topics = c.get('/cx/portal/community?q=invoice').json()['items']
     assert len(topics) == 1 and topics[0]['accepted_reply_id'] == reply_id
 
+    from priyo_bridge.db import WorkspaceRecord
+    with desk[4].begin() as db:
+        db.get(WorkspaceRecord, topic_id).author_id = 30
+    as_user(7)
+    escalated = c.post(f'/cx/desk/community/{topic_id}/escalate', headers=h, json={'group_id': 1})
+    assert escalated.status_code == 201 and escalated.json()['ticket_id'] == 201 and escalated.json()['duplicate'] is False
+    # Re-escalating the same topic returns the existing ticket idempotently.
+    again = c.post(f'/cx/desk/community/{topic_id}/escalate', headers=h, json={'group_id': 1})
+    assert again.status_code == 201 and again.json()['duplicate'] is True
+
 
 def test_copilot_grounded_suggestion_and_custom_objects(desk):
     c, h, state, as_user, *_ = desk

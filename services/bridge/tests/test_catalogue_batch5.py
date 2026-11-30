@@ -63,12 +63,21 @@ def test_channel_adapter_registry_and_signed_webhook(desk):
         'webhook_secret_configured': True,
         'enabled': True,
     })
+    assert ok.status_code == 501
+    ok = c.post('/cx/desk/channels/adapters', headers=h, json={'group_id': 1, 'provider': 'messenger', 'account_label': 'Disabled registry', 'enabled': False})
     assert ok.status_code == 201
     adapter_id = ok.json()['id']
     assert len(c.get('/cx/desk/channels/adapters').json()['items']) == 1
 
     # Unsigned webhook fails closed.
     payload = json.dumps({'sender_id': 'fb-1', 'text': 'Hello'}).encode()
+    assert c.post(f'/cx/webhooks/channel/{adapter_id}', content=payload).status_code == 409
+    # Simulate a legacy enabled row: signed events must still fail explicitly.
+    from priyo_bridge.db import WorkspaceRecord
+    sessions = desk[4]
+    with sessions.begin() as db:
+        row = db.get(WorkspaceRecord, adapter_id)
+        row.data = {**row.data, 'enabled': True}
     assert c.post(f'/cx/webhooks/channel/{adapter_id}', content=payload).status_code == 401
 
     # Signed webhook is accepted.
@@ -78,4 +87,5 @@ def test_channel_adapter_registry_and_signed_webhook(desk):
     secret = c.app.state.config.webhook_secret.get_secret_value().encode()
     sig = 'sha256=' + hmac.new(secret, payload, hashlib.sha256).hexdigest()
     accepted = c.post(f'/cx/webhooks/channel/{adapter_id}', content=payload, headers={'X-Priyo-Channel-Signature': sig})
-    assert accepted.status_code == 202 and accepted.json()['accepted'] is True
+    assert accepted.status_code == 501
+    assert 'not accepted or queued' in accepted.json()['detail']

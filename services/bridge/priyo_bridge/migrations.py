@@ -40,6 +40,8 @@ class IntegrationAppPayload(StrictModel):
 @router.post('/migrations/import', status_code=201, dependencies=[Depends(mutation)])
 def import_reconciliation(payload: MigrationImportPayload, request: Request, user=Depends(manager)):
     user.group(payload.group_id, write=True)
+    if not payload.dry_run:
+        raise HTTPException(501, 'Only reconciliation previews are implemented. No records were imported.')
     seen_ids = set()
     duplicates = []
     invalid_emails = []

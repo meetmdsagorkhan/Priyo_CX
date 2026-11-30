@@ -170,6 +170,23 @@ def main():
                     native_contact=native.request('GET','/api/v1/users/'+str(intake_customer['id']))
                     assert native_contact['role_ids']==[roles['Customer']],'Customer received unexpected native roles.'
                 print('PASS: ordinary native agent customer intake, customer-only role, duplicate receipt and actor-private recovery.',flush=True)
+                # A macro's note and metadata share one native update and receipt.
+                macro_body = 'Synthetic atomic macro note. No real customer data.'
+                macro = workspace.post('/cx/desk/macros', headers=headers, json={
+                    'group_id': 1, 'title': 'Synthetic atomic macro', 'priority_id': 2, 'note_body': macro_body,
+                })
+                assert macro.status_code == 201, macro.text
+                macro_path = f"/cx/desk/tickets/{ticket['id']}/macros/{macro.json()['id']}"
+                macro_payload = {'request_id': str(uuid4())}
+                applied = workspace.post(macro_path, headers=headers, json=macro_payload)
+                assert applied.status_code == 200 and applied.json()['duplicate'] is False, applied.text
+                repeated = workspace.post(macro_path, headers=headers, json=macro_payload)
+                assert repeated.status_code == 200 and repeated.json()['duplicate'] is True, repeated.text
+                native_macro = native.request('GET', f"/api/v1/tickets/{ticket['id']}")
+                macro_articles = native.request('GET', f"/api/v1/ticket_articles/by_ticket/{ticket['id']}")
+                matching = [a for a in macro_articles if a.get('body') == macro_body]
+                assert native_macro['priority_id'] == 2 and len(matching) == 1 and matching[0]['internal'] is True
+                print('PASS: atomic native macro metadata/private note, duplicate receipt and exactly one article.', flush=True)
                 action={'request_id':str(uuid4()),'mode':'note','body':'Synthetic desk private note. No real customer data.'}
                 note=workspace.post('/cx/desk/tickets/'+str(ticket['id'])+'/messages',headers=headers,json=action);assert note.status_code==200, f'Native private note failed: {note.status_code}'
                 duplicate=workspace.post('/cx/desk/tickets/'+str(ticket['id'])+'/messages',headers=headers,json=action);assert duplicate.status_code==200 and duplicate.json()['duplicate']

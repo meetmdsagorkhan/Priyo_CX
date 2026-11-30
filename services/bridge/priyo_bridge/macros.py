@@ -1,10 +1,16 @@
 """Department-scoped ticket macros (one-click status/priority + internal note)."""
 import secrets
+import hashlib
+import json
+from uuid import UUID
+
+import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import Field
-from sqlalchemy import select
+from sqlalchemy import select, update
+from sqlalchemy.exc import IntegrityError
 
-from .db import WorkspaceRecord
+from .db import NativeAction, WorkspaceRecord
 from .domain import StrictModel
 from .inbox import checked, result
 from .native import identity, manager, mutation
@@ -86,8 +92,12 @@ def delete_macro(macro_id: str, request: Request, user=Depends(manager)):
     return {'status': 'deleted'}
 
 
+class ApplyMacro(StrictModel):
+    request_id: UUID
+
+
 @router.post('/tickets/{id}/macros/{macro_id}', dependencies=[Depends(mutation)])
-def apply_macro(id: int, macro_id: str, request: Request, user=Depends(identity)):
+def apply_macro(id: int, macro_id: str, payload: ApplyMacro, request: Request, user=Depends(identity)):
     ticket = checked(user, id, True)
     with request.app.state.sessions() as db:
         macro = db.get(WorkspaceRecord, macro_id)
@@ -102,23 +112,56 @@ def apply_macro(id: int, macro_id: str, request: Request, user=Depends(identity)
         updates['state_id'] = macro.data['state_id']
     if macro.data.get('priority_id') is not None:
         updates['priority_id'] = macro.data['priority_id']
-    if updates:
-        result(user.client.put(f'/api/v1/tickets/{id}', params={'expand': 'true'}, json=updates))
-
     note_body = (macro.data.get('note_body') or '').strip()
     if note_body:
-        result(user.client.post('/api/v1/ticket_articles', json={
-            'ticket_id': id,
-            'body': note_body,
-            'content_type': 'text/plain',
-            'type': 'note',
-            'sender': 'Agent',
-            'internal': True,
-        }), expected=(200, 201))
-
+        # Zammad supports article creation inside the ticket update: one native
+        # write for both metadata and the private note.
+        updates['article'] = {
+            'body': note_body, 'content_type': 'text/plain',
+            'type': 'note', 'sender': 'Agent', 'internal': True,
+        }
+    fingerprint = hashlib.sha256(json.dumps({
+        'operation': 'apply_macro', 'macro_id': macro_id,
+        'ticket_id': id, 'updates': updates,
+    }, sort_keys=True).encode()).hexdigest()
+    key = str(payload.request_id)
+    with request.app.state.sessions() as db:
+        action = db.get(NativeAction, key)
+        if action is None:
+            action = NativeAction(id=key, actor_id=user.id, ticket_id=id, fingerprint=fingerprint, status='pending')
+            try:
+                db.add(action)
+                db.commit()
+            except IntegrityError:
+                db.rollback()
+                action = db.get(NativeAction, key)
+        if action.actor_id != user.id or action.ticket_id != id or action.fingerprint != fingerprint:
+            raise HTTPException(409, 'This request identifier was already used for another action.')
+        duplicate = action.status == 'posted'
+        if not duplicate:
+            claim = db.execute(update(NativeAction).where(
+                NativeAction.id == key, NativeAction.status == 'pending',
+            ).values(status='sending'))
+            db.commit()
+            if claim.rowcount != 1:
+                raise HTTPException(409, 'Macro result is uncertain or already submitted. Check its saved result; it will not be replayed.')
+            try:
+                response = user.client.put(f'/api/v1/tickets/{id}', params={'expand': 'true'}, json=updates)
+                if response.status_code != 200:
+                    action.status = 'rejected' if response.status_code in (401, 403, 422) else 'unknown'
+                    db.commit()
+                    raise HTTPException(409, 'Macro application was not confirmed. Check the saved result before another action.')
+                native = response.json()
+                if not isinstance(native, dict) or type(native.get('id')) is not int or native['id'] != id:
+                    raise ValueError('Invalid native confirmation')
+            except (httpx.HTTPError, ValueError, TypeError):
+                action.status = 'unknown'
+                db.commit()
+                raise HTTPException(409, 'Macro application was not confirmed. Check its saved result; it will not be replayed.') from None
+            action.status = 'posted'
+            db.commit()
     return {
-        'ticket_id': id,
-        'applied': macro.data.get('title', ''),
-        'updated_ticket': bool(updates),
-        'added_note': bool(note_body),
+        'ticket_id': id, 'applied': macro.data.get('title', ''),
+        'updated_ticket': any(k != 'article' for k in updates),
+        'added_note': bool(note_body), 'duplicate': duplicate,
     }

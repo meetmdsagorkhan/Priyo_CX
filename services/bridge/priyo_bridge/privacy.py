@@ -3,11 +3,11 @@ import hashlib
 import secrets
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import Field
-from sqlalchemy import select, update
+from sqlalchemy import select
 
 from .consent import _read_consent
 from .customers import _verified_customer
-from .db import CustomerSatisfaction, Operation, WorkspaceAudit, WorkspaceRecord, utcnow
+from .db import CustomerSatisfaction, Operation, WorkspaceRecord, utcnow
 from .domain import StrictModel
 from .native import manager, mutation
 from .workspace import timestamp
@@ -32,7 +32,10 @@ def export_customer_data(customer_id: int, request: Request, user=Depends(manage
     profile = _verified_customer(user, customer_id)
     with request.app.state.sessions.begin() as db:
         consent = _read_consent(db, customer_id)
-        csat = list(db.scalars(select(CustomerSatisfaction).where(CustomerSatisfaction.customer_id == customer_id)))
+        csat = list(db.scalars(select(CustomerSatisfaction).where(
+            CustomerSatisfaction.customer_id == customer_id,
+            CustomerSatisfaction.group_id.in_([gid for gid, rights in user.groups.items() if {'full', 'change', 'read'}.intersection(rights)]),
+        )))
         topics = list(db.scalars(select(WorkspaceRecord).where(WorkspaceRecord.kind == 'community_topics', WorkspaceRecord.author_id == customer_id)))
         db.add(Operation(
             id=secrets.token_hex(16),
@@ -102,17 +105,6 @@ def execute_erasure(req_id: str, request: Request, user=Depends(manager)):
             raise HTTPException(403, 'A second supervisor must approve and execute erasure.')
         if row.data.get('status') == 'executed':
             raise HTTPException(409, 'Erasure has already been executed.')
-        cid = row.data['customer_id']
-        db.execute(
-            update(CustomerSatisfaction)
-            .where(CustomerSatisfaction.customer_id == cid)
-            .values(comment='[redacted]')
-        )
-        data = dict(row.data)
-        data['status'] = 'executed'
-        data['executed_by'] = user.id
-        row.data = data
-        row.updated_at = utcnow()
-        row.version += 1
-        db.add(WorkspaceAudit(id=secrets.token_hex(16), record_id=row.id, actor_id=user.id, action='privacy.erasure_executed', detail={'customer_id': cid}))
-    return {'id': row.id, 'status': 'executed', 'customer_id': cid}
+        # Native identity/tickets, community content, consent and backups are
+        # outside this prototype's redaction scope. Never claim full erasure.
+        raise HTTPException(501, 'Customer erasure is not implemented. No customer data was changed; the request remains pending for a verified retention and native erasure workflow.')

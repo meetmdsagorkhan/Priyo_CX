@@ -1521,15 +1521,19 @@ def test_desk_macros_crud_and_apply(desk):
     assert c.post(f'/cx/desk/macros/{macro_id}/delete', headers=h, json={}).status_code == 403
     assert len(c.get('/cx/desk/macros?group_id=1').json()['items']) == 1
 
-    applied = c.post(f'/cx/desk/tickets/101/macros/{macro_id}', headers=h, json={})
+    applied = c.post(f'/cx/desk/tickets/101/macros/{macro_id}', headers=h, json={'request_id': 'c172e35a-7820-4db3-9442-7a8fb2e07cb6'})
     assert applied.status_code == 200
-    assert applied.json() == {'ticket_id': 101, 'applied': 'Close with internal note', 'updated_ticket': True, 'added_note': True}
-    assert state['writes'][-1] == {'state_id': 4, 'priority_id': 3}
-    assert state['posts'][-1]['internal'] is True and state['posts'][-1]['body'] == 'Resolved via macro'
+    assert applied.json() == {'ticket_id': 101, 'applied': 'Close with internal note', 'updated_ticket': True, 'added_note': True, 'duplicate': False}
+    assert state['writes'][-1]['state_id'] == 4 and state['writes'][-1]['priority_id'] == 3
+    assert state['writes'][-1]['article']['internal'] is True
+    assert state['writes'][-1]['article']['body'] == 'Resolved via macro'
+    count = len(state['writes'])
+    assert c.post(f'/cx/desk/tickets/101/macros/{macro_id}', headers=h, json={'request_id': 'c172e35a-7820-4db3-9442-7a8fb2e07cb6'}).json()['duplicate'] is True
+    assert len(state['writes']) == count
 
     # Read-only agent (8) cannot apply; customer (9) cannot list.
     as_user(8)
-    assert c.post(f'/cx/desk/tickets/101/macros/{macro_id}', headers=h, json={}).status_code == 403
+    assert c.post(f'/cx/desk/tickets/101/macros/{macro_id}', headers=h, json={'request_id': 'c172e35a-7820-4db3-9442-7a8fb2e07cb6'}).status_code == 403
     as_user(9)
     assert c.get('/cx/desk/macros').status_code == 403
 

@@ -51,18 +51,28 @@ def create_draft(payload: KnowledgeDraftPayload, request: Request, user=Depends(
     return {'id': row.id, 'group_id': row.group_id, **row.data, 'updated_at': timestamp(row.updated_at)}
 
 
-@router.post('/drafts/{draft_id}/publish', dependencies=[Depends(mutation)])
-def publish_draft(draft_id: str, request: Request, user=Depends(manager)):
+@router.post('/drafts/{draft_id}/approve', dependencies=[Depends(mutation)])
+def approve_draft(draft_id: str, request: Request, user=Depends(manager)):
     with request.app.state.sessions.begin() as db:
         row = db.get(WorkspaceRecord, draft_id)
         if row is None or row.kind != 'knowledge_drafts':
             raise HTTPException(404, 'Knowledge draft not found.')
         user.group(row.group_id, write=True)
         data = dict(row.data)
-        data['status'] = 'published'
+        data['status'] = 'approved'
         data['approved_by'] = user.id
         row.data = data
         row.updated_at = utcnow()
         row.version += 1
-        db.add(WorkspaceAudit(id=secrets.token_hex(16), record_id=row.id, actor_id=user.id, action='knowledge.published', detail={'audience': data['audience']}))
-    return {'id': row.id, 'status': 'published', 'approved_by': user.id}
+        db.add(WorkspaceAudit(id=secrets.token_hex(16), record_id=row.id, actor_id=user.id, action='knowledge.approved', detail={'audience': data['audience']}))
+    return {'id': row.id, 'status': 'approved', 'approved_by': user.id}
+
+
+@router.post('/drafts/{draft_id}/publish', dependencies=[Depends(mutation)])
+def publish_draft(draft_id: str, request: Request, user=Depends(manager)):
+    with request.app.state.sessions() as db:
+        row = db.get(WorkspaceRecord, draft_id)
+        if row is None or row.kind != 'knowledge_drafts':
+            raise HTTPException(404, 'Knowledge draft not found.')
+        user.group(row.group_id, write=True)
+    raise HTTPException(501, 'Native knowledge publication is not implemented. This draft was not published to the help center. You can approve it for review.')

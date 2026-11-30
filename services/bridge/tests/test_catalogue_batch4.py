@@ -57,5 +57,6 @@ def test_staff_notifications_and_knowledge_authoring(desk):
     # Ordinary agent (7) cannot publish; supervisor (3) can publish.
     assert c.post(f'/cx/desk/knowledge/drafts/{draft_id}/publish', headers=h, json={}).status_code == 403
     as_user(3)
-    pub = c.post(f'/cx/desk/knowledge/drafts/{draft_id}/publish', headers=h, json={})
-    assert pub.status_code == 200 and pub.json()['status'] == 'published'
+    assert c.post(f'/cx/desk/knowledge/drafts/{draft_id}/publish', headers=h, json={}).status_code == 501
+    pub = c.post(f'/cx/desk/knowledge/drafts/{draft_id}/approve', headers=h, json={})
+    assert pub.status_code == 200 and pub.json()['status'] == 'approved'
