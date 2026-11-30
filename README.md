@@ -1,6 +1,8 @@
 # Priyo CX
 
-**Resuming on another computer? Read [CONTINUE.md](CONTINUE.md) first.** It records the current Zoho Desk-referenced UI work, verified checks, open issues, setup, and exact next steps.
+**New to this project?** → Read the **[Software Team Handover Package](docs/handover/README.md)** first.
+
+**Resuming on another computer?** → Read **[CONTINUE.md](CONTINUE.md)** first. It records the current checkpoint, verified checks, and exact next steps.
 
 A Zammad-based customer-experience platform for the company's own support operation. The complete target contains **34 modules and 568 individual requirements**.
 

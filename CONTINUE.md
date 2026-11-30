@@ -2,6 +2,13 @@
 
 Checkpoint date: 29 November 2026, Asia/Dhaka. Development version: **0.3.0**. Database schema: **5**. This is work in progress, not a completed catalogue or production release.
 
+---
+
+> **📦 Handover prepared: 1 December 2026**
+> A full software team handover package is in [`docs/handover/`](docs/handover/). Start there if you are a new team member. The package includes: architecture summary, dev setup guide, module reference, known issues, and continuation roadmap.
+
+---
+
 Conversation decisions and a fresh-chat resume prompt are saved in [docs/CONVERSATION_CHECKPOINT.md](docs/CONVERSATION_CHECKPOINT.md).
 
 ## Start here — instructions for the next coding session
