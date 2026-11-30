@@ -259,7 +259,11 @@ async def sample_article(request:Request):
     save_sample_attachments(data,row)
     PREVIEW_MESSAGES.setdefault(id,[]).append(row)
     for ticket in PREVIEW_TICKETS:
-        if ticket['id']==id:ticket['updated_at']=row['created_at']
+        if ticket['id']==id:
+            ticket['updated_at']=row['created_at']
+            if row.get('internal') is False:
+                if row.get('sender')=='Customer':ticket['last_contact_customer_at']=row['created_at']
+                else:ticket['last_contact_agent_at']=row['created_at']
     return row
 
 

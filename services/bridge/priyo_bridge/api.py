@@ -161,6 +161,52 @@ def create_app(config=None, engine=None, session_factory=None):
     app.include_router(portal_reply_router)
     from .portal_create import router as portal_create_router
     app.include_router(portal_create_router)
+    from .portal_notifications import router as portal_notifications_router
+    app.include_router(portal_notifications_router)
+    from .portal_csat import router as portal_csat_router
+    app.include_router(portal_csat_router)
+    from .case_links import router as case_links_router
+    app.include_router(case_links_router)
+    from .bulk_actions import router as bulk_actions_router
+    app.include_router(bulk_actions_router)
+    from .macros import router as macros_router
+    app.include_router(macros_router)
+    from .sla_routing import router as sla_routing_router
+    app.include_router(sla_routing_router)
+    from .gamification import router as gamification_router
+    app.include_router(gamification_router)
+    from .consent import router as consent_router
+    app.include_router(consent_router)
+    from .community import router as community_router
+    app.include_router(community_router)
+    from .copilot import router as copilot_router
+    app.include_router(copilot_router)
+    from .custom_objects import router as custom_objects_router
+    app.include_router(custom_objects_router)
+    from .capacity import router as capacity_router
+    app.include_router(capacity_router)
+    from .campaigns import router as campaigns_router
+    app.include_router(campaigns_router)
+    from .migrations import router as migrations_router
+    app.include_router(migrations_router)
+    from .ai_eval import router as ai_eval_router
+    app.include_router(ai_eval_router)
+    from .privacy import router as privacy_router
+    app.include_router(privacy_router)
+    from .staff_notifications import router as staff_notifications_router
+    app.include_router(staff_notifications_router)
+    from .knowledge_author import router as knowledge_author_router
+    app.include_router(knowledge_author_router)
+    from .time_tracking import router as time_tracking_router
+    app.include_router(time_tracking_router)
+    from .coaching import router as coaching_router
+    app.include_router(coaching_router)
+    from .channel_adapter import router as channel_adapter_router
+    app.include_router(channel_adapter_router)
+    from .admin_governance import router as admin_governance_router
+    app.include_router(admin_governance_router)
+    from .reminders import router as reminders_router
+    app.include_router(reminders_router)
     from .widget import router as widget_router
     app.include_router(widget_router)
     from pathlib import Path

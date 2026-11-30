@@ -17,10 +17,14 @@ class Incident(StrictModel):
     status: Literal['investigating', 'identified', 'monitoring', 'resolved'] = 'investigating'
     coordinator_id: int = Field(gt=0, strict=True)
     resolution: str = Field(default='', max_length=8000)
+    customer_visible: bool = False
+    public_note: str = Field(default='', max_length=2000)
     @model_validator(mode='after')
     def resolved_has_evidence(self):
         if self.status == 'resolved' and not self.resolution:
             raise ValueError('Add a resolution summary before resolving the incident.')
+        if self.customer_visible and not self.public_note:
+            raise ValueError('Add a public advisory note before publishing this incident to customers.')
         return self
 
 

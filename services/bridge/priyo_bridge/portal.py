@@ -5,9 +5,12 @@ No customer credentials, privileged tokens or separate case records are stored.
 """
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from sqlalchemy import select
+from .db import WorkspaceRecord
 from .native import customer_identity
 from .attachments import scanner_configured
 from .inbox import article_attachments, body_text, native_attachment_download, result, ticket_articles
+from .workspace import timestamp
 
 router = APIRouter(prefix='/cx/portal')
 
@@ -91,12 +94,81 @@ def tickets(q: str = Query(default='', max_length=200), page: int = Query(defaul
     return {'items': [summary(row) for row in own], 'next_page': page + 1 if len(own) == 20 else None}
 
 
+def build_milestones(ticket, messages):
+    state = ticket.get('state') if isinstance(ticket.get('state'), str) else ''
+    created_at = ticket.get('created_at')
+    updated_at = ticket.get('updated_at')
+    agent_reply = next((m for m in messages if m.get('sender') != 'Customer'), None)
+    is_closed = state == 'closed'
+    is_pending = state.startswith('pending')
+    is_in_progress = not is_closed and not is_pending and (state != 'new' or agent_reply is not None)
+
+    stages = [
+        {'key': 'received', 'label': 'Received', 'status': 'completed', 'timestamp': created_at},
+        {
+            'key': 'under_review',
+            'label': 'Under Review',
+            'status': 'completed' if (is_closed or is_pending or is_in_progress) else 'current',
+            'timestamp': agent_reply.get('created_at') if agent_reply else None,
+        },
+        {
+            'key': 'awaiting_info',
+            'label': 'Awaiting Information',
+            'status': 'current' if is_pending else ('completed' if is_closed else 'upcoming'),
+            'timestamp': updated_at if is_pending else None,
+        },
+        {
+            'key': 'in_progress',
+            'label': 'In Progress',
+            'status': 'completed' if is_closed else ('current' if is_in_progress else 'upcoming'),
+            'timestamp': updated_at if is_in_progress else None,
+        },
+        {
+            'key': 'resolved',
+            'label': 'Resolved',
+            'status': 'completed' if is_closed else 'upcoming',
+            'timestamp': updated_at if is_closed else None,
+        },
+    ]
+    current = next((s['label'] for s in reversed(stages) if s['status'] in ('current', 'completed')), 'Received')
+    return {'current': current, 'stages': stages}
+
+
+@router.get('/incidents')
+def public_incidents(request: Request, user=Depends(customer_identity)):
+    with request.app.state.sessions() as db:
+        rows = list(db.scalars(
+            select(WorkspaceRecord)
+            .where(WorkspaceRecord.kind == 'incidents')
+            .order_by(WorkspaceRecord.updated_at.desc())
+            .limit(20)
+        ))
+    items = []
+    for row in rows:
+        data = row.data or {}
+        if data.get('customer_visible') is True and isinstance(data.get('public_note'), str) and data['public_note'].strip():
+            items.append({
+                'id': row.id,
+                'title': data.get('title', 'Service advisory'),
+                'severity': data.get('severity', 'major'),
+                'status': data.get('status', 'investigating'),
+                'public_note': data['public_note'].strip(),
+                'updated_at': timestamp(row.updated_at),
+            })
+    return {'items': items}
+
+
 @router.get('/tickets/{id}')
 def detail(id: int, request: Request, user=Depends(customer_identity)):
     ticket = own_ticket(user, id)
     messages = [{key: row.get(key) for key in ('id', 'created_at', 'from', 'type', 'sender')} |
                 {'body': body_text(row), 'attachments': files(row)} for row in public_articles(user, id)]
-    return {'ticket': summary(ticket), 'messages': messages, 'attachment_uploads': scanner_configured(request)}
+    return {
+        'ticket': summary(ticket),
+        'messages': messages,
+        'attachment_uploads': scanner_configured(request),
+        'milestones': build_milestones(ticket, messages),
+    }
 
 
 @router.get('/tickets/{id}/articles/{article_id}/attachments/{attachment_id}')

@@ -427,6 +427,23 @@ def reports(user=Depends(identity)):
     return {'counts':counts,'scope':'Tickets visible to your Zammad account','as_of':utcnow()}
 
 
+@router.get('/reports/channels')
+def channel_reports(user=Depends(identity)):
+    assets=ticket_filter_assets(user)
+    channels={}
+    for source_key in ('email','whatsapp','facebook','telegram','sms','phone','web','x'):
+        params=queue_parameters(user,view='open',source=source_key,assets=assets)
+        if params is None:
+            channels[source_key]=0
+            continue
+        params['only_total_count']='true'
+        data=result(user.client.get('/api/v1/tickets/search',params=params))
+        if not isinstance(data,dict) or type(data.get('total_count')) is not int or data['total_count']<0:raise HTTPException(503,'Native ticket counts are unavailable.')
+        channels[source_key]=data['total_count']
+    from .db import utcnow
+    return {'channels':channels,'as_of':utcnow()}
+
+
 def asset_rows(assets,name):
     native_names={'KnowledgeBaseAnswer':'KnowledgeBase::Answer','KnowledgeBaseCategory':'KnowledgeBase::Category','KnowledgeBaseAnswerTranslation':'KnowledgeBase::Answer::Translation','KnowledgeBaseCategoryTranslation':'KnowledgeBase::Category::Translation','KnowledgeBaseAnswerTranslationContent':'KnowledgeBase::Answer::Translation::Content'}
     data=assets.get(name,assets.get(native_names.get(name,name),assets.get(name.replace('KnowledgeBase','KnowledgeBase::',1),{})))
