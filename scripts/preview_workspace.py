@@ -2,6 +2,7 @@
 """Local-only sample workspace. The fake native service is never run as a production service."""
 import argparse
 import base64
+import hashlib
 import json
 import os
 import re
@@ -104,7 +105,7 @@ def native_api(path:str, request:Request):
     if path=='ticket_overview':return {'form_meta':{'dependencies':{'group_id':{str(id):{'owner_id':list(PEOPLE)} for id in (1,2)}}}}
     if path=='users/me':return {'id':3,'active':True,'firstname':'Nadia','lastname':'Rahman','role_ids':[1], 'group_ids':{'1':['full'],'2':['full']}}
     if path.startswith('roles/'):return {'id':1,'active':True,'permissions':['ticket.agent','admin.role','chat.agent']}
-    if path=='users/search' and request.query_params.get('permissions[]')=='ticket.customer':return [{**{'id':id,'active':True,'firstname':name.split()[0],'lastname':' '.join(name.split()[1:]),'email':email},**PREVIEW_CUSTOMER_DETAILS.get(id,{})} for id,(name,email) in CUSTOMERS.items() if request.query_params.get('query','').lower() in (name+' '+email).lower()]
+    if path=='users/search' and request.query_params.get('permissions[]')=='ticket.customer':return [{**{'id':id,'active':True,'firstname':name.split()[0],'lastname':' '.join(name.split()[1:]),'email':email},**PREVIEW_CUSTOMER_DETAILS.get(id,{})} for id,(name,email) in CUSTOMERS.items() if request.query_params.get('query','').lower() in (name+' '+email).lower() and (not request.query_params.get('ids[]') or str(id)==request.query_params['ids[]'])]
     if path=='users/search':return [{'id':id,'active':True,'role_ids':[1] if id in (3,4) else [2],'firstname':name.split()[0],'lastname':' '.join(name.split()[1:])} for id,name in PEOPLE.items() if request.query_params.get('query','').lower() in name.lower() and (not request.query_params.get('ids[]') or str(id)==request.query_params['ids[]']) and (request.query_params.get('permissions[]')!='admin.role' or id in (3,4))]
     if path.startswith('users/') and path.rsplit('/',1)[1].isdigit() and int(path.rsplit('/',1)[1]) in CUSTOMERS:
         id=int(path.rsplit('/',1)[1]);name,email=CUSTOMERS[id]
@@ -285,7 +286,7 @@ def seed(sessions):
             db.add(WorkspaceRecord(id=id,kind=kind,group_id=group,ticket_id=ticket,author_id=author,data=data,created_at=created,updated_at=created))
             db.flush();db.add(WorkspaceAudit(id=secrets.token_hex(16),record_id=id,actor_id=author,action='created',detail={'sample':True},created_at=created))
             return id
-        incidents=[('Delayed payment confirmations','major','identified',7,'Some customers are waiting longer for a payment confirmation. The team has isolated a delayed processing queue and is checking the affected cases.'),('Intermittent sign-in errors','critical','investigating',12,'Collecting affected sessions and confirming whether retries succeed. Support agents should preserve the error details on each linked case.'),('Document uploads timing out','major','monitoring',8,'The upload service has recovered. Continue monitoring new submissions and follow up on cases that still need documents.'),('Verification email delays','minor','investigating',16,'Reviewing delivery queues and bounced addresses before recommending another attempt.'),('Help center search unavailable','minor','resolved',3,'Search indexing has recovered and article access is working normally.')]
+        incidents=[('Delayed payment confirmations','major','identified',3,'Some customers are waiting longer for a payment confirmation. The team has isolated a delayed processing queue and is checking the affected cases.'),('Intermittent sign-in errors','critical','investigating',12,'Collecting affected sessions and confirming whether retries succeed. Support agents should preserve the error details on each linked case.'),('Document uploads timing out','major','monitoring',8,'The upload service has recovered. Continue monitoring new submissions and follow up on cases that still need documents.'),('Verification email delays','minor','investigating',16,'Reviewing delivery queues and bounced addresses before recommending another attempt.'),('Help center search unavailable','minor','resolved',3,'Search indexing has recovered and article access is working normally.')]
         for i,(title,severity,status,coordinator,summary) in enumerate(incidents):
             add('incidents',{'title':title,'severity':severity,'status':status,'coordinator_id':coordinator,'summary':summary,'resolution':'Index rebuild completed and sample searches verified.' if status=='resolved' else ''},minutes=i*37+8)
         add('approvals',{'title':'Approve a case correction','reason':'The supporting evidence has been collected. Please review the proposed correction before the specialist team proceeds.','approver_ids':[3,4],'status':'pending','decisions':[]},ticket=101,author=7,minutes=30)
@@ -309,6 +310,31 @@ def seed(sessions):
         for i,(agent,title) in enumerate([(7,'Morning support'),(12,'Specialist coverage'),(8,'Evening support'),(16,'Late support')]):
             begins=start+timedelta(hours=i*3)
             add('shifts',{'title':title,'agent_id':agent,'starts_at':begins.astimezone(timezone.utc).isoformat(),'ends_at':(begins+timedelta(hours=8)).astimezone(timezone.utc).isoformat(),'timezone':'Asia/Dhaka','note':'Review pending handovers and near-due cases at the start of the shift.'},minutes=i*20+20)
+        add('sla_policies',{'name':'Standard Support SLA','priority_id':None,'first_response_minutes':30,'resolution_minutes':240,'warn_percent':80},group=1,minutes=300)
+        add('sla_policies',{'name':'High-Priority SLA','priority_id':3,'first_response_minutes':15,'resolution_minutes':90,'warn_percent':80},group=1,minutes=290)
+        add('routing_rules',{'name':'Payment priority escalation','keyword':'Payment','priority_id':None,'target_owner_id':7,'set_priority_id':3,'active':True},group=1,minutes=280)
+        add('routing_rules',{'name':'Sign-in triage','keyword':'sign-in','priority_id':None,'target_owner_id':4,'set_priority_id':None,'active':True},group=1,minutes=270)
+        add('macros',{'title':'Pending verification follow-up','state_id':3,'priority_id':None,'note_body':'Waiting for customer verification details.'},group=1,minutes=260)
+        add('macros',{'title':'Escalate to high priority','state_id':2,'priority_id':3,'note_body':'Escalated via quick macro.'},group=1,minutes=250)
+        topic1=add('community_topics',{'title':'How do I download my payment receipt?','body':'Where can I find the PDF receipt for a completed payment?','category':'Billing','author_name':CUSTOMERS[30][0],'voter_ids':[30,31],'accepted_reply_id':None},group=1,author=30,minutes=120)
+        reply1=add('community_replies',{'topic_id':topic1,'body':'Open your closed support request in the portal and click the PDF attachment.','author_name':PEOPLE[3],'staff':True},group=1,author=3,minutes=110)
+        db.get(WorkspaceRecord,topic1).data={**db.get(WorkspaceRecord,topic1).data,'accepted_reply_id':reply1}
+        topic2=add('community_topics',{'title':'Verification code delayed on mobile sign-in','body':'My SMS code arrived 10 minutes late. Should I open a ticket or wait?','category':'Account','author_name':CUSTOMERS[33][0],'voter_ids':[33],'accepted_reply_id':None},group=1,author=33,minutes=40)
+        add('community_replies',{'topic_id':topic2,'body':'Same issue happened to me earlier today.','author_name':CUSTOMERS[31][0],'staff':False},group=1,author=31,minutes=25)
+        for cid,consent_data,mins in [
+            (30,{'email_updates':True,'whatsapp_updates':True,'sms_updates':False,'proactive_campaigns':True,'suppression_reason':''},90),
+            (31,{'email_updates':True,'whatsapp_updates':False,'sms_updates':False,'proactive_campaigns':False,'suppression_reason':'Customer requested opt-out'},75),
+        ]:
+            rec_id=hashlib.sha256(f'consent:{cid}'.encode()).hexdigest()[:32]
+            created=stamp-timedelta(minutes=mins)
+            db.add(WorkspaceRecord(id=rec_id,kind='customer_consent',group_id=1,ticket_id=cid,author_id=3,data=consent_data,created_at=created,updated_at=created))
+            db.flush();db.add(WorkspaceAudit(id=secrets.token_hex(16),record_id=rec_id,actor_id=3,action='consent.updated',detail={'customer_id':cid,'sample':True},created_at=created))
+        for ticket_id,mins,cat,billable,note,age in [
+            (101,25,'investigation',True,'Checked payment settlement queue.',40),
+            (102,15,'customer_call',False,'Confirmed verification requirements with customer.',30),
+            (106,20,'resolution',True,'Finalized account update and closed ticket.',20),
+        ]:
+            add('time_entries',{'minutes':mins,'category':cat,'billable':billable,'note':note},group=1,ticket=ticket_id,author=7,minutes=age)
 
 
 @native.websocket('/ws')
@@ -391,7 +417,7 @@ class InterruptFirstTicketResponse:
 
         async def intercepted(message):
             nonlocal interrupt
-            if candidate and self.armed and message['type'] == 'http.response.start' and message['status'] == 200:
+            if candidate and self.armed and message['type'] == 'http.response.start' and message['status'] in (200, 201):
                 self.armed = False
                 interrupt = True
             if interrupt and message['type'] == 'http.response.body':
