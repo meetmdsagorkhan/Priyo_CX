@@ -330,3 +330,9 @@ Publication confirmed: private review branch `codex/antigravity-review-20261130`
 ## 1 December 2026 — Software team handover
 
 Handover package created at `docs/handover/` for smooth project transfer to the incoming software team. Contains: `README.md` (index), `HANDOVER_OVERVIEW.md` (executive summary + ground rules), `ARCHITECTURE_SUMMARY.md` (system diagram + data flow), `DEV_SETUP.md` (step-by-step local setup), `MODULE_REFERENCE.md` (all 45 backend modules + 34 frontend components), `KNOWN_ISSUES.md` (blockers + tech debt), `CONTINUATION_ROADMAP.md` (phased backlog). Root `README.md` updated to link to handover package. `CONTINUE.md` annotated with handover notice. No code changes; documentation only.
+
+## 1 December 2026 — Demo rehearsal
+
+Fast-forwarded to `d67df1c`. Added a local sample dashboard that loads the normal widget install script, and a [walkthrough](handover/DEMO.md) that uses separate staff and customer browser profiles. Replaced the handover's percentage estimates with links to the requirement-level status. Declared the PyYAML development dependency used by the E2E contract checker.
+
+Local HTTP and Microsoft Edge rehearsals verified the sample ticket, SLA, routing and macro screens, widget settings, payment article search and read, and a customer request that appeared in the staff queue. Both chat screens passed their independent sample exchanges. The production frontend build, all 26 frontend tests, and two focused Python tests for widget settings and portal intake passed. Staging dashboard sign-in, website embedding, and provider delivery remain open.

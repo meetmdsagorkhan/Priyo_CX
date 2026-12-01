@@ -1,5 +1,7 @@
 # Resume Priyo CX from this checkpoint
 
+For the 1 December 2026 demo, use [the staff and customer walkthrough](docs/handover/DEMO.md). The customer dashboard is served by the local synthetic preview and embeds the actual support widget.
+
 Checkpoint date: 29 November 2026, Asia/Dhaka. Development version: **0.3.0**. Database schema: **5**. This is work in progress, not a completed catalogue or production release.
 
 ---

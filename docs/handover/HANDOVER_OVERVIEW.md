@@ -44,7 +44,7 @@ Existing project docs that remain authoritative:
 
 ## Current State at a Glance
 
-### What Passes Today
+### Previous verification checkpoint
 | Check | Result |
 |---|---|
 | Python unit + integration tests | **237 passed / 9 skipped** |
@@ -55,23 +55,9 @@ Existing project docs that remain authoritative:
 | Fresh Zammad 7.3.0 disposable native run | **✅ Full `--with-chat` suite** |
 | Browser / visual UI acceptance | **❌ Blocked — needs manual tab restore** |
 
-### Implementation Coverage (Rough)
-> These are engineering estimates. Formal acceptance requires auditing every requirement ID in `REQUIREMENTS.json`. Currently 0/568 are formally accepted.
+### Implementation coverage
 
-| Area | ~% |
-|---|---|
-| Infrastructure & deployment plumbing | ~85% |
-| Core ticket desk (agent-facing) | ~60% |
-| Agent workspace / composers | ~55% |
-| Knowledge base | ~40% |
-| Customer portal | ~35% |
-| Operations / QA / workflows | ~35% |
-| Routing & automation | ~25% |
-| Reporting / analytics | ~20% |
-| Admin UI | ~20% |
-| Live channel delivery | ~15% |
-| AI features | ~10% |
-| **Overall vs. 568 requirements** | **~25–35%** |
+Formal acceptance is still open across the 568 requirements. See [implementation status](../IMPLEMENTATION_STATUS.md) for working workflows and their limits, and [progress accounting](../PROGRESS.md) for how the team should record acceptance.
 
 ---
 

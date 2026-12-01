@@ -453,6 +453,23 @@ def main():
         engine,sessions=connect(config.database_url.get_secret_value());migrate(engine);seed(sessions)
         app=create_app(config,engine,sessions)
         app.state.attachment_scanner=scan_sample
+        @app.get('/cx/preview/widget', response_class=HTMLResponse)
+        def sample_widget():
+            return """<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Priyo customer dashboard demo</title>
+<main>
+  <h1>Priyo customer dashboard</h1>
+  <p>Demo with sample data</p>
+  <h2>Recent activity</h2>
+  <p>Payment confirmation pending. Reference: SAMPLE-TX-0142.</p>
+  <p>Open <strong>Support</strong> to search help articles, chat with an agent, or create a ticket.</p>
+</main>
+<script src="/priyo/workspace/widget.js" defer></script>
+</html>"""
+
         @app.post('/cx/preview/session',dependencies=[Depends(mutation)])
         def sample_session():
             response=JSONResponse({'sample_session':True});response.set_cookie('priyo_preview','sample-supervisor',httponly=True,samesite='strict',path='/');return response

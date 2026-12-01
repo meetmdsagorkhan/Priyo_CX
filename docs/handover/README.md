@@ -4,6 +4,8 @@
 
 This folder contains everything the incoming software team needs to understand, run, and continue the Priyo CX project.
 
+For a live walkthrough, use the [demo guide](DEMO.md).
+
 ---
 
 ## 📖 Read in This Order
@@ -39,7 +41,7 @@ This folder contains everything the incoming software team needs to understand, 
 
 **What it is:** An internal customer support platform for Priyo, based on Zammad 7.3.0 + a Python FastAPI extension layer + React 19 frontend.
 
-**Current state:** ~25–35% of 568 requirements implemented and locally tested. Core ticket desk, customer management, knowledge base, live chat, and customer portal foundations exist. No production server. No live channel delivery.
+**Current state:** Core ticket desk, customer management, knowledge base, live chat, and customer portal foundations exist. Requirement-by-requirement acceptance is still open across the 568-item catalogue. Production infrastructure and live channel delivery are pending. See [progress accounting](../PROGRESS.md).
 
 **Biggest immediate gaps:**
 1. No real email/WhatsApp/channel delivery (only stored + queued)
