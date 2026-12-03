@@ -1,11 +1,15 @@
 """Bounded bulk ticket updates with per-ticket native authorization."""
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import Field, field_validator
 
 from .domain import StrictModel
 from .inbox import checked, result
 from .native import identity, mutation
 from .workspace import person
+from .ticket_conflicts import (
+    post_write_mismatches, record_conflict,
+    same_instant, ticket_write_lock,
+)
 
 router = APIRouter(prefix='/cx/desk')
 
@@ -16,6 +20,12 @@ class BulkUpdate(StrictModel):
     group_id: int | None = Field(default=None, gt=0, strict=True)
     state_id: int | None = Field(default=None, gt=0, strict=True)
     priority_id: int | None = Field(default=None, gt=0, strict=True)
+    # Increment 1, optional: expected native updated_at per ticket,
+    # keyed by ticket id as a JSON string. A ticket whose current
+    # value differs is reported as a conflict and is not written.
+    # Tickets without an entry keep the previous behaviour (no
+    # precheck) and are still post-write verified below.
+    expected_updated_at: dict[str, str] | None = Field(default=None)
 
     @field_validator('ticket_ids')
     @classmethod
@@ -26,9 +36,12 @@ class BulkUpdate(StrictModel):
 
 
 @router.post('/tickets/bulk', dependencies=[Depends(mutation)])
-def bulk_update(payload: BulkUpdate, user=Depends(identity)):
+def bulk_update(payload: BulkUpdate, request: Request, user=Depends(identity)):
     data = payload.model_dump(exclude_none=True)
     ticket_ids = data.pop('ticket_ids')
+    # Increment 1: the expected timestamps are a bridge precheck only;
+    # they must never be sent to Zammad as ticket fields.
+    data.pop('expected_updated_at', None)
     if not data:
         raise HTTPException(422, 'Choose at least one field to update.')
     if payload.group_id:
@@ -49,14 +62,55 @@ def bulk_update(payload: BulkUpdate, user=Depends(identity)):
     failed = []
     for ticket_id in ticket_ids:
         try:
-            ticket = checked(user, ticket_id, True)
-            if deps is not None:
-                target_group = str(payload.group_id or ticket.get('group_id'))
-                eligible = (deps.get(target_group) or {}).get('owner_id')
-                if not isinstance(eligible, list) or payload.owner_id not in eligible:
-                    raise HTTPException(422, 'Choose an active agent with full access to the ticket department.')
-            result(user.client.put(f'/api/v1/tickets/{ticket_id}', params={'expand': 'true'}, json=data))
-            updated.append(ticket_id)
+            with ticket_write_lock(ticket_id):
+                ticket = checked(user, ticket_id, True)
+                # Fresh re-read: the cached read cannot see a change
+                # that landed after the queue was loaded.
+                fresh = user.fresh_ticket(ticket_id)
+                user.group(fresh['group_id'], True)
+                expected = (payload.expected_updated_at or {}).get(str(ticket_id))
+                if expected is not None and not same_instant(expected, fresh.get('updated_at')):
+                    record_conflict(
+                        request.app.state.sessions,
+                        ticket_id=ticket_id, actor_id=user.id,
+                        expected_updated_at=expected, current=fresh,
+                        attempted=data, outcome='precheck_conflict')
+                    failed.append({
+                        'ticket_id': ticket_id,
+                        'code': 'ticket_conflict',
+                        'detail': 'This ticket changed while you were working. Refresh before saving your changes.',
+                        'current': {k: fresh.get(k) for k in ('id', 'number', 'title', 'group_id', 'owner_id', 'state_id', 'priority_id', 'updated_at')},
+                    })
+                    continue
+                if deps is not None:
+                    target_group = str(payload.group_id or fresh.get('group_id'))
+                    eligible = (deps.get(target_group) or {}).get('owner_id')
+                    if not isinstance(eligible, list) or payload.owner_id not in eligible:
+                        raise HTTPException(422, 'Choose an active agent with full access to the ticket department.')
+                result(user.client.put(f'/api/v1/tickets/{ticket_id}', params={'expand': 'true'}, json=data))
+                after = user.fresh_ticket(ticket_id)
+                mismatched = post_write_mismatches(data, after)
+                if mismatched:
+                    record_conflict(
+                        request.app.state.sessions,
+                        ticket_id=ticket_id, actor_id=user.id,
+                        expected_updated_at=(payload.expected_updated_at or {}).get(str(ticket_id), ''),
+                        current=after, attempted=data,
+                        outcome='post_write_mismatch')
+                    failed.append({
+                        'ticket_id': ticket_id,
+                        'code': 'ticket_conflict',
+                        'detail': 'The ticket changed while your update was being saved. Check the current values before trying again.',
+                        'current': {k: after.get(k) for k in ('id', 'number', 'title', 'group_id', 'owner_id', 'state_id', 'priority_id', 'updated_at')},
+                    })
+                    continue
+                updated.append(ticket_id)
         except HTTPException as error:
-            failed.append({'ticket_id': ticket_id, 'detail': error.detail})
+            detail = error.detail
+            if isinstance(detail, dict) and detail.get('code') == 'ticket_conflict':
+                failed.append({'ticket_id': ticket_id, 'code': 'ticket_conflict', 'detail': detail.get('message', 'Ticket conflict.'), 'current': detail.get('current', {})})
+            elif isinstance(detail, str):
+                failed.append({'ticket_id': ticket_id, 'detail': detail})
+            else:
+                failed.append({'ticket_id': ticket_id, 'detail': 'The ticket could not be updated.'})
     return {'updated': updated, 'failed': failed}

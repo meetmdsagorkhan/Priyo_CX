@@ -27,7 +27,7 @@ def ops(config):
 def test_health_and_explicit_migration(system):
     client, _, engine, _ = system
     assert client.get('/health/live').status_code == 200
-    assert client.get('/health/ready').json()['schema_revision'] == 5
+    assert client.get('/health/ready').json()['schema_revision'] == 6
     migrate(engine)  # Repeating migration preserves the existing data.
     assert client.get('/health/ready').status_code == 200
 

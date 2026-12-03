@@ -4,7 +4,29 @@ export type CXRecord = {id:string;kind:string;group_id:number;ticket_id:number|n
 export type User = {id:number;name:string;manager:boolean;group_ids:number[];timezone:string}
 export type Group = {id:number;name:string;can_write?:boolean}
 export type Page = {items:CXRecord[];next_offset:number|null}
-export class ApiError extends Error { status:number; constructor(message:string,status:number){super(message);this.status=status} }
+/** Increment 1: the current server values for a ticket that changed
+ *  while an agent was working on it. Keys are the ticket-summary
+ *  fields; values are whatever Zammad returned, never invented. */
+export type ConflictCurrent = Record<string, unknown>
+export type TicketConflict = {
+ code:'ticket_conflict'
+ message:string
+ expected_updated_at:string
+ current:ConflictCurrent
+ attempted:Record<string, number>
+ outcome:'precheck_conflict'|'post_write_mismatch'
+}
+export function isTicketConflict(value:unknown):value is TicketConflict{
+ return typeof value==='object'&&value!==null&&(value as Record<string, unknown>).code==='ticket_conflict'
+}
+export class ApiError extends Error {
+ status:number
+ /** Increment 1: the raw `detail` from the bridge, string or structured
+  *  object. Callers that need a conflict must read `detail`, not
+  *  parse `message`. */
+ detail?:unknown
+ constructor(message:string,status:number,detail?:unknown){super(message);this.status=status;this.detail=detail}
+}
 export async function api<T>(path:string,method='GET',body?:unknown):Promise<T>{
  const controller=new AbortController()
  const timer=setTimeout(()=>controller.abort(),60000)
@@ -15,7 +37,11 @@ export async function api<T>(path:string,method='GET',body?:unknown):Promise<T>{
    if(controller.signal.aborted)throw e
    throw new ApiError('The server returned an unreadable result. A submitted change may have been saved; check its saved result before trying again.',response.ok?502:response.status)
   }
-  if(!response.ok)throw new ApiError(typeof data?.detail==='string'?data.detail:'Check the information and try again.',response.status)
+  if(!response.ok){
+   const detail=data?.detail
+   const message=typeof detail==='string'?detail:typeof detail?.message==='string'?detail.message:'Check the information and try again.'
+   throw new ApiError(message,response.status,detail)
+  }
   return data
  }catch(e){
   if(controller.signal.aborted)throw new Error('The request timed out. A submitted change may have been saved; check its saved result before trying again.')

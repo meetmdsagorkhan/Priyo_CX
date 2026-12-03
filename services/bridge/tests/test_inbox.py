@@ -57,7 +57,13 @@ def desk(system):
                 if state['timeout']:raise httpx.ReadTimeout('Synthetic timeout',request=request)
                 if state['invalid_write']:return httpx.Response(201,json={'unexpected':'result'})
                 article={**data,'created_by_id':uid,'id':len(articles)+1};articles.append(article);return httpx.Response(201,json=article)
-            if path=='/api/v1/tickets/101':state['writes'].append(data);ticket.update(data);return httpx.Response(200,json=ticket)
+            if path=='/api/v1/tickets/101':
+                if state.get('corrupt_put'):return httpx.Response(200,json=ticket)
+                state['writes'].append(data);ticket.update(data)
+                if state.get('bump_updated_at'):
+                    state['write_count']=state.get('write_count',0)+1
+                    ticket['updated_at']=f"2026-11-25T14:00:{state['write_count']:02d}Z"
+                return httpx.Response(200,json=ticket)
             if path=='/api/v1/users/30':state.setdefault('customer_30',{'id':30,'firstname':'Synthetic','lastname':'Customer','email':'customer@example.invalid','phone':'','note':'','vip':False,'active':True}).update(data);return httpx.Response(200,json=state['customer_30'])
         if path=='/api/v1/tickets/search':
             state['searches'].append({**dict(request.url.params),'source_type_ids':request.url.params.get_list('condition[ticket.create_article_type_id][value][]'),'state_ids':request.url.params.get_list('condition[ticket.state_id][value][]')})
@@ -179,7 +185,7 @@ def test_revision_three_preserves_workspace_records(desk):
     NativeAction.__table__.drop(engine);migrate(engine)
     with sessions() as db:
         assert db.get(WorkspaceRecord,'preserved').data['title']=='Preserve me'
-        assert list(db.scalars(select(SchemaRevision.version)))==[5]
+        assert list(db.scalars(select(SchemaRevision.version)))==[6]
         assert db.get(NativeAction,'unused') is None
 
 
@@ -550,7 +556,7 @@ def test_revision_four_preserves_native_receipts_and_customer_migration(desk):
     CustomerCreation.__table__.drop(engine);migrate(engine);migrate(engine)
     with sessions() as db:
         assert db.get(NativeAction,'preserved-native').article_id==4
-        assert list(db.scalars(select(SchemaRevision.version)))==[5]
+        assert list(db.scalars(select(SchemaRevision.version)))==[6]
         assert db.get(CustomerCreation,'missing') is None
 
 
@@ -1544,3 +1550,112 @@ def test_desk_macros_crud_and_apply(desk):
 
 
 
+
+
+# ---------------------------------------------------------------------------
+# Increment 1 — native ticket conflict handling.
+#
+# These tests run against the mock native transport in the desk fixture
+# above. They prove detection + structured 409 + audit, not atomicity:
+# Zammad 7.3.0 has no observed compare-and-swap, so a direct Zammad
+# write landing between the bridge's final re-read and its PUT can
+# still win. That residual race is recorded in AUDIT.md, not hidden.
+# ---------------------------------------------------------------------------
+
+
+def _conflict_rows(sessions):
+    from priyo_bridge.db import TicketConflictAudit
+    with sessions() as db:
+        return list(db.scalars(select(TicketConflictAudit)))
+
+
+def test_ticket_change_conflict_returns_structured_detail_and_audit(desk):
+    c, h, state, _, sessions, _ = desk
+    response = c.put('/cx/desk/tickets/101', headers=h, json={
+        'updated_at': 'old', 'priority_id': 3})
+    assert response.status_code == 409
+    detail = response.json()['detail']
+    assert detail['code'] == 'ticket_conflict'
+    assert detail['outcome'] == 'precheck_conflict'
+    assert detail['expected_updated_at'] == 'old'
+    assert detail['current']['id'] == 101
+    assert detail['current']['updated_at'] == '2026-11-25T14:00:00Z'
+    assert detail['attempted'] == {'priority_id': 3}
+    assert state['writes'] == []
+    rows = _conflict_rows(sessions)
+    assert len(rows) == 1
+    assert rows[0].ticket_id == 101 and rows[0].actor_id == 3
+    assert rows[0].outcome == 'precheck_conflict'
+    assert rows[0].attempted == {'priority_id': 3}
+
+
+def test_ticket_change_accepts_an_equivalent_timestamp_format(desk):
+    c, h, state, *_ = desk
+    # Same instant, different spelling: must not be a spurious conflict.
+    response = c.put('/cx/desk/tickets/101', headers=h, json={
+        'updated_at': '2026-11-25T14:00:00+00:00', 'priority_id': 3})
+    assert response.status_code == 200
+    assert state['writes'] == [{'priority_id': 3}]
+
+
+def test_ticket_change_detects_a_change_after_the_first_read(desk):
+    c, h, state, *_ = desk
+    state['bump_updated_at'] = True
+    assert c.put('/cx/desk/tickets/101', headers=h, json={
+        'updated_at': '2026-11-25T14:00:00Z', 'priority_id': 3}).status_code == 200
+    # Another agent's write has advanced updated_at; the old value now conflicts.
+    response = c.put('/cx/desk/tickets/101', headers=h, json={
+        'updated_at': '2026-11-25T14:00:00Z', 'priority_id': 2})
+    assert response.status_code == 409
+    assert response.json()['detail']['code'] == 'ticket_conflict'
+    assert response.json()['detail']['current']['priority_id'] == 3
+    assert state['writes'] == [{'priority_id': 3}]
+
+
+def test_concurrent_ticket_changes_only_one_wins(desk):
+    from concurrent.futures import ThreadPoolExecutor
+    c, h, state, *_ = desk
+    state['bump_updated_at'] = True
+    data = {'updated_at': '2026-11-25T14:00:00Z', 'priority_id': 3}
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        responses = list(pool.map(
+            lambda _: c.put('/cx/desk/tickets/101', headers=h, json=data),
+            range(3)))
+    assert sorted(r.status_code for r in responses) == [200, 409, 409]
+    assert len(state['writes']) == 1
+    conflicts = [r for r in responses if r.status_code == 409]
+    assert all(r.json()['detail']['code'] == 'ticket_conflict' for r in conflicts)
+
+
+def test_ticket_change_post_write_mismatch_is_a_conflict_not_a_success(desk):
+    c, h, state, _, sessions, _ = desk
+    state['corrupt_put'] = True
+    response = c.put('/cx/desk/tickets/101', headers=h, json={
+        'updated_at': '2026-11-25T14:00:00Z', 'priority_id': 3})
+    assert response.status_code == 409
+    detail = response.json()['detail']
+    assert detail['code'] == 'ticket_conflict'
+    assert detail['outcome'] == 'post_write_mismatch'
+    assert detail['current']['priority_id'] == 2
+    assert state['writes'] == []
+    rows = _conflict_rows(sessions)
+    assert len(rows) == 1 and rows[0].outcome == 'post_write_mismatch'
+
+
+def test_bulk_update_reports_conflict_and_skips_the_stale_ticket(desk):
+    c, h, state, *_ = desk
+    stale = c.post('/cx/desk/tickets/bulk', headers=h, json={
+        'ticket_ids': [101], 'priority_id': 3,
+        'expected_updated_at': {'101': 'old'}})
+    assert stale.status_code == 200
+    assert stale.json()['updated'] == []
+    assert len(stale.json()['failed']) == 1
+    assert stale.json()['failed'][0]['code'] == 'ticket_conflict'
+    assert stale.json()['failed'][0]['ticket_id'] == 101
+    assert state['writes'] == []
+    fresh = c.post('/cx/desk/tickets/bulk', headers=h, json={
+        'ticket_ids': [101], 'priority_id': 3,
+        'expected_updated_at': {'101': '2026-11-25T14:00:00Z'}})
+    assert fresh.status_code == 200
+    assert fresh.json()['updated'] == [101]
+    assert fresh.json()['failed'] == []

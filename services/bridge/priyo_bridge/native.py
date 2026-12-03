@@ -22,6 +22,17 @@ class Identity:
         if not allowed.intersection(rights):
             raise HTTPException(403, 'You do not have access to this support group.')
 
+    def fresh_ticket(self, ticket_id):
+        """Re-read a ticket from Zammad, bypassing the request cache.
+
+        Increment 1: the cached read in ``ticket()`` cannot see a
+        change that landed after the first read in this request.
+        Use this immediately before a write and after a write.
+        """
+        self.tickets.pop((ticket_id, False), None)
+        self.tickets.pop((ticket_id, True), None)
+        return self.ticket(ticket_id, expand=True)
+
     def ticket(self, ticket_id, *, expand=False):
         key = (ticket_id, expand)
         if key not in self.tickets:
