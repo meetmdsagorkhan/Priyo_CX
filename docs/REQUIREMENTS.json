@@ -3,6 +3,18 @@
   "source": "docs/FEATURE_CATALOGUE.md",
   "assessment_date": "2026-11-25",
   "note": "Strategy candidates are module-level plans, not proof of individual support. All items require explicit implementation and acceptance evidence.",
+  "phase0_reconciliation": {
+    "date": "2026-12-04",
+    "phase": "Phase 0 — reconcile the handoff (docs-only, no code change)",
+    "basis": "docs/WORK_LOG.md, docs/VERIFICATION.md and docs/IMPLEMENTATION_STATUS.md as of the 30 November 2026 checkpoint, plus the 1 December 2026 handover package at docs/handover/ and Increment 1 merged into dev (PR #1, merge commit 8452cfd649e44c2faccd282c1454e78ce4bac69d). Counts are quoted as documented, not re-run in this phase.",
+    "status_counts": {
+      "partial": 172,
+      "unverified": 396
+    },
+    "meaning_of_partial": "partial means implemented behaviour exists with evidence in docs/VERIFICATION.md (section cited per requirement). It is NOT acceptance: no requirement is marked verified, and the count of partial requirements is not a completion percentage. Each partial entry states what is NOT evidenced alongside what exists.",
+    "evidence_basis": "For the 29 November Antigravity batch (notifications, CSAT, milestones, linked cases, bulk actions, customer editing, channel breakdown/CSV, macros, SLA/routing, gamification, consent/community, copilot/custom objects, capacity/campaigns, AI eval, privacy/staff notifications, knowledge authoring, time tracking/coaching, admin flags, reminders), the cited evidence is VERIFICATION.md §30 November — Antigravity safety review, which records the full suite re-run to 237 local passed / 9 skipped, 229 pinned PostgreSQL passed, 17 frontend passed after the corrections; feature detail is in WORK_LOG.md §29 November — customer notifications, CSAT, milestones, public advisories, and linked cases.",
+    "scope_decisions": "Modules 23, 27, 28, 30, 32 are removed as build targets and module 8 is deferred (AUDIT.md decisions D1–D6, 3 December 2026); their requirements stay unverified in this register and are not deleted from the record."
+  },
   "modules": [
     {
       "id": 1,
@@ -431,10 +443,13 @@
       "catalogue_line": 7,
       "strategy_candidate": "extend",
       "work_package": "B",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Inbox shell exists: native live chat qualified, private-note/configured-email composers, channel-source filters. No provider is live-connected.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §27 November: native chat / actual scanner increment",
+        "VERIFICATION.md §28 November — channel-source navigation qualification"
+      ]
     },
     {
       "id": "CX-01-002",
@@ -445,10 +460,12 @@
       "catalogue_line": 8,
       "strategy_candidate": "extend",
       "work_package": "B",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Recorded incoming-call records only; no live calling.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §26 November: agent desk follow-up (earlier checkpoint)"
+      ]
     },
     {
       "id": "CX-01-003",
@@ -459,10 +476,13 @@
       "catalogue_line": 9,
       "strategy_candidate": "extend",
       "work_package": "B",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Two-way live-chat messaging (Bengali, both directions) and email/web replies in the desk.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §27 November: native chat / actual scanner increment",
+        "VERIFICATION.md §28 November — explicit agent public web composer"
+      ]
     },
     {
       "id": "CX-01-004",
@@ -487,10 +507,13 @@
       "catalogue_line": 11,
       "strategy_candidate": "extend",
       "work_package": "B",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Queue views (Open/Pending/Closed, owner-filtered, source filters); per-team/brand inboxes not evidenced.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §28 November — Open / Pending / Closed queues",
+        "VERIFICATION.md §28 November — channel-source navigation qualification"
+      ]
     },
     {
       "id": "CX-01-006",
@@ -501,10 +524,12 @@
       "catalogue_line": 12,
       "strategy_candidate": "extend",
       "work_package": "B",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Owner assignment/reassignment with native eligibility checks (422 on invalid/revoked). Handover flows not evidenced.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §28 November — assignment eligibility qualification"
+      ]
     },
     {
       "id": "CX-01-007",
@@ -515,10 +540,12 @@
       "catalogue_line": 13,
       "strategy_candidate": "extend",
       "work_package": "B",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Private notes exist; @mentions not evidenced.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §28 November — explicit agent public web composer"
+      ]
     },
     {
       "id": "CX-01-008",
@@ -529,10 +556,13 @@
       "catalogue_line": 14,
       "strategy_candidate": "extend",
       "work_package": "B",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Live-chat acknowledgement/history; email attempt status (transport-accepted/attempt_failed/unconfirmed). Typing indicators and read receipts not evidenced.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §27 November: native chat / actual scanner increment",
+        "VERIFICATION.md §28 November — native email attempt status and safe refresh"
+      ]
     },
     {
       "id": "CX-01-009",
@@ -543,10 +573,13 @@
       "catalogue_line": 15,
       "strategy_candidate": "extend",
       "work_package": "B",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Scan-gated file attachments on tickets (clean/EICAR/ZIP/size/unavailable checks). Voice notes and other media not evidenced.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §26 November: workspace attachments (earlier checkpoint)",
+        "VERIFICATION.md §27 November: loaded-signature freshness follow-up"
+      ]
     },
     {
       "id": "CX-01-010",
@@ -557,10 +590,12 @@
       "catalogue_line": 16,
       "strategy_candidate": "extend",
       "work_package": "B",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Saved replies via native Text modules (bounded search, placeholders, insertion). Multilingual translation not evidenced. Partial only.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §28 November — native saved replies and insertion races"
+      ]
     },
     {
       "id": "CX-01-011",
@@ -585,10 +620,13 @@
       "catalogue_line": 18,
       "strategy_candidate": "extend",
       "work_package": "B",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Status changes and follow-up reminders exist. Snooze/archive not evidenced.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §26 November: agent desk follow-up (earlier checkpoint)",
+        "VERIFICATION.md §30 November — Antigravity safety review"
+      ]
     },
     {
       "id": "CX-01-013",
@@ -599,10 +637,12 @@
       "catalogue_line": 19,
       "strategy_candidate": "extend",
       "work_package": "B",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Increment 1 (dev, PR #1, schema 6): normalised precheck, fresh re-read, post-write verification, structured 409, conflict audit. Detection only — no atomicity vs direct Zammad writes.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §4 December — Increment 1 native conflict handling merged into dev (CI)"
+      ]
     },
     {
       "id": "CX-01-014",
@@ -613,10 +653,13 @@
       "catalogue_line": 20,
       "strategy_candidate": "extend",
       "work_package": "B",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Native ticket/customer search and structured selectors; full-text across attachments not evidenced.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §26 November: agent desk follow-up (earlier checkpoint)",
+        "VERIFICATION.md §28 November — native queue/report SQL fallback follow-up"
+      ]
     },
     {
       "id": "CX-01-015",
@@ -655,10 +698,13 @@
       "catalogue_line": 26,
       "strategy_candidate": "extend",
       "work_package": "A/C",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Manual ticket creation (existing customer, private note / outgoing email / recorded call) and portal intake. Automatic creation from chats/social/API/AI not evidenced.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §26 November: new-ticket private attachments",
+        "VERIFICATION.md §28 November — outgoing email as a new ticket’s first entry"
+      ]
     },
     {
       "id": "CX-02-002",
@@ -669,10 +715,12 @@
       "catalogue_line": 27,
       "strategy_candidate": "extend",
       "work_package": "A/C",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Native statuses incl. new/open/pending/closed; Pending view distinguishes pending reminder/action.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §28 November — Open / Pending / Closed queues"
+      ]
     },
     {
       "id": "CX-02-003",
@@ -683,10 +731,13 @@
       "catalogue_line": 28,
       "strategy_candidate": "extend",
       "work_package": "A/C",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Priority changes with stale-priority rejection.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §26 November: agent desk follow-up (earlier checkpoint)",
+        "VERIFICATION.md §28 November — assignment eligibility qualification"
+      ]
     },
     {
       "id": "CX-02-004",
@@ -697,10 +748,13 @@
       "catalogue_line": 29,
       "strategy_candidate": "extend",
       "work_package": "A/C",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "UUID creation receipts with duplicate replay; native chronological history.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §26 November: home-machine attachment recovery follow-up",
+        "VERIFICATION.md §26 November: agent desk follow-up (earlier checkpoint)"
+      ]
     },
     {
       "id": "CX-02-005",
@@ -711,10 +765,12 @@
       "catalogue_line": 30,
       "strategy_candidate": "extend",
       "work_package": "A/C",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Assignment to agents/departments via native eligibility (direct/role-group).",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §28 November — assignment eligibility qualification"
+      ]
     },
     {
       "id": "CX-02-006",
@@ -739,10 +795,13 @@
       "catalogue_line": 32,
       "strategy_candidate": "extend",
       "work_package": "A/C",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Public web/email replies, private notes, scan-gated attachments.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §28 November — explicit agent public web composer",
+        "VERIFICATION.md §26 November: workspace attachments (earlier checkpoint)"
+      ]
     },
     {
       "id": "CX-02-008",
@@ -767,10 +826,12 @@
       "catalogue_line": 34,
       "strategy_candidate": "extend",
       "work_package": "A/C",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Linked cases (parent/child/related/duplicate) with dedup, cycle prevention, has_open_children. Merge/split not evidenced.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §30 November — Antigravity safety review"
+      ]
     },
     {
       "id": "CX-02-010",
@@ -781,10 +842,12 @@
       "catalogue_line": 35,
       "strategy_candidate": "extend",
       "work_package": "A/C",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Origin via channel-source filters; customer identity and assignees recorded. Handovers/final resolution capture not evidenced.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §28 November — channel-source navigation qualification"
+      ]
     },
     {
       "id": "CX-02-011",
@@ -795,10 +858,12 @@
       "catalogue_line": 36,
       "strategy_candidate": "extend",
       "work_package": "A/C",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "SLA-policy endpoints and SLA badge. Timers/escalation across holidays/timezones untested; native SLA cannot combine response_time and update_time on one policy.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §30 November — Antigravity safety review"
+      ]
     },
     {
       "id": "CX-02-012",
@@ -837,10 +902,13 @@
       "catalogue_line": 39,
       "strategy_candidate": "extend",
       "work_package": "A/C",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Bulk status/priority/owner updates; Increment 1 adds per-ticket expected timestamps and conflict reporting. Bulk tagging/closing not evidenced.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §30 November — Antigravity safety review",
+        "VERIFICATION.md §4 December — Increment 1 native conflict handling merged into dev (CI)"
+      ]
     },
     {
       "id": "CX-02-015",
@@ -851,10 +919,12 @@
       "catalogue_line": 40,
       "strategy_candidate": "extend",
       "work_package": "A/C",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Scheduled follow-up reminders (due-reminder notification projection, actor-private).",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §30 November — Antigravity safety review"
+      ]
     },
     {
       "id": "CX-02-016",
@@ -879,10 +949,12 @@
       "catalogue_line": 42,
       "strategy_candidate": "extend",
       "work_package": "A/C",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Customer portal notifications on reply/status (read cursors, preferences).",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §30 November — Antigravity safety review"
+      ]
     },
     {
       "id": "CX-02-018",
@@ -893,10 +965,12 @@
       "catalogue_line": 43,
       "strategy_candidate": "extend",
       "work_package": "A/C",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "CSAT on closed tickets (1–5 + comment, 409 duplicate protection) and read-only audit log. Post-resolution trigger automation not evidenced.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §30 November — Antigravity safety review"
+      ]
     },
     {
       "id": "CX-03-001",
@@ -921,10 +995,12 @@
       "catalogue_line": 48,
       "strategy_candidate": "extend",
       "work_package": "B/C",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Customer detail editing (VIP, handling notes) and communication-preference/consent UI.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §30 November — Antigravity safety review"
+      ]
     },
     {
       "id": "CX-03-003",
@@ -949,10 +1025,13 @@
       "catalogue_line": 50,
       "strategy_candidate": "extend",
       "work_package": "B/C",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Native directory + in-app history; portal personal history/search/reply.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §28 November — native customer personal-read boundary",
+        "VERIFICATION.md §Customer website native qualification completed —28 November"
+      ]
     },
     {
       "id": "CX-03-005",
@@ -1005,10 +1084,12 @@
       "catalogue_line": 54,
       "strategy_candidate": "extend",
       "work_package": "B/C",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Ticket history shows prior complaints/escalations; repeat-contact analysis not evidenced.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §28 November — native customer personal-read boundary"
+      ]
     },
     {
       "id": "CX-03-009",
@@ -1047,10 +1128,12 @@
       "catalogue_line": 57,
       "strategy_candidate": "extend",
       "work_package": "B/C",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Staff-only internal handling notes on customer records.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §30 November — Antigravity safety review"
+      ]
     },
     {
       "id": "CX-03-012",
@@ -1131,10 +1214,13 @@
       "catalogue_line": 66,
       "strategy_candidate": "extend",
       "work_package": "A/D",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Ticket-first desk with split/table layouts.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §26 November: agent desk follow-up (earlier checkpoint)",
+        "VERIFICATION.md §28 November: approved design system and Channels navigation"
+      ]
     },
     {
       "id": "CX-04-002",
@@ -1145,10 +1231,12 @@
       "catalogue_line": 67,
       "strategy_candidate": "extend",
       "work_package": "A/D",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Split conversation and table layouts; multiple tickets via queue navigation.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §26 November: agent desk follow-up (earlier checkpoint)"
+      ]
     },
     {
       "id": "CX-04-003",
@@ -1159,10 +1247,12 @@
       "catalogue_line": 68,
       "strategy_candidate": "extend",
       "work_package": "A/D",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Keyboard shortcuts and focus handling; command palette not evidenced.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §26 November: agent desk follow-up (earlier checkpoint)"
+      ]
     },
     {
       "id": "CX-04-004",
@@ -1173,10 +1263,12 @@
       "catalogue_line": 69,
       "strategy_candidate": "extend",
       "work_package": "A/D",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Saved replies via native Text modules. Shared/personal authoring not evidenced. Partial only.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §28 November — native saved replies and insertion races"
+      ]
     },
     {
       "id": "CX-04-005",
@@ -1215,10 +1307,12 @@
       "catalogue_line": 72,
       "strategy_candidate": "extend",
       "work_package": "A/D",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Private notes; @mentions and collaborative handling not evidenced.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §28 November — explicit agent public web composer"
+      ]
     },
     {
       "id": "CX-04-008",
@@ -1229,10 +1323,13 @@
       "catalogue_line": 73,
       "strategy_candidate": "extend",
       "work_package": "A/D",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Customer inspector panel alongside the conversation.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §28 November: approved design system and Channels navigation",
+        "VERIFICATION.md §26 November: agent desk follow-up (earlier checkpoint)"
+      ]
     },
     {
       "id": "CX-04-009",
@@ -1243,10 +1340,12 @@
       "catalogue_line": 74,
       "strategy_candidate": "extend",
       "work_package": "A/D",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Case-scoped knowledge search/preview/insertion in the composer (public-only in email).",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §28 November — composer knowledge insertion"
+      ]
     },
     {
       "id": "CX-04-010",
@@ -1257,10 +1356,12 @@
       "catalogue_line": 75,
       "strategy_candidate": "extend",
       "work_package": "A/D",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Live-chat agent availability (explicit accept-next). Other statuses not evidenced.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §27 November: native chat / actual scanner increment"
+      ]
     },
     {
       "id": "CX-04-011",
@@ -1285,10 +1386,13 @@
       "catalogue_line": 77,
       "strategy_candidate": "extend",
       "work_package": "A/D",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Per-user/per-ticket sessionStorage drafts with interruption recovery.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §26 November: agent desk follow-up (earlier checkpoint)",
+        "VERIFICATION.md §26 November: home-machine attachment recovery follow-up"
+      ]
     },
     {
       "id": "CX-04-013",
@@ -1313,10 +1417,12 @@
       "catalogue_line": 79,
       "strategy_candidate": "extend",
       "work_package": "A/D",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Staff notification centre (projection of pending approvals/incidents/reminders, not delivery).",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §30 November — Antigravity safety review"
+      ]
     },
     {
       "id": "CX-04-015",
@@ -1327,10 +1433,13 @@
       "catalogue_line": 80,
       "strategy_candidate": "extend",
       "work_package": "A/D",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "One-click ticket creation and one-click macros; call/screen-share actions not evidenced.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §26 November: new-ticket private attachments",
+        "VERIFICATION.md §30 November — Antigravity safety review"
+      ]
     },
     {
       "id": "CX-04-016",
@@ -1355,10 +1464,12 @@
       "catalogue_line": 85,
       "strategy_candidate": "extend",
       "work_package": "A/C/E",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Routing rules and auto-route with native assignee eligibility. Skill/capacity routing not evidenced.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §30 November — Antigravity safety review"
+      ]
     },
     {
       "id": "CX-05-002",
@@ -1439,10 +1550,12 @@
       "catalogue_line": 91,
       "strategy_candidate": "extend",
       "work_package": "A/C/E",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Time-based follow-up reminders. Periodic customer updates not evidenced.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §30 November — Antigravity safety review"
+      ]
     },
     {
       "id": "CX-05-008",
@@ -1453,10 +1566,13 @@
       "catalogue_line": 92,
       "strategy_candidate": "extend",
       "work_package": "A/C/E",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Native triggers/scheduler baseline plus extension routing rules.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §Earlier passed checks",
+        "VERIFICATION.md §30 November — Antigravity safety review"
+      ]
     },
     {
       "id": "CX-05-009",
@@ -1523,10 +1639,12 @@
       "catalogue_line": 97,
       "strategy_candidate": "extend",
       "work_package": "A/C/E",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Department-scoped one-click macros (status/priority/internal note). Multi-step macros not evidenced.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §30 November — Antigravity safety review"
+      ]
     },
     {
       "id": "CX-05-014",
@@ -1537,10 +1655,12 @@
       "catalogue_line": 98,
       "strategy_candidate": "extend",
       "work_package": "A/C/E",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Ordered approval chains for sensitive operations (see M22).",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §Earlier passed checks"
+      ]
     },
     {
       "id": "CX-05-015",
@@ -1593,10 +1713,12 @@
       "catalogue_line": 105,
       "strategy_candidate": "extend",
       "work_package": "A/D",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Guest Help Center from the portal; scoped native article read/search. Publication rules govern help pages.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §30 November — Antigravity safety review"
+      ]
     },
     {
       "id": "CX-06-002",
@@ -1607,10 +1729,12 @@
       "catalogue_line": 106,
       "strategy_candidate": "extend",
       "work_package": "A/D",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Multilingual category association for articles.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §26 November: agent desk follow-up (earlier checkpoint)"
+      ]
     },
     {
       "id": "CX-06-003",
@@ -1621,10 +1745,12 @@
       "catalogue_line": 107,
       "strategy_candidate": "extend",
       "work_package": "A/D",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Native knowledge editor/reader qualified (English); attachments not evidenced.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §26 November: agent desk follow-up (earlier checkpoint)"
+      ]
     },
     {
       "id": "CX-06-004",
@@ -1635,10 +1761,12 @@
       "catalogue_line": 108,
       "strategy_candidate": "extend",
       "work_package": "A/D",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Category association is multilingual; real multilingual content qualification open.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §26 November: agent desk follow-up (earlier checkpoint)"
+      ]
     },
     {
       "id": "CX-06-005",
@@ -1677,10 +1805,12 @@
       "catalogue_line": 111,
       "strategy_candidate": "extend",
       "work_package": "A/D",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Drafts, editorial approval (/approve, separate step), revocation qualified. Native publication returns 501 — not implemented.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §30 November — Antigravity safety review"
+      ]
     },
     {
       "id": "CX-06-008",
@@ -1719,10 +1849,12 @@
       "catalogue_line": 114,
       "strategy_candidate": "extend",
       "work_package": "A/D",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Scoped native knowledge search; AI semantic search not evidenced.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §28 November — composer knowledge insertion"
+      ]
     },
     {
       "id": "CX-06-011",
@@ -1733,10 +1865,13 @@
       "catalogue_line": 115,
       "strategy_candidate": "extend",
       "work_package": "A/D",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Case-scoped knowledge search in the composer; deterministic copilot suggestions from approved articles.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §28 November — composer knowledge insertion",
+        "VERIFICATION.md §30 November — Antigravity safety review"
+      ]
     },
     {
       "id": "CX-06-012",
@@ -1747,10 +1882,13 @@
       "catalogue_line": 116,
       "strategy_candidate": "extend",
       "work_package": "A/D",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Agent insertion in the composer; Help Center search for self-service.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §28 November — composer knowledge insertion",
+        "VERIFICATION.md §30 November — Antigravity safety review"
+      ]
     },
     {
       "id": "CX-06-013",
@@ -1817,10 +1955,12 @@
       "catalogue_line": 121,
       "strategy_candidate": "extend",
       "work_package": "A/D",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Deterministic retrieval from approved knowledge only, human review required. No LLM integration.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §30 November — Antigravity safety review"
+      ]
     },
     {
       "id": "CX-07-001",
@@ -1831,10 +1971,12 @@
       "catalogue_line": 125,
       "strategy_candidate": "extend",
       "work_package": "D",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Deterministic /copilot-suggest drafting strictly from approved knowledge, human review required, no auto-send. No LLM.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §30 November — Antigravity safety review"
+      ]
     },
     {
       "id": "CX-07-002",
@@ -1957,10 +2099,12 @@
       "catalogue_line": 134,
       "strategy_candidate": "extend",
       "work_package": "D",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Copilot surfaces knowledge articles with excerpts/sources (deterministic matching).",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §30 November — Antigravity safety review"
+      ]
     },
     {
       "id": "CX-07-011",
@@ -2041,10 +2185,12 @@
       "catalogue_line": 140,
       "strategy_candidate": "extend",
       "work_package": "D",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Suggestions require agent accept/edit/reject before sending; no auto-send.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §30 November — Antigravity safety review"
+      ]
     },
     {
       "id": "CX-07-017",
@@ -2587,10 +2733,12 @@
       "catalogue_line": 188,
       "strategy_candidate": "build",
       "work_package": "E",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Opt-in customer-visible public service advisories on incidents via the portal.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §30 November — Antigravity safety review"
+      ]
     },
     {
       "id": "CX-10-006",
@@ -2671,10 +2819,12 @@
       "catalogue_line": 194,
       "strategy_candidate": "build",
       "work_package": "E",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Consent ledger for email/WhatsApp/SMS/proactive campaigns; suppression tracking.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §30 November — Antigravity safety review"
+      ]
     },
     {
       "id": "CX-10-012",
@@ -2685,10 +2835,12 @@
       "catalogue_line": 195,
       "strategy_candidate": "build",
       "work_package": "E",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Dual-supervisor approval for campaigns.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §30 November — Antigravity safety review"
+      ]
     },
     {
       "id": "CX-10-013",
@@ -2755,10 +2907,12 @@
       "catalogue_line": 203,
       "strategy_candidate": "build",
       "work_package": "E",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "CSAT (1–5 + comment) on closed tickets.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §30 November — Antigravity safety review"
+      ]
     },
     {
       "id": "CX-11-002",
@@ -2783,10 +2937,12 @@
       "catalogue_line": 205,
       "strategy_candidate": "build",
       "work_package": "E",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "1–5 numeric rating; other rating formats not evidenced.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §30 November — Antigravity safety review"
+      ]
     },
     {
       "id": "CX-11-004",
@@ -2839,10 +2995,12 @@
       "catalogue_line": 209,
       "strategy_candidate": "build",
       "work_package": "E",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Free-text comment on CSAT; feedback categories not evidenced.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §30 November — Antigravity safety review"
+      ]
     },
     {
       "id": "CX-11-008",
@@ -2853,10 +3011,12 @@
       "catalogue_line": 210,
       "strategy_candidate": "build",
       "work_package": "E",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "CSAT linked to ticket/customer; group-scoped aggregation in Reports.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §30 November — Antigravity safety review"
+      ]
     },
     {
       "id": "CX-11-009",
@@ -2909,10 +3069,12 @@
       "catalogue_line": 214,
       "strategy_candidate": "build",
       "work_package": "E",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Group-scoped CSAT aggregation in Reports; trends over time not evidenced.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §30 November — Antigravity safety review"
+      ]
     },
     {
       "id": "CX-11-013",
@@ -2937,10 +3099,12 @@
       "catalogue_line": 216,
       "strategy_candidate": "build",
       "work_package": "E",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "409 duplicate-survey protection.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §30 November — Antigravity safety review"
+      ]
     },
     {
       "id": "CX-12-001",
@@ -2951,10 +3115,12 @@
       "catalogue_line": 220,
       "strategy_candidate": "extend",
       "work_package": "A/C",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Native registration/reset links (policy-aware) and sign-in; disposable account flow qualified incl. one-use reset.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §29 November — widget HTTP regression resolved and full native rerun passed"
+      ]
     },
     {
       "id": "CX-12-002",
@@ -2965,10 +3131,12 @@
       "catalogue_line": 221,
       "strategy_candidate": "extend",
       "work_package": "A/C",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Portal request creation with issue-type forms, scanned files, duplicate protection.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §30 November — Antigravity safety review"
+      ]
     },
     {
       "id": "CX-12-003",
@@ -2979,10 +3147,12 @@
       "catalogue_line": 222,
       "strategy_candidate": "extend",
       "work_package": "A/C",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Portal request tracking with 5-stage progress milestones.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §30 November — Antigravity safety review"
+      ]
     },
     {
       "id": "CX-12-004",
@@ -2993,10 +3163,13 @@
       "catalogue_line": 223,
       "strategy_candidate": "extend",
       "work_package": "A/C",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Customer public reply API with scanned files and duplicate protection.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §28 November — public customer and agent web reply APIs",
+        "VERIFICATION.md §Customer website native qualification completed —28 November"
+      ]
     },
     {
       "id": "CX-12-005",
@@ -3007,10 +3180,13 @@
       "catalogue_line": 224,
       "strategy_candidate": "extend",
       "work_package": "A/C",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Personal request history/search with public-file downloads; private articles excluded.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §28 November — native customer personal-read boundary",
+        "VERIFICATION.md §Customer website native qualification completed —28 November"
+      ]
     },
     {
       "id": "CX-12-006",
@@ -3021,10 +3197,12 @@
       "catalogue_line": 225,
       "strategy_candidate": "extend",
       "work_package": "A/C",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Guest Help Center search/reading from the portal.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §30 November — Antigravity safety review"
+      ]
     },
     {
       "id": "CX-12-007",
@@ -3063,10 +3241,12 @@
       "catalogue_line": 228,
       "strategy_candidate": "extend",
       "work_package": "A/C",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Portal case notifications with read cursors and preferences.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §30 November — Antigravity safety review"
+      ]
     },
     {
       "id": "CX-12-010",
@@ -3091,10 +3271,12 @@
       "catalogue_line": 230,
       "strategy_candidate": "extend",
       "work_package": "A/C",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Public service advisories on portal incidents.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §30 November — Antigravity safety review"
+      ]
     },
     {
       "id": "CX-12-012",
@@ -3119,10 +3301,12 @@
       "catalogue_line": 232,
       "strategy_candidate": "extend",
       "work_package": "A/C",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Notification preferences and communication-consent toggles in the portal.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §30 November — Antigravity safety review"
+      ]
     },
     {
       "id": "CX-12-014",
@@ -3133,10 +3317,12 @@
       "catalogue_line": 233,
       "strategy_candidate": "extend",
       "work_package": "A/C",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Portal UI checked at 375px/390px phone widths; approved shared styling.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §Customer website native qualification completed —28 November"
+      ]
     },
     {
       "id": "CX-12-015",
@@ -3161,10 +3347,12 @@
       "catalogue_line": 235,
       "strategy_candidate": "extend",
       "work_package": "A/C",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "CSAT submission on own closed tickets.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §30 November — Antigravity safety review"
+      ]
     },
     {
       "id": "CX-13-001",
@@ -3175,10 +3363,13 @@
       "catalogue_line": 239,
       "strategy_candidate": "extend",
       "work_package": "F",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Reports screen with native counts, channel breakdown and CSAT aggregation.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §28 November — native queue/report SQL fallback follow-up",
+        "VERIFICATION.md §30 November — Antigravity safety review"
+      ]
     },
     {
       "id": "CX-13-002",
@@ -3259,10 +3450,12 @@
       "catalogue_line": 245,
       "strategy_candidate": "extend",
       "work_package": "F",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Native open/unassigned/high-priority/closed counts with matching views. Reopen/aging not evidenced.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §28 November — native queue/report SQL fallback follow-up"
+      ]
     },
     {
       "id": "CX-13-008",
@@ -3287,10 +3480,12 @@
       "catalogue_line": 247,
       "strategy_candidate": "extend",
       "work_package": "F",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Channel breakdown of open workload. Team/department/shift comparisons not evidenced.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §30 November — Antigravity safety review"
+      ]
     },
     {
       "id": "CX-13-010",
@@ -3301,10 +3496,12 @@
       "catalogue_line": 248,
       "strategy_candidate": "extend",
       "work_package": "F",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "CSAT aggregation and quality-based gamification leaderboard in Reports. NPS/CES not evidenced.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §30 November — Antigravity safety review"
+      ]
     },
     {
       "id": "CX-13-011",
@@ -3413,10 +3610,12 @@
       "catalogue_line": 256,
       "strategy_candidate": "extend",
       "work_package": "F",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Formula-safe CSV export of queue/channel/CSAT reports. Excel/PDF not evidenced.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §30 November — Antigravity safety review"
+      ]
     },
     {
       "id": "CX-13-019",
@@ -3455,10 +3654,12 @@
       "catalogue_line": 262,
       "strategy_candidate": "build",
       "work_package": "D",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Weighted quality reviews (draft/publish, published frozen). Rubric configurability not evidenced.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §Earlier passed checks"
+      ]
     },
     {
       "id": "CX-14-002",
@@ -3469,10 +3670,12 @@
       "catalogue_line": 263,
       "strategy_candidate": "build",
       "work_package": "D",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Weighted score calculation across review criteria.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §Earlier passed checks"
+      ]
     },
     {
       "id": "CX-14-003",
@@ -3483,10 +3686,12 @@
       "catalogue_line": 264,
       "strategy_candidate": "build",
       "work_package": "D",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Manual QA reviews for tickets/chats (weighted reviews).",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §Earlier passed checks"
+      ]
     },
     {
       "id": "CX-14-004",
@@ -3525,10 +3730,12 @@
       "catalogue_line": 267,
       "strategy_candidate": "build",
       "work_package": "D",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Coaching sessions recorded per agent.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §30 November — Antigravity safety review"
+      ]
     },
     {
       "id": "CX-14-007",
@@ -3539,10 +3746,12 @@
       "catalogue_line": 268,
       "strategy_candidate": "build",
       "work_package": "D",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Coaching sessions with written feedback and agent acknowledgement.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §30 November — Antigravity safety review"
+      ]
     },
     {
       "id": "CX-14-008",
@@ -3567,10 +3776,12 @@
       "catalogue_line": 270,
       "strategy_candidate": "build",
       "work_package": "D",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Agent acknowledgement of coaching feedback.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §30 November — Antigravity safety review"
+      ]
     },
     {
       "id": "CX-14-010",
@@ -3665,10 +3876,12 @@
       "catalogue_line": 277,
       "strategy_candidate": "build",
       "work_package": "D",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Coaching sessions with acknowledgement tracked; effectiveness measurement not evidenced.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §30 November — Antigravity safety review"
+      ]
     },
     {
       "id": "CX-15-001",
@@ -3707,10 +3920,12 @@
       "catalogue_line": 283,
       "strategy_candidate": "build",
       "work_package": "E",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Timezone-aware shift coverage.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §Earlier passed checks"
+      ]
     },
     {
       "id": "CX-15-004",
@@ -3735,10 +3950,12 @@
       "catalogue_line": 285,
       "strategy_candidate": "build",
       "work_package": "E",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Leave windows checked against capacity; holiday management not evidenced.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §30 November — Antigravity safety review"
+      ]
     },
     {
       "id": "CX-15-006",
@@ -3749,10 +3966,12 @@
       "catalogue_line": 286,
       "strategy_candidate": "build",
       "work_package": "E",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Live workload check of open tickets against capacity.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §30 November — Antigravity safety review"
+      ]
     },
     {
       "id": "CX-15-007",
@@ -3763,10 +3982,12 @@
       "catalogue_line": 287,
       "strategy_candidate": "build",
       "work_package": "E",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Capacity limits checked for active cases; simultaneous-chat limits not evidenced.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §30 November — Antigravity safety review"
+      ]
     },
     {
       "id": "CX-15-008",
@@ -3847,10 +4068,12 @@
       "catalogue_line": 293,
       "strategy_candidate": "build",
       "work_package": "E",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Workload endpoint reports open tickets vs capacity; utilisation reporting not evidenced.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §30 November — Antigravity safety review"
+      ]
     },
     {
       "id": "CX-15-014",
@@ -3903,10 +4126,12 @@
       "catalogue_line": 300,
       "strategy_candidate": "extend",
       "work_package": "A/F",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Native roles/groups (Zammad) as the role basis.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §Earlier passed checks"
+      ]
     },
     {
       "id": "CX-16-002",
@@ -3917,10 +4142,12 @@
       "catalogue_line": 301,
       "strategy_candidate": "extend",
       "work_package": "A/F",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Per-request native permission checks; role-based access.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §Earlier passed checks"
+      ]
     },
     {
       "id": "CX-16-003",
@@ -3931,10 +4158,12 @@
       "catalogue_line": 302,
       "strategy_candidate": "extend",
       "work_package": "A/F",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Permission scoping for customers, tickets, reports and integrations.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §Earlier passed checks"
+      ]
     },
     {
       "id": "CX-16-004",
@@ -3945,10 +4174,12 @@
       "catalogue_line": 303,
       "strategy_candidate": "extend",
       "work_package": "A/F",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Native groups/departments as the team structure.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §Earlier passed checks"
+      ]
     },
     {
       "id": "CX-16-005",
@@ -4015,10 +4246,12 @@
       "catalogue_line": 308,
       "strategy_candidate": "extend",
       "work_package": "A/F",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Read-only audit log. Tamper-evidence not evidenced.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §30 November — Antigravity safety review"
+      ]
     },
     {
       "id": "CX-16-010",
@@ -4043,10 +4276,12 @@
       "catalogue_line": 310,
       "strategy_candidate": "extend",
       "work_package": "A/F",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Customer data export and retention policies. Erasure returns 501 — not implemented.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §30 November — Antigravity safety review"
+      ]
     },
     {
       "id": "CX-16-012",
@@ -4099,10 +4334,12 @@
       "catalogue_line": 314,
       "strategy_candidate": "extend",
       "work_package": "A/F",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "SLA policies, routing rules and admin feature flags configurable.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §30 November — Antigravity safety review"
+      ]
     },
     {
       "id": "CX-16-016",
@@ -4127,10 +4364,12 @@
       "catalogue_line": 316,
       "strategy_candidate": "extend",
       "work_package": "A/F",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Consent ledger recording communication consent and preferences.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §30 November — Antigravity safety review"
+      ]
     },
     {
       "id": "CX-16-018",
@@ -4379,10 +4618,12 @@
       "catalogue_line": 341,
       "strategy_candidate": "extend",
       "work_package": "B/F",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Native REST API and bridge /cx/desk API. OpenAPI reference documentation not evidenced.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §Earlier passed checks"
+      ]
     },
     {
       "id": "CX-17-018",
@@ -4393,10 +4634,12 @@
       "catalogue_line": 342,
       "strategy_candidate": "extend",
       "work_package": "B/F",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Native OAuth and per-user native sessions; no shared privileged token in the browser.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §Earlier passed checks"
+      ]
     },
     {
       "id": "CX-17-019",
@@ -4407,10 +4650,12 @@
       "catalogue_line": 343,
       "strategy_candidate": "extend",
       "work_package": "B/F",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "HMAC-SHA256 signed webhook ingress (1 MiB cap, dedup). Outgoing webhooks not evidenced.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §Earlier passed checks"
+      ]
     },
     {
       "id": "CX-17-020",
@@ -4421,10 +4666,12 @@
       "catalogue_line": 344,
       "strategy_candidate": "extend",
       "work_package": "B/F",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Signed event bridge (ticket-create webhook) with leased worker projection.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §Earlier passed checks"
+      ]
     },
     {
       "id": "CX-17-021",
@@ -4435,10 +4682,12 @@
       "catalogue_line": 345,
       "strategy_candidate": "extend",
       "work_package": "B/F",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Leased retry worker: exponential backoff capped at 300 s, 5 attempts then dead.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §Earlier passed checks"
+      ]
     },
     {
       "id": "CX-17-022",
@@ -4463,10 +4712,13 @@
       "catalogue_line": 347,
       "strategy_candidate": "extend",
       "work_package": "B/F",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "NativeAction idempotency receipts (UUID, SHA-256 fingerprint, atomic claim, duplicate replay).",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §Earlier passed checks",
+        "VERIFICATION.md §26 November: agent desk follow-up (earlier checkpoint)"
+      ]
     },
     {
       "id": "CX-17-024",
@@ -4477,10 +4729,12 @@
       "catalogue_line": 348,
       "strategy_candidate": "extend",
       "work_package": "B/F",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Embeddable support widget (chat, signed-in ticket creation, knowledge search). JS/mobile SDKs not evidenced.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §29 November — widget HTTP regression resolved and full native rerun passed"
+      ]
     },
     {
       "id": "CX-17-025",
@@ -4491,10 +4745,12 @@
       "catalogue_line": 349,
       "strategy_candidate": "extend",
       "work_package": "B/F",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Channel-adapter contract (signed webhook ingress, app governance). Registration/enablement returns 501 — not implemented.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §30 November — Antigravity safety review"
+      ]
     },
     {
       "id": "CX-17-026",
@@ -4547,10 +4803,12 @@
       "catalogue_line": 356,
       "strategy_candidate": "extend",
       "work_package": "A/F/G",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "GET /health/ready (503 unless migration revision matches). Monitoring dashboards not evidenced.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §Earlier passed checks"
+      ]
     },
     {
       "id": "CX-18-002",
@@ -4617,10 +4875,12 @@
       "catalogue_line": 361,
       "strategy_candidate": "extend",
       "work_package": "A/F/G",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Leased retry worker with bounded retries and dead-letter state.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §Earlier passed checks"
+      ]
     },
     {
       "id": "CX-18-007",
@@ -4673,10 +4933,12 @@
       "catalogue_line": 365,
       "strategy_candidate": "extend",
       "work_package": "A/F/G",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Backup bundle with checksum verify. Restore drill not completed — go-live blocker.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §Earlier passed checks"
+      ]
     },
     {
       "id": "CX-18-011",
@@ -4701,10 +4963,12 @@
       "catalogue_line": 367,
       "strategy_candidate": "extend",
       "work_package": "A/F/G",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Migration dry-run reconciliation and customer data export. Live import returns 501.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §30 November — Antigravity safety review"
+      ]
     },
     {
       "id": "CX-18-013",
@@ -4715,10 +4979,12 @@
       "catalogue_line": 368,
       "strategy_candidate": "extend",
       "work_package": "A/F/G",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Zendesk migration: dry-run reconciliation only; dry_run:false is rejected.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §30 November — Antigravity safety review"
+      ]
     },
     {
       "id": "CX-18-014",
@@ -4729,10 +4995,12 @@
       "catalogue_line": 369,
       "strategy_candidate": "extend",
       "work_package": "A/F/G",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Crisp migration: dry-run reconciliation only; dry_run:false is rejected.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §30 November — Antigravity safety review"
+      ]
     },
     {
       "id": "CX-18-015",
@@ -4757,10 +5025,12 @@
       "catalogue_line": 371,
       "strategy_candidate": "extend",
       "work_package": "A/F/G",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Dry-run import reconciliation, validation and duplicate/email checks.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §30 November — Antigravity safety review"
+      ]
     },
     {
       "id": "CX-18-017",
@@ -4771,10 +5041,12 @@
       "catalogue_line": 372,
       "strategy_candidate": "extend",
       "work_package": "A/F/G",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Duplicate detection in dry-run migration reconciliation.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §30 November — Antigravity safety review"
+      ]
     },
     {
       "id": "CX-18-018",
@@ -4785,10 +5057,12 @@
       "catalogue_line": 373,
       "strategy_candidate": "extend",
       "work_package": "A/F/G",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Admin feature flags and deployment configuration controls.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §30 November — Antigravity safety review"
+      ]
     },
     {
       "id": "CX-18-019",
@@ -4799,10 +5073,12 @@
       "catalogue_line": 374,
       "strategy_candidate": "extend",
       "work_package": "A/F/G",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Opt-in public service advisories; planned-maintenance announcements not evidenced.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §30 November — Antigravity safety review"
+      ]
     },
     {
       "id": "CX-18-020",
@@ -4827,10 +5103,12 @@
       "catalogue_line": 381,
       "strategy_candidate": "extend",
       "work_package": "C",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Native standard tickets; internal back-office ticket types not evidenced.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §26 November: agent desk follow-up (earlier checkpoint)"
+      ]
     },
     {
       "id": "CX-19-002",
@@ -4855,10 +5133,12 @@
       "catalogue_line": 383,
       "strategy_candidate": "extend",
       "work_package": "C",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Parent-child ticket links with cycle prevention.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §30 November — Antigravity safety review"
+      ]
     },
     {
       "id": "CX-19-004",
@@ -4869,10 +5149,12 @@
       "catalogue_line": 384,
       "strategy_candidate": "extend",
       "work_package": "C",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Related/duplicate links without merging customer records.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §30 November — Antigravity safety review"
+      ]
     },
     {
       "id": "CX-19-005",
@@ -4911,10 +5193,12 @@
       "catalogue_line": 387,
       "strategy_candidate": "extend",
       "work_package": "C",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "has_open_children flag and native ticket links for dependency visibility.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §30 November — Antigravity safety review"
+      ]
     },
     {
       "id": "CX-19-008",
@@ -4967,10 +5251,12 @@
       "catalogue_line": 394,
       "strategy_candidate": "extend",
       "work_package": "C",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Supervisor-managed forms; customer portal rendering. Embedding in live chat not evidenced.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §30 November — Antigravity safety review"
+      ]
     },
     {
       "id": "CX-20-002",
@@ -4981,10 +5267,12 @@
       "catalogue_line": 395,
       "strategy_candidate": "extend",
       "work_package": "C",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Customer issue-type forms on the portal. Pre-chat/offline forms not evidenced.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §30 November — Antigravity safety review"
+      ]
     },
     {
       "id": "CX-20-003",
@@ -4995,10 +5283,12 @@
       "catalogue_line": 396,
       "strategy_candidate": "extend",
       "work_package": "C",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Conditional questions and dynamic field visibility.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §30 November — Antigravity safety review"
+      ]
     },
     {
       "id": "CX-20-004",
@@ -5009,10 +5299,12 @@
       "catalogue_line": 397,
       "strategy_candidate": "extend",
       "work_package": "C",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Typed question builder (dropdowns, checkboxes, radio, dates, uploads).",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §30 November — Antigravity safety review"
+      ]
     },
     {
       "id": "CX-20-005",
@@ -5023,10 +5315,12 @@
       "catalogue_line": 398,
       "strategy_candidate": "extend",
       "work_package": "C",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Server-side field validation.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §30 November — Antigravity safety review"
+      ]
     },
     {
       "id": "CX-20-006",
@@ -5051,10 +5345,12 @@
       "catalogue_line": 400,
       "strategy_candidate": "extend",
       "work_package": "C",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Form answers stored in the ticket's first public web message.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §30 November — Antigravity safety review"
+      ]
     },
     {
       "id": "CX-20-008",
@@ -5135,10 +5431,12 @@
       "catalogue_line": 409,
       "strategy_candidate": "build",
       "work_package": "C",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Incident records with validated lifecycle, severity and coordinator.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §Earlier passed checks"
+      ]
     },
     {
       "id": "CX-21-002",
@@ -5149,10 +5447,12 @@
       "catalogue_line": 410,
       "strategy_candidate": "build",
       "work_package": "C",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Affected tickets linked to incidents.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §Earlier passed checks"
+      ]
     },
     {
       "id": "CX-21-003",
@@ -5163,10 +5463,12 @@
       "catalogue_line": 411,
       "strategy_candidate": "build",
       "work_package": "C",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Incident coordinator assignment.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §Earlier passed checks"
+      ]
     },
     {
       "id": "CX-21-004",
@@ -5177,10 +5479,12 @@
       "catalogue_line": 412,
       "strategy_candidate": "build",
       "work_package": "C",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Incident lifecycle tracking with activity history.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §Earlier passed checks"
+      ]
     },
     {
       "id": "CX-21-005",
@@ -5233,10 +5537,12 @@
       "catalogue_line": 416,
       "strategy_candidate": "build",
       "work_package": "C",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Opt-in public incident notices via the portal.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §30 November — Antigravity safety review"
+      ]
     },
     {
       "id": "CX-21-009",
@@ -5275,10 +5581,12 @@
       "catalogue_line": 419,
       "strategy_candidate": "build",
       "work_package": "C",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Incident activity history and internal notes.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §Earlier passed checks"
+      ]
     },
     {
       "id": "CX-21-012",
@@ -5345,10 +5653,12 @@
       "catalogue_line": 427,
       "strategy_candidate": "build",
       "work_package": "C",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Ordered (multilevel) supervisor approval chains.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §Earlier passed checks"
+      ]
     },
     {
       "id": "CX-22-005",
@@ -5359,10 +5669,12 @@
       "catalogue_line": 428,
       "strategy_candidate": "build",
       "work_package": "C",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Designated-approver checks for restricted actions.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §Earlier passed checks"
+      ]
     },
     {
       "id": "CX-22-006",
@@ -5387,10 +5699,12 @@
       "catalogue_line": 430,
       "strategy_candidate": "build",
       "work_package": "C",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Role-based approvers; author cannot approve own request. Delegation not evidenced.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §Earlier passed checks"
+      ]
     },
     {
       "id": "CX-22-008",
@@ -5401,10 +5715,12 @@
       "catalogue_line": 431,
       "strategy_candidate": "build",
       "work_package": "C",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Approve/reject with audit. Resubmission paths not evidenced.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §Earlier passed checks"
+      ]
     },
     {
       "id": "CX-22-009",
@@ -5443,10 +5759,12 @@
       "catalogue_line": 434,
       "strategy_candidate": "build",
       "work_package": "C",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Approval history with actor identity and timestamps (audit).",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §Earlier passed checks"
+      ]
     },
     {
       "id": "CX-22-012",
@@ -5835,10 +6153,12 @@
       "catalogue_line": 470,
       "strategy_candidate": "build",
       "work_package": "C",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Validated acyclic decision graphs (guides).",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §Earlier passed checks"
+      ]
     },
     {
       "id": "CX-24-003",
@@ -5849,10 +6169,12 @@
       "catalogue_line": 471,
       "strategy_candidate": "build",
       "work_package": "C",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Step-by-step guided sessions with checkpoints.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §Earlier passed checks"
+      ]
     },
     {
       "id": "CX-24-004",
@@ -5961,10 +6283,12 @@
       "catalogue_line": 479,
       "strategy_candidate": "build",
       "work_package": "C",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Resumable guide case sessions with immutable snapshots.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §Earlier passed checks"
+      ]
     },
     {
       "id": "CX-24-012",
@@ -6017,10 +6341,12 @@
       "catalogue_line": 486,
       "strategy_candidate": "build",
       "work_package": "E",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Authenticated community Q&A spaces.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §30 November — Antigravity safety review"
+      ]
     },
     {
       "id": "CX-25-002",
@@ -6031,10 +6357,12 @@
       "catalogue_line": 487,
       "strategy_candidate": "build",
       "work_package": "E",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Topics, replies, voting, accepted solutions.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §30 November — Antigravity safety review"
+      ]
     },
     {
       "id": "CX-25-003",
@@ -6059,10 +6387,12 @@
       "catalogue_line": 489,
       "strategy_candidate": "build",
       "work_package": "E",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Upvotes on community topics/replies.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §30 November — Antigravity safety review"
+      ]
     },
     {
       "id": "CX-25-005",
@@ -6073,10 +6403,12 @@
       "catalogue_line": 490,
       "strategy_candidate": "build",
       "work_package": "E",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Accepted-solution marking.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §30 November — Antigravity safety review"
+      ]
     },
     {
       "id": "CX-25-006",
@@ -6157,10 +6489,12 @@
       "catalogue_line": 496,
       "strategy_candidate": "build",
       "work_package": "E",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Community escalation to tickets (deterministic topic UUID, private agent note, receipt reuse).",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §30 November — Antigravity safety review"
+      ]
     },
     {
       "id": "CX-25-012",
@@ -6213,10 +6547,12 @@
       "catalogue_line": 503,
       "strategy_candidate": "extend",
       "work_package": "C/F",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Ticket time entries.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §30 November — Antigravity safety review"
+      ]
     },
     {
       "id": "CX-26-002",
@@ -6339,10 +6675,12 @@
       "catalogue_line": 512,
       "strategy_candidate": "extend",
       "work_package": "C/F",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Effort reports by ticket/agent.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §30 November — Antigravity safety review"
+      ]
     },
     {
       "id": "CX-26-011",
@@ -6829,10 +7167,12 @@
       "catalogue_line": 556,
       "strategy_candidate": "build",
       "work_package": "D",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "AI eval lab: three fixed guardrail checks. Not a production evaluation programme.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §30 November — Antigravity safety review"
+      ]
     },
     {
       "id": "CX-29-005",
@@ -6857,10 +7197,12 @@
       "catalogue_line": 558,
       "strategy_candidate": "build",
       "work_package": "D",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Fixed guardrail checks on answers; no evaluation corpus.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §30 November — Antigravity safety review"
+      ]
     },
     {
       "id": "CX-29-007",
@@ -6871,10 +7213,12 @@
       "catalogue_line": 559,
       "strategy_candidate": "build",
       "work_package": "D",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Guardrail checks flag unsupported answers; hallucination detection programme not evidenced.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §30 November — Antigravity safety review"
+      ]
     },
     {
       "id": "CX-29-008",
@@ -6885,10 +7229,12 @@
       "catalogue_line": 560,
       "strategy_candidate": "build",
       "work_package": "D",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Guardrail checks cover prohibited-action policy compliance.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §30 November — Antigravity safety review"
+      ]
     },
     {
       "id": "CX-29-009",
@@ -7221,10 +7567,12 @@
       "catalogue_line": 590,
       "strategy_candidate": "build",
       "work_package": "C/F",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Custom-object schema/record endpoints exist. Definition/versioning/relationships not evidenced.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §30 November — Antigravity safety review"
+      ]
     },
     {
       "id": "CX-31-002",
@@ -7333,10 +7681,12 @@
       "catalogue_line": 598,
       "strategy_candidate": "build",
       "work_package": "C/F",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Custom-object REST endpoints. Webhook subscriptions not evidenced.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §30 November — Antigravity safety review"
+      ]
     },
     {
       "id": "CX-31-010",
@@ -7585,10 +7935,12 @@
       "catalogue_line": 622,
       "strategy_candidate": "extend",
       "work_package": "C",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Portal ticket status/progress visible to customers.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §30 November — Antigravity safety review"
+      ]
     },
     {
       "id": "CX-33-002",
@@ -7599,10 +7951,12 @@
       "catalogue_line": 623,
       "strategy_candidate": "extend",
       "work_package": "C",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Deterministic 5-stage progress milestones.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §30 November — Antigravity safety review"
+      ]
     },
     {
       "id": "CX-33-003",
@@ -7613,10 +7967,12 @@
       "catalogue_line": 624,
       "strategy_candidate": "extend",
       "work_package": "C",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Portal notifications on reply/status changes.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §30 November — Antigravity safety review"
+      ]
     },
     {
       "id": "CX-33-004",
@@ -7641,10 +7997,12 @@
       "catalogue_line": 626,
       "strategy_candidate": "extend",
       "work_package": "C",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Customer public replies on own tickets.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §28 November — public customer and agent web reply APIs"
+      ]
     },
     {
       "id": "CX-33-006",
@@ -7655,10 +8013,13 @@
       "catalogue_line": 627,
       "strategy_candidate": "extend",
       "work_package": "C",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Private articles/files excluded from the portal (verified).",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §28 November — native customer personal-read boundary",
+        "VERIFICATION.md §Customer website native qualification completed —28 November"
+      ]
     },
     {
       "id": "CX-33-007",
@@ -7669,10 +8030,12 @@
       "catalogue_line": 628,
       "strategy_candidate": "extend",
       "work_package": "C",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Milestone timeline on portal tickets.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §30 November — Antigravity safety review"
+      ]
     },
     {
       "id": "CX-33-008",
@@ -7697,10 +8060,12 @@
       "catalogue_line": 630,
       "strategy_candidate": "extend",
       "work_package": "C",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Resolution notifications via portal; reopening notifications not evidenced.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §30 November — Antigravity safety review"
+      ]
     },
     {
       "id": "CX-33-010",
@@ -7767,10 +8132,12 @@
       "catalogue_line": 635,
       "strategy_candidate": "extend",
       "work_package": "C",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "CSAT collection after case completion.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §30 November — Antigravity safety review"
+      ]
     },
     {
       "id": "CX-34-001",
@@ -7795,10 +8162,12 @@
       "catalogue_line": 643,
       "strategy_candidate": "build",
       "work_package": "E",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Leaderboard scored from published QA reviews, guided resolutions and team CSAT. SLA scoring not evidenced.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §30 November — Antigravity safety review"
+      ]
     },
     {
       "id": "CX-34-003",
@@ -7823,10 +8192,12 @@
       "catalogue_line": 645,
       "strategy_candidate": "build",
       "work_package": "E",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "XP and levels on the quality-based leaderboard.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §30 November — Antigravity safety review"
+      ]
     },
     {
       "id": "CX-34-005",
@@ -7879,10 +8250,12 @@
       "catalogue_line": 650,
       "strategy_candidate": "build",
       "work_package": "E",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Badges from quality-based scoring.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §30 November — Antigravity safety review"
+      ]
     },
     {
       "id": "CX-34-009",
@@ -7963,10 +8336,12 @@
       "catalogue_line": 657,
       "strategy_candidate": "build",
       "work_package": "E",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Individual and team leaderboards in Reports.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §30 November — Antigravity safety review"
+      ]
     },
     {
       "id": "CX-34-015",
@@ -7991,10 +8366,12 @@
       "catalogue_line": 659,
       "strategy_candidate": "build",
       "work_package": "E",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Quality-based leaderboard covers CSAT/QA; no competitions run.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §30 November — Antigravity safety review"
+      ]
     },
     {
       "id": "CX-34-017",
@@ -8257,10 +8634,12 @@
       "catalogue_line": 681,
       "strategy_candidate": "build",
       "work_package": "E",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Leaderboard is quality-based by design; raw volume never scored.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §30 November — Antigravity safety review"
+      ]
     },
     {
       "id": "CX-34-036",
@@ -8271,10 +8650,12 @@
       "catalogue_line": 682,
       "strategy_candidate": "build",
       "work_package": "E",
-      "status": "unverified",
-      "implementation": null,
+      "status": "partial",
+      "implementation": "Scoring balances quality, CSAT and successful resolution.",
       "acceptance_test": null,
-      "evidence": []
+      "evidence": [
+        "VERIFICATION.md §30 November — Antigravity safety review"
+      ]
     },
     {
       "id": "CX-34-037",
