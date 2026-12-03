@@ -16,6 +16,10 @@ from .domain import StrictModel
 from .knowledge_visibility import effective_visibility
 from .db import NativeAction
 from .delivery import email_delivery
+from .ticket_conflicts import (
+    acquire_bridge_lock, conflict_payload, post_write_mismatches,
+    raise_conflict, record_conflict, same_instant, ticket_write_lock,
+)
 
 router=APIRouter(prefix='/cx/desk')
 
@@ -380,28 +384,57 @@ class Change(StrictModel):
 
 
 @router.put('/tickets/{id}',dependencies=[Depends(mutation)])
-def change(id:int,payload:Change,user=Depends(identity)):
+def change(id:int,payload:Change,request:Request,user=Depends(identity)):
+    # Increment 1: Zammad 7.3.0 has no observed compare-and-swap on the
+    # ticket update, so this is detection + serialisation, not
+    # atomicity. ``updated_at`` is a precheck value only; it is never
+    # forwarded to Zammad as a CAS token. No automatic retry: a caller
+    # that receives 409 must refresh and decide explicitly.
     ticket=checked(user,id,True)
-    if payload.updated_at!=ticket.get('updated_at'):raise HTTPException(409,'The ticket changed. Refresh before saving your changes.')
     data=payload.model_dump(exclude_none=True);data.pop('updated_at')
     if not data:raise HTTPException(422,'Choose a field to update.')
+    if not same_instant(payload.updated_at,ticket.get('updated_at')):
+        raise_conflict(request.app.state.sessions,ticket_id=id,actor_id=user.id,expected_updated_at=payload.updated_at,current=ticket,attempted=data,outcome='precheck_conflict')
     if payload.group_id:user.group(payload.group_id,True)
-    if payload.owner_id and payload.owner_id!=1:
-        from .workspace import person
-        person(user,payload.owner_id)
-        # Native check_owner_active silently replaces an ineligible owner with
-        # Unassigned. Use native direct/role group resolution before the write.
-        meta=result(user.client.get('/api/v1/ticket_overview'))
-        try:
-            eligible=meta['form_meta']['dependencies']['group_id'][str(payload.group_id or ticket['group_id'])]['owner_id']
-            if not isinstance(eligible,list) or any(type(value) is not int or value<=0 for value in eligible):
-                raise ValueError('Invalid native owner metadata')
-        except (KeyError,TypeError,ValueError):
-            raise HTTPException(503,'Could not verify department assignees. Refresh before assigning.') from None
-        if payload.owner_id not in eligible:
-            raise HTTPException(422,'Choose an active agent with full access to the selected department.')
-    response=user.client.put(f'/api/v1/tickets/{id}',params={'expand':'true'},json=data)
-    return ticket_summary(result(response))
+    with ticket_write_lock(id):
+        with request.app.state.sessions() as db:
+            try:
+                acquire_bridge_lock(db,id)
+                # Fresh re-read after the eligibility window: a change
+                # that landed while the agent was editing must be
+                # caught here, not after the PUT has overwritten it.
+                fresh=user.fresh_ticket(id)
+                user.group(fresh['group_id'],True)
+                if not same_instant(payload.updated_at,fresh.get('updated_at')):
+                    raise_conflict(request.app.state.sessions,ticket_id=id,actor_id=user.id,expected_updated_at=payload.updated_at,current=fresh,attempted=data,outcome='precheck_conflict')
+                if payload.owner_id and payload.owner_id!=1:
+                    from .workspace import person
+                    person(user,payload.owner_id)
+                    # Native check_owner_active silently replaces an ineligible owner with
+                    # Unassigned. Use native direct/role group resolution before the write.
+                    meta=result(user.client.get('/api/v1/ticket_overview'))
+                    try:
+                        eligible=meta['form_meta']['dependencies']['group_id'][str(payload.group_id or fresh['group_id'])]['owner_id']
+                        if not isinstance(eligible,list) or any(type(value) is not int or value<=0 for value in eligible):
+                            raise ValueError('Invalid native owner metadata')
+                    except (KeyError,TypeError,ValueError):
+                        raise HTTPException(503,'Could not verify department assignees. Refresh before assigning.') from None
+                    if payload.owner_id not in eligible:
+                        raise HTTPException(422,'Choose an active agent with full access to the selected department.')
+                response=user.client.put(f'/api/v1/tickets/{id}',params={'expand':'true'},json=data)
+                written=ticket_summary(result(response))
+                # Post-write verification: if the re-read disagrees
+                # with what was requested, report a conflict instead
+                # of a silent success. Do not revert automatically.
+                after=user.fresh_ticket(id)
+                mismatched=post_write_mismatches(data,after)
+                if mismatched:
+                    raise_conflict(request.app.state.sessions,ticket_id=id,actor_id=user.id,expected_updated_at=payload.updated_at,current=after,attempted=data,outcome='post_write_mismatch')
+                db.commit()
+                return written
+            except HTTPException:
+                db.rollback()
+                raise
 
 
 @router.get('/customers')
