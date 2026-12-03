@@ -10,12 +10,13 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import Response
 from pydantic import Field
 from .attachments import MAX_DOWNLOAD_BYTES, MAX_FILES, Upload, download_headers, prepare_uploads, scan, scanner_configured
+from .ingress_scan import gate_native_delivery
 from sqlalchemy.exc import IntegrityError
 from .native import identity, mutation
 from .domain import StrictModel
 from .knowledge_visibility import effective_visibility
-from .db import NativeAction
-from .delivery import email_delivery
+from .db import NativeAction, WorkspaceRecord
+from .delivery import channel_delivery
 from .ticket_conflicts import (
     acquire_bridge_lock, conflict_payload, post_write_mismatches,
     raise_conflict, record_conflict, same_instant, ticket_write_lock,
@@ -249,6 +250,66 @@ def ticket_articles(user, id):
     return articles
 
 
+# Native article type -> workspace channel key. Channel identity is
+# separate from delivery state: the channel says where the article came
+# from, the delivery field says what a provider receipt proved.
+ARTICLE_CHANNELS={
+    'email':'email','web':'web','phone':'phone','note':'note',
+    'whatsapp message':'whatsapp','facebook feed post':'facebook feed post',
+    'facebook feed comment':'facebook feed comment',
+    'facebook direct-message':'messenger','telegram personal-message':'telegram',
+    'sms':'sms','twitter status':'twitter status','twitter direct-message':'twitter direct-message',
+}
+
+
+def article_channel(article):
+    return ARTICLE_CHANNELS.get(article.get('type'), article.get('type') or 'note')
+
+
+def article_visibility(article):
+    # Fail closed: only an explicit internal=False is public. Missing or
+    # unknown visibility is private, so it can never leak to a customer.
+    return 'public' if article.get('internal') is False else 'private'
+
+
+def article_sort_key(article):
+    from datetime import datetime, timezone
+    created = article.get('created_at')
+    try:
+        stamp = datetime.fromisoformat(str(created).replace('Z', '+00:00')) if isinstance(created, str) else None
+        if stamp is None or stamp.tzinfo is None:
+            stamp = datetime.min.replace(tzinfo=timezone.utc)
+    except ValueError:
+        stamp = datetime.min.replace(tzinfo=timezone.utc)
+    article_id = article.get('id')
+    return (stamp, article_id if type(article_id) is int else 0)
+
+
+def build_timeline(articles):
+    """One merged conversation timeline for a ticket.
+
+    Native articles from every channel, in time order (ties by article
+    id), each shown once: articles sharing an id are de-duplicated, and
+    the first (earliest) copy wins. Every entry carries its channel and
+    its public/private visibility; delivery comes from provider evidence
+    only (see delivery.channel_delivery) and is None for private notes
+    and inbound articles.
+    """
+    seen = set()
+    unique = []
+    for article in sorted(articles, key=article_sort_key):
+        article_id = article.get('id')
+        if type(article_id) is not int or article_id in seen:
+            continue
+        seen.add(article_id)
+        unique.append(article)
+    messages = []
+    for article in unique:
+        visibility = article_visibility(article)
+        messages.append({key: article.get(key) for key in ('id', 'created_at', 'created_by_id', 'from', 'to', 'subject', 'type', 'sender', 'internal')} | {'body': body_text(article), 'channel': article_channel(article), 'visibility': visibility, 'delivery': channel_delivery(article) if visibility == 'public' else None, 'attachments': [{'id': a['id'], 'filename': a.get('filename', 'Attachment'), 'size': a.get('size')} for a in article_attachments(article) if 'id' in a]})
+    return messages
+
+
 def article_attachments(article):
     files = []
     for key in ('attachments', 'inline_attachments'):
@@ -272,11 +333,10 @@ def detail(id:int,request:Request,user=Depends(identity)):
     # override an actual inbound channel when selecting its composer.
     if channel is None:
         channel=next((a.get('type') for a in reversed(articles) if a.get('sender')=='Agent' and a.get('internal') is False and a.get('type')=='email'),None)
-    messages=[]
-    for article in articles:
-        messages.append({key:article.get(key) for key in ('id','created_at','created_by_id','from','to','subject','type','sender','internal')}|{'body':body_text(article),'delivery':email_delivery(article),'attachments':[{'id':a['id'],'filename':a.get('filename','Attachment'),'size':a.get('size')} for a in article_attachments(article) if 'id' in a]})
+    messages=build_timeline(articles)
+    channels=sorted({m['channel'] for m in messages})
     can_write=bool(set(user.groups.get(ticket['group_id'],[])).intersection({'change','full'}))
-    return {'ticket':ticket_summary(ticket),'customer':{'id':customer['id'],'name':person_name(customer),'email':customer.get('email'),'phone':customer.get('phone'),'organization_id':customer.get('organization_id'),'created_at':customer.get('created_at')},'messages':messages,'channel':channel or 'note','can_write':can_write,'can_reply_web':bool(can_write and channel=='web'),'can_reply_email':bool(can_write and channel=='email' and email_from and customer.get('email')),'email_from':email_from,'attachment_uploads':scanner_configured(request)}
+    return {'ticket':ticket_summary(ticket),'customer':{'id':customer['id'],'name':person_name(customer),'email':customer.get('email'),'phone':customer.get('phone'),'organization_id':customer.get('organization_id'),'created_at':customer.get('created_at')},'messages':messages,'channel':channel or 'note','channels':channels,'can_write':can_write,'can_reply_web':bool(can_write and channel=='web'),'can_reply_email':bool(can_write and channel=='email' and email_from and customer.get('email')),'can_reply_whatsapp':False,'email_from':email_from,'attachment_uploads':scanner_configured(request)}
 
 
 @router.get('/tickets/{id}/articles/{article_id}/attachments/{attachment_id}')
@@ -304,7 +364,12 @@ def native_attachment_download(user,id,article_id,attachment_id,attachment,reque
             if len(content) + len(chunk) > MAX_DOWNLOAD_BYTES:
                 raise HTTPException(413, 'This attachment exceeds the 25 MiB workspace download limit.')
             content.extend(chunk)
-    scan(request, content)
+    # Scan-before-release for native-held files (Phase 3): a file Zammad
+    # already holds is re-scanned here before it reaches an agent or
+    # customer, and a block also leaves an operator-retrievable
+    # quarantine record. A block/unavailable scanner still raises and
+    # no bytes are returned.
+    gate_native_delivery(request, bytes(content), filename=attachment.get('filename') or 'attachment', ticket_id=id)
     return Response(bytes(content), media_type='application/octet-stream', headers=download_headers(attachment.get('filename')))
 
 
@@ -407,6 +472,18 @@ def change(id:int,payload:Change,request:Request,user=Depends(identity)):
                 user.group(fresh['group_id'],True)
                 if not same_instant(payload.updated_at,fresh.get('updated_at')):
                     raise_conflict(request.app.state.sessions,ticket_id=id,actor_id=user.id,expected_updated_at=payload.updated_at,current=fresh,attempted=data,outcome='precheck_conflict')
+                # Phase 5: approval-gated transitions are enforced here,
+                # server-side, before the native PUT — never only in the UI.
+                # Returns the approved approval to consume after a
+                # verified write, or None when no gate applies; raises
+                # 409 approval_required (and records the refusal) when
+                # the transition is unapproved.
+                approved_gate=None
+                if payload.state_id is not None:
+                    from .approval_gates import consume_approval, enforce_transition
+                    approved_gate=enforce_transition(
+                        db, ticket_id=id,
+                        state_id=payload.state_id, actor_id=user.id)
                 if payload.owner_id and payload.owner_id!=1:
                     from .workspace import person
                     person(user,payload.owner_id)
@@ -430,6 +507,11 @@ def change(id:int,payload:Change,request:Request,user=Depends(identity)):
                 mismatched=post_write_mismatches(data,after)
                 if mismatched:
                     raise_conflict(request.app.state.sessions,ticket_id=id,actor_id=user.id,expected_updated_at=payload.updated_at,current=after,attempted=data,outcome='post_write_mismatch')
+                if approved_gate is not None:
+                    # One approval authorises exactly one transition.
+                    gate_row=db.get(WorkspaceRecord,approved_gate.id)
+                    if gate_row is not None:
+                        consume_approval(db,gate_row,user)
                 db.commit()
                 return written
             except HTTPException:
@@ -505,14 +587,14 @@ def knowledge_rows(assets):
 
 @router.get('/knowledge')
 def knowledge(q:str=Query(default='',max_length=200),offset:int=Query(default=0,ge=0),user=Depends(identity)):
-    items=knowledge_rows(knowledge_assets(user));items=[r for r in items if q.casefold() in (r['title']+' '+r['category']).casefold()]
+    items=knowledge_rows(knowledge_assets(user));items=[r for r in items if r['visibility']!='archived' and q.casefold() in (r['title']+' '+r['category']).casefold()]
     return {'items':[{k:v for k,v in row.items() if k!='content_id'} for row in items[offset:offset+50]],'next_offset':offset+50 if len(items)>offset+50 else None}
 
 
-@router.get('/knowledge/{id}')
+@router.get('/knowledge/{id:int}')
 def knowledge_article(id:int,user=Depends(identity)):
     item=next((r for r in knowledge_rows(knowledge_assets(user)) if r['id']==id),None)
-    if item is None:raise HTTPException(404,'Knowledge article not found or not accessible.')
+    if item is None or item['visibility']=='archived':raise HTTPException(404,'Knowledge article not found or not accessible.')
     assets=knowledge_assets(user,[item['content_id']]);contents=asset_rows(assets,'KnowledgeBaseAnswerTranslationContent')
     content=next((r for r in contents if r['id']==item['content_id']),None)
     if content is None:raise HTTPException(403,'You do not have permission to read this article.')

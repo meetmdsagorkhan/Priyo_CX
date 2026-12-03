@@ -18,6 +18,11 @@ class Settings(BaseSettings):
     max_body_bytes: int = Field(default=1_048_576, ge=1024, le=10_485_760)
     max_attempts: int = Field(default=5, ge=1, le=20)
     lease_seconds: int = Field(default=60, ge=10, le=3600)
+    # Phase 6: AI provider choice. Only 'deterministic' (default,
+    # grounded matching, zero cost) and 'fake' (tests only) exist.
+    # No live provider is configured until the user chooses one and
+    # supplies credentials handling + a data-handling policy.
+    ai_provider: str = 'deterministic'
 
     @field_validator('organization_timezone')
     @classmethod
@@ -28,6 +33,14 @@ class Settings(BaseSettings):
         except ZoneInfoNotFoundError:
             raise ValueError('Use a valid IANA timezone.')
         return value
+
+    @field_validator('ai_provider')
+    @classmethod
+    def known_provider(cls, value):
+        if value.strip().lower() not in ('deterministic', 'fake'):
+            raise ValueError("AI provider must be 'deterministic' (default) or 'fake' (tests only); "
+                             'no live provider is configured until the user chooses one.')
+        return value.strip().lower()
 
     @field_validator('zammad_url', 'public_origin')
     @classmethod

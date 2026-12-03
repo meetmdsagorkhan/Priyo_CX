@@ -21,7 +21,21 @@ def dump(row):
 
 
 def audit(db, row, user, action, detail=None):
-    db.add(WorkspaceAudit(id=secrets.token_hex(16), record_id=row.id, actor_id=user.id, action=action, detail=detail or {}))
+    """Append an audit row with a tamper-evident chain link (ZD-042).
+
+    The chain hash is stored inside the row's JSON ``detail`` under
+    ``chain`` (see ``audit_chain``). Legacy rows written without the
+    helper are skipped when finding the previous hash, so a legacy row
+    interleaved between two chained rows does not break the link.
+    """
+    from .audit_chain import chain_hash, latest_chained_hash
+
+    detail = dict(detail or {})
+    now = utcnow()
+    prev = latest_chained_hash(db)
+    digest = chain_hash(prev, action, user.id, row.id, detail, now.isoformat())
+    detail['chain'] = {'prev': prev, 'hash': digest}
+    db.add(WorkspaceAudit(id=secrets.token_hex(16), record_id=row.id, actor_id=user.id, action=action, detail=detail, created_at=now))
 
 
 def permitted(row, user, write=False):
@@ -196,6 +210,16 @@ def create(kind: str, payload: CreateRecord, request: Request, user=Depends(iden
         if user.id in data['approver_ids']:
             raise HTTPException(422, 'You cannot approve your own request.')
         for id in data['approver_ids']: person(user, id, supervisor=True)
+        # Phase 5: a gating approval names a real native ticket state.
+        # The state id is validated against native ticket states now,
+        # so a typo cannot silently gate a transition that never fires.
+        if data.get('gated_state_id') is not None:
+            response = user.client.get('/api/v1/ticket_states')
+            states = response.json() if response.status_code == 200 else None
+            if not isinstance(states, list) or not any(
+                    isinstance(s, dict) and s.get('id') == data['gated_state_id'] and s.get('active', True)
+                    for s in states):
+                raise HTTPException(422, 'Choose a valid native ticket state to gate.')
         data.update(status='pending', decisions=[])
     if kind == 'incidents': person(user, data['coordinator_id'])
     if kind in ('shifts', 'reviews'): person(user, data['agent_id'])

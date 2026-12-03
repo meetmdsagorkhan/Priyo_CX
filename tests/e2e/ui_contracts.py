@@ -229,10 +229,13 @@ class UIContractChecker:
         if "@import './design-tokens.css';" not in design_system_css and '@import "./design-tokens.css";' not in design_system_css:
             details.append('design-system.css must import ./design-tokens.css')
 
-        desk_pos = app_tsx.find("'./desk.css'")
-        ds_pos = app_tsx.find("'./design-system.css'")
-        if desk_pos == -1 or ds_pos == -1 or ds_pos < desk_pos:
-            details.append('App.tsx must import ./design-system.css after ./desk.css')
+        # Phase 8 (decision U2): the legacy desk.css theme was deleted.
+        # The contract is now that nothing imports it and the evergreen
+        # shell renders from design-system.css alone.
+        if "'./desk.css'" in app_tsx or "'./desk.css'" in widget_entry:
+            details.append('desk.css was removed in Phase 8; App.tsx and widget-entry.tsx must not import it')
+        if "'./design-system.css'" not in app_tsx:
+            details.append('App.tsx must import ./design-system.css')
 
         if "'./design-system.css'" not in widget_entry:
             details.append('widget-entry.tsx must import ./design-system.css')

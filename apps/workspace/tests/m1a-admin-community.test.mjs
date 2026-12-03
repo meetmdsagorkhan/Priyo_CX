@@ -32,21 +32,21 @@ function mockFetchEnv(t,handler){
 }
 
 test('SLA policy validation rejects invalid windows and builds trimmed strict payload',()=>{
- assert.match(validateSlaPolicyInput({group_id:0,name:'Standard',priority_id:null,first_response_minutes:30,resolution_minutes:240,warn_percent:80}),/department/)
- assert.match(validateSlaPolicyInput({group_id:1,name:'A',priority_id:null,first_response_minutes:30,resolution_minutes:240,warn_percent:80}),/2 and 120/)
- assert.match(validateSlaPolicyInput({group_id:1,name:'Too fast',priority_id:null,first_response_minutes:4,resolution_minutes:60,warn_percent:80}),/5 and 10,080/)
- assert.match(validateSlaPolicyInput({group_id:1,name:'Inverted',priority_id:null,first_response_minutes:60,resolution_minutes:30,warn_percent:80}),/at least as long/)
- assert.match(validateSlaPolicyInput({group_id:1,name:'Warn out of range',priority_id:null,first_response_minutes:15,resolution_minutes:60,warn_percent:40}),/50% and 99%/)
- const valid={group_id:1,name:'  Standard SLA  ',priority_id:3,first_response_minutes:15,resolution_minutes:90,warn_percent:80}
+ assert.match(validateSlaPolicyInput({group_id:0,name:'Standard',priority_id:null,first_response_minutes:30,resolution_minutes:240,warn_percent:80,update_minutes:null,update_mode:'between_agent_updates',business_start_hour:9,business_end_hour:18}),/department/)
+ assert.match(validateSlaPolicyInput({group_id:1,name:'A',priority_id:null,first_response_minutes:30,resolution_minutes:240,warn_percent:80,update_minutes:null,update_mode:'between_agent_updates',business_start_hour:9,business_end_hour:18}),/2 and 120/)
+ assert.match(validateSlaPolicyInput({group_id:1,name:'Too fast',priority_id:null,first_response_minutes:4,resolution_minutes:60,warn_percent:80,update_minutes:null,update_mode:'between_agent_updates',business_start_hour:9,business_end_hour:18}),/5 and 10,080/)
+ assert.match(validateSlaPolicyInput({group_id:1,name:'Inverted',priority_id:null,first_response_minutes:60,resolution_minutes:30,warn_percent:80,update_minutes:null,update_mode:'between_agent_updates',business_start_hour:9,business_end_hour:18}),/at least as long/)
+ assert.match(validateSlaPolicyInput({group_id:1,name:'Warn out of range',priority_id:null,first_response_minutes:15,resolution_minutes:60,warn_percent:40,update_minutes:null,update_mode:'between_agent_updates',business_start_hour:9,business_end_hour:18}),/50% and 99%/)
+ const valid={group_id:1,name:'  Standard SLA  ',priority_id:3,first_response_minutes:15,resolution_minutes:90,warn_percent:80,update_minutes:60,update_mode:'between_agent_updates',business_start_hour:9,business_end_hour:18}
  assert.equal(validateSlaPolicyInput(valid),null)
- assert.deepEqual(buildSlaPolicyPayload(valid),{group_id:1,name:'Standard SLA',priority_id:3,first_response_minutes:15,resolution_minutes:90,warn_percent:80})
+ assert.deepEqual(buildSlaPolicyPayload(valid),{group_id:1,name:'Standard SLA',priority_id:3,first_response_minutes:15,resolution_minutes:90,warn_percent:80,update_minutes:60,update_mode:'between_agent_updates',business_start_hour:9,business_end_hour:18})
 })
 
 test('Routing rule validation requires assignee or priority change and accepts unassign (owner 1)',()=>{
- assert.match(validateRoutingRuleInput({group_id:1,name:'Empty actions',keyword:'pay',priority_id:null,target_owner_id:null,set_priority_id:null,active:true}),/Specify a target assignee or priority/)
- const unassignRule={group_id:1,name:'  Unassign triage  ',keyword:'  refund  ',priority_id:null,target_owner_id:1,set_priority_id:null,active:true}
+ assert.match(validateRoutingRuleInput({group_id:1,name:'Empty actions',keyword:'pay',priority_id:null,target_owner_id:null,set_priority_id:null,active:true,mode:'direct',required_skills:[],fallback_owner_id:null}),/Specify a target assignee or priority/)
+ const unassignRule={group_id:1,name:'  Unassign triage  ',keyword:'  refund  ',priority_id:null,target_owner_id:1,set_priority_id:null,active:true,mode:'direct',required_skills:[],fallback_owner_id:null}
  assert.equal(validateRoutingRuleInput(unassignRule),null)
- assert.deepEqual(buildRoutingRulePayload(unassignRule),{group_id:1,name:'Unassign triage',keyword:'refund',priority_id:null,target_owner_id:1,set_priority_id:null,active:true})
+ assert.deepEqual(buildRoutingRulePayload(unassignRule),{group_id:1,name:'Unassign triage',keyword:'refund',priority_id:null,target_owner_id:1,set_priority_id:null,active:true,mode:'direct',required_skills:[],fallback_owner_id:null})
 })
 
 test('Macro validation rejects empty macro and builds trimmed strict payload',()=>{

@@ -4,7 +4,7 @@ import {api,dateTime} from './types'
 import type {Group,User} from './types'
 import {buildSlaPolicyPayload,isUncertainWriteError,validateSlaPolicyInput} from './adminValidation'
 
-type SlaPolicy={id:string;group_id:number;name:string;priority_id:number|null;first_response_minutes:number;resolution_minutes:number;warn_percent:number;created_at:string}
+type SlaPolicy={id:string;group_id:number;name:string;priority_id:number|null;first_response_minutes:number;resolution_minutes:number;warn_percent:number;update_minutes:number|null;update_mode?:string;business_start_hour?:number;business_end_hour?:number;created_at:string}
 type Option={id:number;name:string}
 
 export default function SlaPoliciesAdmin({user,groups}:{user:User;groups:Group[]}){
@@ -26,6 +26,10 @@ export default function SlaPoliciesAdmin({user,groups}:{user:User;groups:Group[]
  const [firstResponse,setFirstResponse]=useState('30')
  const [resolution,setResolution]=useState('240')
  const [warnPercent,setWarnPercent]=useState('80')
+ const [updateMinutes,setUpdateMinutes]=useState('60')
+ const [updateMode,setUpdateMode]=useState<'between_agent_updates'|'for_agent_to_respond'>('between_agent_updates')
+ const [startHour,setStartHour]=useState('9')
+ const [endHour,setEndHour]=useState('18')
  const [formError,setFormError]=useState('')
  const [saving,setSaving]=useState(false)
  const [deletingId,setDeletingId]=useState('')
@@ -64,13 +68,17 @@ export default function SlaPoliciesAdmin({user,groups}:{user:User;groups:Group[]
    first_response_minutes:Number(firstResponse),
    resolution_minutes:Number(resolution),
    warn_percent:Number(warnPercent),
+   update_minutes:updateMinutes.trim()?Number(updateMinutes):null,
+   update_mode:updateMode,
+   business_start_hour:Number(startHour),
+   business_end_hour:Number(endHour),
   }
   const validation=validateSlaPolicyInput(input)
   if(validation){setFormError(validation);return}
   setSaving(true);setFormError('');setNotice('')
   try{
    await api('/desk/sla-policies','POST',buildSlaPolicyPayload(input))
-   setName('');setPriorityId('');setFirstResponse('30');setResolution('240');setWarnPercent('80')
+   setName('');setPriorityId('');setFirstResponse('30');setResolution('240');setWarnPercent('80');setUpdateMinutes('60');setUpdateMode('between_agent_updates');setStartHour('9');setEndHour('18')
    setShowForm(false)
    setNotice('SLA policy created.')
    await load()
@@ -112,7 +120,7 @@ export default function SlaPoliciesAdmin({user,groups}:{user:User;groups:Group[]
   <header>
    <div>
     <h1>SLA policies</h1>
-    <p>Define first-response and resolution targets per support department and priority.</p>
+    <p>Define first-response, update and resolution targets per support department and priority. Clocks run in business hours (Asia/Dhaka, Sunday–Thursday by default) and freeze while a ticket waits in a pausing state.</p>
    </div>
    <div className="queue-display-actions">
     <select aria-label="Filter SLA policies by department" value={filterGroup} onChange={e=>setFilterGroup(Number(e.target.value))}>
@@ -147,6 +155,14 @@ export default function SlaPoliciesAdmin({user,groups}:{user:User;groups:Group[]
      <label>First response target (minutes)<input required type="number" min={5} max={10080} value={firstResponse} onChange={e=>setFirstResponse(e.target.value)}/></label>
      <label>Resolution target (minutes)<input required type="number" min={15} max={43200} value={resolution} onChange={e=>setResolution(e.target.value)}/></label>
     </div>
+    <div className="new-ticket-pair">
+     <label>Update target (minutes, optional)<input type="number" min={5} max={43200} placeholder="e.g. 60 — empty means no update clock" value={updateMinutes} onChange={e=>setUpdateMinutes(e.target.value)}/></label>
+     <label>Update clock mode<select value={updateMode} onChange={e=>setUpdateMode(e.target.value as typeof updateMode)}><option value="between_agent_updates">Between agent updates</option><option value="for_agent_to_respond">For an agent to respond</option></select></label>
+    </div>
+    <div className="new-ticket-pair">
+     <label>Business hours start (Dhaka, 0–23)<input required type="number" min={0} max={23} value={startHour} onChange={e=>setStartHour(e.target.value)}/></label>
+     <label>Business hours end (Dhaka, 1–24)<input required type="number" min={1} max={24} value={endHour} onChange={e=>setEndHour(e.target.value)}/></label>
+    </div>
    </fieldset>
    {formError&&<p className="desk-error" role="alert">{formError}</p>}
    <footer>
@@ -164,13 +180,15 @@ export default function SlaPoliciesAdmin({user,groups}:{user:User;groups:Group[]
    <p>{filterGroup>0?'Try viewing all departments or create a policy for this department.':'Create an SLA policy so agents see live first-response and resolution targets on tickets.'}</p>
    {filterGroup>0?<button type="button" className="desk-secondary" onClick={()=>setFilterGroup(0)}>Show all departments</button>:canManage&&!showForm&&<button type="button" className="desk-primary" onClick={()=>setShowForm(true)}><Plus size={15}/>Create SLA policy</button>}
   </div>:<div className="table-scroll"><table className="customer-table">
-   <thead><tr><th>Policy</th><th>Department</th><th>Priority</th><th>First response</th><th>Resolution</th><th>Warn</th><th>Created</th><th>Actions</th></tr></thead>
+   <thead><tr><th>Policy</th><th>Department</th><th>Priority</th><th>First response</th><th>Update</th><th>Resolution</th><th>Hours</th><th>Warn</th><th>Created</th><th>Actions</th></tr></thead>
    <tbody>{policies.map(p=><tr key={p.id}>
     <td><strong>{p.name}</strong></td>
     <td>{groupName(p.group_id)}</td>
     <td>{priorityName(p.priority_id)}</td>
     <td>{p.first_response_minutes}m</td>
+    <td>{p.update_minutes?`${p.update_minutes}m · ${p.update_mode==='for_agent_to_respond'?'on reply':'between updates'}`:'—'}</td>
     <td>{p.resolution_minutes}m</td>
+    <td>{p.business_start_hour??9}:00–{p.business_end_hour??18}:00</td>
     <td>{p.warn_percent}%</td>
     <td>{dateTime(p.created_at)}</td>
     <td>{canManage&&writableIds.has(p.group_id)?<button type="button" className="desk-secondary" aria-label={`Delete SLA policy ${p.name}`} disabled={deletingId===p.id||uncertain} onClick={()=>void remove(p)}><Trash2 size={13}/>{deletingId===p.id?'Deleting…':'Delete'}</button>:<span className="muted">Read only</span>}</td>

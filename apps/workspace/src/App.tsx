@@ -16,7 +16,6 @@ import RoutingRulesAdmin from './RoutingRulesAdmin'
 import MacrosAdmin from './MacrosAdmin'
 import StaffCommunity from './StaffCommunity'
 import {parseOperationHash} from './operationsRouting'
-import './desk.css'
 import './design-system.css'
 function current(){return location.hash==='#widget-admin'?'widget-admin':location.hash.startsWith('#knowledge')?'knowledge':location.hash.startsWith('#reports')?'reports':(location.hash.startsWith('#operations')||location.hash.startsWith('#community'))?'operations':location.hash.startsWith('#customers')?'customers':'tickets'}
 function AgentApp(){
