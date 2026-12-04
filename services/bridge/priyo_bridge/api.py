@@ -7,7 +7,15 @@ from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 from fastapi.exceptions import RequestValidationError
 from fastapi.exception_handlers import request_validation_exception_handler
-from .attachments import ATTACHMENT_WRITE_PATH
+from .attachments import (
+    ATTACHMENT_WRITE_PATH,
+    get_quarantine,
+    list_quarantine,
+    purge_expired_quarantine,
+    scanner_database_fresh,
+    scanner_reply,
+)
+from .scanner_updater import latest_updater_run
 from pydantic import ValidationError
 from sqlalchemy import func, select, text
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
@@ -145,6 +153,77 @@ def create_app(config=None, engine=None, session_factory=None):
             db.commit()
         return {'event_id': event_id, 'status': 'pending'}
 
+    # --- Scanner + quarantine operator routes (Phase 3) -------------------
+    @app.get('/ops/scanner/status', dependencies=[Depends(operator)])
+    def scanner_status_route(request: Request):
+        """Operator-visible scanner health: freshness, database age, last update.
+
+        The freshness gate is always reported as enforced. ``PING`` or
+        an updater process running is never reported as freshness —
+        only the daemon's loaded VERSION timestamp counts, and a stale
+        or unconfirmed database still blocks every file release.
+        """
+        from datetime import datetime, timezone
+
+        import socket as _socket
+
+        config = request.app.state.config
+        version = None
+        if config.clamd_host:
+            try:
+                with _socket.create_connection((config.clamd_host, config.clamd_port), timeout=5) as connection:
+                    connection.sendall(b'zVERSION\0')
+                    version = scanner_reply(connection)
+            except OSError:
+                version = None
+        moment = datetime.now(timezone.utc)
+        with request.app.state.sessions() as db:
+            last_update = latest_updater_run(db)
+        from .scanner_updater import database_age_seconds
+
+        return {
+            'database_fresh': bool(version) and scanner_database_fresh(version, moment),
+            'database_age_seconds': database_age_seconds(version, moment),
+            'freshness_gate': 'enforced',
+            'clamd_configured': bool(config.clamd_host),
+            'last_update': last_update,
+            'checked_at': moment.isoformat(),
+        }
+
+    @app.get('/ops/quarantine', dependencies=[Depends(operator)])
+    def quarantine_list(request: Request, channel: str | None = None, status: str | None = 'quarantined', limit: int = 50):
+        """List quarantined-file metadata (never bytes) for operator retrieval."""
+        if limit < 1 or limit > 200 or (channel is not None and channel not in ('whatsapp', 'messenger', 'email', 'native', 'note', 'web')):
+            raise HTTPException(422, 'Use a valid channel and a limit between 1 and 200.')
+        with request.app.state.sessions() as db:
+            return {'items': list_quarantine(db, channel=channel, status=status, limit=limit)}
+
+    @app.get('/ops/quarantine/{record_id}', dependencies=[Depends(operator)])
+    def quarantine_get(record_id: str, request: Request):
+        """One quarantine record: metadata + storage_ref + retained_until.
+
+        The bytes live in the operator-held quarantine store at
+        ``storage_ref``; this route never returns file bytes.
+        """
+        with request.app.state.sessions() as db:
+            record = get_quarantine(db, record_id)
+        if record is None:
+            raise HTTPException(404, 'Quarantine record not found.')
+        return record
+
+    @app.post('/ops/quarantine/purge-expired', dependencies=[Depends(operator)])
+    def quarantine_purge(request: Request):
+        """Purge quarantine metadata past the 90-day retention rule.
+
+        Bridge bytes are never stored, so there are no bytes to delete
+        here; the operator-held quarantine store must be purged
+        alongside — see docs/OPERATIONS.md.
+        """
+        with request.app.state.sessions() as db:
+            purged = purge_expired_quarantine(db)
+            db.commit()
+        return {'purged': purged, 'retention_days': 90}
+
     from .workspace import router
     app.include_router(router)
     from .inbox import router as inbox_router
@@ -191,6 +270,10 @@ def create_app(config=None, engine=None, session_factory=None):
     app.include_router(migrations_router)
     from .ai_eval import router as ai_eval_router
     app.include_router(ai_eval_router)
+    from .ai_eval_programme import router as ai_eval_programme_router
+    app.include_router(ai_eval_programme_router)
+    from .qa_calibration import router as qa_calibration_router
+    app.include_router(qa_calibration_router)
     from .privacy import router as privacy_router
     app.include_router(privacy_router)
     from .staff_notifications import router as staff_notifications_router
@@ -205,6 +288,12 @@ def create_app(config=None, engine=None, session_factory=None):
     app.include_router(channel_adapter_router)
     from .admin_governance import router as admin_governance_router
     app.include_router(admin_governance_router)
+    from .surveys import router as surveys_router
+    app.include_router(surveys_router)
+    from .workforce import router as workforce_router
+    app.include_router(workforce_router)
+    from .admin_security import router as admin_security_router
+    app.include_router(admin_security_router)
     from .reminders import router as reminders_router
     app.include_router(reminders_router)
     from .widget import router as widget_router

@@ -1,6 +1,7 @@
 @import './design-tokens.css';
-/* Priyo CX's approved reference-led system. New UI uses these shared tokens.
-   desk.css retains legacy surface mechanics; this layer owns shared appearance. */
+/* Priyo CX's approved reference-led system. This layer owns shared
+   appearance. Phase 8 deleted the legacy desk.css theme; the surface
+   mechanics it still owned now live here, on tokens only. */
 :root {
  --cx-primary:var(--cx-color-primary); --cx-primary-hover:var(--cx-color-primary-hover); --cx-rail:var(--cx-color-rail);
  --cx-surface:var(--cx-color-surface); --cx-canvas:var(--cx-color-canvas); --cx-ink:var(--cx-color-ink);
@@ -32,7 +33,7 @@
 .desk-rail>a:hover,.desk-rail>button:hover,.rail-bottom>a:hover{background:#205940;color:var(--cx-color-surface)}
 .desk-rail>.rail-brand{color:var(--cx-color-surface);font:750 26px var(--cx-heading);letter-spacing:-.04em;margin-bottom:14px}
 .rail-brand>span{width:5px;height:5px;background:#a4d9b1;position:absolute;right:4px;top:6px;border-radius:50%}
-.rail-tooltip{position:absolute;left:47px;top:7px;z-index:90;background:#123e2b;color:white;border-radius:6px;padding:5px 9px;font-size:11px;white-space:nowrap;opacity:0;visibility:hidden;pointer-events:none}
+.rail-tooltip{position:absolute;left:47px;top:7px;z-index:90;background:#123e2b;color:white;border-radius:6px;padding:5px 9px;font-size:12px;white-space:nowrap;opacity:0;visibility:hidden;pointer-events:none}
 .desk-rail a:hover .rail-tooltip,.desk-rail a:focus-visible .rail-tooltip{opacity:1;visibility:visible}
 .rail-user{display:grid;place-items:center;width:32px;height:32px;border-radius:50%;background:#d6e9da;color:#315f40;font-size:10px;font-weight:650;margin:10px auto 0;order:5}
 .rail-bottom{gap:12px}
@@ -104,9 +105,8 @@
 .conversation-case-title{display:flex;align-items:center;gap:9px;justify-content:space-between;background:white;padding:11px 18px;border-bottom:1px solid var(--cx-divider);flex-shrink:0}
 .conversation-case-title h2{font:500 12px/1.5 var(--cx-font);letter-spacing:0;margin:0;color:#597363;min-width:0}
 .thread-tools{position:relative;z-index:5}
-.thread-tools summary{list-style:none;cursor:pointer;width:28px;height:28px;display:grid;place-items:center;border-radius:6px;color:var(--cx-muted)}
-.thread-tools summary::-webkit-details-marker{display:none}
-.thread-tools[open] summary{background:#edf4ee}
+.thread-tools>button{list-style:none;cursor:pointer;width:28px;height:28px;display:grid;place-items:center;border:0;border-radius:6px;color:var(--cx-muted);background:transparent;padding:0}
+.thread-tools>button[aria-expanded="true"]{background:#edf4ee}
 .thread-tools nav{position:absolute;right:0;top:34px;min-width:180px;background:white;border:1px solid var(--cx-divider);border-radius:9px;padding:5px;box-shadow:0 8px 24px #153b2520;display:grid}
 .thread-tools nav>a{padding:9px 10px;font-size:12px;border-radius:5px}
 .thread-tools nav>a:hover{background:var(--cx-selected)}
@@ -126,6 +126,8 @@
 .private-message .message-main{flex-basis:96%;background:var(--cx-note);border:1px solid #ebdfba;border-radius:10px;padding:11px 13px}
 .private-message .message-main>p{background:transparent;border:0;padding:0;color:var(--cx-note-ink);font-size:12px}
 .private-label{font-size:10px;color:#7c632f}
+.message-channel{display:inline-flex;align-items:center;gap:4px;font-size:12px;color:var(--cx-muted)}
+.message-channel>svg{flex:none}
 .private-message .message-main time{color:#897548}
 .message-attachments button{border-radius:6px;border:1px solid var(--cx-divider);background:var(--cx-color-field-surface);color:#54725e;font-size:11px}
 .desk-composer{background:white;border:1px solid var(--cx-color-border);border-radius:12px;margin:4px 15px 15px;overflow:hidden}
@@ -158,7 +160,7 @@
 .customer-profile h3{font-size:17px;font-weight:650;margin:0}
 .customer-profile>p{font-size:10px;color:var(--cx-muted);margin:4px 0 15px}
 .customer-profile>a,.customer-profile>span:not(.profile-avatar){font-size:11px;justify-content:center;color:#56715e;overflow-wrap:anywhere}
-.customer-profile .customer-history-link{font-size:11px;color:var(--cx-primary);margin-top:9px}
+.customer-profile .customer-history-link{font-size:12px;color:var(--cx-primary);margin-top:9px}
 .desk-ticket-properties,.desk-related-tools{padding:17px 16px;border-color:var(--cx-divider)}
 .desk-ticket-properties h3,.desk-related-tools h3{font-size:12px;color:#355340;margin-bottom:15px}
 .desk-ticket-properties>label{font-size:11px;color:var(--cx-muted)}
@@ -178,7 +180,7 @@
 .desk-search input{color:var(--cx-ink)}
 .desk-search input::placeholder{color:var(--cx-muted)}
 .customer-table,.knowledge-layout,.report-table{background:white;border-color:var(--cx-divider);border-radius:10px}
-.customer-table th,.report-table-heading{background:var(--cx-color-subtle-surface);color:var(--cx-muted);font-size:11px}
+.customer-table th,.report-table-heading{background:var(--cx-color-subtle-surface);color:var(--cx-muted);font-size:12px}
 .customer-table td{border-color:var(--cx-divider);color:#42654e}
 .customer-name{color:var(--cx-ink)}
 .customer-table td>a{color:var(--cx-primary)}
@@ -215,7 +217,7 @@
 @media(min-width:1600px){.desk-views{width:210px}.desk-ticket-list{width:310px}.desk-customer-panel{width:285px}.conversation-timeline{padding-left:30px;padding-right:30px}.desk-composer textarea{min-height:105px}}
 @media(max-width:1250px){.desk-views{width:170px}.desk-ticket-list{width:245px;min-width:220px}.desk-customer-panel{width:230px}.desk-workspace-name{padding-left:12px;padding-right:12px}.composer-shortcut{display:none}.conversation-heading{padding-left:13px;padding-right:13px}.conversation-timeline{padding-left:15px;padding-right:15px}}
 @media(max-width:1100px){.desk-shell{grid-template-columns:52px minmax(0,1fr)}.desk-customer-panel[aria-modal=true]{top:8px;right:8px;bottom:8px;width:290px;border-radius:12px;box-shadow:-10px 0 35px #153b2520}}
-@media(max-width:900px){.desk-views{width:155px}.desk-ticket-list{width:230px;min-width:205px}.desk-workspace-name strong{font-size:11px}.desk-views nav button,.department-filter{font-size:11px}.composer-type small{display:none}}
+@media(max-width:900px){.desk-views{width:155px}.desk-ticket-list{width:230px;min-width:205px}.desk-workspace-name strong{font-size:12px}.desk-views nav button,.department-filter{font-size:12px}.composer-type small{display:none}}
 @media(max-width:760px){
  .desk-shell{grid-template:minmax(0,1fr)/42px minmax(0,1fr);padding:0}.desk-stage{border-radius:0}
  .desk-rail{padding:8px 3px;gap:13px}.desk-rail>a,.desk-rail>button,.rail-bottom>a{width:32px;height:34px;border-radius:8px}.desk-rail>.rail-brand{font-size:23px;margin-bottom:9px}.rail-user{width:28px;height:28px;font-size:9px}
@@ -227,7 +229,7 @@
  .conversation-head-actions{gap:1px}.conversation-head-actions .desk-icon{width:25px}.conversation-head-actions>a{display:none}
  .conversation-case-title{padding:10px 12px;align-items:flex-start}.conversation-case-title h2{font-size:11px}.conversation-case-title>.desk-state{font-size:9px;padding-top:2px}
  .conversation-timeline{padding:17px 11px 8px}.message-main{flex-basis:92%}.message-main>p{font-size:13px;padding:10px 12px}.message-main time{font-size:9px}.message-main>header>strong{font-size:10px}.private-message .message-main{padding:10px}.private-label{font-size:9px}
- .desk-composer{margin:3px 8px 9px}.desk-composer textarea{font-size:16px;min-height:76px;max-height:150px}.desk-composer>footer{padding:8px}.composer-type{padding:8px 9px 4px}.composer-type small{display:none}.desk-primary{font-size:11px;padding:8px 10px}.desk-composer>footer>span{font-size:9px}
+ .desk-composer{margin:3px 8px 9px}.desk-composer textarea{font-size:16px;min-height:76px;max-height:150px}.desk-composer>footer{padding:8px}.composer-type{padding:8px 9px 4px}.composer-type small{display:none}.desk-primary{font-size:12px;padding:8px 10px}.desk-composer>footer>span{font-size:9px}
  .desk-customer-panel[aria-modal=true]{top:0;bottom:0;left:42px;right:0;width:auto;border-radius:0}
  .desk-customers,.desk-knowledge,.desk-reports,.desk-new-ticket{padding:22px 15px}.desk-new-ticket :is(input:not([type=radio]),select,textarea),.new-customer-form input{font-size:16px}
  .inbox-table-mode .inbox-queue-controls{display:block}.inbox-table-mode .inbox-queue-tabs{margin-top:12px}.inbox-table-mode .desk-ticket-table{min-width:650px}
@@ -239,7 +241,7 @@
 .message-main>p,.desk-composer textarea{font-size:14px}
 .ticket-item-meta strong,.conversation-person strong{font-size:13px}
 .ticket-item-meta time,.ticket-item-bottom,.desk-state,.message-main time,.message-main>header>strong,.private-label,.composer-type small,.composer-type button,.desk-ticket-properties>label,.property-owner,.desk-related-tools>a,.desk-related-tools small{font-size:12px}
-.conversation-person>div>span,.conversation-case-title h2,.inbox-preview,.ticket-list-heading,.desk-pagination,.customer-profile>a,.customer-profile>span:not(.profile-avatar),.customer-profile>p,.views-heading strong,.views-footer,.views-footer small{font-size:11px}
+.conversation-person>div>span,.conversation-case-title h2,.inbox-preview,.ticket-list-heading,.desk-pagination,.customer-profile>a,.customer-profile>span:not(.profile-avatar),.customer-profile>p,.views-heading strong,.views-footer,.views-footer small{font-size:12px}
 @media(max-width:760px){.desk-composer textarea{font-size:16px}.message-main>p{font-size:14px}.message-main>header>strong,.message-main time,.private-label,.ticket-item-meta time,.ticket-item-bottom,.desk-state{font-size:11px}.composer-type small{display:none}}
 .desk-signin{background:var(--cx-canvas);color:var(--cx-ink)}
 .desk-signin .desk-wordmark{color:var(--cx-ink)!important}
@@ -248,7 +250,8 @@
 .desk-signin h1{color:var(--cx-ink)}
 .desk-signin :is(button,a):focus-visible{outline:2px solid var(--cx-focus);outline-offset:3px}
 /* Essential record text retains its reading floor across layouts. */
-.conversation-person>div>span,.conversation-case-title h2,.ticket-item-meta time,.ticket-item-bottom,.desk-state,.message-main time,.message-main>header>strong,.private-label,.composer-type button,.composer-type small,.desk-composer>footer>span,.desk-ticket-properties>label,.customer-profile>a,.customer-profile>span:not(.profile-avatar){font-size:12px}
+.conversation-person>div>span,.conversation-case-title h2,.ticket-item-meta time,.ticket-item-bottom,.desk-state,.message-main time,.message-main>header>strong,.private-label,.composer-type button,.composer-type small,.desk-composer>footer>span,.desk-ticket-properties>label,.customer-profile>a,.customer-profile>span:not(.profile-avatar),.conversation-created,.composer-channel-note,.owner-actions button,.message-attachments button,.composer-files>label,.desk-workspace-name small,.desk-customer-panel>footer,.thread-ticket-number{font-size:12px}
+.conversation-case-title>.desk-state{font-size:12px}
 .desk-operation-nav a.selected{background:var(--cx-selected);color:var(--cx-primary);border-color:var(--cx-primary)}
 @media(max-width:760px){
  .desk-shell{grid-template-columns:52px minmax(0,1fr)}
@@ -258,7 +261,7 @@
  .desk-shell button,.desk-shell summary,.desk-shell .desk-primary,.desk-shell .desk-secondary,.desk-shell .desk-icon{min-height:44px;min-width:44px}
  .conversation-back{width:44px}
  .conversation-head-actions .desk-icon{width:44px}
- .thread-tools summary{width:44px;height:44px}
+ .thread-tools>button{width:44px;height:44px}
  .inbox-queue-header .desk-icon{width:44px;height:44px}
  .queue-display-actions .desk-icon{width:44px;height:44px}
  .ticket-list-heading{height:48px}
@@ -352,3 +355,359 @@
 .desk-conflict-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
 .desk-conflict-actions .desk-secondary{background:var(--cx-color-surface)}
 @media(max-width:760px){.desk-conflict{margin:10px}.desk-conflict-values>div{grid-template-columns:1fr}}
+
+/* Phase 8 — mechanics moved from the deleted legacy desk.css, on tokens
+   only. Nothing here uses the rejected navy/blue palette. Rules the new system
+   already owned, and selectors no rendered element uses (.desk-global
+   top bar, .conversation-tabs, .desk-ticket-toolbar, .desk-breadcrumb,
+   .layout-toggle, .desk-avatar, .desk-department), were deleted, not moved. */
+.desk-shell a{text-decoration:none;color:inherit}
+.desk-shell button{cursor:pointer}
+.desk-shell button:disabled{opacity:.48;cursor:not-allowed}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.desk-stage{min-width:0;min-height:0;overflow:hidden}
+.desk-rail{display:flex;flex-direction:column;align-items:center}
+.desk-rail>a,.desk-rail>button,.rail-bottom>a{display:grid;place-items:center}
+.rail-bottom{margin-top:auto;display:grid;gap:12px}
+.ticket-desk{display:flex;height:100%;min-width:0}
+.desk-main{display:flex;flex-direction:column}
+.desk-ticket-columns{display:flex;flex:1;min-height:0;min-width:0}
+.desk-views{display:flex;flex-direction:column;overflow-y:auto}
+.desk-workspace-name{display:flex;align-items:center}
+.views-heading{display:flex;align-items:center;justify-content:space-between}
+.desk-views nav{display:grid}
+.views-footer{margin-top:auto;display:flex;align-items:flex-start;gap:8px}
+.desk-ticket-list{overflow:auto;scrollbar-width:thin}
+.ticket-item-copy{min-width:0;display:block;flex:1}
+.ticket-avatar{font-weight:600}
+.color-0{background:var(--cx-color-email-surface)!important;color:var(--cx-color-email-text)!important}
+.color-1{background:var(--cx-color-info-surface)!important;color:var(--cx-color-info-text)!important}
+.color-2{background:var(--cx-color-agent-surface)!important;color:var(--cx-color-agent-text)!important}
+.color-3{background:var(--cx-color-warning-surface)!important;color:var(--cx-color-warning-text)!important}
+.color-4{background:var(--cx-color-error-surface)!important;color:var(--cx-color-error-text)!important}
+.desk-state>span{width:4px;height:4px;background:currentColor;border-radius:50%}
+.desk-pagination>div{display:flex;gap:5px}
+.desk-pagination button{display:grid;place-items:center;width:24px;height:24px;background:var(--cx-color-surface);border:1px solid var(--cx-divider);border-radius:4px;color:var(--cx-muted)}
+.ticket-skeleton{height:113px;padding:24px 16px;border-bottom:1px solid var(--cx-divider)}
+.ticket-skeleton span,.ticket-skeleton i{display:block;background:var(--cx-color-subtle-surface);height:9px;border-radius:3px;width:65%;margin-bottom:12px}
+.ticket-skeleton i{width:90%;height:7px}
+.ticket-skeleton i:last-child{width:40%}
+.desk-ticket-table{border-collapse:collapse;width:100%;table-layout:auto}
+.desk-ticket-table th{font-size:12px;color:var(--cx-muted);font-weight:500;text-align:left;padding:14px;border-bottom:1px solid var(--cx-divider);background:var(--cx-color-subtle-surface)}
+.desk-ticket-table td{font-size:12px;padding:16px 14px;border-bottom:1px solid var(--cx-divider);color:var(--cx-color-body);vertical-align:middle}
+.desk-ticket-table tr:hover{background:var(--cx-color-canvas)}
+.desk-ticket-table td button{border:0;background:transparent;display:flex;gap:10px;text-align:left;font-size:12px;color:var(--cx-ink);padding:0}
+.desk-ticket-table td small{color:var(--cx-muted);white-space:nowrap}
+.desk-ticket-table tr.selected{background:var(--cx-selected)}
+.customer-filter{border:1px solid var(--cx-color-selected-border);background:var(--cx-selected);color:var(--cx-primary);border-radius:4px;padding:4px 7px;font-size:12px}
+.desk-bulk-bar{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:10px 16px;border-bottom:1px solid var(--cx-divider);background:var(--cx-color-surface);font-size:12px}
+.desk-bulk-bar select{min-height:34px;padding:4px 8px;border:1px solid var(--cx-divider);border-radius:5px;background:var(--cx-color-surface);font:inherit}
+.desk-bulk-failures{margin:0;padding:10px 14px;background:var(--cx-color-error-surface);color:var(--cx-color-error-text);font-size:12px;line-height:1.6;border-bottom:1px solid var(--cx-divider)}
+.desk-bulk-failures ul{margin:6px 0 0;padding-left:18px}
+.desk-bulk-failures li{margin-bottom:4px;overflow-wrap:anywhere}
+.message-main>p{max-width:74ch}
+.message-attachments{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.message-attachments a{display:flex;gap:5px;align-items:center;border:1px solid var(--cx-divider);border-radius:4px;font-size:12px;padding:6px}
+.private-message .message-avatar{color:var(--cx-color-private-text);background:var(--cx-color-private-surface)}
+.composer-shortcut{margin-left:8px}
+.desk-composer>.desk-error{border-radius:0 0 11px 11px;margin:0}
+.composer-files input{position:absolute;inset:0;width:100%;opacity:0;cursor:inherit}
+.composer-files label{position:relative;cursor:pointer;overflow:hidden}
+.composer-files label:focus-within{outline:2px solid var(--cx-focus);outline-offset:2px}
+.composer-files label:has(input:disabled){opacity:.48;cursor:not-allowed}
+.composer-files ul{display:flex;flex-wrap:wrap;gap:5px;width:100%;max-height:76px;overflow:auto;padding:0;margin:0;list-style:none}
+.composer-files li{display:flex;align-items:center;gap:4px;border:1px solid var(--cx-divider);padding-left:6px;border-radius:4px;max-width:100%;overflow-wrap:anywhere}
+.desk-customer-panel{overflow:auto;scrollbar-width:thin}
+.context-tabs strong{font-size:12px;font-weight:600;color:var(--cx-ink)}
+.owner-actions{display:flex;gap:12px;margin-top:2px}
+.owner-search input{width:100%;border:1px solid var(--cx-divider);padding:7px 8px;font-size:12px;border-radius:6px;background:var(--cx-color-surface);color:var(--cx-ink)}
+.desk-customer-panel .person-picker{position:relative}
+.desk-customer-panel .person-options{position:relative;max-height:170px;box-shadow:none;width:100%;font-size:12px}
+.desk-related-tools>a>span{flex:1;color:var(--cx-color-body)}
+.desk-empty{margin:auto;padding:45px 24px;display:flex;flex-direction:column;align-items:center;text-align:center;gap:12px;color:var(--cx-muted);max-width:440px}
+.desk-empty h2{font-size:17px;color:var(--cx-ink);margin:0}
+.desk-empty p{font-size:12px;line-height:1.7;margin:0}
+.desk-error button{display:block;background:transparent;border:0;color:var(--cx-color-error-text);text-decoration:underline;padding:3px 0}
+.desk-views-close{display:none;align-self:flex-end;margin-top:-10px;margin-bottom:8px}
+@media(min-width:761px){.desk-menu-open .desk-views{display:none}}
+
+/* Phase 8 (continued) — sign-in, customers, knowledge, reports. */
+.desk-signin{min-height:100dvh;background:var(--cx-canvas);display:flex;flex-direction:column;padding:28px 35px;align-items:flex-start}
+.desk-signin section{margin:auto;padding:45px 20px;max-width:540px;align-self:center}
+.desk-signin h1{font:650 32px var(--cx-heading);color:var(--cx-ink);letter-spacing:-.04em}
+.desk-signin p{font-size:14px;line-height:1.8;color:var(--cx-muted)}
+.desk-signin .desk-primary{margin-top:15px;font-size:13px;padding:12px 18px}
+.desk-signin p[role=status]{display:flex;gap:8px;align-items:center}
+.desk-wordmark{display:flex;align-items:center;gap:5px;font:650 19px var(--cx-heading);letter-spacing:-.04em;white-space:nowrap;color:var(--cx-ink)!important}
+.desk-wordmark>span{display:grid;place-items:center;width:26px;height:28px;background:var(--cx-rail);color:var(--cx-color-surface);font-size:18px;border-radius:6px;margin-right:4px}
+.desk-wordmark b{font-weight:500;color:var(--cx-muted)}
+.signin-icon{width:56px;height:56px;display:grid;place-items:center;border-radius:12px}
+.desk-customers{height:100%;overflow:auto}
+.desk-customers>header{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.desk-customers>header>div{margin-right:auto}
+.desk-customers h1{font-size:24px;margin:0 0 8px}
+.desk-customers header p{font-size:13px;color:var(--cx-muted);margin:0}
+.customer-table{width:100%;border-collapse:collapse}
+.customer-table th,.customer-table td{text-align:left;padding:16px 12px;border-bottom:1px solid var(--cx-divider);font-size:12px}
+.customer-table td svg{vertical-align:middle;margin-right:7px;color:var(--cx-muted)}
+.customer-name{display:flex;align-items:center;gap:10px;font-weight:550;color:var(--cx-ink)}
+.customer-avatar{width:30px;height:30px;display:grid;place-items:center;background:var(--cx-color-subtle-surface);border-radius:50%;font-size:10px;color:var(--cx-muted)}
+.customer-table td a{color:var(--cx-primary);display:inline-flex;align-items:center;gap:5px}
+.desk-knowledge,.desk-reports{height:100%;overflow:auto}
+.desk-knowledge{display:flex;flex-direction:column}
+.desk-knowledge>header,.desk-reports>header{display:flex;justify-content:space-between;align-items:center;gap:20px}
+.desk-knowledge h1,.desk-reports h1{font-size:24px;margin:0 0 8px}
+.desk-knowledge header p,.desk-reports header p{font-size:13px;color:var(--cx-muted);margin:0}
+.knowledge-columns{display:flex;flex:1;min-height:0;border:1px solid var(--cx-divider);border-radius:10px;overflow:hidden;background:var(--cx-color-surface)}
+.knowledge-list{width:340px;flex-shrink:0;border-right:1px solid var(--cx-divider);overflow:auto}
+.knowledge-list>button{display:flex;align-items:center;gap:12px;text-align:left;width:100%;padding:18px 16px;background:var(--cx-color-surface);border:0;border-bottom:1px solid var(--cx-divider);color:var(--cx-muted);font-size:12px}
+.knowledge-list>button>span{flex:1}
+.knowledge-list small{display:block;color:var(--cx-muted);font-size:12px;margin-bottom:7px}
+.knowledge-list strong{display:block;font-weight:550;color:var(--cx-ink);font-size:13px;line-height:1.6}
+.knowledge-reader{padding:30px;flex:1;min-width:0;overflow:auto}
+.knowledge-reader h2{font-size:23px;line-height:1.5;margin:12px 0}
+.knowledge-meta,.knowledge-date{font-size:12px;color:var(--cx-muted)}
+.knowledge-body{white-space:pre-wrap;line-height:1.9;color:var(--cx-color-body);font-size:14px;max-width:72ch}
+.knowledge-back{display:none}
+.report-scope{display:flex;justify-content:space-between;padding:15px 0;color:var(--cx-muted);font-size:12px}
+.report-table{border:1px solid var(--cx-divider);border-radius:10px;overflow:hidden}
+.report-table-heading,.report-row{display:grid;grid-template-columns:minmax(220px,1fr) 90px minmax(120px,1fr);align-items:center;padding:20px 25px;gap:30px}
+.report-table-heading{background:var(--cx-color-subtle-surface);font-size:12px;color:var(--cx-muted);padding-top:15px;padding-bottom:15px}
+.report-table-heading strong{font-weight:500}
+.report-row{border-top:1px solid var(--cx-divider)}
+.report-row>strong{font-size:23px;font-weight:600;color:var(--cx-color-success-text);font-variant-numeric:tabular-nums}
+.report-row meter{width:100%;height:18px}
+.report-row meter::-webkit-meter-bar{background:var(--cx-color-subtle-surface);border:0;border-radius:4px;height:8px}
+.report-row meter::-webkit-meter-optimum-value{background:var(--cx-color-primary);border-radius:4px}
+.report-explanation{font-size:12px;color:var(--cx-muted);line-height:1.8;max-width:75ch;margin-top:25px}
+.report-unavailable{border:1px solid var(--cx-color-border);border-radius:10px;background:var(--cx-color-surface);padding:18px 25px;margin-bottom:16px;font-size:12px;line-height:1.7;color:var(--cx-muted)}
+.report-unavailable strong{display:block;font-size:13px;color:var(--cx-ink);margin-bottom:4px}
+.report-unavailable p{margin:0 0 10px}
+.case-links-list{display:grid;gap:6px;margin-bottom:10px}
+.case-link-row{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:12px}
+.case-link-row .text-button{text-align:left;overflow-wrap:anywhere}
+.case-links-form{display:grid;gap:8px;margin-top:8px}
+.case-links-form .desk-secondary{justify-self:start}
+
+/* Phase 8 (continued) — operations, live chat, new ticket, intake.
+   Operations keeps no navy/blue theme: the legacy override
+   `.desk-operations>.app-shell` navy/blue variable override and the
+   blue `.desk-operations .primary` are gone with desk.css; styles.css
+   already supplies evergreen --nav/--green, and the token primary
+   rule above still applies. */
+.desk-module-heading{display:flex;align-items:center;gap:10px;padding:18px 25px;font-size:14px;border-bottom:1px solid var(--cx-divider)}
+.desk-module-heading>span{font-size:12px;color:var(--cx-muted);margin-left:10px}
+.desk-operation-nav{display:flex;gap:7px;padding:10px 25px;border-bottom:1px solid var(--cx-divider);overflow:auto}
+.desk-operation-nav>a{font-size:12px;color:var(--cx-muted);padding:7px 10px;border-radius:4px;white-space:nowrap}
+.desk-operations>.app-shell{flex:1;height:auto;min-height:0}
+.desk-operations .sidebar,.desk-operations .topbar{display:none}
+.desk-operations .page-heading{padding:20px 25px}
+.desk-operations .page-heading p{font-size:12px}
+.desk-live-chat{height:100%;display:flex;flex-direction:column;min-height:0}
+.desk-live-chat>header{display:flex;align-items:center;justify-content:space-between;padding:20px 24px;gap:20px;border-bottom:1px solid var(--cx-divider)}
+.desk-live-chat h1{font-size:23px;margin:14px 0 6px}
+.desk-live-chat header p,.live-chat-controls,.live-chat-queue p,.live-chat-empty{color:var(--cx-muted);font-size:12px;line-height:1.7}
+.live-chat-controls{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.live-chat-columns{display:flex;flex:1;min-height:0}
+.live-chat-columns>aside{width:290px;flex-shrink:0;border-right:1px solid var(--cx-divider);overflow:auto;padding:20px 16px}
+.live-chat-columns h2{font-size:14px;margin:0 0 14px}
+.live-chat-queue{margin-bottom:30px}
+.live-chat-queue>strong{display:block;font-size:28px;font-variant-numeric:tabular-nums;margin-bottom:16px}
+.live-chat-session{display:flex;gap:12px;text-align:left;width:100%;background:transparent;border:0;padding:14px 10px;border-radius:5px;color:var(--cx-ink)}
+.live-chat-session small{display:block;color:var(--cx-muted);margin-top:6px;font-size:12px}
+.live-chat-conversation{display:flex;flex:1;min-width:0;min-height:0;flex-direction:column}
+.live-chat-conversation-heading{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:16px 22px;border-bottom:1px solid var(--cx-divider)}
+.live-chat-conversation-heading h2{margin:0 auto 0 0}
+.live-chat-messages{flex:1;min-height:0;overflow:auto;padding:22px}
+.live-chat-messages article{max-width:75ch;padding:16px;margin-bottom:16px}
+.live-chat-messages article>header{display:flex;justify-content:space-between;gap:16px;font-size:12px;color:var(--cx-muted)}
+.live-chat-messages p{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.8;margin:10px 0 0}
+.live-chat-composer{padding:16px 22px;border-top:1px solid var(--cx-divider)}
+.live-chat-composer label{font-weight:600;font-size:12px}
+.live-chat-composer textarea{display:block;width:100%;box-sizing:border-box;border:1px solid #cbdccc;border-radius:9px;padding:12px;margin:9px 0;resize:vertical;max-height:150px;font:inherit}
+.live-chat-composer p,.live-chat-close p,.live-chat-uncertain p{font-size:12px;line-height:1.7;color:var(--cx-muted)}
+.live-chat-uncertain,.live-chat-close{background:var(--cx-color-warning-surface);padding:12px 18px}
+.live-chat-close .desk-secondary{margin-right:10px}
+.live-chat-back{display:none}
+.live-chat-new-messages{align-self:center;margin:8px 12px;background:var(--cx-selected);color:var(--cx-primary)}
+.desk-new-ticket{height:100%;overflow:auto}
+.desk-new-ticket>header{display:flex;align-items:center;gap:22px;margin-bottom:28px}
+.desk-new-ticket h1{font-size:24px;margin:0 0 7px}
+.desk-new-ticket header p{font-size:13px;color:var(--cx-muted);margin:0}
+.desk-new-ticket form{max-width:880px}
+.desk-new-ticket form>fieldset{border:0;padding:0;margin:0;min-width:0}
+.new-ticket-customer{padding:22px;margin-bottom:24px}
+.new-ticket-customer h2{font-size:15px;margin:0 0 16px}
+.desk-new-ticket :is(input:not([type=radio]),select,textarea):disabled{background:var(--cx-color-subtle-surface);color:var(--cx-muted)}
+.desk-new-ticket input::placeholder,.desk-new-ticket textarea::placeholder{color:var(--cx-muted);opacity:1}
+.new-ticket-customer .desk-search{max-width:480px;padding:0 10px;gap:5px}
+.new-ticket-customer .desk-search input{border:0}
+.new-ticket-customer p,.new-ticket-visibility{font-size:12px;line-height:1.7;color:var(--cx-muted);margin:12px 0 0}
+.new-ticket-visibility{margin-top:-10px}
+.new-ticket-customer-results{margin:10px 0 0;padding:0;list-style:none;max-height:240px;overflow:auto;max-width:480px}
+.new-ticket-customer-results button{width:100%;display:flex;flex-direction:column;text-align:left;gap:5px;background:var(--cx-color-surface);color:var(--cx-ink);padding:12px;border:1px solid var(--cx-divider);border-bottom:0}
+.new-ticket-customer-results li:last-child button{border-bottom:1px solid var(--cx-divider)}
+.new-ticket-customer-results span,.new-customer-selected span{font-size:12px;color:var(--cx-muted);overflow-wrap:anywhere}
+.new-customer-selected{display:flex;align-items:center;gap:12px;color:var(--cx-primary)}
+.new-customer-selected>div{display:grid;gap:6px;flex:1;min-width:0}
+.new-customer-selected strong{font-size:14px;color:var(--cx-ink)}
+.new-ticket-fields{display:grid;gap:22px}
+.new-ticket-pair{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+.new-ticket-kind{border:0;padding:0;margin:0;display:flex;flex-wrap:wrap;gap:20px}
+.new-ticket-kind legend{font-size:12px;color:var(--cx-muted);margin-bottom:12px}
+.new-ticket-kind label{flex-direction:row;align-items:center;gap:7px}
+.new-ticket-kind input{accent-color:var(--cx-primary)}
+.desk-new-ticket textarea{resize:vertical;min-height:190px}
+.desk-new-ticket form>footer{display:flex;align-items:center;justify-content:space-between;border-top:1px solid var(--cx-divider);margin-top:22px;padding:18px 0;gap:15px}
+.desk-new-ticket footer p{font-size:12px;color:var(--cx-muted);margin:0}
+.new-ticket-recovery{padding:15px;background:var(--cx-color-warning-surface);color:var(--cx-color-warning-text);font-size:12px;line-height:1.7}
+.new-ticket-recovery :is(a,button){margin:0 10px 8px 0}
+.new-ticket-restart{display:block;border:0;background:transparent;color:var(--cx-color-warning-text);text-decoration:underline;padding:0;font:inherit}
+.desk-create-ticket{white-space:nowrap;font-size:12px;padding:8px 10px}
+.desk-new-ticket fieldset:disabled button{pointer-events:none}
+.new-customer-intake{margin:20px 0;padding:20px;border:1px solid var(--cx-divider);border-radius:10px;background:var(--cx-color-surface);max-width:720px}
+.new-customer-intake>header{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:18px}
+.new-customer-intake h2{margin:0;font-size:16px}
+.new-customer-intake header p{margin:6px 0;color:var(--cx-muted);line-height:1.6}
+.new-customer-intake fieldset{border:0;padding:0;margin:0;min-width:0;display:grid;gap:16px}
+.new-customer-intake label{display:grid;gap:7px;font-weight:600;color:var(--cx-ink)}
+.new-customer-intake label>span{font-weight:400}
+.new-customer-intake input{width:100%;min-width:0;box-sizing:border-box;background:var(--cx-color-surface);border:1px solid var(--cx-divider);border-radius:7px;padding:11px 12px;color:var(--cx-ink);font:inherit}
+.new-customer-intake input:focus-visible{outline:2px solid var(--cx-focus);outline-offset:2px}
+.new-customer-intake>footer{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-top:20px}
+.new-customer-intake>footer span{color:var(--cx-muted);font-size:12px;max-width:38ch;line-height:1.6}
+.new-customer-intake fieldset:disabled{opacity:.7}
+
+/* Phase 8 (continued) — display and border mechanics the new system
+   only half-owned: design-system.css set border-color or colour on
+   these selectors while desk.css supplied the border width, the flex
+   display or the positioning. Without this block those surfaces
+   would lose their layout when desk.css was deleted. Border colours
+   reuse the exact values already in this file (#d8e4db, #dbe5db,
+   #cbdccc, #eff3ed); no new hex is introduced. */
+.desk-icon{display:inline-grid;place-items:center;border:0;background:transparent;width:28px;height:28px;padding:0;flex-shrink:0}
+.desk-primary{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid var(--cx-primary)}
+.desk-secondary,.desk-copy,.knowledge-back{display:inline-flex;align-items:center;gap:7px;padding:9px 12px;border:1px solid #d8e4db}
+.desk-search{display:flex;gap:8px;align-items:center;border:1px solid #dbe5db;padding:8px 10px}
+.desk-search input{padding:0;background:transparent;border:0;outline:0;min-width:0}
+.desk-search input::placeholder{color:var(--cx-muted);opacity:1}
+.desk-ticket-list{display:flex;flex-direction:column;border-right:1px solid var(--cx-divider)}
+.desk-pagination{margin-top:auto;flex-shrink:0}
+.desk-views{border-right:1px solid var(--cx-divider)}
+.desk-customer-panel{flex-shrink:0;border-left:1px solid var(--cx-divider)}
+.ticket-list-item{display:flex;align-items:flex-start;width:100%;text-align:left;flex-shrink:0;border:0;border-bottom:1px solid var(--cx-divider)}
+.ticket-item-meta{display:flex;justify-content:space-between;align-items:center}
+.ticket-item-bottom{display:flex;align-items:center}
+.desk-conversation{display:flex;flex-direction:column}
+.conversation-heading{border-bottom:1px solid var(--cx-divider)}
+.conversation-timeline{flex:1;min-height:90px;overflow:auto}
+.desk-message{display:flex;align-items:flex-start}
+.message-main{flex:1}
+.message-main>header{display:flex;align-items:center;flex-wrap:wrap}
+.desk-composer{flex-shrink:0}
+.composer-type{display:flex;justify-content:space-between;align-items:center}
+.composer-type>div{display:flex}
+.composer-type button{display:flex;gap:5px;align-items:center;background:transparent;border:0}
+.desk-composer textarea{display:block;width:100%;resize:vertical;max-height:220px;border:0}
+.desk-composer>footer{display:flex;align-items:center;justify-content:space-between;gap:9px;border-top:1px solid #eff3ed}
+.desk-composer>footer>span{display:flex;gap:5px;align-items:center}
+.context-tabs{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--cx-divider)}
+.customer-profile{border-bottom:1px solid var(--cx-divider)}
+.customer-profile>a,.customer-profile>span:not(.profile-avatar){display:flex;align-items:center;gap:7px;margin-bottom:9px}
+.desk-ticket-properties,.desk-related-tools{border-bottom:1px solid var(--cx-divider)}
+.desk-related-tools>a{display:flex;align-items:center;gap:9px}
+.desk-customer-panel>footer{padding:17px;line-height:1.6}
+.desk-error{padding:12px 15px;line-height:1.7}
+.desk-toast{position:fixed;bottom:23px;left:50%;translate:-50% 0;padding:12px 16px;display:flex;align-items:center;gap:8px;z-index:70;font-size:12px;max-width:calc(100vw - 30px);box-shadow:0 5px 20px #153b2520}
+.desk-views nav button,.department-filter{display:flex;align-items:center;width:100%;text-align:left}
+.desk-new-ticket label{display:flex;flex-direction:column;gap:9px;font-size:12px}
+.desk-new-ticket :is(input:not([type=radio]),select,textarea){width:100%;border:1px solid #cbdccc;padding:11px 12px;font:inherit;line-height:1.6;min-width:0}
+.new-ticket-customer{border:1px solid var(--cx-divider)}
+.new-customer-intake select,.new-customer-intake textarea{width:100%;min-width:0;box-sizing:border-box;background:var(--cx-color-surface);border:1px solid #cbdccc;border-radius:7px;padding:11px 12px;color:var(--cx-ink);font:inherit}
+
+/* Phase 8 (continued) — responsive mechanics desk.css still owned.
+   The phone queue/conversation replacement is the critical pair:
+   without it the conversation would show beside the queue at ≤760px. */
+.new-ticket-kind label{flex-direction:row}
+@media(min-width:1600px){.desk-message{margin-bottom:30px}}
+@media(max-width:1250px){
+ .desk-composer{margin-left:13px;margin-right:13px}
+ .desk-create-ticket>span{display:none}
+ .desk-create-ticket{padding:7px}
+}
+@media(max-width:1100px){.desk-conversation{min-width:280px}}
+@media(max-width:900px){
+ .desk-views nav button,.department-filter{gap:8px}
+ .desk-module-heading>span{display:none}
+}
+@media(max-width:760px){
+ .desk-conversation{display:none}
+ .ticket-is-open .desk-conversation{display:flex}
+ .ticket-is-open .desk-ticket-list{display:none}
+ .desk-customers>header{display:block}
+ .desk-customers .desk-search{margin-top:20px}
+ .desk-customers .desk-search input{width:100%;font-size:16px}
+ .customer-table{min-width:650px}
+ .desk-ticket-table{min-width:680px}
+ .desk-operation-nav{padding-left:15px;padding-right:15px}
+ .desk-module-heading{padding:16px;font-size:13px}
+ .desk-operations .page-heading{padding:20px 16px}
+ .desk-knowledge>header{display:block}
+ .desk-knowledge .desk-search{margin-top:15px}
+ .desk-knowledge .desk-search input{font-size:16px;width:100%}
+ .knowledge-list{width:100%;border-right:0}
+ .knowledge-reader{display:none}
+ .article-open .knowledge-list{display:none}
+ .article-open .knowledge-reader{display:block;padding:20px}
+ .knowledge-back{display:flex;margin-bottom:22px}
+ .knowledge-reader h2{font-size:20px}
+ .report-table-heading,.report-row{grid-template-columns:minmax(0,1fr) 50px;gap:15px;padding:18px 15px}
+ .report-table-heading>span:last-child,.report-row>meter{display:none}
+ .report-scope{display:block;line-height:1.9}
+ .report-scope>span{display:block}
+ .desk-live-chat>header{padding:14px;display:block}
+ .desk-live-chat>header h1{font-size:21px}
+ .live-chat-controls{margin-top:14px}
+ .live-chat-columns>aside{width:auto;flex:1;border:0}
+ .live-chat-conversation{display:none}
+ .live-chat-selected>aside{display:none}
+ .live-chat-selected .live-chat-conversation{display:flex}
+ .live-chat-back{display:inline-flex}
+ .live-chat-composer{padding:12px}
+ .live-chat-composer textarea{font-size:16px}
+ .live-chat-conversation-heading{padding:12px}
+ .live-chat-conversation-heading h2{width:100%}
+ .live-chat-messages{padding:12px}
+ .desk-new-ticket>header{align-items:flex-start;flex-wrap:wrap;gap:18px}
+ .desk-new-ticket>header>div{flex:1;min-width:180px}
+ .desk-new-ticket>header>a{padding:8px}
+ .new-ticket-customer{padding:17px}
+ .new-ticket-pair{grid-template-columns:1fr;gap:18px}
+ .desk-new-ticket form>footer{align-items:flex-start}
+ .desk-new-ticket footer p{max-width:120px;line-height:1.7}
+ .desk-create-ticket>span{display:inline}
+}
+@media(max-width:680px){
+ .new-customer-intake{padding:16px}
+ .new-customer-intake>footer{align-items:stretch;flex-direction:column}
+ .new-customer-intake .new-ticket-pair{grid-template-columns:1fr}
+ .desk-customers>header .desk-search{width:100%;box-sizing:border-box}
+}
+/* Phase 8 — 320px phones. The ≤760px rules already switch to one
+   working view with 44px touch targets and 16px inputs; at 320px the
+   rail (52px) leaves 268px, so panes only tighten padding here. At
+   200% zoom the same ≤760px rules apply at half the layout width. */
+@media(max-width:360px){
+ .conversation-heading{padding:0 8px}
+ .conversation-timeline{padding:14px 8px 6px}
+ .desk-composer{margin:3px 6px 8px}
+ .inbox-queue-controls{padding:12px 10px 2px}
+ .ticket-list-item{padding:15px 10px}
+ .desk-customers,.desk-knowledge,.desk-reports,.desk-new-ticket{padding:18px 12px}
+ .desk-module-heading{padding:14px 12px}
+ .live-chat-composer{padding:10px}
+ .live-chat-messages{padding:10px}
+ .report-row,.report-table-heading{padding:16px 12px}
+ .knowledge-reader{padding:16px}
+ .new-customer-intake{padding:14px}
+}

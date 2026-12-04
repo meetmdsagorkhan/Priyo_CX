@@ -68,6 +68,16 @@ def bulk_update(payload: BulkUpdate, request: Request, user=Depends(identity)):
                 # that landed after the queue was loaded.
                 fresh = user.fresh_ticket(ticket_id)
                 user.group(fresh['group_id'], True)
+                # Phase 5: approval-gated transitions are refused
+                # server-side per ticket; a refused ticket is reported
+                # in `failed`, never written.
+                approved_gate = None
+                if payload.state_id is not None:
+                    from .approval_gates import consume_approval, enforce_transition
+                    with request.app.state.sessions() as gate_db:
+                        approved_gate = enforce_transition(
+                            gate_db, ticket_id=ticket_id,
+                            state_id=payload.state_id, actor_id=user.id)
                 expected = (payload.expected_updated_at or {}).get(str(ticket_id))
                 if expected is not None and not same_instant(expected, fresh.get('updated_at')):
                     record_conflict(
@@ -104,11 +114,20 @@ def bulk_update(payload: BulkUpdate, request: Request, user=Depends(identity)):
                         'current': {k: after.get(k) for k in ('id', 'number', 'title', 'group_id', 'owner_id', 'state_id', 'priority_id', 'updated_at')},
                     })
                     continue
+                if approved_gate is not None:
+                    from .approval_gates import consume_approval
+                    from .db import WorkspaceRecord
+                    with request.app.state.sessions.begin() as gate_db:
+                        gate_row = gate_db.get(WorkspaceRecord, approved_gate.id)
+                        if gate_row is not None:
+                            consume_approval(gate_db, gate_row, user)
                 updated.append(ticket_id)
         except HTTPException as error:
             detail = error.detail
             if isinstance(detail, dict) and detail.get('code') == 'ticket_conflict':
                 failed.append({'ticket_id': ticket_id, 'code': 'ticket_conflict', 'detail': detail.get('message', 'Ticket conflict.'), 'current': detail.get('current', {})})
+            elif isinstance(detail, dict) and detail.get('code') == 'approval_required':
+                failed.append({'ticket_id': ticket_id, 'code': 'approval_required', 'detail': detail.get('message', 'This transition requires an approved approval.'), 'approval_id': detail.get('approval_id')})
             elif isinstance(detail, str):
                 failed.append({'ticket_id': ticket_id, 'detail': detail})
             else:

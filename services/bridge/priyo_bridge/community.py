@@ -13,8 +13,8 @@ from sqlalchemy.exc import IntegrityError
 from .db import NativeAction, WorkspaceAudit, WorkspaceRecord, utcnow
 from .domain import StrictModel
 from .inbox import checked
-from .native import customer_identity, identity, mutation
-from .workspace import timestamp
+from .native import customer_identity, identity, manager, mutation
+from .workspace import audit, timestamp
 
 router = APIRouter(prefix='/cx')
 
@@ -29,7 +29,28 @@ class ReplyPayload(StrictModel):
     body: str = Field(min_length=2, max_length=8000)
 
 
-def _list_topics(db, q: str, *, include_escalation: bool = False):
+def _blocked_user_ids(db) -> set[int]:
+    """User ids with an active community block."""
+    rows = list(db.scalars(
+        select(WorkspaceRecord)
+        .where(WorkspaceRecord.kind == 'community_blocks')
+    ))
+    return {int((r.data or {}).get('user_id')) for r in rows
+            if (r.data or {}).get('status') == 'active'
+            and isinstance((r.data or {}).get('user_id'), int)}
+
+
+def _block_id(user_id: int) -> str:
+    return hashlib.sha256(f'community_block:{user_id}'.encode()).hexdigest()[:32]
+
+
+def _require_not_blocked(db, user_id: int):
+    if user_id in _blocked_user_ids(db):
+        raise HTTPException(403, 'Your community access is restricted. Contact support.')
+
+
+def _list_topics(db, q: str, *, include_escalation: bool = False, portal: bool = False):
+    blocked = _blocked_user_ids(db)
     topics = list(db.scalars(
         select(WorkspaceRecord)
         .where(WorkspaceRecord.kind == 'community_topics')
@@ -43,19 +64,29 @@ def _list_topics(db, q: str, *, include_escalation: bool = False):
     ))
     by_topic: dict[str, list] = {}
     for reply in replies:
-        tid = (reply.data or {}).get('topic_id')
+        rdata = reply.data or {}
+        if portal and rdata.get('moderation') == 'suppressed':
+            continue
+        tid = rdata.get('topic_id')
         if isinstance(tid, str):
-            by_topic.setdefault(tid, []).append({
+            entry = {
                 'id': reply.id,
-                'body': reply.data.get('body', ''),
-                'author_name': reply.data.get('author_name', 'Member'),
-                'staff': bool(reply.data.get('staff')),
+                'body': rdata.get('body', ''),
+                'author_name': rdata.get('author_name', 'Member'),
+                'staff': bool(rdata.get('staff')),
                 'created_at': timestamp(reply.created_at),
-            })
+            }
+            if not portal:
+                entry['moderation'] = rdata.get('moderation')
+            by_topic.setdefault(tid, []).append(entry)
     needle = q.strip().casefold()
     items = []
     for topic in topics:
         data = topic.data or {}
+        if portal and data.get('moderation') == 'suppressed':
+            continue
+        if portal and topic.author_id in blocked:
+            continue
         if needle and needle not in (data.get('title', '') + ' ' + data.get('body', '')).casefold():
             continue
         topic_replies = by_topic.get(topic.id, [])
@@ -71,6 +102,9 @@ def _list_topics(db, q: str, *, include_escalation: bool = False):
             'replies': topic_replies,
             'created_at': timestamp(topic.created_at),
         }
+        if not portal:
+            item['moderation'] = data.get('moderation')
+            item['author_blocked'] = topic.author_id in blocked
         if include_escalation:
             item['escalated_ticket_id'] = data.get('escalated_ticket_id')
         items.append(item)
@@ -80,7 +114,7 @@ def _list_topics(db, q: str, *, include_escalation: bool = False):
 @router.get('/portal/community')
 def portal_topics(request: Request, q: str = Query(default='', max_length=120), user=Depends(customer_identity)):
     with request.app.state.sessions() as db:
-        return _list_topics(db, q)
+        return _list_topics(db, q, portal=True)
 
 
 @router.get('/desk/community')
@@ -91,6 +125,8 @@ def desk_topics(request: Request, q: str = Query(default='', max_length=120), us
 
 @router.post('/portal/community', status_code=201, dependencies=[Depends(mutation)])
 def create_portal_topic(payload: TopicPayload, request: Request, user=Depends(customer_identity)):
+    with request.app.state.sessions() as db:
+        _require_not_blocked(db, user.id)
     row = WorkspaceRecord(
         id=secrets.token_hex(16),
         kind='community_topics',
@@ -112,9 +148,12 @@ def create_portal_topic(payload: TopicPayload, request: Request, user=Depends(cu
 
 
 def _add_reply(db, topic_id: str, actor_id: int, actor_name: str, staff: bool, body: str):
+    _require_not_blocked(db, actor_id)
     topic = db.get(WorkspaceRecord, topic_id)
     if topic is None or topic.kind != 'community_topics':
         raise HTTPException(404, 'Community topic not found.')
+    if (topic.data or {}).get('moderation') == 'suppressed':
+        raise HTTPException(409, 'This topic is suppressed and no longer accepts replies.')
     row = WorkspaceRecord(
         id=secrets.token_hex(16),
         kind='community_replies',
@@ -437,3 +476,261 @@ def escalate_to_ticket(topic_id: str, payload: EscalateTopicPayload, request: Re
         if topic is not None and topic.kind == 'community_topics':
             _persist_escalation_in_tx(db, topic, ticket_id, user.id, recovered=False)
     return {'ticket_id': ticket_id, 'duplicate': False}
+
+
+# ------------------------------------------------- moderation (Phase 7, module 25)
+#
+# Report / block / suppress, all audited. Suppressed topics and replies
+# disappear from the portal list (staff still see them, flagged);
+# blocked users cannot post topics or replies (403) and their topics
+# disappear from the portal list. Suppression and blocks are reversible;
+# reports stay on record after resolution.
+
+
+class ReportPayload(StrictModel):
+    target: str = Field(pattern='^(topic|reply)$')
+    target_id: str = Field(min_length=8, max_length=64)
+    reason: str = Field(min_length=5, max_length=1000)
+
+
+class BlockPayload(StrictModel):
+    reason: str = Field(min_length=5, max_length=500)
+
+
+class ResolveReportPayload(StrictModel):
+    action: str = Field(pattern='^(dismiss|suppress_topic|suppress_reply|block_author)$')
+    notes: str = Field(default='', max_length=1000)
+
+
+def _moderation_view(row: WorkspaceRecord) -> dict:
+    return {'id': row.id, 'group_id': row.group_id, 'ticket_id': row.ticket_id,
+            'author_id': row.author_id, **(row.data or {}),
+            'created_at': timestamp(row.created_at)}
+
+
+def _report_target(db, target: str, target_id: str) -> WorkspaceRecord:
+    kind = 'community_topics' if target == 'topic' else 'community_replies'
+    row = db.get(WorkspaceRecord, target_id)
+    if row is None or row.kind != kind:
+        raise HTTPException(404, 'Reported content not found.')
+    return row
+
+
+def _file_report(db, reporter_id: int, reporter_staff: bool, payload: ReportPayload):
+    target_row = _report_target(db, payload.target, payload.target_id)
+    existing = list(db.scalars(
+        select(WorkspaceRecord)
+        .where(WorkspaceRecord.kind == 'community_reports')))
+    for row in existing:
+        data = row.data or {}
+        if (data.get('target_id') == payload.target_id
+                and data.get('reporter_id') == reporter_id
+                and data.get('status') == 'open'):
+            raise HTTPException(409, 'You have already reported this content.')
+    row = WorkspaceRecord(
+        id=secrets.token_hex(16), kind='community_reports', group_id=1,
+        ticket_id=None, author_id=reporter_id,
+        data={'target': payload.target, 'target_id': payload.target_id,
+              'target_author_id': target_row.author_id,
+              'reason': payload.reason, 'reporter_staff': reporter_staff,
+              'reporter_id': reporter_id, 'status': 'open',
+              'decision': None, 'resolved_by': None},
+    )
+    db.add(row)
+    db.flush()
+    return row
+
+
+@router.post('/portal/community/reports', status_code=201, dependencies=[Depends(mutation)])
+def portal_report(payload: ReportPayload, request: Request, user=Depends(customer_identity)):
+    with request.app.state.sessions.begin() as db:
+        row = _file_report(db, user.id, False, payload)
+    return _moderation_view(row)
+
+
+@router.post('/desk/community/reports', status_code=201, dependencies=[Depends(mutation)])
+def desk_report(payload: ReportPayload, request: Request, user=Depends(identity)):
+    with request.app.state.sessions.begin() as db:
+        row = _file_report(db, user.id, True, payload)
+    return _moderation_view(row)
+
+
+def _set_moderation(db, row: WorkspaceRecord, value: str | None, user, action: str):
+    data = dict(row.data or {})
+    data['moderation'] = value
+    row.data = data
+    row.updated_at = utcnow()
+    row.version += 1
+    audit(db, row, user, action, {'target_id': row.id})
+
+
+@router.post('/desk/community/topics/{topic_id}/suppress', dependencies=[Depends(mutation)])
+def suppress_topic(topic_id: str, request: Request, user=Depends(manager)):
+    with request.app.state.sessions.begin() as db:
+        row = db.get(WorkspaceRecord, topic_id)
+        if row is None or row.kind != 'community_topics':
+            raise HTTPException(404, 'Community topic not found.')
+        if (row.data or {}).get('moderation') == 'suppressed':
+            raise HTTPException(409, 'This topic is already suppressed.')
+        _set_moderation(db, row, 'suppressed', user, 'community.topic_suppressed')
+    return _moderation_view(row)
+
+
+@router.post('/desk/community/topics/{topic_id}/restore', dependencies=[Depends(mutation)])
+def restore_topic(topic_id: str, request: Request, user=Depends(manager)):
+    with request.app.state.sessions.begin() as db:
+        row = db.get(WorkspaceRecord, topic_id)
+        if row is None or row.kind != 'community_topics':
+            raise HTTPException(404, 'Community topic not found.')
+        if (row.data or {}).get('moderation') != 'suppressed':
+            raise HTTPException(409, 'This topic is not suppressed.')
+        _set_moderation(db, row, None, user, 'community.topic_restored')
+    return _moderation_view(row)
+
+
+@router.post('/desk/community/replies/{reply_id}/suppress', dependencies=[Depends(mutation)])
+def suppress_reply(reply_id: str, request: Request, user=Depends(manager)):
+    with request.app.state.sessions.begin() as db:
+        row = db.get(WorkspaceRecord, reply_id)
+        if row is None or row.kind != 'community_replies':
+            raise HTTPException(404, 'Community reply not found.')
+        if (row.data or {}).get('moderation') == 'suppressed':
+            raise HTTPException(409, 'This reply is already suppressed.')
+        _set_moderation(db, row, 'suppressed', user, 'community.reply_suppressed')
+    return _moderation_view(row)
+
+
+@router.post('/desk/community/replies/{reply_id}/restore', dependencies=[Depends(mutation)])
+def restore_reply(reply_id: str, request: Request, user=Depends(manager)):
+    with request.app.state.sessions.begin() as db:
+        row = db.get(WorkspaceRecord, reply_id)
+        if row is None or row.kind != 'community_replies':
+            raise HTTPException(404, 'Community reply not found.')
+        if (row.data or {}).get('moderation') != 'suppressed':
+            raise HTTPException(409, 'This reply is not suppressed.')
+        _set_moderation(db, row, None, user, 'community.reply_restored')
+    return _moderation_view(row)
+
+
+@router.post('/desk/community/users/{user_id}/block', status_code=201, dependencies=[Depends(mutation)])
+def block_user(user_id: int, payload: BlockPayload, request: Request, user=Depends(manager)):
+    if user_id == user.id:
+        raise HTTPException(422, 'You cannot block yourself.')
+    bid = _block_id(user_id)
+    now = utcnow()
+    with request.app.state.sessions.begin() as db:
+        row = db.get(WorkspaceRecord, bid)
+        if row is not None and (row.data or {}).get('status') == 'active':
+            raise HTTPException(409, 'This user is already blocked.')
+        if row is None:
+            row = WorkspaceRecord(
+                id=bid, kind='community_blocks', group_id=1, ticket_id=None,
+                author_id=user.id,
+                data={'user_id': user_id, 'reason': payload.reason, 'status': 'active'},
+                created_at=now, updated_at=now)
+            db.add(row)
+            db.flush()
+        else:
+            data = dict(row.data or {})
+            data.update({'reason': payload.reason, 'status': 'active'})
+            row.data = data
+            row.updated_at = now
+            row.version += 1
+        audit(db, row, user, 'community.user_blocked', {'user_id': user_id})
+    return _moderation_view(row)
+
+
+@router.post('/desk/community/users/{user_id}/unblock', dependencies=[Depends(mutation)])
+def unblock_user(user_id: int, request: Request, user=Depends(manager)):
+    with request.app.state.sessions.begin() as db:
+        row = db.get(WorkspaceRecord, _block_id(user_id))
+        if row is None or row.kind != 'community_blocks':
+            raise HTTPException(404, 'No block record found for this user.')
+        if (row.data or {}).get('status') != 'active':
+            raise HTTPException(409, 'This user is not currently blocked.')
+        data = dict(row.data or {})
+        data['status'] = 'removed'
+        row.data = data
+        row.updated_at = utcnow()
+        row.version += 1
+        audit(db, row, user, 'community.user_unblocked', {'user_id': user_id})
+    return _moderation_view(row)
+
+
+@router.post('/desk/community/reports/{report_id}/resolve', dependencies=[Depends(mutation)])
+def resolve_report(report_id: str, payload: ResolveReportPayload,
+                   request: Request, user=Depends(manager)):
+    with request.app.state.sessions.begin() as db:
+        row = db.get(WorkspaceRecord, report_id)
+        if row is None or row.kind != 'community_reports':
+            raise HTTPException(404, 'Report not found.')
+        data = dict(row.data or {})
+        if data.get('status') != 'open':
+            raise HTTPException(409, 'This report is already resolved.')
+        target_row = _report_target(db, data['target'], data['target_id'])
+        if payload.action == 'suppress_topic':
+            if data['target'] != 'topic':
+                raise HTTPException(422, 'suppress_topic applies to a reported topic, not a reply.')
+            _set_moderation(db, target_row, 'suppressed', user, 'community.topic_suppressed')
+        elif payload.action == 'suppress_reply':
+            if data['target'] != 'reply':
+                raise HTTPException(422, 'suppress_reply applies to a reported reply, not a topic.')
+            _set_moderation(db, target_row, 'suppressed', user, 'community.reply_suppressed')
+        elif payload.action == 'block_author':
+            author_id = target_row.author_id
+            if author_id == user.id:
+                raise HTTPException(422, 'You cannot block yourself.')
+            bid = _block_id(author_id)
+            block = db.get(WorkspaceRecord, bid)
+            now = utcnow()
+            if block is None:
+                block = WorkspaceRecord(
+                    id=bid, kind='community_blocks', group_id=1, ticket_id=None,
+                    author_id=user.id,
+                    data={'user_id': author_id,
+                          'reason': f"Blocked after report {report_id}: {data.get('reason', '')}"[:500],
+                          'status': 'active'},
+                    created_at=now, updated_at=now)
+                db.add(block)
+                db.flush()
+            elif (block.data or {}).get('status') != 'active':
+                bdata = dict(block.data or {})
+                bdata['status'] = 'active'
+                block.data = bdata
+                block.updated_at = now
+                block.version += 1
+            audit(db, block, user, 'community.user_blocked', {'user_id': author_id})
+        data['status'] = 'resolved'
+        data['decision'] = payload.action
+        data['notes'] = payload.notes
+        data['resolved_by'] = user.id
+        row.data = data
+        row.updated_at = utcnow()
+        row.version += 1
+        audit(db, row, user, 'community.report_resolved', {'decision': payload.action})
+    return _moderation_view(row)
+
+
+@router.get('/desk/community/moderation')
+def moderation_queue(request: Request, user=Depends(manager)):
+    with request.app.state.sessions() as db:
+        reports = list(db.scalars(select(WorkspaceRecord).where(
+            WorkspaceRecord.kind == 'community_reports')))
+        topics = list(db.scalars(select(WorkspaceRecord).where(
+            WorkspaceRecord.kind == 'community_topics')))
+        replies = list(db.scalars(select(WorkspaceRecord).where(
+            WorkspaceRecord.kind == 'community_replies')))
+        blocks = list(db.scalars(select(WorkspaceRecord).where(
+            WorkspaceRecord.kind == 'community_blocks')))
+    return {
+        'open_reports': [_moderation_view(r) for r in reports
+                         if (r.data or {}).get('status') == 'open'],
+        'resolved_reports': [_moderation_view(r) for r in reports
+                             if (r.data or {}).get('status') == 'resolved'],
+        'suppressed_topics': [_moderation_view(t) for t in topics
+                              if (t.data or {}).get('moderation') == 'suppressed'],
+        'suppressed_replies': [_moderation_view(r) for r in replies
+                               if (r.data or {}).get('moderation') == 'suppressed'],
+        'active_blocks': [_moderation_view(b) for b in blocks
+                          if (b.data or {}).get('status') == 'active'],
+    }

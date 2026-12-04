@@ -5,7 +5,7 @@ import type {Group,User} from './types'
 import PersonPicker from './PersonPicker'
 import {buildRoutingRulePayload,isUncertainWriteError,validateRoutingRuleInput} from './adminValidation'
 
-type RoutingRule={id:string;group_id:number;name:string;keyword:string;priority_id:number|null;target_owner_id:number|null;set_priority_id:number|null;active:boolean;created_at:string}
+type RoutingRule={id:string;group_id:number;name:string;keyword:string;priority_id:number|null;target_owner_id:number|null;set_priority_id:number|null;active:boolean;mode?:string;required_skills?:string[];fallback_owner_id?:number|null;created_at:string}
 type Option={id:number;name:string}
 
 export default function RoutingRulesAdmin({user,groups}:{user:User;groups:Group[]}){
@@ -28,6 +28,10 @@ export default function RoutingRulesAdmin({user,groups}:{user:User;groups:Group[
  const [ownerMode,setOwnerMode]=useState<'none'|'unassign'|'agent'>('none')
  const [targetOwnerId,setTargetOwnerId]=useState(0)
  const [setPriorityId,setSetPriorityId]=useState('')
+ const [mode,setMode]=useState<'direct'|'skill'|'least_busy'|'round_robin'>('direct')
+ const [requiredSkills,setRequiredSkills]=useState('')
+ const [fallbackMode,setFallbackMode]=useState<'none'|'agent'>('none')
+ const [fallbackOwnerId,setFallbackOwnerId]=useState(0)
  const [active,setActive]=useState(true)
  const [formError,setFormError]=useState('')
  const [saving,setSaving]=useState(false)
@@ -64,21 +68,28 @@ export default function RoutingRulesAdmin({user,groups}:{user:User;groups:Group[
    setFormError('Select a target agent or switch assignee action to No change.')
    return
   }
+  if(fallbackMode==='agent'&&fallbackOwnerId<=0){
+   setFormError('Select a fallback agent or switch fallback to the unassigned queue.')
+   return
+  }
   const input={
    group_id:groupId,
    name,
    keyword,
    priority_id:matchPriorityId?Number(matchPriorityId):null,
-   target_owner_id:ownerMode==='unassign'?1:ownerMode==='agent'?targetOwnerId:null,
+   target_owner_id:mode==='direct'?(ownerMode==='unassign'?1:ownerMode==='agent'?targetOwnerId:null):null,
    set_priority_id:setPriorityId?Number(setPriorityId):null,
    active,
+   mode,
+   required_skills:mode==='direct'?[]:requiredSkills.split(',').map(s=>s.trim()).filter(Boolean),
+   fallback_owner_id:fallbackMode==='agent'?fallbackOwnerId:null,
   }
   const validation=validateRoutingRuleInput(input)
   if(validation){setFormError(validation);return}
   setSaving(true);setFormError('');setNotice('')
   try{
    await api('/desk/routing-rules','POST',buildRoutingRulePayload(input))
-   setName('');setKeyword('');setMatchPriorityId('');setOwnerMode('none');setTargetOwnerId(0);setSetPriorityId('');setActive(true)
+   setName('');setKeyword('');setMatchPriorityId('');setOwnerMode('none');setTargetOwnerId(0);setSetPriorityId('');setMode('direct');setRequiredSkills('');setFallbackMode('none');setFallbackOwnerId(0);setActive(true)
    setShowForm(false)
    setNotice('Routing rule created.')
    await load()
@@ -120,7 +131,7 @@ export default function RoutingRulesAdmin({user,groups}:{user:User;groups:Group[
   <header>
    <div>
     <h1>Routing rules</h1>
-    <p>Configure deterministic keyword and priority rules used by Auto-route on tickets.</p>
+    <p>Configure deterministic keyword and priority rules used by Auto-route on tickets. Skill and capacity modes pick the least-busy available agent with the required skills; when nobody can take a ticket it falls back to the chosen agent or stays in the unassigned queue.</p>
    </div>
    <div className="queue-display-actions">
     <select aria-label="Filter routing rules by department" value={filterGroup} onChange={e=>setFilterGroup(Number(e.target.value))}>
@@ -152,10 +163,16 @@ export default function RoutingRulesAdmin({user,groups}:{user:User;groups:Group[
      <label>Match ticket priority<select value={matchPriorityId} onChange={e=>setMatchPriorityId(e.target.value)}><option value="">Any priority</option>{priorities.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
     </div>
     <div className="new-ticket-pair">
-     <label>Assignee action<select value={ownerMode} onChange={e=>{const mode=e.target.value as typeof ownerMode;setOwnerMode(mode);if(mode!=='agent')setTargetOwnerId(0)}}><option value="none">No change</option><option value="unassign">Unassign</option><option value="agent">Assign specific agent</option></select></label>
+     <label>Assignee action<select value={ownerMode} disabled={mode!=='direct'} onChange={e=>{const mode=e.target.value as typeof ownerMode;setOwnerMode(mode);if(mode!=='agent')setTargetOwnerId(0)}}><option value="none">No change</option><option value="unassign">Unassign</option><option value="agent">Assign specific agent</option></select></label>
      <label>Set ticket priority<select value={setPriorityId} onChange={e=>setSetPriorityId(e.target.value)}><option value="">No change</option>{priorities.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
     </div>
-    {ownerMode==='agent'&&<label>Target agent<PersonPicker value={targetOwnerId} required={false} onChange={setTargetOwnerId}/></label>}
+    <div className="new-ticket-pair">
+     <label>Routing mode<select value={mode} onChange={e=>setMode(e.target.value as typeof mode)}><option value="direct">Direct (fixed assignee)</option><option value="skill">Skill-based</option><option value="least_busy">Least busy</option><option value="round_robin">Round robin</option></select></label>
+     <label>Fallback when nobody is available<select value={fallbackMode} onChange={e=>{const m=e.target.value as typeof fallbackMode;setFallbackMode(m);if(m!=='agent')setFallbackOwnerId(0)}}><option value="none">Stay in unassigned queue</option><option value="agent">Assign fallback agent</option></select></label>
+    </div>
+    {mode!=='direct'&&<label>Required skills (comma-separated)<input maxLength={400} placeholder="e.g. payments, billing" value={requiredSkills} onChange={e=>setRequiredSkills(e.target.value)}/></label>}
+    {ownerMode==='agent'&&mode==='direct'&&<label>Target agent<PersonPicker value={targetOwnerId} required={false} onChange={setTargetOwnerId}/></label>}
+    {fallbackMode==='agent'&&<label>Fallback agent<PersonPicker value={fallbackOwnerId} required={false} onChange={setFallbackOwnerId}/></label>}
     <label className="checkbox"><input type="checkbox" checked={active} onChange={e=>setActive(e.target.checked)}/> Rule is active for Auto-route</label>
    </fieldset>
    {formError&&<p className="desk-error" role="alert">{formError}</p>}
@@ -179,7 +196,7 @@ export default function RoutingRulesAdmin({user,groups}:{user:User;groups:Group[
     <td><strong>{r.name}</strong></td>
     <td>{groupName(r.group_id)}</td>
     <td>{r.keyword?`Keyword "${r.keyword}"`:'All subjects'} · {priorityName(r.priority_id)}</td>
-    <td>{[r.target_owner_id===1?'Unassign':r.target_owner_id?`Agent #${r.target_owner_id}`:'',r.set_priority_id?`Set ${priorityName(r.set_priority_id)}`:''].filter(Boolean).join(' · ')||'—'}</td>
+    <td>{[r.mode&&r.mode!=='direct'?r.mode:'',r.target_owner_id===1?'Unassign':r.target_owner_id?`Agent #${r.target_owner_id}`:'',r.set_priority_id?`Set ${priorityName(r.set_priority_id)}`:'',r.required_skills?.length?`Skills: ${r.required_skills.join(', ')}`:'',r.fallback_owner_id?`Fallback agent #${r.fallback_owner_id}`:''].filter(Boolean).join(' · ')||'—'}</td>
     <td>{r.active?'Active':'Paused'}</td>
     <td>{dateTime(r.created_at)}</td>
     <td>{canManage&&writableIds.has(r.group_id)?<button type="button" className="desk-secondary" aria-label={`Delete routing rule ${r.name}`} disabled={deletingId===r.id||uncertain} onClick={()=>void remove(r)}><Trash2 size={13}/>{deletingId===r.id?'Deleting…':'Delete'}</button>:<span className="muted">Read only</span>}</td>

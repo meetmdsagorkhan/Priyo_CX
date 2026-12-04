@@ -13,7 +13,7 @@ type ConsentLedger={email_updates:boolean;whatsapp_updates:boolean;sms_updates:b
 export default function Customers({user,canCreate}:{user:User;canCreate:boolean}){
  const [adding,setAdding]=useState(false)
  const [query,setQuery]=useState('');const [rows,setRows]=useState<Customer[]>([]);const [error,setError]=useState('');const [loading,setLoading]=useState(false)
- const [selected,setSelected]=useState<CustomerProfile|null>(null),[profileLoading,setProfileLoading]=useState(false),[saving,setSaving]=useState(false),[profileError,setProfileError]=useState(''),[profileNotice,setProfileNotice]=useState('')
+ const [selected,setSelected]=useState<CustomerProfile|null>(null),[profileLoading,setProfileLoading]=useState(false),[saving,setSaving]=useState(false),[profileError,setProfileError]=useState(''),[profileNotice,setProfileNotice]=useState(''),[profileUncertain,setProfileUncertain]=useState(false)
  const [consent,setConsent]=useState<ConsentLedger|null>(null),[consentDraft,setConsentDraft]=useState<ConsentLedger|null>(null),[consentLoading,setConsentLoading]=useState(false),[consentSaving,setConsentSaving]=useState(false),[consentError,setConsentError]=useState(''),[consentNotice,setConsentNotice]=useState(''),[consentUncertain,setConsentUncertain]=useState(false)
  const activeProfileId=useRef<number>(0)
 
@@ -37,7 +37,7 @@ export default function Customers({user,canCreate}:{user:User;canCreate:boolean}
 
  async function openProfile(id:number){
   activeProfileId.current=id
-  setProfileLoading(true);setProfileError('');setProfileNotice('')
+  setProfileLoading(true);setProfileError('');setProfileNotice('');setProfileUncertain(false)
   setConsent(null);setConsentDraft(null);setConsentError('');setConsentNotice('');setConsentUncertain(false)
   void loadConsent(id)
   try{
@@ -50,15 +50,38 @@ export default function Customers({user,canCreate}:{user:User;canCreate:boolean}
   }
  }
 
+ async function checkProfile(){
+  if(!selected)return
+  const id=selected.id
+  setProfileLoading(true);setProfileError('')
+  try{
+   const profile=await api<CustomerProfile>('/desk/customers/'+id)
+   if(activeProfileId.current!==id)return
+   setSelected(profile);setProfileUncertain(false);setProfileNotice('Saved profile confirmed.')
+  }catch(e){
+   if(activeProfileId.current===id)setProfileError((e as Error).message)
+  }finally{
+   if(activeProfileId.current===id)setProfileLoading(false)
+  }
+ }
+
  async function saveProfile(e:React.FormEvent){
-  e.preventDefault();if(!selected||saving)return
+  e.preventDefault();if(!selected||saving||profileUncertain)return
   setSaving(true);setProfileError('');setProfileNotice('')
   try{
    const updated=await api<CustomerProfile>('/desk/customers/'+selected.id,'PUT',{firstname:selected.firstname,lastname:selected.lastname,phone:selected.phone,note:selected.note,vip:selected.vip})
    setSelected(updated)
    setRows(old=>old.map(r=>r.id===updated.id?{...r,name:updated.name,phone:updated.phone}:r))
+   setProfileUncertain(false)
    setProfileNotice('Customer profile saved.')
-  }catch(err){setProfileError((err as Error).message)}finally{setSaving(false)}
+  }catch(err){
+   if(isUncertainWriteError(err)){
+    setProfileUncertain(true)
+    setProfileError((err as Error).message)
+   }else{
+    setProfileError((err as Error).message)
+   }
+  }finally{setSaving(false)}
  }
 
  async function saveConsent(e:React.FormEvent){
@@ -98,7 +121,7 @@ export default function Customers({user,canCreate}:{user:User;canCreate:boolean}
  )
 
  return<section className="desk-customers"><header><div><h1>Customers</h1><p>Find a customer and continue their support conversation.</p></div><label className="desk-search"><Search size={16}/><input aria-label="Search customers" placeholder="Search name or email…" value={query} onChange={e=>setQuery(e.target.value)}/></label>{canCreate&&!adding&&<button className="desk-primary" onClick={()=>setAdding(true)}>Add customer</button>}</header>{adding&&<NewCustomer user={user} onClose={()=>setAdding(false)} onSaved={customer=>{setAdding(false);setQuery(customer.email||customer.name)}}/>}{profileLoading&&!selected&&<p className="desk-empty" role="status">Loading customer profile…</p>}{!selected&&profileError&&<p className="desk-error" role="alert">{profileError}</p>}{selected&&<>
-  <form className="new-customer-intake" onSubmit={e=>void saveProfile(e)} aria-label="Customer 360 profile"><header><div><h2>{selected.name}</h2><p>{selected.email||'No email'}{selected.organization?` · ${selected.organization}`:''}</p></div><button type="button" className="desk-icon" aria-label="Close customer profile" onClick={()=>{activeProfileId.current=0;setSelected(null);setConsent(null);setConsentDraft(null)}}><X size={17}/></button></header><fieldset disabled={!canCreate||saving}><div className="new-ticket-pair"><label>First name<input required maxLength={80} value={selected.firstname} onChange={e=>setSelected({...selected,firstname:e.target.value})}/></label><label>Last name<input maxLength={80} value={selected.lastname} onChange={e=>setSelected({...selected,lastname:e.target.value})}/></label></div><label>Phone<input maxLength={100} value={selected.phone} onChange={e=>setSelected({...selected,phone:e.target.value})}/></label><label>Internal handling notes<span>Visible only to support staff</span><textarea rows={3} maxLength={4000} value={selected.note} onChange={e=>setSelected({...selected,note:e.target.value})}/></label><label className="checkbox"><input type="checkbox" checked={selected.vip} onChange={e=>setSelected({...selected,vip:e.target.checked})}/> VIP priority customer</label></fieldset>{profileError&&<p className="desk-error" role="alert">{profileError}</p>}{profileNotice&&<p className="library-visibility" role="status">{profileNotice}</p>}<footer><a className="desk-secondary" href={'#tickets?customer='+selected.id+'&view=all'}>View support history<ArrowUpRight size={14}/></a>{canCreate&&<button type="submit" className="desk-primary" disabled={saving}>{saving?'Saving…':'Save profile'}</button>}</footer></form>
+  <form className="new-customer-intake" onSubmit={e=>void saveProfile(e)} aria-label="Customer 360 profile"><header><div><h2>{selected.name}</h2><p>{selected.email||'No email'}{selected.organization?` · ${selected.organization}`:''}</p></div><button type="button" className="desk-icon" aria-label="Close customer profile" onClick={()=>{activeProfileId.current=0;setSelected(null);setConsent(null);setConsentDraft(null)}}><X size={17}/></button></header><fieldset disabled={!canCreate||saving||profileUncertain}><div className="new-ticket-pair"><label>First name<input required maxLength={80} value={selected.firstname} onChange={e=>setSelected({...selected,firstname:e.target.value})}/></label><label>Last name<input maxLength={80} value={selected.lastname} onChange={e=>setSelected({...selected,lastname:e.target.value})}/></label></div><label>Phone<input maxLength={100} value={selected.phone} onChange={e=>setSelected({...selected,phone:e.target.value})}/></label><label>Internal handling notes<span>Visible only to support staff</span><textarea rows={3} maxLength={4000} value={selected.note} onChange={e=>setSelected({...selected,note:e.target.value})}/></label><label className="checkbox"><input type="checkbox" checked={selected.vip} onChange={e=>setSelected({...selected,vip:e.target.checked})}/> VIP priority customer</label></fieldset>{profileError&&<p className="desk-error" role="alert">{profileError}</p>}{profileNotice&&<p className="library-visibility" role="status">{profileNotice}</p>}{profileUncertain&&<div className="new-ticket-recovery" role="alert"><p>This profile save has no confirmed result. It will not be retried automatically.</p><button type="button" className="desk-secondary" disabled={profileLoading} onClick={()=>void checkProfile()}>Check saved profile</button><button type="button" className="new-ticket-restart" onClick={()=>{setProfileUncertain(false);setProfileError('')}}>Dismiss and continue editing</button></div>}<footer><a className="desk-secondary" href={'#tickets?customer='+selected.id+'&view=all'}>View support history<ArrowUpRight size={14}/></a>{canCreate&&<button type="submit" className="desk-primary" disabled={saving||profileUncertain}>{saving?'Saving…':'Save profile'}</button>}</footer></form>
 
   <form className="new-customer-intake" onSubmit={e=>void saveConsent(e)} aria-label="Communication consent ledger" aria-busy={consentLoading||consentSaving}>
    <header><div><h3>Communication consent ledger</h3><p>{consent?(consent.updated_at?'Last updated '+dateTime(consent.updated_at):'Default preferences · not yet explicitly recorded'):consentLoading?'Loading consent status…':'Consent status unavailable'}</p></div></header>

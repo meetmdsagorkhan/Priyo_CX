@@ -1,6 +1,6 @@
 # Resume Priyo CX from this checkpoint
 
-Checkpoint date: 29 November 2026, Asia/Dhaka. Development version: **0.3.0**. Database schema: **5**. This is work in progress, not a completed catalogue or production release.
+Checkpoint date: 30 November 2026, Asia/Dhaka (corrected — see Phase 0 note below; reconciled 4 December 2026). Development version: **0.3.0**. Database schema: **6 on `dev`** (Increment 1 merged, PR #1); **5 on `main`**. This is work in progress, not a completed catalogue or production release.
 
 ---
 
@@ -10,6 +10,49 @@ Checkpoint date: 29 November 2026, Asia/Dhaka. Development version: **0.3.0**. D
 ---
 
 Conversation decisions and a fresh-chat resume prompt are saved in [docs/CONVERSATION_CHECKPOINT.md](docs/CONVERSATION_CHECKPOINT.md).
+## Phase 0 reconciliation — 4 December 2026 (docs-only; no code change)
+
+This checkpoint was stale at 29 November. The corrected state below is the
+30 November / 1 December state from the repo's own records
+(`docs/WORK_LOG.md`, `docs/VERIFICATION.md`,
+`docs/IMPLEMENTATION_STATUS.md`), reconciled here on 4 December 2026.
+Counts are quoted as documented, not re-run in this phase.
+
+- **Corrected checkpoint: 30 November 2026.** Latest documented checks:
+  **237 local passed / 9 skipped, 229 pinned PostgreSQL passed,
+  17 frontend passed**, production build + 36-token drift check passed;
+  image **85186485b7ad** smoke passed. Schema **5** at that checkpoint.
+- **1 December 2026:** handover package created at `docs/handover/`
+  (documentation only, no code changes).
+- **Antigravity corrections (30 November):** knowledge publication,
+  erasure, migration execution and channel-adapter enablement are
+  explicit **501 / not implemented**, not successes. See
+  `docs/ANTIGRAVITY_REVIEW.md` and `docs/VERIFICATION.md`
+  §30 November — Antigravity safety review.
+- **Formal acceptance: 0 / 568 requirements.** `docs/REQUIREMENTS.json`
+  now records partial states (172 requirements `partial`, the rest
+  `unverified`, 0 `verified`) so the register can track work that
+  exists; a partial state means implemented behaviour with evidence in
+  `docs/VERIFICATION.md`, never acceptance. Modules: 0 full, 28 partial,
+  4 planned-only, 2 not started (audit verdicts, 3 December 2026).
+- **Architecture (confirmed by the user 4 December 2026): keep Zammad
+  7.3.0** as the foundation. Scope decisions D1–D12 and the phased
+  roadmap are in the team package (`AUDIT.md`,
+  `ARCHITECTURE_DECISION.md`, `ROADMAP.md`); modules 23, 27, 28, 30, 32
+  are removed as build targets (D1–D4/D6), module 8 deferred (D5)
+  — all remain in the record.
+- **Increment 1 — native conflict handling — merged into `dev`** (PR #1,
+  merge commit `8452cfd649e44c2faccd282c1454e78ce4bac69d`, 4 December 2026).
+  Schema is now **6 on `dev`**. CI passed on the merged head: both
+  verify.yml runs green (PR run 47174214453; branch-push run 47174200195),
+  Python 3.13 and 3.14 — pytest, PostgreSQL, Docker build + smoke, native
+  Zammad (`--with-chat`, 3.13), frontend build, Caddy validation. See
+  `docs/VERIFICATION.md` §4 December — Increment 1. `main` is still
+  `d67df1c1` and is not touched: all work goes to `dev` via increment
+  branches + PRs; `dev` merges to `main` only once, at project completion,
+  with the user's explicit approval.
+- **Commercial status: Not approved.** No production deployment, no live
+  channel, no domain or provider credentials supplied.
 
 ## Start here — instructions for the next coding session
 
@@ -90,7 +133,7 @@ Native conflict limitation remains: the bridge timestamp precheck is not atomic 
 1. Read the latest implementation status and verification record; inspect the private remote head before changing or publishing to avoid overwriting work from another computer.
 2. Continue channel qualification and agent workflow implementation from docs/DELIVERY_PLAN.md and docs/REQUIREMENTS.json. The new-ticket flow supports an existing customer with a private note and optional attachments, or an incoming-call record. Customer creation and synthetic inline browser recovery are qualified. Explicit outgoing-email creation now has isolated native queued/attachment evidence; live SMTP delivery and dialing remain open.
 3. Continue scanner deployment/updater and live-provider qualification; consult the current disposable Zammad result in docs/VERIFICATION.md. The desk supports scanned private-note and configured email attachments on existing tickets and on the private first note of a new ticket. Finish native and provider media qualification, delivery reconciliation and quarantine/retention. See docs/CHANNEL_MATRIX.md and docs/OPERATIONS.md.
-4. Finish native conflict handling, real multilingual knowledge and browser dispatch interruption/recovery. Native REST update in pinned Zammad 7.3.0 has no observed compare-and-swap check inside its ticket lock; the bridge timestamp precheck does not close the read/write race. Do not pass updated_at as a supposed CAS token or claim atomic conflict protection. Explicit-owner eligibility now uses native direct/role-group resolution; qualification is recorded below. Expand knowledge authoring and reporting as defined by the original catalogue.
+4. Native conflict handling is complete in `dev` (Increment 1, PR #1, schema 6 — see Phase 0 note above; detection, not atomicity). Remaining: real multilingual knowledge and browser dispatch interruption/recovery. Native REST update in pinned Zammad 7.3.0 has no observed compare-and-swap check inside its ticket lock; the bridge timestamp precheck does not close the read/write race. Do not pass updated_at as a supposed CAS token or claim atomic conflict protection. Explicit-owner eligibility now uses native direct/role-group resolution; qualification is recorded below. Expand knowledge authoring and reporting as defined by the original catalogue.
 5. Continue remaining automation, routing, AI, campaign/consent, surveys, coaching, workforce and admin features with individual acceptance evidence. Keep all original requirements; do not count navigation as implementation.
 6. Run appropriate checks, rebuild and smoke the exact image, update this handoff and publish coherent checkpoints. Provider accounts, the actual domain/server and production recovery/security qualification remain necessary before day-one internal deployment.
 

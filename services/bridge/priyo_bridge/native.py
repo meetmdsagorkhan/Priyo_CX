@@ -15,6 +15,11 @@ class Identity:
     supervisor_role_ids: list[int] = field(default_factory=list)
     tickets: dict = field(default_factory=dict)
     permissions: set[str] = field(default_factory=set)
+    # MFA verification state as reported by the native session, if
+    # Zammad reports it at all. None means "unknown, not verified" —
+    # never treat it as verified. Phase 7 (ZD-042) enforcement point
+    # for sensitive admin actions; see admin_security.require_mfa.
+    mfa_verified: bool | None = None
 
     def group(self, group_id, write=False):
         rights = self.groups.get(group_id, [])
@@ -122,7 +127,10 @@ def _session_identity(request: Request, permission: str):
                 zone = config.organization_timezone
             name = ' '.join(part for part in (user.get('firstname'), user.get('lastname')) if isinstance(part, str) and part)
             login = user.get('login')
-            yield Identity(permissions=permissions, timezone=zone, supervisor_role_ids=config.manager_role_ids, id=user['id'], name=name or (login if isinstance(login, str) and login else 'Account'), manager=manager, groups=groups, client=client)
+            mfa_verified = user.get('mfa_verified')
+            if not isinstance(mfa_verified, bool):
+                mfa_verified = None
+            yield Identity(permissions=permissions, timezone=zone, supervisor_role_ids=config.manager_role_ids, id=user['id'], name=name or (login if isinstance(login, str) and login else 'Account'), manager=manager, groups=groups, client=client, mfa_verified=mfa_verified)
     except httpx.HTTPError:
         raise HTTPException(503, 'Could not verify your support session. Try again shortly.') from None
     except (ValueError, KeyError, TypeError):

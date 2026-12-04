@@ -37,6 +37,49 @@ Record provider/account/test environment, API version, scopes, review status and
 
 First-party starting references: [Zammad channel index](https://admin-docs.zammad.org/en/latest/), [WhatsApp limitations](https://admin-docs.zammad.org/en/latest/channels/whatsapp/limitations.html), [Facebook feed behavior](https://admin-docs.zammad.org/en/latest/channels/facebook.html), [article types](https://docs.zammad.org/en/latest/api/ticket/articles.html). Detailed implementation of custom providers must consult their current official API documentation at that time; this matrix deliberately does not invent their changing limits or approval outcomes.
 
+## Phase 2 — WhatsApp adapter status (4 December 2026, local only)
+
+Implemented in `services/bridge/priyo_bridge/channel_adapter.py`
+(`WhatsAppAdapter`, `FakeWhatsAppTransport`, `validate_whatsapp_event`)
+against an in-memory test transport labelled `test-fake`. The adapter
+enforces the policy rules — 24-hour messaging window, approved-template
+set, identity reconnection, repeat-delivery dedup by provider message
+id, private-note exclusion, no automatic retry on ambiguous timeout —
+and delivery reconciliation in `services/bridge/priyo_bridge/delivery.py`
+advances `queued → transport-accepted → delivered/failed/read` only from
+provider receipts carrying a provider message id.
+
+**BLOCKER — live qualification NOT done.** No real non-production
+WhatsApp Business account, phone number, or credentials have been
+supplied, so no live-provider qualification exists. The adapter has
+never contacted Meta. Do not treat the rows below as live acceptance.
+
+Acceptance-template rows (test transport only; live rows are all open):
+
+| Template row | Test-transport result | Live result |
+| --- | --- | --- |
+| Inbound plain text | Pass (unit + webhook dedup test) | **Not run — blocked** |
+| Inbound/outbound Unicode/Bengali text | Pass (unit test, Bengali body) | **Not run — blocked** |
+| Each media type (image, audio, video, document, sticker) | Pass (validation + scan-gate unit tests) | **Not run — blocked** |
+| Template approvals | Pass (unapproved template refused; approved template sent outside window) | **Not run — blocked** |
+| 24-hour messaging window | Pass (free-form refused outside window; template allowed) | **Not run — blocked** |
+| Identity reconnection | Pass (same phone re-maps; new phone never silently merges) | **Not run — blocked** |
+| Repeat delivery | Pass (same provider id → one article; webhook returns duplicate) | **Not run — blocked** |
+| Revoked credentials | Pass (transport raises; send refused, no retry) | **Not run — blocked** |
+| Rate limiting | Pass (transport raises with retry-after; send refused) | **Not run — blocked** |
+| Retry / ambiguous timeout | Pass (timeout → state `unknown`, exactly one transport call) | **Not run — blocked** |
+| Delivery / read events | Pass (receipt reconciliation from provider id only) | **Not run — blocked** |
+| Private-note exclusion | Pass (private notes never sent; inbound never creates one) | **Not run — blocked** |
+| Reply in history | Pass (normalized inbound article payload; native write stays with the authenticated desk path) | **Not run — blocked** |
+| Customer-to-agent handoff | Not implemented in this phase; no live handoff exists | **Not run — blocked** |
+
+What the user must supply for live qualification: a non-production
+WhatsApp Business account and test number, Meta app credentials, the
+approved template list, and webhook configuration. Until then the
+adapter stays test-only: enabling a live WhatsApp adapter still
+returns 501, and only an explicit `transport: 'test-fake'`
+registration may be enabled.
+
 ## Workspace media checkpoint
 
 Existing tickets support file attachments on private notes and eligible native email replies. New tickets can include attachments on a private first note or an explicit outgoing email. Outgoing first email derives its recipient and department sender from current native records; it does not accept browser-supplied envelopes. The attachment and body share one native article write and one duplicate-write receipt. A successful email response reports queued. The same receipt never establishes provider delivery. Other channel conversations retain private notes and defer customer dispatch to their native or future adapter workflows. Channel labels use native article types, including distinct Facebook feed and Messenger labels.
