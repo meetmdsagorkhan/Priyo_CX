@@ -101,7 +101,7 @@ def native_api(path:str, request:Request):
         if PREVIEW_REPLY_READ_DELAY:time.sleep(PREVIEW_REPLY_READ_DELAY)
         return next((r for r in PREVIEW_SAVED_REPLIES if str(r['id'])==path.rsplit('/',1)[1]),JSONResponse({},status_code=404))
     if path=='roles':return [{'id':2,'active':True,'default_at_signup':True,'permissions':['ticket.customer','user_preferences']}]
-    if path=='signshow':return {'config':{'chat':True},'assets':{'TicketArticleType':{str(i):{'id':i,'name':name} for i,name in enumerate(['email','whatsapp message','facebook feed post','facebook feed comment','facebook direct-message','telegram personal-message','sms','phone','web','twitter status','twitter direct-message'],1)},'TicketStateType':{str(i):{'id':i,'name':name} for i,name in [(1,'new'),(2,'open'),(3,'pending reminder'),(4,'closed')]},'TicketState':{str(i):{'id':i,'state_type_id':i} for i in range(1,5)}}}
+    if path=='signshow':return {'config':{'chat':True},'assets':{'TicketArticleType':{str(i):{'id':i,'name':name} for i,name in enumerate(['email','whatsapp message','facebook feed post','facebook feed comment','facebook direct-message','telegram personal-message','sms','phone','web','twitter status','twitter direct-message','chat'],1)},'TicketStateType':{str(i):{'id':i,'name':name} for i,name in [(1,'new'),(2,'open'),(3,'pending reminder'),(4,'closed')]},'TicketState':{str(i):{'id':i,'state_type_id':i} for i in range(1,5)}}}
     if path=='ticket_overview':return {'form_meta':{'dependencies':{'group_id':{str(id):{'owner_id':list(PEOPLE)} for id in (1,2)}}}}
     if path=='users/me':return {'id':3,'active':True,'firstname':'Nadia','lastname':'Rahman','role_ids':[1], 'group_ids':{'1':['full'],'2':['full']}}
     if path.startswith('roles/'):return {'id':1,'active':True,'permissions':['ticket.agent','admin.role','chat.agent']}
@@ -144,7 +144,9 @@ def native_api(path:str, request:Request):
         return {'id':id,'group_id':1 if id<200 else 2,'title':'Sample support case','customer_id':30,'updated_at':utcnow().isoformat()} if 100<=id<=299 else JSONResponse({},status_code=404)
     if path in ('tickets','tickets/search'):
         query=request.query_params.get('query','');rows=[row for row in PREVIEW_TICKETS if not customer_session or row['customer_id']==33]
-        type_names=['email','whatsapp message','facebook feed post','facebook feed comment','facebook direct-message','telegram personal-message','sms','phone','web','twitter status','twitter direct-message']
+        # Keep in sync with the TicketArticleType fixture in signshow above;
+        # 'chat' is id 12 in both, so ?source=chat filters to chat-created tickets.
+        type_names=['email','whatsapp message','facebook feed post','facebook feed comment','facebook direct-message','telegram personal-message','sms','phone','web','twitter status','twitter direct-message','chat']
         ids=request.query_params.getlist('condition[ticket.create_article_type_id][value][]')
         if ids:
             allowed={name for i,name in enumerate(type_names,1) if str(i) in ids}

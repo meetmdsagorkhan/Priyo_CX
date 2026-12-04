@@ -75,6 +75,11 @@ def channel_delivery(article):
     from a provider receipt by the channel adapter, so a ``delivered``
     or ``read`` value here always traces to provider evidence. Private
     notes and inbound articles have no delivery state (None).
+
+    Increment 12: the same provider-preference rule covers every
+    generic channel adapter (messenger, telegram, sms, facebook,
+    instagram), keyed on the native article type. A status without a
+    provider message id is never evidence.
     """
     if not isinstance(article, dict) or article.get('internal') is not False:
         return None
@@ -87,19 +92,69 @@ def channel_delivery(article):
             return None
         return {'status': value['status'], 'attempts': value['attempts'], 'updated_at': value['updated_at']}
     if article_type == 'whatsapp message':
-        preferences = article.get('preferences')
-        if not isinstance(preferences, dict):
-            preferences = {}
-        status = preferences.get('whatsapp_delivery_status')
-        provider_message_id = preferences.get('whatsapp_provider_message_id')
-        mapped = {'queued': 'queued', 'sent': 'transport_accepted', 'delivered': 'delivered', 'read': 'read', 'failed': 'failed'}.get(status)
-        if mapped in ('delivered', 'read', 'failed') and (not isinstance(provider_message_id, str) or not provider_message_id.strip()):
-            # Provider status without a provider message id is not evidence.
-            mapped = None
-        if mapped is None:
-            return {'status': 'unknown', 'attempts': None, 'updated_at': None}
-        return {'status': mapped, 'attempts': None, 'updated_at': None, 'provider_message_id': provider_message_id if isinstance(provider_message_id, str) else None}
+        return _provider_delivery(article, 'whatsapp')
+    generic_provider = _GENERIC_ARTICLE_PROVIDERS.get(article_type)
+    if generic_provider is not None:
+        return _provider_delivery(article, generic_provider)
     return None
+
+
+# Native article type -> provider key used in article preferences.
+_GENERIC_ARTICLE_PROVIDERS = {
+    'facebook direct-message': 'messenger',
+    'facebook feed comment': 'facebook',
+    'facebook feed post': 'facebook',
+    'instagram direct-message': 'instagram',
+    'telegram': 'telegram',
+    'sms': 'sms',
+}
+
+
+def _provider_delivery(article, provider):
+    """Delivery for one provider article, from receipt evidence only."""
+    preferences = article.get('preferences')
+    if not isinstance(preferences, dict):
+        preferences = {}
+    status = preferences.get('%s_delivery_status' % provider)
+    provider_message_id = preferences.get('%s_provider_message_id' % provider)
+    mapped = {'queued': 'queued', 'sent': 'transport_accepted', 'delivered': 'delivered',
+              'read': 'read', 'failed': 'failed'}.get(status)
+    if mapped in ('delivered', 'read', 'failed') and (not isinstance(provider_message_id, str) or not provider_message_id.strip()):
+        # Provider status without a provider message id is not evidence.
+        mapped = None
+    if mapped is None:
+        return {'status': 'unknown', 'attempts': None, 'updated_at': None}
+    return {'status': mapped, 'attempts': None, 'updated_at': None,
+            'provider_message_id': provider_message_id if isinstance(provider_message_id, str) else None}
+
+
+def retry_decision(current_state, failure_kind, retry_after_seconds=None):
+    """What happens after a failed or ambiguous outbound send.
+
+    The bridge NEVER automatically retries an outbound customer
+    message. ``failure_kind`` is one of ``timeout`` (ambiguous: the
+    provider did not confirm), ``send_failed`` (the provider
+    definitively refused), ``rate_limited`` (provider throttling) or
+    ``not_sent`` (the item never left the outbox). Every case returns
+    ``auto_retry: False``; a human operator reviews the provider
+    receipt (or its absence) and decides whether a deliberate,
+    separately confirmed resend is safe. Re-sending an ambiguous
+    message risks a duplicate delivery to the customer.
+    """
+    if failure_kind not in ('timeout', 'send_failed', 'rate_limited', 'not_sent'):
+        raise ValueError('Unknown failure kind: %r.' % (failure_kind,))
+    if failure_kind == 'not_sent':
+        return {'auto_retry': False, 'action': 'send_once',
+                'reason': 'This item never left the outbox. It may be sent once by the operator; after an attempt it is never re-sent automatically.'}
+    if failure_kind == 'timeout':
+        return {'auto_retry': False, 'action': 'operator_review',
+                'reason': 'Ambiguous send: the provider did not confirm. The message may already have been delivered; check the provider before any resend.'}
+    if failure_kind == 'rate_limited':
+        return {'auto_retry': False, 'action': 'operator_review',
+                'reason': 'Provider rate limit reached. Do not retry automatically; wait out the provider window and let an operator resend.',
+                'retry_after_seconds': retry_after_seconds}
+    return {'auto_retry': False, 'action': 'operator_review',
+            'reason': 'The provider definitively refused this send. Fix the cause (recipient, template, credentials) before any deliberate resend.'}
 
 
 def email_delivery(article):

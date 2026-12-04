@@ -40,8 +40,8 @@
 .desk-views{width:190px;padding:0 10px 14px;background:white;border-color:var(--cx-divider)}
 .desk-workspace-name{height:75px;min-height:75px;margin:0 -10px 17px;padding:0 16px;border-bottom:1px solid var(--cx-divider);gap:9px}
 .workspace-square{background:#173c2b;color:white;border-radius:9px;width:30px;height:30px;font-size:16px}
-.desk-workspace-name strong{font-size:12px;letter-spacing:-.02em}
-.desk-workspace-name small{font-size:10px;color:var(--cx-muted)}
+.desk-workspace-name strong{display:block;font-size:12px;letter-spacing:-.02em}
+.desk-workspace-name small{display:block;font-size:10px;color:var(--cx-muted)}
 .views-heading{padding:0 9px;margin-bottom:7px;color:var(--cx-muted)}
 .views-heading strong{font-size:11px;font-weight:500}
 .desk-views nav{gap:3px;margin-bottom:26px}
@@ -51,10 +51,8 @@
 .department-filter.active{color:var(--cx-primary)}
 .department-dot{background:#8cb59b;border-radius:2px}
 .department-dot.all{background:#9ab6a1}
-.desk-live-chat-link{display:flex!important;align-items:center;gap:9px;color:var(--cx-primary)!important;font-size:12px;padding:10px!important;border-radius:6px;margin-top:5px}
-.desk-live-chat-link:hover{background:#f1f6f1}
 .views-footer{font-size:11px;padding:20px 9px 0}
-.views-footer small{font-size:10px}
+.views-footer small{display:block;font-size:10px}
 .desk-main{height:100%;min-height:0;background:white}
 .desk-ticket-columns{height:100%;flex:1}
 .desk-ticket-list{width:280px;min-width:230px;border-color:var(--cx-divider);background:white}
@@ -70,7 +68,9 @@
 .inbox-queue-tabs button{flex:1;border:0;background:transparent;color:var(--cx-muted);border-radius:4px;padding:5px 3px;font-size:11px}
 .inbox-queue-tabs button.active{background:white;color:#2e573d;box-shadow:0 1px 3px #20382912;font-weight:600}
 .inbox-preview{padding:7px 15px 3px;font-size:10px;color:var(--cx-muted)}
-.ticket-list-heading{height:37px;padding:0 14px;border:0;font-size:10px;gap:4px;flex-shrink:0}
+.ticket-list-heading{display:flex;align-items:center;justify-content:space-between;height:37px;padding:0 14px;border:0;font-size:10px;gap:4px;flex-shrink:0}
+.ticket-list-heading>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ticket-list-heading .queue-display-actions{flex-shrink:0}
 .queue-display-actions{display:flex;gap:0}
 .queue-display-actions .desk-icon{width:23px;height:25px}
 .ticket-list-item{padding:16px 14px;gap:10px;min-height:98px;border-color:#eef2ed;color:#2e4b37}
@@ -101,7 +101,7 @@
 .conversation-person>div>span{display:flex;align-items:center;gap:5px;color:var(--cx-muted);font-size:10px;margin-top:3px}
 .conversation-person svg{width:12px;height:12px}
 .thread-ticket-number{font-size:10px;color:var(--cx-muted);margin-left:4px}
-.conversation-head-actions{margin-left:auto;gap:4px}
+.conversation-head-actions{display:flex;align-items:center;margin-left:auto;gap:4px}
 .conversation-case-title{display:flex;align-items:center;gap:9px;justify-content:space-between;background:white;padding:11px 18px;border-bottom:1px solid var(--cx-divider);flex-shrink:0}
 .conversation-case-title h2{font:500 12px/1.5 var(--cx-font);letter-spacing:0;margin:0;color:#597363;min-width:0}
 .thread-tools{position:relative;z-index:5}
@@ -166,6 +166,7 @@
 .desk-ticket-properties>label{font-size:11px;color:var(--cx-muted)}
 .desk-ticket-properties select{border:1px solid #dce6dd;border-radius:6px;font-size:12px;color:#42654e;background:var(--cx-color-surface);padding:7px 8px}
 .property-owner{color:var(--cx-muted);font-size:11px}
+.property-owner>span{margin-right:8px}
 .property-owner strong{color:#42654e;font-size:12px}
 .owner-actions button{font-size:10px;color:var(--cx-primary)}
 .desk-related-tools>a{font-size:11px;color:#577460;border-radius:6px;padding:9px 4px}
@@ -206,22 +207,26 @@
 .desk-operations .queue-tabs button.selected{color:var(--cx-primary);border-color:var(--cx-primary)}
 .desk-operations .queue tbody tr.selected{background:var(--cx-selected)}
 .desk-operations :is(input,textarea,select){border-color:#cbdccc;color:var(--cx-ink);border-radius:7px}
-.desk-live-chat{background:var(--cx-canvas)}
-.desk-live-chat>header,.live-chat-conversation-heading{background:white;border-color:var(--cx-divider)}
-.live-chat-columns>aside{background:white;border-color:var(--cx-divider)}
 .live-chat-session.selected{background:var(--cx-selected)}
-.live-chat-messages article{background:white;border:1px solid var(--cx-divider);border-radius:3px 12px 12px 12px}
-.live-chat-messages .live-agent-message{background:var(--cx-agent);border-color:#d8e7dd;border-radius:12px 3px 12px 12px}
-.live-chat-composer{background:white;border-color:var(--cx-divider)}
-.live-chat-composer textarea{border-color:#cbdccc;border-radius:9px;color:var(--cx-ink)}
 @media(min-width:1600px){.desk-views{width:210px}.desk-ticket-list{width:310px}.desk-customer-panel{width:285px}.conversation-timeline{padding-left:30px;padding-right:30px}.desk-composer textarea{min-height:105px}}
 @media(max-width:1250px){.desk-views{width:170px}.desk-ticket-list{width:245px;min-width:220px}.desk-customer-panel{width:230px}.desk-workspace-name{padding-left:12px;padding-right:12px}.composer-shortcut{display:none}.conversation-heading{padding-left:13px;padding-right:13px}.conversation-timeline{padding-left:15px;padding-right:15px}}
 @media(max-width:1100px){.desk-shell{grid-template-columns:52px minmax(0,1fr)}.desk-customer-panel[aria-modal=true]{top:8px;right:8px;bottom:8px;width:290px;border-radius:12px;box-shadow:-10px 0 35px #153b2520}}
+/* Increment 11 — DESIGN.md responsive disclosure for 761–1100px: rail, queue
+   and conversation only; folders open as a drawer from the queue header (or
+   the rail toggle), and close from the disclosed nav's close button. The
+   ≤760px in-flow disclosure above is untouched. */
+@media(min-width:761px) and (max-width:1100px){
+ .desk-shell .desk-views{display:none}
+ .desk-menu-open .desk-views{display:flex;position:fixed;left:52px;top:8px;bottom:8px;width:230px;z-index:60;border-radius:12px;box-shadow:8px 0 25px #153b2520;padding-top:14px}
+ .desk-menu-open .desk-views .desk-views-close{display:grid;position:sticky;right:auto;top:10px;margin:0 0 -44px;align-self:flex-end;min-width:44px;min-height:44px;flex-shrink:0;z-index:2;background:var(--cx-color-surface);border:1px solid var(--cx-color-border)}
+ .inbox-nav-toggle{display:grid}
+ .desk-workspace-name{height:66px;min-height:66px;padding-right:35px}
+}
 @media(max-width:900px){.desk-views{width:155px}.desk-ticket-list{width:230px;min-width:205px}.desk-workspace-name strong{font-size:12px}.desk-views nav button,.department-filter{font-size:12px}.composer-type small{display:none}}
 @media(max-width:760px){
  .desk-shell{grid-template:minmax(0,1fr)/42px minmax(0,1fr);padding:0}.desk-stage{border-radius:0}
  .desk-rail{padding:8px 3px;gap:13px}.desk-rail>a,.desk-rail>button,.rail-bottom>a{width:32px;height:34px;border-radius:8px}.desk-rail>.rail-brand{font-size:23px;margin-bottom:9px}.rail-user{width:28px;height:28px;font-size:9px}
- .desk-views{display:none}.desk-menu-open .desk-views{left:42px;top:0;bottom:0;width:215px;box-shadow:8px 0 25px #153b2520;padding-top:14px}.desk-views-close{position:sticky;right:auto;top:10px;margin:0 0 -44px;align-self:flex-end;min-width:44px;min-height:44px;flex-shrink:0;z-index:2;background:var(--cx-color-surface);border:1px solid var(--cx-color-border)}.desk-workspace-name{height:66px;min-height:66px;padding-right:35px}
+ .desk-shell .desk-views{display:none}.desk-menu-open .desk-views{display:flex;left:42px;top:0;bottom:0;width:215px;box-shadow:8px 0 25px #153b2520;padding-top:14px}.desk-menu-open .desk-views .desk-views-close{display:grid}.desk-views-close{position:sticky;right:auto;top:10px;margin:0 0 -44px;align-self:flex-end;min-width:44px;min-height:44px;flex-shrink:0;z-index:2;background:var(--cx-color-surface);border:1px solid var(--cx-color-border)}.desk-workspace-name{height:66px;min-height:66px;padding-right:35px}
  .inbox-nav-toggle{display:grid}.inbox-queue-header{padding:0 12px}.inbox-queue-header h1{font-size:15px}.inbox-queue-header .desk-icon{width:30px;height:32px}
  .desk-ticket-list{width:100%;min-width:0}.inbox-queue-controls .desk-search input{font-size:16px}.inbox-queue-controls{padding:13px 13px 3px}
  .ticket-list-item{padding:17px 14px;min-height:99px}.ticket-item-meta strong{font-size:13px}.ticket-item-title{font-size:13px}
@@ -275,20 +280,45 @@
  .desk-composer textarea{min-height:66px}
 }
 
-/* A shared inbox sidebar keeps channel grouping identical across ticket and chat routes. */
+/* A shared inbox sidebar keeps channel grouping identical across the unified ticket and live-chat channel views. */
 .inbox-channel-group{flex-shrink:0}
 .inbox-folder-link{display:flex;align-items:center;gap:9px;padding:9px 10px;border-radius:6px;color:#526b5b;font-size:13px;line-height:1.5}
 .inbox-folder-link:hover{background:var(--cx-selected)}
 .inbox-channel-group .inbox-folder-link{border:1px solid transparent}
 .inbox-channel-group .inbox-folder-link.active{background:var(--cx-selected);border-color:var(--cx-color-selected-border);color:var(--cx-primary);font-weight:600}
-.inbox-channel-group .desk-live-chat-link{margin-top:0;font-size:13px;border:1px solid transparent}
-.inbox-channel-group .desk-live-chat-link.active{background:var(--cx-selected);border-color:#d2e5d8;color:var(--cx-primary);font-weight:600}
-.chat-desk>.desk-live-chat{flex:1;min-width:0}
-.chat-desk .desk-live-chat>header{padding:16px 20px;align-items:flex-start}
-.chat-desk .desk-live-chat>header h1{margin:8px 0 4px;font-size:20px}
-@media(max-width:760px){.desk-views .inbox-folder-link,.desk-live-chat-link{min-height:44px}.chat-desk .desk-live-chat>header{padding:14px}.chat-desk .live-chat-controls{gap:8px}.chat-desk .live-chat-columns>aside{min-width:0}}
+@media(max-width:760px){.desk-views .inbox-folder-link{min-height:44px}}
+/* Increment 10 — live chat is a channel of the unified TicketDesk. The panel
+   reuses the desk queue / conversation / inspector, so the chat queue blocks
+   below only need their own queue padding and the long session id wraps. */
+.chat-panel .live-chat-controls,.chat-panel .live-chat-queue{padding:16px 16px 0}
+.chat-panel .live-chat-session{padding:14px 16px}
+.chat-panel .live-chat-empty{padding:0 16px 16px}
+.chat-session-id{overflow-wrap:anywhere}
+/* (The visitor inspector's label/value gap is now the shared .property-owner
+   rule above, so no chat-scoped copy is needed here.) */
 
-/* Profile proportions follow the approved compact inspector, retaining real edits. */
+/* Increment 11 — full UI audit and polish. Tokens only; no new colours, no
+   new design language. Each rule below fixes a defect found in the
+   synthetic preview (see increment-11/REPORT.md). */
+/* Selected secondary toggle (Knowledge Published/Drafts) had no selected
+   style at all, so the active tab was indistinguishable from the other. */
+.desk-secondary.selected{background:var(--cx-selected);border-color:var(--cx-color-selected-border);color:var(--cx-primary);font-weight:600}
+/* Checkbox labels inside customer intake forms rendered as a grid (box on
+   one line, text below) because .new-customer-intake label{display:grid}
+   beat .checkbox{display:flex}. Restore the row layout. */
+.new-customer-intake label.checkbox{display:flex;flex-direction:row;align-items:center;gap:8px}
+/* The new-ticket customer search showed a double border: the
+   .desk-new-ticket :is(input...) border rule (later in the file) beat the
+   .desk-search input{border:0} rule at equal specificity. */
+.desk-new-ticket .new-ticket-customer .desk-search input{border:0}
+/* Below ~360px the conversation header's three 44px touch actions left no
+   room for the customer name (it squeezed to a single letter at 320px).
+   Wrap the actions onto their own row: name full-width above, actions
+   right-aligned below. DESIGN.md wraps toolbars below 600px. */
+@media(max-width:360px){
+ .conversation-heading{flex-wrap:wrap;height:auto;min-height:59px;padding-top:8px;padding-bottom:8px;row-gap:2px}
+ .conversation-head-actions{flex-basis:100%;justify-content:flex-end}
+}
 .profile-quick-actions{display:flex;justify-content:center;align-items:center;gap:13px;margin-top:1px;flex-wrap:wrap}
 .profile-note-action{display:inline-flex;align-items:center;gap:5px;padding:6px 8px;border-radius:6px;background:var(--cx-selected);color:var(--cx-primary);font-size:12px}
 .customer-profile .profile-quick-actions .customer-history-link{margin:0;display:flex;align-items:center;gap:4px;font-size:12px}
@@ -361,16 +391,16 @@
    already owned, and selectors no rendered element uses (.desk-global
    top bar, .conversation-tabs, .desk-ticket-toolbar, .desk-breadcrumb,
    .layout-toggle, .desk-avatar, .desk-department), were deleted, not moved. */
-.desk-shell a{text-decoration:none;color:inherit}
+.desk-stage a{text-decoration:none;color:inherit}
 .desk-shell button{cursor:pointer}
 .desk-shell button:disabled{opacity:.48;cursor:not-allowed}
 .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 .desk-stage{min-width:0;min-height:0;overflow:hidden}
-.desk-rail{display:flex;flex-direction:column;align-items:center}
+.desk-rail{display:flex;flex-direction:column;align-items:center;min-height:0;overflow-y:auto}
 .desk-rail>a,.desk-rail>button,.rail-bottom>a{display:grid;place-items:center}
 .rail-bottom{margin-top:auto;display:grid;gap:12px}
 .ticket-desk{display:flex;height:100%;min-width:0}
-.desk-main{display:flex;flex-direction:column}
+.desk-main{display:flex;flex-direction:column;flex:1;min-width:0}
 .desk-ticket-columns{display:flex;flex:1;min-height:0;min-width:0}
 .desk-views{display:flex;flex-direction:column;overflow-y:auto}
 .desk-workspace-name{display:flex;align-items:center}
@@ -419,7 +449,8 @@
 .composer-files li{display:flex;align-items:center;gap:4px;border:1px solid var(--cx-divider);padding-left:6px;border-radius:4px;max-width:100%;overflow-wrap:anywhere}
 .desk-customer-panel{overflow:auto;scrollbar-width:thin}
 .context-tabs strong{font-size:12px;font-weight:600;color:var(--cx-ink)}
-.owner-actions{display:flex;gap:12px;margin-top:2px}
+.owner-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:2px}
+.owner-actions button{white-space:nowrap}
 .owner-search input{width:100%;border:1px solid var(--cx-divider);padding:7px 8px;font-size:12px;border-radius:6px;background:var(--cx-color-surface);color:var(--cx-ink)}
 .desk-customer-panel .person-picker{position:relative}
 .desk-customer-panel .person-options{position:relative;max-height:170px;box-shadow:none;width:100%;font-size:12px}
@@ -428,8 +459,8 @@
 .desk-empty h2{font-size:17px;color:var(--cx-ink);margin:0}
 .desk-empty p{font-size:12px;line-height:1.7;margin:0}
 .desk-error button{display:block;background:transparent;border:0;color:var(--cx-color-error-text);text-decoration:underline;padding:3px 0}
-.desk-views-close{display:none;align-self:flex-end;margin-top:-10px;margin-bottom:8px}
-@media(min-width:761px){.desk-menu-open .desk-views{display:none}}
+.desk-views .desk-views-close{display:none;align-self:flex-end;margin-top:-10px;margin-bottom:8px}
+@media(min-width:1101px){.desk-menu-open .desk-views{display:none}}
 
 /* Phase 8 (continued) — sign-in, customers, knowledge, reports. */
 .desk-signin{min-height:100dvh;background:var(--cx-canvas);display:flex;flex-direction:column;padding:28px 35px;align-items:flex-start}
@@ -456,6 +487,9 @@
 .desk-knowledge,.desk-reports{height:100%;overflow:auto}
 .desk-knowledge{display:flex;flex-direction:column}
 .desk-knowledge>header,.desk-reports>header{display:flex;justify-content:space-between;align-items:center;gap:20px}
+.desk-reports>header{flex-wrap:wrap}
+.desk-reports>header .queue-display-actions{flex-wrap:wrap}
+.desk-reports>header .desk-secondary{white-space:nowrap}
 .desk-knowledge h1,.desk-reports h1{font-size:24px;margin:0 0 8px}
 .desk-knowledge header p,.desk-reports header p{font-size:13px;color:var(--cx-muted);margin:0}
 .knowledge-columns{display:flex;flex:1;min-height:0;border:1px solid var(--cx-divider);border-radius:10px;overflow:hidden;background:var(--cx-color-surface)}
@@ -503,32 +537,16 @@
 .desk-operations .sidebar,.desk-operations .topbar{display:none}
 .desk-operations .page-heading{padding:20px 25px}
 .desk-operations .page-heading p{font-size:12px}
-.desk-live-chat{height:100%;display:flex;flex-direction:column;min-height:0}
-.desk-live-chat>header{display:flex;align-items:center;justify-content:space-between;padding:20px 24px;gap:20px;border-bottom:1px solid var(--cx-divider)}
-.desk-live-chat h1{font-size:23px;margin:14px 0 6px}
-.desk-live-chat header p,.live-chat-controls,.live-chat-queue p,.live-chat-empty{color:var(--cx-muted);font-size:12px;line-height:1.7}
+.live-chat-controls,.live-chat-queue p,.live-chat-empty{color:var(--cx-muted);font-size:12px;line-height:1.7}
 .live-chat-controls{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-.live-chat-columns{display:flex;flex:1;min-height:0}
-.live-chat-columns>aside{width:290px;flex-shrink:0;border-right:1px solid var(--cx-divider);overflow:auto;padding:20px 16px}
-.live-chat-columns h2{font-size:14px;margin:0 0 14px}
+.live-chat-queue h2{font-size:14px;margin:0 0 14px}
 .live-chat-queue{margin-bottom:30px}
 .live-chat-queue>strong{display:block;font-size:28px;font-variant-numeric:tabular-nums;margin-bottom:16px}
 .live-chat-session{display:flex;gap:12px;text-align:left;width:100%;background:transparent;border:0;padding:14px 10px;border-radius:5px;color:var(--cx-ink)}
 .live-chat-session small{display:block;color:var(--cx-muted);margin-top:6px;font-size:12px}
-.live-chat-conversation{display:flex;flex:1;min-width:0;min-height:0;flex-direction:column}
-.live-chat-conversation-heading{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:16px 22px;border-bottom:1px solid var(--cx-divider)}
-.live-chat-conversation-heading h2{margin:0 auto 0 0}
-.live-chat-messages{flex:1;min-height:0;overflow:auto;padding:22px}
-.live-chat-messages article{max-width:75ch;padding:16px;margin-bottom:16px}
-.live-chat-messages article>header{display:flex;justify-content:space-between;gap:16px;font-size:12px;color:var(--cx-muted)}
-.live-chat-messages p{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.8;margin:10px 0 0}
-.live-chat-composer{padding:16px 22px;border-top:1px solid var(--cx-divider)}
-.live-chat-composer label{font-weight:600;font-size:12px}
-.live-chat-composer textarea{display:block;width:100%;box-sizing:border-box;border:1px solid #cbdccc;border-radius:9px;padding:12px;margin:9px 0;resize:vertical;max-height:150px;font:inherit}
-.live-chat-composer p,.live-chat-close p,.live-chat-uncertain p{font-size:12px;line-height:1.7;color:var(--cx-muted)}
+.live-chat-close p,.live-chat-uncertain p{font-size:12px;line-height:1.7;color:var(--cx-muted)}
 .live-chat-uncertain,.live-chat-close{background:var(--cx-color-warning-surface);padding:12px 18px}
 .live-chat-close .desk-secondary{margin-right:10px}
-.live-chat-back{display:none}
 .live-chat-new-messages{align-self:center;margin:8px 12px;background:var(--cx-selected);color:var(--cx-primary)}
 .desk-new-ticket{height:100%;overflow:auto}
 .desk-new-ticket>header{display:flex;align-items:center;gap:22px;margin-bottom:28px}
@@ -598,7 +616,7 @@
 .ticket-list-item{display:flex;align-items:flex-start;width:100%;text-align:left;flex-shrink:0;border:0;border-bottom:1px solid var(--cx-divider)}
 .ticket-item-meta{display:flex;justify-content:space-between;align-items:center}
 .ticket-item-bottom{display:flex;align-items:center}
-.desk-conversation{display:flex;flex-direction:column}
+.desk-conversation{display:flex;flex-direction:column;flex:1;min-width:0}
 .conversation-heading{border-bottom:1px solid var(--cx-divider)}
 .conversation-timeline{flex:1;min-height:90px;overflow:auto}
 .desk-message{display:flex;align-items:flex-start}
@@ -649,7 +667,7 @@
  .desk-customers .desk-search input{width:100%;font-size:16px}
  .customer-table{min-width:650px}
  .desk-ticket-table{min-width:680px}
- .desk-operation-nav{padding-left:15px;padding-right:15px}
+ .desk-operation-nav{padding-left:15px;padding-right:15px;flex-wrap:wrap}
  .desk-module-heading{padding:16px;font-size:13px}
  .desk-operations .page-heading{padding:20px 16px}
  .desk-knowledge>header{display:block}
@@ -665,19 +683,9 @@
  .report-table-heading>span:last-child,.report-row>meter{display:none}
  .report-scope{display:block;line-height:1.9}
  .report-scope>span{display:block}
- .desk-live-chat>header{padding:14px;display:block}
- .desk-live-chat>header h1{font-size:21px}
  .live-chat-controls{margin-top:14px}
- .live-chat-columns>aside{width:auto;flex:1;border:0}
- .live-chat-conversation{display:none}
- .live-chat-selected>aside{display:none}
- .live-chat-selected .live-chat-conversation{display:flex}
- .live-chat-back{display:inline-flex}
- .live-chat-composer{padding:12px}
- .live-chat-composer textarea{font-size:16px}
- .live-chat-conversation-heading{padding:12px}
- .live-chat-conversation-heading h2{width:100%}
- .live-chat-messages{padding:12px}
+ .chat-selected .desk-conversation{display:flex}
+ .chat-selected .desk-ticket-list{display:none}
  .desk-new-ticket>header{align-items:flex-start;flex-wrap:wrap;gap:18px}
  .desk-new-ticket>header>div{flex:1;min-width:180px}
  .desk-new-ticket>header>a{padding:8px}
@@ -705,8 +713,6 @@
  .ticket-list-item{padding:15px 10px}
  .desk-customers,.desk-knowledge,.desk-reports,.desk-new-ticket{padding:18px 12px}
  .desk-module-heading{padding:14px 12px}
- .live-chat-composer{padding:10px}
- .live-chat-messages{padding:10px}
  .report-row,.report-table-heading{padding:16px 12px}
  .knowledge-reader{padding:16px}
  .new-customer-intake{padding:14px}

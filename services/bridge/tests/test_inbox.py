@@ -710,6 +710,17 @@ def test_source_filters_use_native_creation_channel_and_keep_other_filters(desk)
     as_user(9);assert c.get('/cx/desk/tickets?source=email').status_code==403
 
 
+def test_chat_source_filter_maps_to_native_chat_article_type(desk):
+    c, h, state, as_user, *_ = desk
+    state['filter_metadata'] = {'config': {'chat': True}, 'assets': {'TicketArticleType': {str(i): {'id': i, 'name': name} for i, name in enumerate(['email', 'whatsapp message', 'facebook feed post', 'facebook feed comment', 'facebook direct-message', 'telegram personal-message', 'sms', 'phone', 'web', 'twitter status', 'twitter direct-message', 'note', 'chat'], 1)}, 'TicketStateType': {str(i): {'id': i, 'name': name} for i, name in enumerate(['new', 'open', 'pending reminder', 'closed', 'pending action'], 1)}, 'TicketState': {str(i): {'id': i, 'state_type_id': i} for i in range(1, 6)}}}
+    r = c.get('/cx/desk/tickets', params={'source': 'chat', 'view': 'all'})
+    assert r.status_code == 200
+    params = state['searches'][-1]
+    assert params['condition[ticket.create_article_type_id][operator]'] == 'is'
+    assert params['source_type_ids'] == ['13']
+    assert c.get('/cx/desk/tickets?source=unknown').status_code == 422
+
+
 def test_structured_case_lookup_and_plain_search_preserve_scope(desk):
     c,h,state,*_=desk
     assert c.get('/cx/desk/tickets',params={'view':'all','q':'id:101','group_id':1,'customer_id':30}).status_code==200
@@ -1494,13 +1505,13 @@ def test_desk_customer_profile_read_and_update(desk):
     assert c.get('/cx/desk/customers/30').status_code == 403
 
 
-def test_desk_channel_reports_returns_all_eight_sources(desk):
+def test_desk_channel_reports_returns_all_nine_sources(desk):
     c, h, state, as_user, *_ = desk
     as_user(3)
     res = c.get('/cx/desk/reports/channels')
     assert res.status_code == 200
     channels = res.json()['channels']
-    assert set(channels) == {'email', 'whatsapp', 'facebook', 'telegram', 'sms', 'phone', 'web', 'x'}
+    assert set(channels) == {'email', 'whatsapp', 'facebook', 'telegram', 'sms', 'phone', 'web', 'x', 'chat'}
     as_user(9)
     assert c.get('/cx/desk/reports/channels').status_code == 403
 

@@ -30,6 +30,7 @@ TICKET_SOURCES={
     'messenger':('facebook direct-message',), 'telegram':('telegram personal-message',),
     'sms':('sms',), 'phone':('phone',), 'web':('web',),
     'x':('twitter status','twitter direct-message'),
+    'chat':('chat',),
 }
 
 
@@ -131,7 +132,7 @@ def queue_parameters(user,view='all',q='',page=1,source=None,customer_id=None,gr
 
 
 @router.get('/tickets')
-def tickets(q:str=Query(default='',max_length=200),view:Literal['open','pending','mine','unassigned','high_priority','closed','all']='open',page:int=Query(default=1,ge=1,le=10000),customer_id:int|None=Query(default=None,ge=1),group_id:int|None=Query(default=None,ge=1),source:Literal['email','whatsapp','facebook','messenger','telegram','sms','phone','web','x']|None=None,user=Depends(identity)):
+def tickets(q:str=Query(default='',max_length=200),view:Literal['open','pending','mine','unassigned','high_priority','closed','all']='open',page:int=Query(default=1,ge=1,le=10000),customer_id:int|None=Query(default=None,ge=1),group_id:int|None=Query(default=None,ge=1),source:Literal['email','whatsapp','facebook','messenger','telegram','sms','phone','web','x','chat']|None=None,user=Depends(identity)):
     # Native search owns authorization, ranking and server-side pagination.
     if group_id:user.group(group_id)
     params=queue_parameters(user,view,q,page,source,customer_id,group_id)
@@ -546,7 +547,7 @@ def reports(user=Depends(identity)):
 def channel_reports(user=Depends(identity)):
     assets=ticket_filter_assets(user)
     channels={}
-    for source_key in ('email','whatsapp','facebook','telegram','sms','phone','web','x'):
+    for source_key in ('email','whatsapp','facebook','telegram','sms','phone','web','x','chat'):
         params=queue_parameters(user,view='open',source=source_key,assets=assets)
         if params is None:
             channels[source_key]=0

@@ -1,0 +1,98 @@
+import {useEffect,useRef,useState} from 'react'
+import {ChevronLeft,MessageCircle,RefreshCw,Send,PanelRightClose,PanelRightOpen,PanelLeft} from 'lucide-react'
+import {api,dateTime} from './types'
+import type {User} from './types'
+import type {Ticket} from './deskTypes'
+import {channelName,initials} from './deskTypes'
+import Channel from './ChannelIcon'
+import useModalPanel from './useModalPanel'
+import {LiveChatClient,chatText} from './LiveChatClient'
+import type {ChatSnapshot} from './LiveChatClient'
+// Increment 10: live chat lives inside the unified TicketDesk. This panel is
+// rendered by TicketDesk when the Live chat channel filter is on; it is not a
+// separate route or screen. A chat session is a conversation: waiting chats
+// appear in the queue, an accepted session opens in the same central
+// conversation pane with the same composer, and the visitor is shown in the
+// same customer inspector. Chat sessions remain native Zammad records; the
+// socket, availability, accept-next, acknowledgement and uncertain-send
+// behaviour is unchanged from the former standalone LiveChat screen.
+type Draft={body:string;pending:boolean}
+const empty:ChatSnapshot={connection:'disconnected',active:false,waiting:0,sessions:[],error:''}
+export default function LiveChatPanel({user,preview,heading,onToggleNavigation}:{user:User;preview:boolean;heading:string;onToggleNavigation:()=>void}){
+ const [state,setState]=useState(empty);const [error,setError]=useState('');const [enabled,setEnabled]=useState<boolean|null>(null);const [selection,setSelection]=useState('');const [closeConfirm,setCloseConfirm]=useState(false)
+ const key='priyo-chat-drafts:'+user.id
+ const [drafts,setDrafts]=useState<Record<string,Draft>>(()=>{try{const value=JSON.parse(sessionStorage.getItem(key)||'{}');return Object.fromEntries(Object.entries(value??{}).filter(([,d]:any)=>typeof d?.body==='string'&&typeof d?.pending==='boolean')) as Record<string,Draft>}catch{return{}}})
+ const [waiting,setWaiting]=useState(false);const client=useRef<LiveChatClient|null>(null);const acknowledgements=useRef<Record<string,ReturnType<typeof setTimeout>>>({})
+ const [chatTickets,setChatTickets]=useState<Ticket[]>([]);const [ticketsLoading,setTicketsLoading]=useState(true);const [ticketsError,setTicketsError]=useState('')
+ const [context,setContext]=useState(()=>window.matchMedia('(min-width:1101px)').matches);const [compact,setCompact]=useState(()=>window.matchMedia('(max-width:1100px)').matches);const panel=useRef<HTMLElement>(null)
+ useEffect(()=>{const media=window.matchMedia('(max-width:1100px)');const changed=()=>setCompact(media.matches);media.addEventListener('change',changed);return()=>media.removeEventListener('change',changed)},[])
+ const chosen=state.sessions.find(s=>s.session_id===selection)||state.sessions[0]
+ useModalPanel(panel,compact&&context&&!!chosen,()=>setContext(false))
+ useEffect(()=>{sessionStorage.setItem(key,JSON.stringify(drafts))},[key,drafts])
+ async function loadChatTickets(){setTicketsLoading(true);setTicketsError('');try{const data=await api<{items:Ticket[]}>('/desk/tickets?view=all&source=chat');setChatTickets(data.items)}catch(e){setTicketsError((e as Error).message)}finally{setTicketsLoading(false)}}
+ useEffect(()=>{void loadChatTickets()},[])
+ useEffect(()=>{let current=true;void api<{enabled:boolean;websocket_path:string}>('/desk/live-chat').then(options=>{
+  if(!current)return;setEnabled(options.enabled);if(!options.enabled)return
+  const url=new URL(options.websocket_path,location.origin);url.protocol=location.protocol==='https:'?'wss:':'ws:'
+  const connection=new LiveChatClient(url.href,s=>{if(current){setState(s);setWaiting(false)}},(id,message)=>{
+   if(acknowledgements.current[id])clearTimeout(acknowledgements.current[id]);setDrafts(all=>all[id]?.pending&&all[id].body===chatText(message.content)?{...all,[id]:{body:'',pending:false}}:all)
+  });client.current=connection;connection.connect()
+ }).catch(e=>{if(current)setError(e.message)});return()=>{current=false;client.current?.disconnect();for(const timer of Object.values(acknowledgements.current))clearTimeout(timer)}},[])
+ const draft=chosen?drafts[chosen.session_id]??{body:'',pending:false}:{body:'',pending:false}
+ const messageLog=useRef<HTMLDivElement|null>(null);const followLatest=useRef(true);const previousSession=useRef('');const [newMessages,setNewMessages]=useState(false)
+ function latest(){const log=messageLog.current;if(log){log.scrollTop=log.scrollHeight;followLatest.current=true;setNewMessages(false)}}
+ useEffect(()=>{const log=messageLog.current;if(!log||!chosen)return
+  if(previousSession.current!==chosen.session_id){previousSession.current=chosen.session_id;latest()}
+  else if(followLatest.current)latest()
+  else setNewMessages(true)
+ },[chosen?.session_id,chosen?.messages.at(-1)?.id,selection])
+ const ready=state.connection==='ready'
+ function send(){if(!chosen||!draft.body.trim()||draft.pending||!ready||chosen.state!=='running')return
+  const id=chosen.session_id;setDrafts(all=>({...all,[id]:{body:draft.body,pending:true}}));setError('')
+  if(!client.current?.message(id,draft.body)){setError('Sending was not confirmed. Check the conversation before composing another message.');return}
+  acknowledgements.current[id]=setTimeout(()=>setError('The message has no acknowledgement yet. It will not be resent automatically. Refresh the conversation and check before continuing.'),15000)
+ }
+ return<div className={'desk-ticket-columns chat-panel '+(chosen?'chat-selected':'')}>
+  <section className="desk-ticket-list" aria-label="Live chat queue">
+   <header className="inbox-queue-header"><div><button className="desk-icon inbox-nav-toggle" aria-label="Toggle ticket views" onClick={onToggleNavigation}><PanelLeft size={17}/></button><h1>{heading}</h1></div><button className="desk-icon" aria-label="Refresh live chat" title="Refresh live chat" onClick={()=>{client.current?.refresh();void loadChatTickets()}}><RefreshCw size={13}/></button></header>
+   {(error||state.error)&&<p className="desk-error" role="alert">{error||state.error}</p>}
+   {preview&&<div className="inbox-preview">Sample workspace · synthetic data</div>}
+   <div className="live-chat-controls" role="status"><span>{enabled===null?'Checking chat access…':!enabled?'Chat unavailable':ready?'Connected':state.connection==='connecting'?'Connecting…':'Disconnected'}</span>{enabled&&<><button className="desk-secondary" onClick={()=>client.current?.connect()}>Reconnect</button><button className={state.active?'desk-secondary':'desk-primary'} disabled={!ready} onClick={()=>client.current?.availability(!state.active)}>{state.active?'Stop accepting chats':'Accept new chats'}</button></>}</div>
+   <div className="live-chat-queue"><h2>Waiting conversations</h2><strong>{state.waiting}</strong><button className="desk-primary" disabled={!ready||!state.active||state.waiting<1||waiting} onClick={()=>{setWaiting(true);client.current?.accept()}}>Accept next conversation</button><p>{state.active?'Your native chat topics determine which visitors you can accept.':'Turn on availability when you are ready to accept visitors.'}</p></div>
+   <div className="ticket-list-heading"><span>Your conversations · {state.sessions.length}</span></div>
+   {state.sessions.length?state.sessions.map(s=><button className={'live-chat-session '+(chosen?.session_id===s.session_id?'selected':'')} key={s.session_id} onClick={()=>{setSelection(s.session_id);setCloseConfirm(false);setError('')}} aria-current={chosen?.session_id===s.session_id?'true':undefined}><MessageCircle size={16}/><span><strong>{s.name||'Website visitor'}</strong><small>{s.state==='closed'?'Ended':'In progress'} · {s.messages.length} messages</small></span></button>):<p className="live-chat-empty">Accepted conversations appear here.</p>}
+   <div className="ticket-list-heading"><span>Earlier chat tickets · {chatTickets.length}</span></div>
+   {ticketsLoading?<p className="live-chat-empty" role="status">Loading chat tickets…</p>:ticketsError?<p className="desk-error" role="alert">Chat tickets are unavailable: {ticketsError} <button onClick={()=>void loadChatTickets()}>Try again</button></p>:!chatTickets.length?<p className="live-chat-empty">No tickets were created from live chat yet.</p>:chatTickets.map(t=><a key={t.id} className="ticket-list-item" href={'#tickets?view=all&ticket='+t.id}><span className={'ticket-avatar color-'+t.customer_id%5}>{initials(t.customer||'Customer')}</span><span className="ticket-item-copy"><span className="ticket-item-meta"><strong>{t.customer||'Customer'}</strong><time>{new Intl.DateTimeFormat(undefined,{hour:'numeric',minute:'2-digit',timeZone:user.timezone}).format(new Date(t.updated_at))}</time></span><span className="ticket-item-title">{t.title}</span><span className="ticket-item-bottom"><span>#{t.number}</span><span>{t.state||'open'}</span></span></span></a>)}
+  </section>
+  <section className="desk-conversation" aria-label="Live chat conversation">
+   {enabled===false?<div className="desk-empty"><MessageCircle size={28}/><h2>Website chat is not enabled</h2><p>An administrator must enable the native chat channel, configure website topics and assign your account.</p></div>:!chosen?<div className="desk-empty"><MessageCircle size={32}/><h2>Ready for the next conversation</h2><p>Accept a waiting visitor to read and reply here. Leaving this view disconnects the chat connection; reconnect to restore native active conversations.</p></div>:<>
+   <header className="conversation-heading">
+    <div className="conversation-person"><button className="desk-icon conversation-back" aria-label="Back to live chat queue" onClick={()=>setSelection('')}><ChevronLeft size={18}/></button><span className={'thread-person-avatar color-'+(chosen.chat_id%5)}>{initials(chosen.name||'Website visitor')}</span><div><strong>{chosen.name||'Website visitor'}</strong><span><Channel type="chat"/>{channelName('chat')}{preview&&<span className="conversation-sample">Sample</span>}</span></div></div>
+    <div className="conversation-head-actions"><button className="desk-icon" aria-label="Refresh conversation" title="Refresh conversation" disabled={!ready} onClick={()=>client.current?.refresh()}><RefreshCw size={16}/></button><button className="desk-icon" onClick={()=>setContext(v=>!v)} aria-label={context?'Hide visitor details':'Show visitor details'}>{context?<PanelRightClose size={18}/>:<PanelRightOpen size={18}/>}</button></div>
+   </header>
+   <div className="conversation-case-title"><h2>Live chat conversation</h2><span className={'desk-state state-'+(chosen.state==='closed'?'closed':'open')}><span/>{chosen.state==='closed'?'Ended':'In progress'}</span></div>
+   <div className="conversation-timeline" ref={messageLog} onScroll={()=>{const log=messageLog.current;if(log){followLatest.current=log.scrollHeight-log.scrollTop-log.clientHeight<80;if(followLatest.current)setNewMessages(false)}}} role="log" aria-label="Live chat messages" aria-live="polite">{chosen.messages.map(m=><article className={'desk-message '+(m.created_by_id?'agent-message':'customer-message')} key={m.id}><div className="message-avatar">{m.created_by_id?initials(user.name):initials(chosen.name||'Website visitor')}</div><div className="message-main"><header><strong>{m.created_by_id?'Support agent':'Visitor'}</strong><span className="message-role">{m.created_by_id?'Support agent':'Visitor'}</span><span className="message-channel"><Channel type="chat"/>{channelName('chat')}</span><time>{dateTime(m.created_at)}</time></header><p>{chatText(m.content)}</p></div></article>)}</div>
+   {newMessages&&<button className="desk-secondary live-chat-new-messages" aria-label="New messages. Jump to latest message" onClick={latest}>New messages · Jump to latest</button>}
+   {closeConfirm&&<div className="live-chat-close"><p>End this visitor’s live conversation? They will need to start another chat to continue.</p><button className="desk-secondary" onClick={()=>setCloseConfirm(false)}>Keep chatting</button><button className="desk-primary" onClick={()=>{client.current?.end(chosen.session_id);setCloseConfirm(false)}}>End this conversation</button></div>}
+   <section className="desk-composer" aria-label="Live chat composer">
+    <div className="composer-type"><div><span>Live chat reply</span></div><small>Visible to the visitor</small></div>
+    <p className="composer-channel-note">Private notes and attachments are not supported in this live-chat composer yet.</p>
+    <textarea aria-label="Reply to visitor" maxLength={4000} rows={3} value={draft.body} disabled={!ready||draft.pending||chosen.state!=='running'} placeholder="Write a reply to the visitor…" onChange={e=>setDrafts(all=>({...all,[chosen.session_id]:{body:e.target.value,pending:false}}))} onKeyDown={e=>{if((e.ctrlKey||e.metaKey)&&e.key==='Enter'){e.preventDefault();send()}}}/>
+    {draft.pending&&<div className="live-chat-uncertain"><p>This message is awaiting confirmation or has an unknown outcome. Refresh and read the conversation before starting another message.</p><button type="button" className="desk-secondary" disabled={!ready} onClick={()=>{client.current?.refresh();setDrafts(all=>({...all,[chosen.session_id]:{...draft,body:'',pending:false}}));setError('')}}>I checked the conversation — compose a new message</button></div>}
+    <footer><span><MessageCircle size={12}/> Live chat reply<span className="composer-shortcut">⌘ Enter to send</span></span><div className="queue-display-actions">{chosen.state==='running'&&<button type="button" className="desk-secondary" disabled={!ready} onClick={()=>setCloseConfirm(true)}>End conversation</button>}<button type="button" className="desk-primary" disabled={!ready||!draft.body.trim()||draft.pending||chosen.state!=='running'} onClick={send}><Send size={14}/> {draft.pending?'Awaiting acknowledgement…':'Send reply'}</button></div></footer>
+   </section>
+   </>}
+  </section>
+  {context&&chosen&&<aside ref={panel} tabIndex={-1} role={compact?'dialog':undefined} aria-modal={compact?true:undefined} className="desk-customer-panel" aria-label="Visitor details">
+   <div className="context-tabs"><strong>Visitor details</strong><button className="desk-icon" aria-label="Close visitor details" onClick={()=>setContext(false)}><PanelRightClose size={16}/></button></div>
+   <section className="customer-profile"><div className="profile-cover" aria-hidden="true"/><span className={'profile-avatar color-'+(chosen.chat_id%5)}>{initials(chosen.name||'Website visitor')}</span><h3>{chosen.name||'Website visitor'}</h3><p>Website visitor · Live chat</p></section>
+   <section className="desk-ticket-properties"><h3>Conversation details</h3>
+    <div className="property-owner"><span>Session</span><strong>{chosen.state==='closed'?'Ended':'In progress'}</strong></div>
+    <div className="property-owner"><span>Messages</span><strong>{chosen.messages.length}</strong></div>
+    <div className="property-owner"><span>Session ID</span><span className="chat-session-id">{chosen.session_id}</span></div>
+    <div className="property-owner"><span>Actions</span><div className="owner-actions"><button disabled={!ready} onClick={()=>client.current?.refresh()}>Refresh</button>{chosen.state==='running'&&<button disabled={!ready} onClick={()=>setCloseConfirm(true)}>End conversation</button>}</div></div>
+   </section>
+   <footer>Live chat sessions are native Zammad records. Leaving this view disconnects the chat connection.</footer>
+  </aside>}
+ </div>
+}

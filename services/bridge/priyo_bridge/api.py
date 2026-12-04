@@ -286,6 +286,12 @@ def create_app(config=None, engine=None, session_factory=None):
     app.include_router(coaching_router)
     from .channel_adapter import router as channel_adapter_router
     app.include_router(channel_adapter_router)
+    from .connections import router as connections_router
+    app.include_router(connections_router)
+    from .webhooks import router as webhooks_router
+    app.include_router(webhooks_router)
+    from .live_chat import router as live_chat_router
+    app.include_router(live_chat_router)
     from .admin_governance import router as admin_governance_router
     app.include_router(admin_governance_router)
     from .surveys import router as surveys_router
