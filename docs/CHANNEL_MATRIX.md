@@ -37,6 +37,49 @@ Record provider/account/test environment, API version, scopes, review status and
 
 First-party starting references: [Zammad channel index](https://admin-docs.zammad.org/en/latest/), [WhatsApp limitations](https://admin-docs.zammad.org/en/latest/channels/whatsapp/limitations.html), [Facebook feed behavior](https://admin-docs.zammad.org/en/latest/channels/facebook.html), [article types](https://docs.zammad.org/en/latest/api/ticket/articles.html). Detailed implementation of custom providers must consult their current official API documentation at that time; this matrix deliberately does not invent their changing limits or approval outcomes.
 
+## Increment 12 — connection inventory (4 December 2026, local only)
+
+Single source of truth: `services/bridge/priyo_bridge/channel_registry.py`.
+Connection state lives in `services/bridge/priyo_bridge/connections.py`
+(`GET /cx/connections`, `GET /cx/connections/health`); generic adapters
+on the test transport live in `services/bridge/priyo_bridge/channel_adapters.py`;
+the generic webhook receiver with signature verification is
+`services/bridge/priyo_bridge/webhooks.py`; the live-chat session model
+is `services/bridge/priyo_bridge/live_chat.py`. Full detail, including the
+exact user-supply list, is in `docs/CONNECTIONS.md` and
+`increment-12/REPORT.md`. **Nothing below is live-connected.**
+
+| Channel / integration | Status | Transport | Notes |
+| --- | --- | --- | --- |
+| Email (IMAP/SMTP) | Implemented (native) | native (Zammad) | Native delivery; bridge reads attempt status only. Mailbox + SMTP identity still to supply. |
+| Gmail / Google Workspace | Implemented (native) | native (Zammad) | Not configured; org Google project + OAuth consent still to supply. |
+| Microsoft Outlook / M365 | Implemented (native) | native (Zammad) | Not configured; tenant app + consent still to supply. |
+| WhatsApp | Implemented on test transport | test-fake | Phase 2 adapter; live qualification open. |
+| Facebook feed (posts/comments) | Implemented on test transport | test-fake | Comment replies only; no live Page. |
+| Facebook Messenger | Implemented on test transport | test-fake | 24-hour window enforced; no live Page. |
+| Instagram DMs/comments | Implemented on test transport | test-fake | 24-hour window enforced; no live account. |
+| Telegram | Implemented on test transport | test-fake | Secret-token webhook verification; no live bot. |
+| SMS | Implemented on test transport | test-fake | Consent-gated sends; no live provider/number. |
+| Phone (voice / call log) | Implemented on test transport (log only) | test-fake | Call logs only; no outbound call control. |
+| Web forms | Implemented on test transport (inbound only) | test-fake | Submissions normalize to ticket payloads; no outbound send. |
+| Live chat (website) | Implemented (native) + bridge queue model | native (Zammad) | Transport is native Zammad; bridge adds waiting-chat-as-conversation queue. Production website install open. |
+| Support widget | Implemented | native | Settings, origins, public knowledge search; chat entry uses the live-chat model. |
+| LINE | Missing | — | No adapter. |
+| WeChat | Missing | — | No adapter; eligibility unconfirmed. |
+| WeCom | Missing | — | No adapter; product selection unconfirmed. |
+| X | Missing | — | No adapter; approved use case unconfirmed. |
+| Discord | Missing | — | No adapter. |
+| Google Sheets / Notion / Confluence / SharePoint / Zapier / Make / n8n | Missing (integrations, not channels) | — | No connector exists for any of them. |
+
+Counts: 18 channels — 1 implemented, 4 implemented-native, 8 test-transport, 5 missing; 7 integrations, all missing.
+
+What Increment 12 did NOT do: no live credentials were invented or stored
+(connection records hold only a `secret_ref` *name*); no channel is marked
+live-qualified; live WhatsApp qualification, live AI provider, SMTP identity
+and go-live blockers B1–B12 remain open. Webhook verification currently uses
+the bridge `webhook_secret` until per-channel secrets exist in the operator
+secret store — see `docs/CONNECTIONS.md` § Webhooks.
+
 ## Phase 2 — WhatsApp adapter status (4 December 2026, local only)
 
 Implemented in `services/bridge/priyo_bridge/channel_adapter.py`

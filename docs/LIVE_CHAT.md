@@ -1,6 +1,6 @@
 # Native website chat in Priyo CX
 
-The agent workspace adds **Tickets → Live chat** at `/priyo/workspace/#tickets/chat`. Chat sessions and messages remain native Zammad records. This is an extension of the ticket-first shell, not a second customer-message database.
+The agent workspace adds **Tickets → Live chat** as a channel filter of the unified inbox at `/priyo/workspace/#tickets?view=all&source=chat` (rendered by `LiveChatPanel.tsx` inside `TicketDesk.tsx`; the old separate `#tickets/chat` route redirects there). Chat sessions and messages remain native Zammad records. This is an extension of the ticket-first shell, not a second customer-message database.
 
 ## Agent operation
 

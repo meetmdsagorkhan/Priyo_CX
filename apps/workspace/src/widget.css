@@ -14,6 +14,11 @@ html:has(body > #root > .support-widget), body:has(> #root > .support-widget), #
 .widget-panel[hidden],.widget-content [hidden] {display:none}
 .widget-panel>header {display:flex;justify-content:space-between;align-items:flex-start;gap:8px;padding:18px;background:var(--widget-accent);color:var(--widget-on-accent)}
 .widget-panel h1 {font:inherit;font-size:1.36em;font-weight:750;margin:0;overflow-wrap:anywhere}
+/* Increment 11 — the admin preview lives inside .desk-shell, whose h1 rule
+   paints headings ink; on the dark accent header that made the preview
+   title dark-on-dark while the greeting stayed white. The header title
+   always uses the on-accent colour. */
+.widget-panel>header h1{color:var(--widget-on-accent)}
 .widget-panel header p {margin:4px 0 0;overflow-wrap:anywhere}
 .widget-close {display:grid;place-items:center;min-width:44px;background:transparent;color:inherit;border:1px solid color-mix(in srgb,currentColor 42%,transparent);flex-shrink:0}
 .widget-panel nav {display:flex;gap:6px;padding:9px;border-bottom:1px solid color-mix(in srgb,var(--widget-text) 18%,transparent);}
@@ -44,7 +49,7 @@ html:has(body > #root > .support-widget), body:has(> #root > .support-widget), #
 .widget-config-grid {display:grid;grid-template-columns:minmax(0,540px) minmax(260px,420px);align-items:start;gap:24px}
 .widget-config form {display:grid;gap:12px}
 .widget-config label {display:grid;gap:4px}
-.widget-config input:not([type=checkbox]),.widget-config textarea,.widget-config select {min-width:0;width:100%;font:inherit;padding:8px;border:1px solid var(--cx-color-control-border);border-radius:7px;background:var(--cx-color-surface);color:var(--cx-color-text)}
+.widget-config input:not([type=checkbox]),.widget-config textarea,.widget-config select {min-width:0;width:100%;font:inherit;padding:8px;border:1px solid var(--cx-color-control-border);border-radius:7px;background:var(--cx-color-surface);color:var(--cx-color-ink)}
 .widget-config .widget-config-pair {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .widget-config .widget-config-check {display:flex;align-items:center;gap:8px}
 .widget-config .widget-config-preview {height:340px}
@@ -53,5 +58,10 @@ html:has(body > #root > .support-widget), body:has(> #root > .support-widget), #
 @media(max-width:850px) {.widget-config-grid{grid-template-columns:minmax(0,1fr)}}
 
 .widget-article-body {white-space:pre-wrap;margin:12px 0}
+
+/* Increment 11 — colour inputs rendered as an empty box with a 1px line:
+   the shared 8px padding squeezed the native swatch. Give them the same
+   40px field height as the other inputs. */
+.widget-config input[type=color]{height:40px;padding:2px}
 .widget-result-title {text-decoration:underline;text-underline-offset:3px;text-align:left;font-weight:700;padding:5px 0}
 .widget-knowledge h2 {margin:12px 0 0}

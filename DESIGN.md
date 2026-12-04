@@ -305,4 +305,4 @@ Statuses always combine a text label with a shape/icon where useful. Meaningful 
 - **Don't** fabricate provider connectivity, delivery, unread counts, presence, metrics, AI assistance or customer history to fill a design.
 - **Don't** treat the static mock, a navigation item, an accepted write or an image of a feature as proof of implemented behavior.
 
-<!-- Implementation note, 28 November 2026: DESIGN.md colors generate apps/workspace/src/design-tokens.css through scripts/design-tokens.mjs; build checks drift. InboxNavigation.tsx shares Ticket views / Channels / Departments across ticket and live-chat routes. Layout and state contracts beyond the current source remain implementation targets, not acceptance evidence. -->
+<!-- Implementation note, 28 November 2026: DESIGN.md colors generate apps/workspace/src/design-tokens.css through scripts/design-tokens.mjs; build checks drift. InboxNavigation.tsx shares Ticket views / Channels / Departments across the unified ticket inbox and its live-chat channel filter. Layout and state contracts beyond the current source remain implementation targets, not acceptance evidence. -->

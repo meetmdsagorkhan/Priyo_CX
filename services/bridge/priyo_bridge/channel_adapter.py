@@ -286,7 +286,7 @@ def whatsapp_inbound_record_id(provider_message_id):
 
 class ChannelAdapterPayload(StrictModel):
     group_id: int = Field(gt=0, strict=True)
-    provider: Literal['messenger', 'instagram', 'line', 'wechat', 'wecom', 'discord', 'x', 'whatsapp', 'sms', 'telegram']
+    provider: Literal['messenger', 'instagram', 'line', 'wechat', 'wecom', 'discord', 'x', 'whatsapp', 'sms', 'telegram', 'email', 'facebook', 'phone', 'webform']
     account_label: str = Field(min_length=2, max_length=120)
     webhook_secret_configured: bool = False
     enabled: bool = False
@@ -313,15 +313,16 @@ def register_adapter(payload: ChannelAdapterPayload, request: Request, user=Depe
     if payload.enabled and not payload.webhook_secret_configured:
         raise HTTPException(422, 'Configure provider webhook credentials before enabling this channel adapter.')
     if payload.enabled:
-        if payload.provider == 'whatsapp' and payload.transport == 'test-fake':
-            # Test-only registration against FakeWhatsAppTransport. The
-            # stored record is explicitly not live-qualified; a live
-            # WhatsApp adapter still needs a real account and credentials.
+        from .channel_registry import ADAPTER_CHANNELS
+        if payload.transport == 'test-fake' and payload.provider in ADAPTER_CHANNELS:
+            # Test-only registration against the in-memory fake transport.
+            # The stored record is explicitly not live-qualified; a live
+            # adapter still needs a real account and credentials.
             pass
         else:
             raise HTTPException(501, 'Live provider adapters are not implemented. Register this adapter disabled; a configuration flag does not establish credentials or delivery.')
     data = payload.model_dump(exclude={'group_id'})
-    if payload.provider == 'whatsapp' and payload.transport == 'test-fake':
+    if payload.transport == 'test-fake' and payload.provider in ADAPTER_CHANNELS:
         data['live_qualified'] = False
     row = WorkspaceRecord(
         id=secrets.token_hex(16),
