@@ -329,7 +329,13 @@ def list_feedback(id: int, request: Request, user=Depends(identity)):
 def request_feedback(id: int, payload: FeedbackPayload, request: Request, user=Depends(identity)):
     from .surveys import check_sendable
     from .workspace import audit
-    ticket = _checked(user, id, True)
+    # Real Zammad 7.3.0 returns the state NAME only with expand=true
+    # (see surveys.create_invitation); the plain read carries state_id
+    # only, so the closure check below would refuse every closed
+    # ticket. Read the expanded ticket, with the same group check
+    # _checked performs.
+    ticket = user.fresh_ticket(id)
+    user.group(ticket.get('group_id'), True)
     survey = None
     invitation_id = None
     status = 'requested'

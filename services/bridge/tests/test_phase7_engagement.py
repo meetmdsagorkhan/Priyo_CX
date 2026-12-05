@@ -237,6 +237,89 @@ def test_survey_nps_trigger_requires_closed_ticket(phase7):
     assert invited.status_code == 201, invited.text
 
 
+def _real_zammad_ticket_shape(c, state):
+    """Shape ticket reads like real Zammad 7.3.0.
+
+    The plain ticket read returns columns only (``state_id``, no
+    ``state`` name); the name appears only with ``expand=true``, per
+    ``attributes_with_association_names``. Both the shared unit-test
+    double and the preview fake native invent a ``state`` field on the
+    plain read, which masked the trigger check reading a field real
+    Zammad never sends (CI run 9: the invitation on the already-closed
+    ticket was refused 409). The expanded read derives the name from
+    the current ``state_id``, so a close via the bridge PUT is visible
+    to it exactly as it is to real Zammad.
+    """
+    original = c.app.state.native_transport.handler
+    names = {1: 'new', 2: 'open', 3: 'pending reminder', 4: 'closed'}
+    columns = ('id', 'number', 'title', 'group_id', 'owner_id', 'customer_id',
+               'state_id', 'priority_id', 'created_at', 'updated_at', 'escalation_at')
+
+    def handler(request):
+        if request.url.path == '/api/v1/tickets/101' and request.method == 'GET':
+            ticket = state['ticket']
+            if request.url.params.get('expand') == 'true':
+                return httpx.Response(200, json={
+                    **ticket, 'state': names[ticket['state_id']],
+                    'state_type': names[ticket['state_id']],
+                    'priority': '2 normal', 'group': 'Support',
+                    'owner': 'Agent', 'customer': 'Customer'})
+            return httpx.Response(200, json={
+                key: ticket[key] for key in columns if key in ticket})
+        return original(request)
+
+    c.app.state.native_transport = httpx.MockTransport(handler)
+
+
+def _close_ticket_101(c, h):
+    """Close ticket 101 the way the native probe does: bridge PUT with state_id."""
+    current = c.get('/cx/desk/tickets/101', headers=h).json()
+    closed = c.put('/cx/desk/tickets/101', headers=h, json={
+        'updated_at': current['ticket']['updated_at'], 'state_id': 4})
+    assert closed.status_code == 200, closed.text
+
+
+def test_survey_trigger_resolves_closed_state_from_real_zammad_shape(phase7):
+    c, h, state, as_user, *_ = phase7
+    _real_zammad_ticket_shape(c, state)
+    survey_id = _survey(c, h, trigger='ticket_closed')
+    refused = _invite(c, h, survey_id, ticket_id=101)
+    assert refused.status_code == 409, refused.text
+    assert 'not closed yet' in refused.json()['detail']
+    _close_ticket_101(c, h)
+    assert state['ticket']['state_id'] == 4
+    assert c.post('/cx/desk/surveys/suppressions', headers=h, json={
+        'customer_id': 30, 'channel': 'all',
+        'reason': 'Synthetic suppression.'}).status_code == 201
+    assert _invite(c, h, survey_id, ticket_id=101).status_code == 409, \
+        'Suppressed customer was offered a survey.'
+    assert c.get('/cx/desk/surveys/invitations?group_id=1', headers=h).json()['items'] == []
+    supps = c.get('/cx/desk/surveys/suppressions?customer_id=30', headers=h).json()['items']
+    assert len(supps) == 1
+    assert c.post(f"/cx/desk/surveys/suppressions/{supps[0]['id']}/remove",
+                  headers=h, json={}).status_code == 200
+    invited = _invite(c, h, survey_id, ticket_id=101)
+    assert invited.status_code == 201, invited.text
+    assert invited.json()['delivery'] == 'pending_provider'
+    assert _invite(c, h, survey_id, ticket_id=101).status_code == 409, \
+        'Frequency cap did not refuse a second survey.'
+
+
+def test_feedback_trigger_resolves_closed_state_from_real_zammad_shape(phase7):
+    c, h, state, as_user, *_ = phase7
+    _real_zammad_ticket_shape(c, state)
+    survey_id = _survey(c, h, trigger='ticket_closed')
+    refused = c.post('/cx/desk/tickets/101/feedback', headers=h,
+                     json={'survey_id': survey_id})
+    assert refused.status_code == 409, refused.text
+    assert 'not closed yet' in refused.json()['detail']
+    _close_ticket_101(c, h)
+    invited = c.post('/cx/desk/tickets/101/feedback', headers=h,
+                     json={'survey_id': survey_id})
+    assert invited.status_code == 201, invited.text
+    assert invited.json()['status'] == 'invited', invited.text
+
+
 def test_survey_nps_response_and_detractor_followup(phase7):
     c, h, state, as_user, *_ = phase7
     survey_id = _survey(c, h)
