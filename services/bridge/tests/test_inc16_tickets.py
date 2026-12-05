@@ -17,6 +17,7 @@ import pytest
 from sqlalchemy import select
 
 from priyo_bridge.db import WorkspaceRecord
+from test_inbox import search_users
 
 
 @pytest.fixture
@@ -102,9 +103,9 @@ def desk(system):
         if path == '/api/v1/users/30':
             return httpx.Response(200, json={'id': 30, 'firstname': 'Synthetic', 'lastname': 'Customer', 'email': 'customer@example.invalid', 'phone': '', 'active': True})
         if path == '/api/v1/users/search':
-            if request.url.params.get('ids[]') == '30':
-                return httpx.Response(200, json=[{'id': 30, 'firstname': 'Synthetic', 'lastname': 'Customer', 'email': 'customer@example.invalid', 'phone': '', 'active': True}])
-            return httpx.Response(200, json=[{'id': 7, 'active': True, 'firstname': 'Agent'}])
+            return httpx.Response(200, json=search_users([
+                {'id': 7, 'active': True, 'firstname': 'Agent', 'role_ids': [2]},
+                {'id': 30, 'firstname': 'Synthetic', 'lastname': 'Customer', 'email': 'customer@example.invalid', 'phone': '', 'active': True, 'role_ids': [3]}], request.url.params))
         if path == '/api/v1/groups':
             return httpx.Response(200, json=[{'id': 1, 'name': 'Support', 'active': True}, {'id': 2, 'name': 'Other', 'active': True}])
         if path == '/api/v1/groups/1':

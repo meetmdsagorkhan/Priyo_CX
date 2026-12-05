@@ -423,7 +423,15 @@ puts 'PRIYO_KB_FIXTURE=' + {ids: ids, answer_ids: answer_ids, category_id: categ
                 assert routed.json()['applied'] is True and routed.json()['owner_id']==supervisor_id, routed.text
                 allocation_activity=workspace.get('/cx/record/'+routed.json()['allocation_id']+'/activity')
                 assert any(event['action']=='routing.assigned' for event in allocation_activity.json()), 'Live routing assignment was not audited.'
-                second_admin=native.request('POST','/api/v1/users',{'firstname':'Synthetic','lastname':'Approver','email':'approver@priyo-test.invalid','password':password,'role_ids':[roles['Admin']],'active':True})
+                # An approver must be a real active support agent: real Zammad
+                # 7.3.0 users/search with permissions[]=ticket.agent only returns
+                # users whose roles grant ticket.agent, and the Admin role does
+                # NOT grant it (db/seeds/permissions.rb), so an Admin-only user
+                # is refused with "Choose an active support agent". Seed the
+                # approver as Admin+Agent, as Zammad itself seeds its first
+                # admin, so the approval creation passes the agent check and
+                # the supervisor check (Admin grants admin.role).
+                second_admin=native.request('POST','/api/v1/users',{'firstname':'Synthetic','lastname':'Approver','email':'approver@priyo-test.invalid','password':password,'role_ids':[roles['Admin'],roles['Agent']],'active':True})
                 approval=workspace.post('/cx/records/approvals',headers=headers,json={'group_id':1,'ticket_id':ticket['id'],'data':{'title':'Synthetic close approval','reason':'Qualification only.','approver_ids':[second_admin['id']],'gated_state_id':closed_state,'gated_state_name':'closed'}})
                 assert approval.status_code==201, approval.text
                 approval_id=approval.json()['id']

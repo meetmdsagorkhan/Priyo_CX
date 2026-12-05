@@ -3,13 +3,21 @@ import pytest
 from sqlalchemy import select, func
 from priyo_bridge.db import WorkspaceRecord, WorkspaceAudit
 from priyo_bridge.domain import Guide
+from test_inbox import ROLE_PERMISSIONS, search_users
 
 
 @pytest.fixture
 def workspace(system):
     client, config, engine, sessions = system
     state = {'denied': set(), 'inactive': set()}
-    users = {3: {'role_ids':[1], 'group_ids': {'1':['full'],'2':['full']}, 'firstname':'Supervisor'}, 4: {'role_ids':[1], 'group_ids':{'1':['full']}, 'firstname':'Approver'}, 7: {'role_ids':[2], 'group_ids':{'1':['full']}, 'firstname':'Agent'}, 8: {'role_ids':[2], 'group_ids':{'1':['read']}, 'firstname':'Observer'}, 9: {'role_ids':[3], 'group_ids':{}, 'firstname':'Customer'}}
+    # Supervisors 3 and 4 are Admin+Agent, as Zammad seeds its first admin:
+    # the Agent role grants ticket.agent (the Admin role does not), so they
+    # pass the agent check, and the Admin role grants admin, so they pass
+    # the supervisor/manager check. Observer 8 is Agent-only, so it is an
+    # agent but not a supervisor; customer 9 is Customer-only. User 10 is
+    # Admin-only on purpose: real Zammad does not treat it as a support
+    # agent, so it must fail every agent check (regression: PR #6 run 6).
+    users = {3: {'role_ids':[1, 2], 'group_ids': {'1':['full'],'2':['full']}, 'firstname':'Supervisor'}, 4: {'role_ids':[1, 2], 'group_ids':{'1':['full']}, 'firstname':'Approver'}, 7: {'role_ids':[2], 'group_ids':{'1':['full']}, 'firstname':'Agent'}, 8: {'role_ids':[2], 'group_ids':{'1':['read']}, 'firstname':'Observer'}, 9: {'role_ids':[3], 'group_ids':{}, 'firstname':'Customer'}, 10: {'role_ids':[1], 'group_ids':{'1':['full']}, 'firstname':'Admin Only'}}
     def handler(request):
         cookie = request.headers.get('cookie','')
         id = next((id for id in users if f'cx_user={id}' in cookie), None)
@@ -17,11 +25,9 @@ def workspace(system):
         path = request.url.path
         if path == '/api/v1/users/me': return httpx.Response(200,json={'id':id,'active':id not in state['inactive'],**users[id]})
         if path.startswith('/api/v1/roles/'):
-            role = int(path.rsplit('/',1)[1]); return httpx.Response(200,json={'id':role,'active':True,'permissions': {1:['ticket.agent','admin.role'],2:['ticket.agent'],3:['ticket.customer']}[role]})
+            role = int(path.rsplit('/',1)[1]); return httpx.Response(200,json={'id':role,'active':True,'permissions': sorted(ROLE_PERMISSIONS[role])})
         if path == '/api/v1/users/search':
-            ids = request.url.params.get('ids[]')
-            required = request.url.params.get('permissions[]')
-            return httpx.Response(200,json=[{'id':person,'active':True,**info} for person,info in users.items() if (not ids or str(person)==ids) and (1 in info['role_ids'] if required == 'admin.role' else 3 not in info['role_ids'])])
+            return httpx.Response(200,json=search_users([{'id':person,'active':True,**info} for person,info in users.items()],request.url.params))
         if path.startswith('/api/v1/users/'):
             person = int(path.rsplit('/',1)[1]); return httpx.Response(200,json={'id':person,'active':True}) if person in users else httpx.Response(404)
         if path.startswith('/api/v1/tickets/'):
@@ -195,6 +201,20 @@ def test_only_active_support_staff_can_own_work_or_approve(workspace):
     assert create(workspace,'approvals',data,ticket_id=101).status_code == 422
     as_user(3)
     assert create(workspace,'incidents',incident(coordinator_id=9)).status_code == 422
+
+
+def test_admin_only_account_cannot_approve(workspace):
+    """Regression: PR #6 CI run 6. The native probe seeded its approver
+    Admin-only and real Zammad 7.3.0 refused the approval, because the
+    Admin role does not grant ticket.agent and users/search with
+    permissions[]=ticket.agent filters such a user out. An Admin-only
+    account must be refused here with the exact detail the probe saw."""
+    client, headers, as_user, *_ = workspace
+    as_user(3)
+    data={'title':'Sensitive case request','reason':'Review the evidence before proceeding.','approver_ids':[10]}
+    response = create(workspace,'approvals',data,ticket_id=101)
+    assert response.status_code == 422
+    assert response.json()['detail'] == 'Choose an active support agent for user 10.'
 
 
 def test_workspace_body_limits_and_security_headers(workspace):

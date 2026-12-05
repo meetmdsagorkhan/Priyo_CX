@@ -26,7 +26,7 @@ from priyo_bridge.sla_clocks import (
     BusinessCalendar, add_business_minutes, business_minutes_between,
     evaluate_update_clock,
 )
-from test_inbox import desk  # noqa: F401
+from test_inbox import desk, search_users  # noqa: F401
 
 # Dhaka = UTC+06:00. Wed 2026-11-25 09:00 Dhaka == 03:00 UTC.
 WED_0900_DHAKA = '2026-11-25T03:00:00Z'
@@ -49,9 +49,15 @@ def phase5(desk):
     def handler(request):
         if (request.url.path == '/api/v1/users/search'
                 and request.url.params.get('ids[]') == '3'):
-            return httpx.Response(200, json=[{
+            # Supervisor id 3 is Admin+Agent, as Zammad seeds its first admin:
+            # the Agent role grants ticket.agent (the Admin role does not), so
+            # the approver passes the agent check, and the Admin role grants
+            # admin.role, so it passes the supervisor check. Filtered through
+            # search_users so the double enforces the permissions[] filter the
+            # way real Zammad does instead of returning the row unconditionally.
+            return httpx.Response(200, json=search_users([{
                 'id': 3, 'active': True, 'firstname': 'Supervisor',
-                'role_ids': [1]}])
+                'role_ids': [1, 2]}], request.url.params))
         return original(request)
 
     client.app.state.native_transport = httpx.MockTransport(handler)

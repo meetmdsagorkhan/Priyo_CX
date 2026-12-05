@@ -76,7 +76,7 @@ import pytest
 from sqlalchemy import select
 
 from priyo_bridge.db import CustomerSatisfaction, WorkspaceAudit, WorkspaceRecord
-from test_inbox import desk  # noqa: F401
+from test_inbox import desk, search_users  # noqa: F401
 
 FULL_SCORES = {'accuracy': 4, 'empathy': 5, 'communication': 4,
                'process': 3, 'compliance': 5, 'resolution': 4}
@@ -100,14 +100,14 @@ def phase7(desk):
     def handler(request):
         if (request.url.path == '/api/v1/users/search'
                 and request.url.params.get('ids[]') == '8'):
-            return httpx.Response(200, json=[{
+            return httpx.Response(200, json=search_users([{
                 'id': 8, 'active': True, 'firstname': 'Agent Two',
-                'role_ids': [2]}])
+                'role_ids': [2]}], request.url.params))
         if (request.url.path == '/api/v1/users/search'
                 and request.url.params.get('ids[]') == '9'):
-            return httpx.Response(200, json=[{
+            return httpx.Response(200, json=search_users([{
                 'id': 9, 'active': True, 'firstname': 'Customer Nine',
-                'email': 'nine@example.invalid', 'role_ids': [3]}])
+                'email': 'nine@example.invalid', 'role_ids': [3]}], request.url.params))
         return original(request)
 
     client.app.state.native_transport = httpx.MockTransport(handler)

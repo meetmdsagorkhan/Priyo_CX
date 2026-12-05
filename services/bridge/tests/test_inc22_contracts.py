@@ -41,7 +41,7 @@ from priyo_bridge.contracts import (
 )
 from priyo_bridge.audit_chain import verify_chain
 from priyo_bridge.db import WorkspaceAudit, WorkspaceRecord
-from test_inbox import desk  # noqa: F401
+from test_inbox import desk, search_users  # noqa: F401
 
 
 @pytest.fixture
@@ -79,9 +79,11 @@ def contracts_env(desk):
         if path == '/api/v1/users/search':
             ids = request.url.params.get('ids[]')
             if ids == '3':
-                return httpx.Response(200, json=[{'id': 3, 'active': True, 'firstname': 'Manager'}])
+                # Manager id 3 is Admin+Agent, as Zammad seeds its first admin:
+                # the Agent role grants ticket.agent (the Admin role does not).
+                return httpx.Response(200, json=search_users([{'id': 3, 'active': True, 'firstname': 'Manager', 'role_ids': [1, 2]}], request.url.params))
             if ids == '7':
-                return httpx.Response(200, json=[{'id': 7, 'active': True, 'firstname': 'Agent'}])
+                return httpx.Response(200, json=search_users([{'id': 7, 'active': True, 'firstname': 'Agent', 'role_ids': [2]}], request.url.params))
             return original(request)
         if path in ('/api/v1/users/3', '/api/v1/users/7'):
             agent_id = int(path.rsplit('/', 1)[1])
