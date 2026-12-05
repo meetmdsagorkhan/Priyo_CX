@@ -1,0 +1,97 @@
+/* Increment 22 — Contracts + support plans.
+ *
+ * Priyo's own contract styling on the approved evergreen tokens.
+ * Every colour below is a var(--cx-color-*) token; no literal
+ * colours, so the design-token check stays clean. Import wiring
+ * (main.tsx) is a push-time step — see increment-22/README.md.
+ */
+
+.cx-contracts-tabs{display:flex;gap:4px;border-bottom:1px solid var(--cx-color-divider);margin:4px 0 16px}
+.cx-contracts-tabs button{display:inline-flex;align-items:center;gap:6px;border:0;background:transparent;color:var(--cx-color-muted);font:inherit;font-weight:600;padding:8px 12px;border-bottom:2px solid transparent;cursor:pointer}
+.cx-contracts-tabs button.selected{color:var(--cx-color-primary);border-bottom-color:var(--cx-color-primary)}
+.cx-contracts-tabs button:hover{color:var(--cx-color-ink)}
+
+.cx-expiry-panel{border:1px solid var(--cx-color-border);border-radius:12px;background:var(--cx-color-surface);padding:16px;margin-bottom:16px}
+.cx-expiry-panel>header{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.cx-expiry-panel h2{display:flex;align-items:center;gap:8px;font-size:14px;margin:0 0 4px;color:var(--cx-color-ink)}
+.cx-expiry-panel p{margin:0;color:var(--cx-color-muted);font-size:13px}
+.cx-expiry-none{color:var(--cx-color-muted);font-size:13px;margin:12px 0 0}
+.cx-expiry-list{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:8px}
+.cx-expiry-list li{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;background:var(--cx-color-warning-surface);border:1px solid var(--cx-color-border);border-radius:7px;padding:8px 12px;color:var(--cx-color-body);font-size:13px}
+.cx-expiry-actions{display:inline-flex;gap:8px;align-items:center}
+
+.cx-contracts-controls{display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap;margin-bottom:16px}
+.cx-contracts-controls label{display:grid;gap:4px;font-size:13px;font-weight:500;color:var(--cx-color-body)}
+.cx-contracts-controls select{height:36px;border:1px solid var(--cx-color-control-border);border-radius:7px;background:var(--cx-color-field-surface);color:var(--cx-color-body);padding:0 8px}
+.cx-view-row{display:flex;gap:4px;flex-wrap:wrap}
+.cx-view-row button{border:1px solid var(--cx-color-border);background:var(--cx-color-surface);color:var(--cx-color-body);border-radius:999px;padding:6px 12px;font:inherit;font-size:13px;cursor:pointer}
+.cx-view-row button.selected{background:var(--cx-color-selected);border-color:var(--cx-color-selected-border);color:var(--cx-color-primary);font-weight:600}
+
+.cx-expiry-badge{display:inline-flex;align-items:center;border-radius:999px;padding:2px 10px;font-size:12px;font-weight:600;white-space:nowrap}
+.cx-expiry-ok{background:var(--cx-color-success-surface);color:var(--cx-color-success-text)}
+.cx-expiry-warn{background:var(--cx-color-warning-surface);color:var(--cx-color-warning-text)}
+.cx-expiry-danger{background:var(--cx-color-error-surface);color:var(--cx-color-error-text)}
+.cx-expiry-muted{background:var(--cx-color-subtle-surface);color:var(--cx-color-muted)}
+
+.cx-contract-list{list-style:none;margin:0;padding:0;display:grid;gap:12px}
+.cx-contract-card{display:grid;gap:4px;width:100%;text-align:left;border:1px solid var(--cx-color-border);border-radius:12px;background:var(--cx-color-surface);padding:14px 16px;cursor:pointer;color:var(--cx-color-body);font:inherit}
+.cx-contract-card:hover{border-color:var(--cx-color-selected-border);background:var(--cx-color-field-surface)}
+.cx-contract-card-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.cx-contract-card-head strong{color:var(--cx-color-ink);font-size:14px}
+.cx-contract-card-meta{color:var(--cx-color-muted);font-size:12px}
+.cx-contract-total{color:var(--cx-color-muted);font-size:13px;margin:12px 0 0}
+
+.cx-contract-detail dl.cx-contract-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px 24px;margin:12px 0}
+.cx-contract-fields div{display:grid;gap:2px}
+.cx-contract-fields dt{font-size:12px;font-weight:600;color:var(--cx-color-muted)}
+.cx-contract-fields dd{margin:0;color:var(--cx-color-body);font-size:14px}
+.cx-contract-description{background:var(--cx-color-subtle-surface);border-radius:7px;padding:12px;color:var(--cx-color-body);font-size:14px;white-space:pre-wrap}
+.cx-linked-tickets{list-style:none;margin:0 0 12px;padding:0;display:grid;gap:8px}
+.cx-linked-tickets li{display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-size:14px}
+.cx-linked-tickets a{color:var(--cx-color-primary)}
+.cx-linked-tickets span{color:var(--cx-color-muted);font-size:12px}
+.cx-link-ticket{display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;margin-bottom:12px}
+.cx-link-ticket label{display:grid;gap:4px;font-size:13px;font-weight:500}
+.cx-link-ticket input{height:36px;border:1px solid var(--cx-color-control-border);border-radius:7px;background:var(--cx-color-field-surface);padding:0 12px;color:var(--cx-color-body)}
+.cx-detail-footer{display:flex;gap:8px;flex-wrap:wrap}
+
+.cx-account-picker{display:grid;gap:8px}
+.cx-account-row{display:flex;gap:8px;align-items:center}
+.cx-account-row input{flex:1}
+.cx-picker-results{list-style:none;margin:0;padding:0;border:1px solid var(--cx-color-border);border-radius:7px;overflow:hidden;background:var(--cx-color-surface)}
+.cx-picker-results li button{display:flex;justify-content:space-between;gap:12px;width:100%;text-align:left;border:0;background:transparent;padding:8px 12px;color:var(--cx-color-body);font:inherit;cursor:pointer}
+.cx-picker-results li button:hover{background:var(--cx-color-selected)}
+.cx-picker-results small{color:var(--cx-color-muted)}
+.cx-no-match{display:grid;gap:8px;background:var(--cx-color-subtle-surface);border-radius:7px;padding:12px}
+.cx-no-match p{margin:0;color:var(--cx-color-body);font-size:13px}
+
+.cx-date-field{display:grid;gap:4px;font-size:13px;font-weight:500;color:var(--cx-color-body)}
+.cx-date-field small{font-weight:400;color:var(--cx-color-muted)}
+.cx-date-field small.error{color:var(--cx-color-error-text)}
+.cx-date-inputs{display:flex;gap:8px}
+.cx-date-inputs input[type="text"]{flex:1;min-width:0}
+.cx-date-inputs input[type="date"]{width:150px}
+
+.cx-notify-picker{display:grid;gap:8px}
+.cx-chip-row{display:flex;gap:6px;flex-wrap:wrap}
+.cx-chip{display:inline-flex;align-items:center;gap:6px;background:var(--cx-color-selected);border:1px solid var(--cx-color-selected-border);color:var(--cx-color-primary);border-radius:999px;padding:4px 6px 4px 12px;font-size:13px}
+.cx-chip button{display:inline-flex;border:0;background:transparent;color:inherit;cursor:pointer;padding:0}
+.cx-chip-empty{color:var(--cx-color-muted);font-size:13px}
+
+.cx-plan-kind{display:grid;gap:8px;border:1px solid var(--cx-color-border);border-radius:7px;padding:12px;margin:0}
+.cx-plan-kind legend{font-size:13px;font-weight:600;color:var(--cx-color-body);padding:0 4px}
+.cx-plan-list{list-style:none;margin:0;padding:0;display:grid;gap:12px}
+.cx-plan-row{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;border:1px solid var(--cx-color-border);border-radius:12px;background:var(--cx-color-surface);padding:14px 16px}
+.cx-plan-row>span:first-child{display:grid;gap:2px;color:var(--cx-color-body)}
+.cx-plan-row strong{color:var(--cx-color-ink);font-size:14px}
+.cx-plan-row small{color:var(--cx-color-muted);font-size:12px}
+.cx-plan-actions{display:inline-flex;gap:8px;align-items:flex-start}
+.cx-plan-actions button{display:inline-flex;align-items:center;gap:4px}
+
+/* Customer profile — contracts for the customer's account. */
+.cx-customer-contracts{display:grid;gap:8px}
+.cx-customer-contract-row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border-top:1px solid var(--cx-color-divider);padding:10px 0;font-size:14px;color:var(--cx-color-body)}
+.cx-customer-contract-row:first-of-type{border-top:0}
+.cx-customer-contract-row strong{color:var(--cx-color-ink)}
+.cx-customer-contract-row small{display:block;color:var(--cx-color-muted);font-size:12px}
+.cx-customer-contract-row a{color:var(--cx-color-primary);white-space:nowrap}

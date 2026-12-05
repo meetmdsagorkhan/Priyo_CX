@@ -1,0 +1,74 @@
+/* Increment 25 — Automation studio. Approved DESIGN.md tokens only
+   (var(--cx-color-*)); no literal colours. Follows the admin-page
+   vocabulary of SLA Policies / Routing Rules / Contracts. */
+
+.automation-studio{display:flex;flex-direction:column;gap:16px;padding:20px 24px;max-width:1100px}
+.automation-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:16px}
+.automation-heading h2{margin:0;font-size:20px;color:var(--cx-color-ink)}
+.automation-heading p{margin:6px 0 0;color:var(--cx-color-body);max-width:640px}
+.automation-refresh,.automation-studio button{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--cx-color-control-border);background:var(--cx-color-surface);color:var(--cx-color-ink);border-radius:6px;padding:7px 12px;cursor:pointer;font:inherit;font-size:14px}
+.automation-refresh:hover,.automation-studio button:hover{background:var(--cx-color-subtle-surface)}
+.automation-refresh:disabled,.automation-studio button:disabled{opacity:.55;cursor:not-allowed}
+.automation-error{color:var(--cx-color-error-text);background:var(--cx-color-error-surface);border:1px solid var(--cx-color-error-surface);border-radius:6px;padding:8px 12px;margin:0}
+.automation-notice{color:var(--cx-color-success-text);background:var(--cx-color-success-surface);border-radius:6px;padding:8px 12px;margin:0}
+.automation-note{color:var(--cx-color-muted);margin:0;font-size:14px}
+.automation-empty{color:var(--cx-color-muted);background:var(--cx-color-subtle-surface);border-radius:6px;padding:14px;margin:0}
+.automation-loading{display:flex;align-items:center;gap:8px;color:var(--cx-color-muted)}
+.automation-controls{display:flex;gap:12px;flex-wrap:wrap}
+.automation-controls label,.automation-form label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--cx-color-body)}
+.automation-controls select,.automation-form select,.automation-form input{border:1px solid var(--cx-color-control-border);border-radius:6px;background:var(--cx-color-field-surface);color:var(--cx-color-ink);padding:7px 9px;font:inherit}
+.automation-controls select:focus,.automation-form select:focus,.automation-form input:focus{outline:2px solid var(--cx-color-focus);outline-offset:1px}
+.automation-tabs{display:flex;gap:4px;flex-wrap:wrap;border-bottom:1px solid var(--cx-color-divider);padding-bottom:0}
+.automation-tabs button{border:1px solid transparent;border-bottom:none;background:transparent;border-radius:6px 6px 0 0;padding:8px 14px;color:var(--cx-color-body)}
+.automation-tabs button.selected{background:var(--cx-color-selected);color:var(--cx-color-ink);border-color:var(--cx-color-selected-border);font-weight:600}
+.automation-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.automation-card{display:flex;flex-direction:column;gap:2px;background:var(--cx-color-surface);border:1px solid var(--cx-color-border);border-radius:8px;padding:14px;color:var(--cx-color-body)}
+.automation-card svg{color:var(--cx-color-primary)}
+.automation-card strong{font-size:24px;color:var(--cx-color-ink)}
+.automation-card small{color:var(--cx-color-muted)}
+.automation-studio-row{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+.automation-studio-row h3{margin:0 0 8px;color:var(--cx-color-ink);font-size:15px}
+.automation-studio-tab{display:flex;flex-direction:column;gap:16px}
+.automation-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.automation-list li{background:var(--cx-color-surface);border:1px solid var(--cx-color-border);border-radius:8px;padding:12px 14px;display:flex;flex-direction:column;gap:4px}
+.automation-list li>div{display:flex;justify-content:space-between;gap:12px}
+.automation-list strong{color:var(--cx-color-ink)}
+.automation-list span,.automation-list p{color:var(--cx-color-body);font-size:14px;margin:0}
+.automation-list-rows li{position:relative}
+.automation-meta{color:var(--cx-color-muted);font-size:13px}
+.automation-form-block{display:flex;flex-direction:column;gap:12px;margin-bottom:16px}
+.automation-form{display:flex;flex-direction:column;gap:14px;background:var(--cx-color-surface);border:1px solid var(--cx-color-border);border-radius:8px;padding:16px}
+.automation-form fieldset{border:1px solid var(--cx-color-border);border-radius:8px;padding:12px;display:flex;flex-direction:column;gap:10px}
+.automation-form legend{color:var(--cx-color-ink);font-weight:600;padding:0 6px}
+.automation-form legend span{color:var(--cx-color-muted);font-weight:400}
+.automation-builder-note{margin:0;color:var(--cx-color-body);font-size:14px}
+.automation-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.automation-row select,.automation-row input{flex:1;min-width:140px}
+.automation-row button,.automation-action button{flex:0 0 auto}
+.automation-action{display:flex;flex-direction:column;gap:10px;border-top:1px solid var(--cx-color-divider);padding-top:10px}
+.automation-transition{display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--cx-color-divider);padding-top:10px}
+.automation-required{display:flex;gap:12px;flex-wrap:wrap;align-items:center;font-size:13px;color:var(--cx-color-body)}
+.automation-required span{color:var(--cx-color-muted)}
+.automation-check{flex-direction:row!important;align-items:center;gap:8px!important}
+.automation-check input{accent-color:var(--cx-color-primary)}
+.automation-form-actions{display:flex;justify-content:flex-end}
+.automation-form-actions button[type="submit"]{background:var(--cx-color-primary);color:var(--cx-color-surface);border-color:var(--cx-color-primary)}
+.automation-form-actions button[type="submit"]:hover{background:var(--cx-color-primary-hover)}
+.automation-outcome{font-weight:600}
+.automation-outcome.success{color:var(--cx-color-success-text)}
+.automation-outcome.warning{color:var(--cx-color-warning-text)}
+.automation-outcome.error{color:var(--cx-color-error-text)}
+.automation-outcome.info{color:var(--cx-color-info-text)}
+.automation-log-table{width:100%;border-collapse:collapse;background:var(--cx-color-surface);border:1px solid var(--cx-color-border);border-radius:8px;overflow:hidden}
+.automation-log-table th,.automation-log-table td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--cx-color-divider);font-size:14px;color:var(--cx-color-body)}
+.automation-log-table th{color:var(--cx-color-ink);background:var(--cx-color-subtle-surface)}
+.automation-log-table td small{color:var(--cx-color-muted)}
+.automation-row-actions{display:flex;gap:8px}
+@media (max-width:760px){
+  .automation-studio{padding:16px}
+  .automation-studio-row{grid-template-columns:1fr}
+  .automation-heading{flex-direction:column}
+}
+@media (prefers-reduced-motion:reduce){
+  .automation-studio *{transition:none!important}
+}
