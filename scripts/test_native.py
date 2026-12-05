@@ -705,12 +705,19 @@ puts 'PRIYO_KB_FIXTURE=' + {ids: ids, answer_ids: answer_ids, category_id: categ
                     assert workspace.put('/cx/portal/notifications/preferences',headers=headers,json={'notify_on_reply':False,'notify_on_status':True,'digest_mode':'portal_only'}).status_code==200
                     assert all(row['ticket_id']!=ticket['id'] for row in workspace.get('/cx/portal/notifications').json()['items'])
                     assert workspace.put('/cx/portal/notifications/preferences',headers=headers,json={'notify_on_reply':True,'notify_on_status':True,'digest_mode':'immediate'}).status_code==200
-                    # Close the customer's ticket temporarily to qualify native CSAT submission and staff report.
-                    assert workspace.get('/cx/portal/tickets/'+str(ticket['id'])+'/csat').json()['eligible'] is False
+                    # The ticket has been closed since the Phase 5 approval-gated close:
+                    # neither the customer follow-up nor the agent public reply reopened it.
+                    # Real Zammad 7.3.0 never reopens a closed ticket on a new article
+                    # (Ticket::Article::ResetsTicketState only moves new -> open on an
+                    # agent reply; customer articles never reset the state). CSAT is
+                    # therefore already eligible here; the close below re-asserts it.
+                    assert workspace.get('/cx/portal/tickets/'+str(ticket['id'])+'/csat').json()['eligible'] is True
                     native.request('PUT','/api/v1/tickets/'+str(ticket['id']),{'state':'closed'})
                     assert workspace.post('/cx/portal/tickets/'+str(ticket['id'])+'/csat',headers=headers,json={'rating':5,'comment':'Helpful native support — ধন্যবাদ'}).status_code==201
                     assert workspace.post('/cx/portal/tickets/'+str(ticket['id'])+'/csat',headers=headers,json={'rating':2,'comment':'Duplicate'}).status_code==409
                     native.request('PUT','/api/v1/tickets/'+str(ticket['id']),{'state':'open'})
+                    # Now that the ticket is genuinely open again, CSAT is not eligible.
+                    assert workspace.get('/cx/portal/tickets/'+str(ticket['id'])+'/csat').json()['eligible'] is False
                     print('PASS: native customer public web reply/file/duplicate/receipt, case notifications/read-state/preferences, CSAT and ordinary-agent public web response; recorded, not email delivery.',flush=True)
                     native.request('PUT','/api/v1/tickets/'+str(ticket['id']),{'customer_id':intake_customer['id']})
                     assert workspace.get('/cx/portal/tickets/'+str(ticket['id'])).status_code==404 and workspace.get(public_url).status_code==404,'Portal retained access after ownership change.'

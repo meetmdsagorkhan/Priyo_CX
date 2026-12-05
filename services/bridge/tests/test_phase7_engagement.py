@@ -14,6 +14,11 @@ Named evidence per test:
   1-per-30-days cap (and an explicit policy) refuse a second survey.
 * test_survey_nps_trigger_requires_closed_ticket — a ticket_closed
   survey refuses an open ticket (409) and accepts a closed one.
+* test_csat_eligible_while_closed_through_replies_and_not_after_reopen —
+  a ticket closed in Phase 5 stays closed (and CSAT-eligible) through a
+  customer follow-up and an agent public reply — real Zammad 7.3.0 never
+  reopens a closed ticket on new articles — and eligibility ends only
+  on a genuine reopen (CI run 11, PR #6).
 * test_survey_nps_response_and_detractor_followup — NPS 0-10 response,
   duplicate refused, detractor (<=6) opens a follow-up, report shows
   NPS -100 and a 100% response rate.
@@ -70,6 +75,7 @@ Named evidence per test:
   the reply author.
 """
 import secrets
+from uuid import uuid4
 
 import httpx
 import pytest
@@ -318,6 +324,70 @@ def test_feedback_trigger_resolves_closed_state_from_real_zammad_shape(phase7):
                      json={'survey_id': survey_id})
     assert invited.status_code == 201, invited.text
     assert invited.json()['status'] == 'invited', invited.text
+
+
+def test_csat_eligible_while_closed_through_replies_and_not_after_reopen(phase7):
+    """CSAT eligibility follows the real closed state (CI run 11, PR #6).
+
+    Real Zammad 7.3.0 never reopens a closed ticket on new articles:
+    ``Ticket::Article::ResetsTicketState`` returns early unless the
+    sender is Agent AND the current state is default_create ``new`` —
+    it only moves new -> open on an agent reply — and customer articles
+    never reset the state. A ticket closed in Phase 5 therefore stays
+    closed (and CSAT-eligible) through the customer follow-up and the
+    agent public reply, exactly as the native probe drives them; the
+    probe's old pre-close check (``eligible is False`` before its
+    temporary close) encoded the opposite, wrong model. Eligibility
+    ends only when the ticket is genuinely reopened.
+    """
+    c, h, state, as_user, *_ = phase7
+    _real_zammad_ticket_shape(c, state)
+    # The double only answers /api/v1/users/30; the probe's customer is
+    # a real native user, so answer the customer read for uid 9 the same way.
+    original = c.app.state.native_transport.handler
+
+    def handler(request):
+        if request.url.path == '/api/v1/users/9' and request.method == 'GET':
+            return httpx.Response(200, json={
+                'id': 9, 'firstname': 'Customer', 'lastname': 'Nine',
+                'email': 'nine@example.invalid', 'role_ids': [3], 'active': True})
+        return original(request)
+
+    c.app.state.native_transport = httpx.MockTransport(handler)
+    _close_ticket_101(c, h)
+    assert state['ticket']['state_id'] == 4
+
+    as_user(9)
+    state['ticket']['customer_id'] = 9
+    reply = c.post('/cx/portal/tickets/101/messages', headers=h, json={
+        'request_id': str(uuid4()), 'body': 'Customer public follow-up'})
+    assert reply.status_code == 200, reply.text
+    as_user(3)
+    response = c.post('/cx/desk/tickets/101/messages', headers=h, json={
+        'request_id': str(uuid4()), 'mode': 'web',
+        'body': 'Agent public portal response'})
+    assert response.status_code == 200, response.text
+
+    # Still closed, so CSAT is still eligible — and submittable.
+    as_user(9)
+    assert c.get('/cx/portal/tickets/101/csat', headers=h).json()['eligible'] is True
+    created = c.post('/cx/portal/tickets/101/csat', headers=h, json={
+        'rating': 5, 'comment': 'Helpful native support'})
+    assert created.status_code == 201, created.text
+    assert c.post('/cx/portal/tickets/101/csat', headers=h, json={
+        'rating': 2, 'comment': 'Duplicate'}).status_code == 409
+
+    # Only a genuine reopen ends eligibility.
+    as_user(3)
+    current = c.get('/cx/desk/tickets/101', headers=h).json()
+    reopened = c.put('/cx/desk/tickets/101', headers=h, json={
+        'updated_at': current['ticket']['updated_at'], 'state_id': 2})
+    assert reopened.status_code == 200, reopened.text
+    assert state['ticket']['state_id'] == 2
+    as_user(9)
+    assert c.get('/cx/portal/tickets/101/csat', headers=h).json()['eligible'] is False
+    assert c.post('/cx/portal/tickets/101/csat', headers=h, json={
+        'rating': 5, 'comment': 'Too early'}).status_code == 422
 
 
 def test_survey_nps_response_and_detractor_followup(phase7):
