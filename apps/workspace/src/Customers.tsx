@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState} from 'react'
-import {Search,Users,Mail,Phone,ArrowUpRight,X} from 'lucide-react'
+import {Search,Users,Mail,Phone,ArrowUpRight,X,Star,Flag,Trash2,Building2,UserPlus,UserMinus} from 'lucide-react'
 import {api,dateTime} from './types'
 import NewCustomer from './NewCustomer'
 import type {User} from './types'
@@ -7,17 +7,100 @@ import {initials} from './deskTypes'
 import type {Customer} from './deskTypes'
 import {isUncertainWriteError} from './adminValidation'
 
+import CustomerAccounts from './CustomerAccounts'
+import CustomerDataAdmin from './CustomerDataAdmin'
+import CustomerProfileTabs from './CustomerProfileTabs'
+import CustomerStats from './CustomerStats'
+import {AZ_LETTERS,VIEW_LABELS,SORT_LABELS,directoryQuery,isDirectorySort,isDirectoryView} from './customerDirectory'
+import type {DirectorySort,DirectoryView} from './customerDirectory'
+import {expiryLine,expiryTone} from './contractValidation'
+
 type CustomerProfile={id:number;firstname:string;lastname:string;name:string;email:string|null;phone:string;note:string;vip:boolean;organization:string|null;active:boolean}
 type ConsentLedger={email_updates:boolean;whatsapp_updates:boolean;sms_updates:boolean;proactive_campaigns:boolean;suppression_reason:string;updated_at:string|null}
+type DirectoryRow=Customer&{followed?:boolean;favorite?:boolean;spam?:boolean;organization?:string|null;active?:boolean;updated_at?:string}
+type SavedView={id:string;name:string;view:DirectoryView;sort:DirectorySort;initial:string}
+type ProfileTab='overview'|'history'|'activities'|'interactions'|'tickets'
+const PROFILE_TABS:{key:ProfileTab;label:string}[]=[
+ {key:'overview',label:'Overview'},
+ {key:'history',label:'History'},
+ {key:'activities',label:'Activities'},
+ {key:'interactions',label:'Ticket interaction'},
+ {key:'tickets',label:'Tickets'},
+]
+
+
+/* Increment 22 — contracts for the account this customer belongs to.
+ * The endpoint resolves the customer's native organisation server-side;
+ * the profile only ever shows the account's contracts, never a guess. */
+type CustomerContract={id:string;name:string;number:string;account_name:string|null;product:string;end_date:string|null;expiry_status:string;days_left:number|null;status:string}
+
 
 export default function Customers({user,canCreate}:{user:User;canCreate:boolean}){
  const [adding,setAdding]=useState(false)
- const [query,setQuery]=useState('');const [rows,setRows]=useState<Customer[]>([]);const [error,setError]=useState('');const [loading,setLoading]=useState(false)
+ const [query,setQuery]=useState('');const [rows,setRows]=useState<DirectoryRow[]>([]);const [error,setError]=useState('');const [loading,setLoading]=useState(false)
  const [selected,setSelected]=useState<CustomerProfile|null>(null),[profileLoading,setProfileLoading]=useState(false),[saving,setSaving]=useState(false),[profileError,setProfileError]=useState(''),[profileNotice,setProfileNotice]=useState(''),[profileUncertain,setProfileUncertain]=useState(false)
  const [consent,setConsent]=useState<ConsentLedger|null>(null),[consentDraft,setConsentDraft]=useState<ConsentLedger|null>(null),[consentLoading,setConsentLoading]=useState(false),[consentSaving,setConsentSaving]=useState(false),[consentError,setConsentError]=useState(''),[consentNotice,setConsentNotice]=useState(''),[consentUncertain,setConsentUncertain]=useState(false)
+ const [contracts,setContracts]=useState<CustomerContract[]>([]),[contractsLoading,setContractsLoading]=useState(false),[contractsError,setContractsError]=useState('')
  const activeProfileId=useRef<number>(0)
+ // Increment 19 — directory browsing, views, A–Z jump, accounts, tabs, flags.
+ const [mode,setMode]=useState<'contacts'|'accounts'>('contacts')
+ const [view,setView]=useState<DirectoryView>('all')
+ const [sort,setSort]=useState<DirectorySort>('name')
+ const [initial,setInitial]=useState('')
+ const [page,setPage]=useState(1)
+ const [browseMeta,setBrowseMeta]=useState<{next_page:number|null;total_in_scan:number;scan_capped:boolean}|null>(null)
+ const [savedViews,setSavedViews]=useState<SavedView[]>([])
+ const [viewName,setViewName]=useState('')
+ const [viewNotice,setViewNotice]=useState('')
+ const [directoryRefresh,setDirectoryRefresh]=useState(0)
+ const [profileTab,setProfileTab]=useState<ProfileTab>('overview')
+ const [followed,setFollowed]=useState(false)
+ const [favorite,setFavorite]=useState(false)
+ const [spam,setSpam]=useState(false)
+ const [flagBusy,setFlagBusy]=useState(false)
+ const [deleteConfirm,setDeleteConfirm]=useState(false)
+ const [deleteBusy,setDeleteBusy]=useState(false)
 
- useEffect(()=>{let current=true;setRows([]);setError('');if(query.trim().length<2)return;setLoading(true);const timer=setTimeout(()=>api<{items:Customer[]}>('/desk/customers?q='+encodeURIComponent(query.trim())).then(page=>{if(current)setRows(page.items)}).catch(e=>{if(current)setError(e.message)}).finally(()=>{if(current)setLoading(false)}),250);return()=>{current=false;clearTimeout(timer)}},[query])
+ useEffect(()=>{let current=true;setRows([]);setError('');if(query.trim().length<2)return;setLoading(true);const timer=setTimeout(()=>api<{items:Customer[]}>('/desk/customers?q='+encodeURIComponent(query.trim())).then(page=>{if(current)setRows(page.items.map(item=>({...item,followed:false,favorite:false,spam:false})))}).catch(e=>{if(current)setError(e.message)}).finally(()=>{if(current)setLoading(false)}),250);return()=>{current=false;clearTimeout(timer)}},[query])
+
+ useEffect(()=>{
+  if(query.trim().length>=2||mode!=='contacts')return
+  let current=true;setLoading(true);setError('')
+  api<{items:DirectoryRow[];next_page:number|null;total_in_scan:number;scan_capped:boolean}>('/desk/customer-directory'+directoryQuery({view,sort,initial,page}))
+   .then(data=>{if(!current)return;setRows(data.items);setBrowseMeta({next_page:data.next_page,total_in_scan:data.total_in_scan,scan_capped:data.scan_capped})})
+   .catch(e=>{if(current)setError((e as Error).message)})
+   .finally(()=>{if(current)setLoading(false)})
+  return ()=>{current=false}
+ },[query,mode,view,sort,initial,page,directoryRefresh])
+
+ useEffect(()=>{let current=true;api<{items:SavedView[]}>('/desk/customer-views').then(data=>{if(current)setSavedViews(data.items)}).catch(()=>{/* saved views are optional; the directory works without them */});return()=>{current=false}},[])
+
+ function applyView(saved:SavedView){
+  setView(isDirectoryView(saved.view)?saved.view:'all')
+  setSort(isDirectorySort(saved.sort)?saved.sort:'name')
+  setInitial(saved.initial||'');setPage(1)
+ }
+
+ async function saveCurrentView(){
+  if(!viewName.trim())return
+  setViewNotice('')
+  try{
+   const saved=await api<SavedView>('/desk/customer-views','POST',{name:viewName.trim(),view,sort,initial})
+   setSavedViews(old=>[...old,saved]);setViewName('');setViewNotice('View saved.')
+  }catch(e){setViewNotice((e as Error).message)}
+ }
+
+ async function removeView(id:string){
+  try{await api('/desk/customer-views/'+id+'/delete','POST',{});setSavedViews(old=>old.filter(item=>item.id!==id))}catch(e){setViewNotice((e as Error).message)}
+ }
+
+ async function loadFlags(id:number){
+  try{
+   const flags=await api<{followed:boolean;favorite:boolean;spam:boolean}>(`/desk/customers/${id}/flags`)
+   if(activeProfileId.current!==id)return
+   setFollowed(flags.followed);setFavorite(flags.favorite);setSpam(flags.spam)
+  }catch{/* flags are optional; the profile works without them */}
+ }
 
  async function loadConsent(id:number){
   setConsentLoading(true);setConsentError('')
@@ -35,11 +118,31 @@ export default function Customers({user,canCreate}:{user:User;canCreate:boolean}
   }
  }
 
+ async function loadContracts(id:number){
+  setContractsLoading(true);setContractsError('')
+  try{
+   const res=await api<{items:CustomerContract[];account_id:number|null}>(`/desk/customers/${id}/contracts`)
+   if(activeProfileId.current!==id)return
+   setContracts(res.items)
+  }catch(e){
+   if(activeProfileId.current!==id)return
+   setContractsError((e as Error).message)
+  }finally{
+   if(activeProfileId.current===id)setContractsLoading(false)
+  }
+ }
+
  async function openProfile(id:number){
   activeProfileId.current=id
   setProfileLoading(true);setProfileError('');setProfileNotice('');setProfileUncertain(false)
   setConsent(null);setConsentDraft(null);setConsentError('');setConsentNotice('');setConsentUncertain(false)
+  setProfileTab('overview');setDeleteConfirm(false)
+  setFollowed(false);setFavorite(false);setSpam(false)
+  setContracts([]);setContractsError('')
   void loadConsent(id)
+  void loadFlags(id)
+  void loadContracts(id)
+
   try{
    const profile=await api<CustomerProfile>('/desk/customers/'+id)
    if(activeProfileId.current===id)setSelected(profile)
@@ -48,6 +151,42 @@ export default function Customers({user,canCreate}:{user:User;canCreate:boolean}
   }finally{
    if(activeProfileId.current===id)setProfileLoading(false)
   }
+ }
+
+ function closeProfile(){
+  activeProfileId.current=0;setSelected(null);setConsent(null);setConsentDraft(null);setDeleteConfirm(false);setContracts([]);setContractsError('')
+ }
+
+ async function toggleFlag(kind:'follow'|'favorite'|'spam'){
+  if(!selected||flagBusy)return
+  setFlagBusy(true);setProfileError('')
+  const id=selected.id
+  try{
+   if(kind==='follow'){
+    const res=await api<{followed:boolean}>(`/desk/customers/${id}/${followed?'unfollow':'follow'}`,'POST',{})
+    setFollowed(res.followed)
+   }else if(kind==='favorite'){
+    const res=await api<{favorite:boolean}>(`/desk/customers/${id}/${favorite?'unfavorite':'favorite'}`,'POST',{})
+    setFavorite(res.favorite)
+   }else{
+    const res=await api<{spam:boolean}>(`/desk/customers/${id}/${spam?'unspam':'spam'}`,'POST',{reason:''})
+    setSpam(res.spam)
+   }
+   setRows(old=>old.map(row=>row.id===id?{...row,followed:kind==='follow'? !followed:row.followed,favorite:kind==='favorite'? !favorite:row.favorite,spam:kind==='spam'? !spam:row.spam}:row))
+  }catch(e){setProfileError((e as Error).message)}
+  finally{setFlagBusy(false)}
+ }
+
+ async function deleteCustomer(){
+  if(!selected||deleteBusy)return
+  setDeleteBusy(true);setProfileError('')
+  const id=selected.id
+  try{
+   await api(`/desk/customers/${id}/delete`,'POST',{})
+   closeProfile();setPage(1);setDirectoryRefresh(n=>n+1)
+   setProfileNotice('Customer deleted.')
+  }catch(e){setProfileError((e as Error).message)}
+  finally{setDeleteBusy(false)}
  }
 
  async function checkProfile(){
@@ -121,7 +260,21 @@ export default function Customers({user,canCreate}:{user:User;canCreate:boolean}
  )
 
  return<section className="desk-customers"><header><div><h1>Customers</h1><p>Find a customer and continue their support conversation.</p></div><label className="desk-search"><Search size={16}/><input aria-label="Search customers" placeholder="Search name or email…" value={query} onChange={e=>setQuery(e.target.value)}/></label>{canCreate&&!adding&&<button className="desk-primary" onClick={()=>setAdding(true)}>Add customer</button>}</header>{adding&&<NewCustomer user={user} onClose={()=>setAdding(false)} onSaved={customer=>{setAdding(false);setQuery(customer.email||customer.name)}}/>}{profileLoading&&!selected&&<p className="desk-empty" role="status">Loading customer profile…</p>}{!selected&&profileError&&<p className="desk-error" role="alert">{profileError}</p>}{selected&&<>
-  <form className="new-customer-intake" onSubmit={e=>void saveProfile(e)} aria-label="Customer 360 profile"><header><div><h2>{selected.name}</h2><p>{selected.email||'No email'}{selected.organization?` · ${selected.organization}`:''}</p></div><button type="button" className="desk-icon" aria-label="Close customer profile" onClick={()=>{activeProfileId.current=0;setSelected(null);setConsent(null);setConsentDraft(null)}}><X size={17}/></button></header><fieldset disabled={!canCreate||saving||profileUncertain}><div className="new-ticket-pair"><label>First name<input required maxLength={80} value={selected.firstname} onChange={e=>setSelected({...selected,firstname:e.target.value})}/></label><label>Last name<input maxLength={80} value={selected.lastname} onChange={e=>setSelected({...selected,lastname:e.target.value})}/></label></div><label>Phone<input maxLength={100} value={selected.phone} onChange={e=>setSelected({...selected,phone:e.target.value})}/></label><label>Internal handling notes<span>Visible only to support staff</span><textarea rows={3} maxLength={4000} value={selected.note} onChange={e=>setSelected({...selected,note:e.target.value})}/></label><label className="checkbox"><input type="checkbox" checked={selected.vip} onChange={e=>setSelected({...selected,vip:e.target.checked})}/> VIP priority customer</label></fieldset>{profileError&&<p className="desk-error" role="alert">{profileError}</p>}{profileNotice&&<p className="library-visibility" role="status">{profileNotice}</p>}{profileUncertain&&<div className="new-ticket-recovery" role="alert"><p>This profile save has no confirmed result. It will not be retried automatically.</p><button type="button" className="desk-secondary" disabled={profileLoading} onClick={()=>void checkProfile()}>Check saved profile</button><button type="button" className="new-ticket-restart" onClick={()=>{setProfileUncertain(false);setProfileError('')}}>Dismiss and continue editing</button></div>}<footer><a className="desk-secondary" href={'#tickets?customer='+selected.id+'&view=all'}>View support history<ArrowUpRight size={14}/></a>{canCreate&&<button type="submit" className="desk-primary" disabled={saving||profileUncertain}>{saving?'Saving…':'Save profile'}</button>}</footer></form>
+
+  <div className="cx-profile-tabs-bar" role="tablist" aria-label="Customer profile">
+   {PROFILE_TABS.map(tab=><button key={tab.key} role="tab" aria-selected={profileTab===tab.key} className={profileTab===tab.key?'selected':''} onClick={()=>setProfileTab(tab.key)}>{tab.label}</button>)}
+   <span className="cx-profile-flag-actions">
+    <button type="button" className="desk-secondary" disabled={flagBusy||!canCreate} aria-pressed={followed} onClick={()=>void toggleFlag('follow')}>{followed?<UserMinus size={14}/>:<UserPlus size={14}/>} {followed?'Following':'Follow'}</button>
+    <button type="button" className="desk-secondary" disabled={flagBusy||!canCreate} aria-pressed={favorite} aria-label={favorite?'Remove from favourites':'Mark as favourite'} title={favorite?'Remove from favourites':'Mark as favourite'} onClick={()=>void toggleFlag('favorite')}><Star size={14} fill={favorite?'currentColor':'none'}/> {favorite?'Favourited':'Favourite'}</button>
+    <button type="button" className="desk-secondary" disabled={flagBusy||!canCreate} aria-pressed={spam} onClick={()=>void toggleFlag('spam')}><Flag size={14}/> {spam?'Flagged as spam':'Mark as spam'}</button>
+    {user.manager&&<button type="button" className="desk-secondary cx-danger-action" disabled={deleteBusy} onClick={()=>setDeleteConfirm(v=>!v)}><Trash2 size={14}/> Delete</button>}
+   </span>
+  </div>
+  {deleteConfirm&&<div className="desk-error" role="alert"><p>Delete this customer? This cannot be undone, and it is refused while they still have open tickets.</p><button type="button" className="desk-secondary" disabled={deleteBusy} onClick={()=>void deleteCustomer()}>{deleteBusy?'Deleting…':'Delete customer'}</button> <button type="button" className="desk-secondary" onClick={()=>setDeleteConfirm(false)}>Keep customer</button></div>}
+  {profileTab==='overview'&&<>
+  <CustomerStats customerId={selected.id}/>
+  <form className="new-customer-intake" onSubmit={e=>void saveProfile(e)} aria-label="Customer 360 profile"><header><div><h2>{selected.name}</h2><p>{selected.email||'No email'}{selected.organization?` · ${selected.organization}`:''}</p></div><button type="button" className="desk-icon" aria-label="Close customer profile" onClick={()=>closeProfile()}><X size={17}/></button></header><fieldset disabled={!canCreate||saving||profileUncertain}><div className="new-ticket-pair"><label>First name<input required maxLength={80} value={selected.firstname} onChange={e=>setSelected({...selected,firstname:e.target.value})}/></label><label>Last name<input maxLength={80} value={selected.lastname} onChange={e=>setSelected({...selected,lastname:e.target.value})}/></label></div><label>Phone<input maxLength={100} value={selected.phone} onChange={e=>setSelected({...selected,phone:e.target.value})}/></label><label>Internal handling notes<span>Visible only to support staff</span><textarea rows={3} maxLength={4000} value={selected.note} onChange={e=>setSelected({...selected,note:e.target.value})}/></label><label className="checkbox"><input type="checkbox" checked={selected.vip} onChange={e=>setSelected({...selected,vip:e.target.checked})}/> VIP priority customer</label></fieldset>{profileError&&<p className="desk-error" role="alert">{profileError}</p>}{profileNotice&&<p className="library-visibility" role="status">{profileNotice}</p>}{profileUncertain&&<div className="new-ticket-recovery" role="alert"><p>This profile save has no confirmed result. It will not be retried automatically.</p><button type="button" className="desk-secondary" disabled={profileLoading} onClick={()=>void checkProfile()}>Check saved profile</button><button type="button" className="new-ticket-restart" onClick={()=>{setProfileUncertain(false);setProfileError('')}}>Dismiss and continue editing</button></div>}<footer><a className="desk-secondary" href={'#tickets?customer='+selected.id+'&view=all'}>View support history<ArrowUpRight size={14}/></a>{canCreate&&<button type="submit" className="desk-primary" disabled={saving||profileUncertain}>{saving?'Saving…':'Save profile'}</button>}</footer></form>
+
 
   <form className="new-customer-intake" onSubmit={e=>void saveConsent(e)} aria-label="Communication consent ledger" aria-busy={consentLoading||consentSaving}>
    <header><div><h3>Communication consent ledger</h3><p>{consent?(consent.updated_at?'Last updated '+dateTime(consent.updated_at):'Default preferences · not yet explicitly recorded'):consentLoading?'Loading consent status…':'Consent status unavailable'}</p></div></header>
@@ -145,5 +298,55 @@ export default function Customers({user,canCreate}:{user:User;canCreate:boolean}
    {consentNotice&&<p className="library-visibility" role="status">{consentNotice}</p>}
    <footer><span>Changes are audited per customer account.</span>{canCreate&&consentDraft&&<button type="submit" className="desk-primary" disabled={consentSaving||consentUncertain||!consentDirty}>{consentSaving?'Saving…':'Save consent'}</button>}</footer>
   </form>
- </>}{error&&<p className="desk-error" role="alert">{error}</p>}{query.length<2?<div className="desk-empty"><Users size={30}/><h2>Find your customer</h2><p>Enter at least two characters of their name or email.</p></div>:loading?<div className="desk-empty" role="status">Searching the customer directory…</div>:!rows.length?<div className="desk-empty"><Users size={30}/><h2>No customers match this search</h2><p>Try a different name or email, or clear the search to start again.</p><button type="button" className="desk-secondary" onClick={()=>setQuery('')}>Clear search</button></div>:<table className="customer-table"><thead><tr><th>Customer</th><th>Email</th><th>Phone</th><th>Support history</th></tr></thead><tbody>{rows.map(c=><tr key={c.id}><td><button type="button" className="text-button customer-name" onClick={()=>void openProfile(c.id)}><span className="customer-avatar">{initials(c.name)}</span>{c.name}</button></td><td><Mail size={14}/>{c.email||'—'}</td><td><Phone size={14}/>{c.phone||'—'}</td><td><a href={'#tickets?customer='+c.id+'&view=all'}>View tickets<ArrowUpRight size={14}/></a></td></tr>)}</tbody></table>}</section>
+
+
+  <section className="new-customer-intake cx-customer-contracts" aria-label="Customer contracts">
+   <header><div><h3>Contracts</h3><p>{contractsLoading?'Loading contracts…':contracts.length?`Support cover for ${selected.organization||'this customer’s account'}`:'No contracts for this customer’s account'}</p></div></header>
+   {contractsError&&<p className="desk-error" role="alert">{contractsError} <button type="button" onClick={()=>void loadContracts(selected.id)}>Retry loading contracts</button></p>}
+   {contracts.length>0&&contracts.map(contract=><div className="cx-customer-contract-row" key={contract.id}><span><strong>{contract.name}</strong><small>{contract.number}{contract.account_name?` · ${contract.account_name}`:''}{contract.product?` · ${contract.product}`:''}</small></span><span><span className={`cx-expiry-badge cx-expiry-${contract.status==='cancelled'?'muted':expiryTone(contract.expiry_status)}`}>{contract.status==='cancelled'?'Cancelled':expiryLine(contract.expiry_status,contract.days_left)}</span> <a href={'#contracts/'+contract.id}>View contract</a></span></div>)}
+  </section>
+  </>}
+  {profileTab!=='overview'&&<CustomerProfileTabs key={profileTab+selected.id} customerId={selected.id} initialTab={profileTab}/>}
+ </>}
+ <div className="cx-mode-toggle" role="tablist" aria-label="Directory">
+  <button role="tab" aria-selected={mode==='contacts'} className={mode==='contacts'?'selected':''} onClick={()=>setMode('contacts')}><Users size={15}/> Contacts</button>
+  <button role="tab" aria-selected={mode==='accounts'} className={mode==='accounts'?'selected':''} onClick={()=>setMode('accounts')}><Building2 size={15}/> Accounts</button>
+ </div>
+ {mode==='accounts'?<CustomerAccounts/>:<>
+  <div className="cx-directory-bar">
+   <div className="cx-view-row" role="group" aria-label="Contact views">
+    {(Object.keys(VIEW_LABELS) as DirectoryView[]).map(item=><button key={item} type="button" className={view===item?'selected':''} aria-pressed={view===item} onClick={()=>{setView(item);setPage(1)}}>{VIEW_LABELS[item]}</button>)}
+   </div>
+   <label>Sort <select aria-label="Sort contacts" value={sort} onChange={e=>{setSort(e.target.value as DirectorySort);setPage(1)}}>{(Object.keys(SORT_LABELS) as DirectorySort[]).map(item=><option key={item} value={item}>{SORT_LABELS[item]}</option>)}</select></label>
+   {savedViews.length>0&&<div className="cx-saved-views" aria-label="Saved views">{savedViews.map(saved=><span key={saved.id}><button type="button" onClick={()=>applyView(saved)}>{saved.name}</button><button type="button" aria-label={'Delete saved view '+saved.name} onClick={()=>void removeView(saved.id)}>×</button></span>)}</div>}
+   <span className="cx-save-view"><input aria-label="Name for this view" placeholder="Save this view as…" value={viewName} maxLength={80} onChange={e=>setViewName(e.target.value)}/><button type="button" className="desk-secondary" disabled={!viewName.trim()} onClick={()=>void saveCurrentView()}>Save view</button></span>
+  </div>
+  {viewNotice&&<p className="library-visibility" role="status">{viewNotice}</p>}
+  <div className="cx-az-strip" role="group" aria-label="Jump to a letter">
+   <button type="button" className={initial===''?'selected':''} aria-pressed={initial===''} onClick={()=>{setInitial('');setPage(1)}}>All</button>
+   {AZ_LETTERS.map(letter=><button key={letter} type="button" className={initial===letter?'selected':''} aria-pressed={initial===letter} onClick={()=>{setInitial(letter);setPage(1)}}>{letter}</button>)}
+  </div>
+  {error&&<p className="desk-error" role="alert">{error}</p>}
+  {query.trim().length>=2?(
+   loading?<div className="desk-empty" role="status">Searching the customer directory…</div>
+   :!rows.length?<div className="desk-empty"><Users size={30}/><h2>No customers match this search</h2><p>Try a different name or email, or clear the search to start again.</p><button type="button" className="desk-secondary" onClick={()=>setQuery('')}>Clear search</button></div>
+   :<DirectoryTable rows={rows} onOpen={id=>void openProfile(id)}/>
+  ):(
+   loading&&rows.length===0?<div className="desk-empty" role="status">Loading the customer directory…</div>
+   :!rows.length?<div className="desk-empty"><Users size={30}/><h2>No customers in this view</h2><p>{view==='spam'?'No contacts are flagged as spam.':view==='favorites'?'No favourites yet — mark a contact as a favourite from their profile.':view==='mine'?'You are not following any contacts yet.':'No contacts found for this letter or view.'}</p>{initial&&<button type="button" className="desk-secondary" onClick={()=>{setInitial('');setPage(1)}}>Clear letter filter</button>}</div>
+   :<><DirectoryTable rows={rows} onOpen={id=>void openProfile(id)}/>
+    <div className="cx-directory-footer">
+     <span>{browseMeta?`${browseMeta.total_in_scan} shown in this scan`:''}{browseMeta?.scan_capped?' · scan capped at 300 directory entries — use search to find anyone beyond that.':''}</span>
+     {browseMeta?.next_page&&<button type="button" className="desk-secondary" disabled={loading} onClick={()=>setPage(browseMeta.next_page!)}>Next page</button>}
+     {page>1&&<button type="button" className="desk-secondary" disabled={loading} onClick={()=>setPage(page-1)}>Previous page</button>}
+    </div></>
+  )}
+  <CustomerDataAdmin canCreate={canCreate}/>
+ </>}
+</section>
+}
+
+function DirectoryTable({rows,onOpen}:{rows:DirectoryRow[];onOpen:(id:number)=>void}){
+ return <table className="customer-table"><thead><tr><th>Customer</th><th>Email</th><th>Phone</th><th>Support history</th></tr></thead><tbody>{rows.map(c=><tr key={c.id}><td><button type="button" className="text-button customer-name" onClick={()=>onOpen(c.id)}><span className="customer-avatar">{initials(c.name)}</span>{c.name}{c.favorite&&<Star size={13} aria-label="Favourite"/>}{c.spam&&<span className="cx-spam-badge">Flagged as spam</span>}</button></td><td><Mail size={14}/>{c.email||'—'}</td><td><Phone size={14}/>{c.phone||'—'}</td><td><a href={'#tickets?customer='+c.id+'&view=all'}>View tickets<ArrowUpRight size={14}/></a></td></tr>)}</tbody></table>
+
 }

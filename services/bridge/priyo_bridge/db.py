@@ -1,5 +1,6 @@
 from datetime import datetime, timezone
 from sqlalchemy import DateTime, Integer, String, JSON, Index, ForeignKey, create_engine, event
+from sqlalchemy.engine import make_url
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
 
 
@@ -53,6 +54,18 @@ class Operation(Base):
 
 def connect(url):
     kwargs = {'connect_args': {'check_same_thread': False}} if url.startswith('sqlite') else {}
+    if url.startswith('postgresql'):
+        # Merge with libpq options already on the URL instead of replacing
+        # them. SQLAlchemy lets connect_args win over URL query parameters,
+        # so a bare replacement here silently dropped the
+        # -csearch_path=<per-test schema> the test fixture sets on the URL
+        # (increment 14 regression): every Postgres test then connected to
+        # the shared public schema of one database, so later tests saw
+        # earlier tests' rows and re-inserted the same fixed IDs. The hang
+        # bounds are kept either way.
+        existing = make_url(url).query.get('options', '')
+        options = ' '.join(part for part in (existing, '-c lock_timeout=30s -c statement_timeout=120s') if part)
+        kwargs['connect_args'] = {'options': options}
     engine = create_engine(url, pool_pre_ping=True, **kwargs)
     if url.startswith('sqlite'):
         @event.listens_for(engine, 'connect')

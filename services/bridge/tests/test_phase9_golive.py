@@ -6,12 +6,15 @@ Everything here runs against test doubles (in-process SQLite + an
 httpx.MockTransport standing in for native Zammad). No live provider,
 staging host, or deployment is involved, and no test claims one is.
 
-Roles in the fake native service (mirrors test_workspace.py):
-  3 supervisor — ticket.agent + admin.role, groups 1+2 full, manager
-  4 approver   — ticket.agent + admin.role, group 1 full, manager
-  7 agent      — ticket.agent, group 1 full
-  8 observer   — ticket.agent, group 1 read-only
-  9 customer   — ticket.customer only
+Roles in the fake native service (mirrors test_workspace.py; roles are
+Admin+Agent / Agent / Customer exactly as Zammad 7.3.0 seeds them — the
+Admin role does NOT grant ticket.agent, so supervisors 3 and 4 hold the
+Agent role too, as Zammad seeds its first admin):
+  3 supervisor — Admin+Agent, groups 1+2 full, manager
+  4 approver   — Admin+Agent, group 1 full, manager
+  7 agent      — Agent, group 1 full
+  8 observer   — Agent, group 1 read-only
+  9 customer   — Customer only
 Anonymous = no session cookie at all.
 
 Sign-in / password recovery are native Zammad's: the bridge holds no
@@ -47,6 +50,7 @@ from priyo_bridge.golive import (
     run_capacity_smoke,
 )
 from priyo_bridge.native import Identity
+from test_inbox import ROLE_PERMISSIONS, search_users
 
 ROOT = Path(__file__).resolve().parents[3]
 
@@ -75,13 +79,12 @@ def golive(system):
         "attachments": [],
     }]
     users = {
-        3: {"role_ids": [1], "group_ids": {"1": ["full"], "2": ["full"]}, "firstname": "Supervisor"},
-        4: {"role_ids": [1], "group_ids": {"1": ["full"]}, "firstname": "Approver"},
+        3: {"role_ids": [1, 2], "group_ids": {"1": ["full"], "2": ["full"]}, "firstname": "Supervisor"},
+        4: {"role_ids": [1, 2], "group_ids": {"1": ["full"]}, "firstname": "Approver"},
         7: {"role_ids": [2], "group_ids": {"1": ["full"]}, "firstname": "Agent"},
         8: {"role_ids": [2], "group_ids": {"1": ["read"]}, "firstname": "Observer"},
         9: {"role_ids": [3], "group_ids": {}, "firstname": "Customer"},
     }
-    roles = {1: ["ticket.agent", "admin.role"], 2: ["ticket.agent"], 3: ["ticket.customer"]}
 
     def uid_from_cookie(cookie):
         # Exact match: a substring test would read "golive_user=999"
@@ -120,7 +123,7 @@ def golive(system):
                                   json={"id": uid, "active": uid not in state["inactive"], **users[uid]})
         if path.startswith("/api/v1/roles/"):
             role = int(path.rsplit("/", 1)[1])
-            return httpx.Response(200, json={"id": role, "active": True, "permissions": roles[role]})
+            return httpx.Response(200, json={"id": role, "active": True, "permissions": sorted(ROLE_PERMISSIONS[role])})
         if path == "/api/v1/ticket_overview":
             return httpx.Response(200, json={"form_meta": {"dependencies": {"group_id": {"1": {"owner_id": [7]}}}}})
         if path == "/api/v1/ticket_states":
@@ -136,11 +139,7 @@ def golive(system):
         if path == "/api/v1/email_addresses/1":
             return httpx.Response(200, json={"id": 1, "email": "support@example.invalid", "active": True})
         if path == "/api/v1/users/search":
-            ids = request.url.params.get("ids[]")
-            required = request.url.params.get("permissions[]")
-            rows = [{"id": p, "active": True, **info} for p, info in users.items()
-                    if (not ids or str(p) == ids)
-                    and (1 in info["role_ids"] if required == "admin.role" else 3 not in info["role_ids"])]
+            rows = search_users([{"id": p, "active": True, **info} for p, info in users.items()], request.url.params)
             return httpx.Response(200, json=rows)
         if path == "/api/v1/users/30":
             if request.method in ("POST", "PUT"):

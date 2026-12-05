@@ -32,9 +32,17 @@ def create_app(config=None, engine=None, session_factory=None):
         app.state.config = config or settings()
         owned = engine is None
         app.state.engine, app.state.sessions = (engine, session_factory) if engine is not None else connect(app.state.config.database_url.get_secret_value())
-        yield
-        if owned:
-            app.state.engine.dispose()
+        # M1: in-process SLA sweep loop. Off unless
+        # PRIYO_SLA_SWEEP_INTERVAL_SECONDS is set (dev/preview
+        # default); started here so it dies with the process.
+        from .sla_scheduler import start_sla_sweep_loop, stop_sla_sweep_loop
+        start_sla_sweep_loop(app)
+        try:
+            yield
+        finally:
+            await stop_sla_sweep_loop(app)
+            if owned:
+                app.state.engine.dispose()
 
     app = FastAPI(title='Priyo CX Bridge', version=__version__, lifespan=lifespan, docs_url=None, redoc_url=None)
 
@@ -193,7 +201,7 @@ def create_app(config=None, engine=None, session_factory=None):
     @app.get('/ops/quarantine', dependencies=[Depends(operator)])
     def quarantine_list(request: Request, channel: str | None = None, status: str | None = 'quarantined', limit: int = 50):
         """List quarantined-file metadata (never bytes) for operator retrieval."""
-        if limit < 1 or limit > 200 or (channel is not None and channel not in ('whatsapp', 'messenger', 'email', 'native', 'note', 'web')):
+        if limit < 1 or limit > 200 or (channel is not None and channel not in ('whatsapp', 'messenger', 'email', 'native', 'note', 'web', 'instagram', 'telegram', 'facebook', 'line', 'wechat', 'wecom', 'x', 'discord', 'sms', 'phone', 'webform')):
             raise HTTPException(422, 'Use a valid channel and a limit between 1 and 200.')
         with request.app.state.sessions() as db:
             return {'items': list_quarantine(db, channel=channel, status=status, limit=limit)}
@@ -212,7 +220,7 @@ def create_app(config=None, engine=None, session_factory=None):
         return record
 
     @app.post('/ops/quarantine/purge-expired', dependencies=[Depends(operator)])
-    def quarantine_purge(request: Request):
+    def purge_expired(request: Request):
         """Purge quarantine metadata past the 90-day retention rule.
 
         Bridge bytes are never stored, so there are no bytes to delete
@@ -230,6 +238,20 @@ def create_app(config=None, engine=None, session_factory=None):
     app.include_router(inbox_router)
     from .customers import router as customer_router
     app.include_router(customer_router)
+    # Zoho rebuild consolidation — increment 19 (customer directory)
+    # and increment 22 (contracts + support plans; contracts is
+    # registered before any route that could shadow
+    # /desk/contracts/{contract_id}).
+    from .customer_directory import router as customer_directory_router
+    app.include_router(customer_directory_router)
+    from .contracts import router as contracts_router
+    app.include_router(contracts_router)
+    # Zoho rebuild consolidation — increment 20 (activities).
+    from .activities import router as activities_router
+    app.include_router(activities_router)
+    # Zoho rebuild consolidation — increment 24 (reports / analytics).
+    from .reports_analytics import router as reports_analytics_router
+    app.include_router(reports_analytics_router)
     from .saved_replies import router as saved_replies_router
     app.include_router(saved_replies_router)
     from .knowledge_insert import router as knowledge_insert_router
@@ -248,10 +270,40 @@ def create_app(config=None, engine=None, session_factory=None):
     app.include_router(case_links_router)
     from .bulk_actions import router as bulk_actions_router
     app.include_router(bulk_actions_router)
+    # Zoho rebuild consolidation — increment 16 (tickets core).
+    from .ticket_fields import router as ticket_fields_router
+    app.include_router(ticket_fields_router)
+    from .ticket_merge import router as ticket_merge_router
+    app.include_router(ticket_merge_router)
+    from .ticket_collaboration import router as ticket_collaboration_router
+    app.include_router(ticket_collaboration_router)
+    from .ticket_resolutions import router as ticket_resolutions_router
+    app.include_router(ticket_resolutions_router)
+    from .scheduled_replies import router as scheduled_replies_router
+    app.include_router(scheduled_replies_router)
+    from .ticket_queues import router as ticket_queues_router
+    app.include_router(ticket_queues_router)
+    from .ticket_views import router as ticket_views_router
+    app.include_router(ticket_views_router)
+    from .ticket_actions import router as ticket_actions_router
+    app.include_router(ticket_actions_router)
     from .macros import router as macros_router
     app.include_router(macros_router)
     from .sla_routing import router as sla_routing_router
     app.include_router(sla_routing_router)
+    # Zoho rebuild consolidation — increment 28 (SLA enforcement,
+    # auto-routing, presence, portal accounts), after sla_routing.
+    from .sla_enforcement import router as sla_enforcement_router
+    app.include_router(sla_enforcement_router)
+    from .auto_routing import router as auto_routing_router
+    app.include_router(auto_routing_router)
+    from .presence import router as presence_router
+    app.include_router(presence_router)
+    from .portal_account import router as portal_account_router
+    app.include_router(portal_account_router)
+    # Zoho rebuild consolidation — increment 25 (automation).
+    from .automation import router as automation_router
+    app.include_router(automation_router)
     from .gamification import router as gamification_router
     app.include_router(gamification_router)
     from .consent import router as consent_router
@@ -280,6 +332,18 @@ def create_app(config=None, engine=None, session_factory=None):
     app.include_router(staff_notifications_router)
     from .knowledge_author import router as knowledge_author_router
     app.include_router(knowledge_author_router)
+    from .knowledge_manage import router as knowledge_manage_router
+    app.include_router(knowledge_manage_router)
+    from .knowledge_guided import router as knowledge_guided_router
+    app.include_router(knowledge_guided_router)
+    # Zoho rebuild consolidation — increment 29 (KB gallery, KB
+    # insights, chat operations), after the knowledge routers.
+    from .kb_gallery import router as kb_gallery_router
+    app.include_router(kb_gallery_router)
+    from .kb_insights import router as kb_insights_router
+    app.include_router(kb_insights_router)
+    from .chat_ops import router as chat_ops_router
+    app.include_router(chat_ops_router)
     from .time_tracking import router as time_tracking_router
     app.include_router(time_tracking_router)
     from .coaching import router as coaching_router
@@ -288,8 +352,36 @@ def create_app(config=None, engine=None, session_factory=None):
     app.include_router(channel_adapter_router)
     from .connections import router as connections_router
     app.include_router(connections_router)
+    # Zoho rebuild consolidation — increment 23 (social + IM hub) and
+    # increment 27 (ecosystem / marketplace), next to connections.
+    from .social import router as social_router
+    app.include_router(social_router)
+    from .im_hub import router as im_hub_router
+    app.include_router(im_hub_router)
+    from .ecosystem import router as ecosystem_router
+    app.include_router(ecosystem_router)
     from .webhooks import router as webhooks_router
     app.include_router(webhooks_router)
+    # Zoho rebuild consolidation — increment 17 (HQ dashboard, Team
+    # Feeds, top bar).
+    from .hq import router as hq_router
+    app.include_router(hq_router)
+    # Zoho rebuild consolidation — increment 26 (Settings / admin):
+    # seven setup routers.
+    from .setup_org import router as setup_org_router
+    app.include_router(setup_org_router)
+    from .setup_people import router as setup_people_router
+    app.include_router(setup_people_router)
+    from .setup_custom import router as setup_custom_router
+    app.include_router(setup_custom_router)
+    from .setup_data import router as setup_data_router
+    app.include_router(setup_data_router)
+    from .setup_dev import router as setup_dev_router
+    app.include_router(setup_dev_router)
+    from .setup_privacy import router as setup_privacy_router
+    app.include_router(setup_privacy_router)
+    from .setup_personal import router as setup_personal_router
+    app.include_router(setup_personal_router)
     from .live_chat import router as live_chat_router
     app.include_router(live_chat_router)
     from .admin_governance import router as admin_governance_router

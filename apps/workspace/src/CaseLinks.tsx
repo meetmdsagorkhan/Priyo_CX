@@ -1,14 +1,18 @@
 import {useEffect,useState} from 'react'
-import {Link2,X} from 'lucide-react'
+import {Link2,X,GitMerge,Scissors} from 'lucide-react'
 import {api} from './types'
 
 type CaseLinkItem={id:string;ticket_id:number;number:string|null;title:string|null;state:string|null;relation:'parent'|'child'|'related'|'duplicate';created_at:string}
 type LinkList={items:CaseLinkItem[];has_open_children:boolean}
+type ArticleOption={id:number;label:string}
 
-export default function CaseLinks({ticketId,canWrite,onSelectTicket}:{ticketId:number;canWrite:boolean;onSelectTicket:(id:number)=>void}){
+export default function CaseLinks({ticketId,canWrite,onSelectTicket,articles=[]}:{ticketId:number;canWrite:boolean;onSelectTicket:(id:number)=>void;articles?:ArticleOption[]}){
  const [data,setData]=useState<LinkList|null>(null),[targetId,setTargetId]=useState(''),[relation,setRelation]=useState<'parent'|'child'|'related'|'duplicate'>('related'),[busy,setBusy]=useState(false),[error,setError]=useState('')
+ const [mergeTarget,setMergeTarget]=useState(''),[mergeConfirm,setMergeConfirm]=useState(false),[mergeNote,setMergeNote]=useState('')
+ const [splitIds,setSplitIds]=useState<number[]>([]),[splitTitle,setSplitTitle]=useState(''),[splitNote,setSplitNote]=useState('')
  function load(){setError('');void api<LinkList>('/desk/tickets/'+ticketId+'/links').then(setData).catch(e=>setError((e as Error).message))}
  useEffect(()=>{load()},[ticketId])
+ useEffect(()=>{setSplitIds([]);setSplitTitle('');setSplitNote('');setMergeTarget('');setMergeConfirm(false);setMergeNote('')},[ticketId])
  async function addLink(e:React.FormEvent){
   e.preventDefault();const id=Number(targetId);if(!id||busy)return
   setBusy(true);setError('')
@@ -22,11 +26,52 @@ export default function CaseLinks({ticketId,canWrite,onSelectTicket}:{ticketId:n
   catch(err){setError((err as Error).message)}
   finally{setBusy(false)}
  }
+ async function merge(){
+  const target=Number(mergeTarget);if(!target||busy)return
+  setBusy(true);setError('');setMergeNote('')
+  try{
+   const res=await api<{merged_state?:string;duplicate?:boolean}>(`/desk/tickets/${ticketId}/merge`,'POST',{request_id:crypto.randomUUID(),target_ticket_id:target})
+   setMergeNote(res.duplicate?`Ticket #${target} was already merged into this ticket.`:`Ticket #${target} was merged into this ticket${res.merged_state?` and moved to “${res.merged_state}”`:''}. This ticket is the survivor.`)
+   setMergeTarget('');setMergeConfirm(false);load()
+  }catch(err){setError((err as Error).message)}
+  finally{setBusy(false)}
+ }
+ async function split(){
+  if(!splitIds.length||busy)return
+  setBusy(true);setError('');setSplitNote('')
+  try{
+   const res=await api<{new_ticket_id:number;new_number?:string;duplicate?:boolean}>(`/desk/tickets/${ticketId}/split`,'POST',{request_id:crypto.randomUUID(),article_ids:splitIds,title:splitTitle.trim()||undefined})
+   setSplitNote(res.duplicate?`This split was already created as ticket #${res.new_number??res.new_ticket_id}.`:`Split created as ticket #${res.new_number??res.new_ticket_id}. The original entries stay on this ticket; the new ticket references them.`)
+   setSplitIds([]);setSplitTitle('')
+   if(res.new_ticket_id)onSelectTicket(res.new_ticket_id)
+   load()
+  }catch(err){setError((err as Error).message)}
+  finally{setBusy(false)}
+ }
  return <section className="desk-ticket-properties" aria-label="Linked cases">
   <h3><Link2 size={13}/> Linked cases</h3>
   {data?.has_open_children&&<p className="composer-channel-note" role="status">This case has open child tickets.</p>}
   {error&&<p className="desk-error" role="alert">{error}</p>}
   {data&&data.items.length>0&&<div className="case-links-list">{data.items.map(item=><div key={item.id} className="case-link-row"><button type="button" className="text-button" onClick={()=>onSelectTicket(item.ticket_id)}>#{item.number||item.ticket_id} · {item.relation} · {item.state||'open'}</button>{canWrite&&<button type="button" className="desk-icon" aria-label={`Unlink ticket ${item.number||item.ticket_id}`} disabled={busy} onClick={()=>void removeLink(item.id)}><X size={13}/></button>}</div>)}</div>}
   {canWrite&&<form className="case-links-form" onSubmit={e=>void addLink(e)}><label>Link ticket ID<input type="number" min={1} placeholder="e.g. 102" value={targetId} disabled={busy} onChange={e=>setTargetId(e.target.value)}/></label><label>Relationship<select value={relation} disabled={busy} onChange={e=>setRelation(e.target.value as CaseLinkItem['relation'])}><option value="related">Related</option><option value="parent">Parent of</option><option value="child">Child of</option><option value="duplicate">Duplicate of</option></select></label><button type="submit" className="desk-secondary" disabled={!targetId||busy}>{busy?'Linking…':'Link case'}</button></form>}
+  {canWrite&&<div className="inc16-merge-split">
+   <h4><GitMerge size={13}/> Merge into this ticket</h4>
+   <p>Merging keeps this ticket and links the other ticket as merged into it. The other ticket is moved to the merged state (or closed, if no merged state exists) and a private note records the merge on both tickets.</p>
+   {mergeNote&&<p role="status">{mergeNote}</p>}
+   <form className="case-links-form" onSubmit={e=>{e.preventDefault();if(mergeConfirm)void merge();else setMergeConfirm(true)}}>
+    <label>Merge ticket ID<input type="number" min={1} placeholder="Ticket to merge away" value={mergeTarget} disabled={busy} onChange={e=>{setMergeTarget(e.target.value);setMergeConfirm(false)}}/></label>
+    {mergeConfirm?<><p role="alert">Merge ticket #{mergeTarget} into this ticket? This cannot be undone.</p><button type="submit" className="desk-primary" disabled={busy}>{busy?'Merging…':'Yes, merge'}</button><button type="button" className="desk-secondary" disabled={busy} onClick={()=>setMergeConfirm(false)}>Cancel</button></>:<button type="submit" className="desk-secondary" disabled={!mergeTarget||busy}>Merge…</button>}
+   </form>
+  </div>}
+  {canWrite&&articles.length>0&&<div className="inc16-merge-split">
+   <h4><Scissors size={13}/> Split ticket</h4>
+   <p>Choose conversation entries to move into a new ticket. The original entries stay here; the new ticket references them and copies this ticket’s classification, product, language, tags and channel (but not its due date).</p>
+   {splitNote&&<p role="status">{splitNote}</p>}
+   <div className="case-links-list">{articles.map(a=><label key={a.id} className="inc16-check"><input type="checkbox" checked={splitIds.includes(a.id)} disabled={busy} onChange={e=>setSplitIds(old=>e.target.checked?[...old,a.id]:old.filter(x=>x!==a.id))}/> {a.label}</label>)}</div>
+   <form className="case-links-form" onSubmit={e=>{e.preventDefault();void split()}}>
+    <label>New ticket title (optional)<input maxLength={200} value={splitTitle} disabled={busy} onChange={e=>setSplitTitle(e.target.value)} placeholder="Defaults to “Split from #…”"/></label>
+    <button type="submit" className="desk-secondary" disabled={!splitIds.length||busy}>{busy?'Splitting…':`Split ${splitIds.length} entr${splitIds.length===1?'y':'ies'} into a new ticket`}</button>
+   </form>
+  </div>}
  </section>
 }

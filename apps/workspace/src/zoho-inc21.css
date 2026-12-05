@@ -1,0 +1,69 @@
+/* Increment 21 — Knowledge Base depth (templates, moderation, recycle
+   bin, dashboard, Manage KB, guided flows, help widget, rich editor).
+   Approved design tokens ONLY (var(--cx-*)). This file is imported by
+   Knowledge.tsx, so no main.tsx change is needed. */
+.kb21-sections{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 20px}
+.kb21-sections button{border:1px solid var(--cx-color-border);background:var(--cx-color-surface);color:var(--cx-muted);border-radius:7px;font-size:12px;padding:8px 12px;cursor:pointer}
+.kb21-sections button.selected{background:var(--cx-selected);border-color:var(--cx-color-selected-border);color:var(--cx-ink);font-weight:600}
+.kb21-section h2{font-size:18px;color:var(--cx-ink);margin:0 0 6px}
+.kb21-section h3{font-size:14px;color:var(--cx-ink);margin:22px 0 10px}
+.kb21-section-head{display:flex;justify-content:space-between;align-items:flex-start;gap:20px;flex-wrap:wrap;margin-bottom:14px}
+.kb21-section-head p{font-size:13px;color:var(--cx-muted);margin:0}
+.kb21-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}
+.kb21-hint{font-size:12px;color:var(--cx-muted);line-height:1.6}
+.kb21-notice{background:var(--cx-color-success-surface);color:var(--cx-color-success-text);border:1px solid var(--cx-color-selected-border);border-radius:8px;padding:10px 12px;font-size:13px;margin:0 0 16px}
+.kb21-notice button{margin-left:10px}
+.kb21-article-tabs{margin-bottom:16px}
+.kb21-cards{display:flex;flex-direction:column;gap:12px}
+.kb21-cards .new-customer-intake{margin:0}
+.kb21-check{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--cx-color-body);padding:4px 0}
+.kb21-reader-tabs{display:flex;gap:4px;flex-wrap:wrap;border-bottom:1px solid var(--cx-divider);margin:16px 0}
+.kb21-reader-tabs button{border:0;background:transparent;color:var(--cx-muted);font-size:12px;font-weight:600;padding:8px 10px;cursor:pointer;border-bottom:2px solid transparent}
+.kb21-reader-tabs button.selected{color:var(--cx-ink);border-bottom-color:var(--cx-primary)}
+.kb21-article-body{line-height:1.9;color:var(--cx-color-body);font-size:14px;max-width:72ch}
+.kb21-article-body h2,.kb21-article-body h3{color:var(--cx-ink)}
+.kb21-article-body table{border-collapse:collapse;margin:12px 0}
+.kb21-article-body th,.kb21-article-body td{border:1px solid var(--cx-color-border);padding:6px 10px;text-align:left}
+.kb21-article-body img{max-width:100%}
+.kb21-article-body blockquote{border-left:3px solid var(--cx-color-selected-border);margin:12px 0;padding:4px 12px;color:var(--cx-muted)}
+.kb21-helpful{display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:var(--cx-color-subtle-surface);border-radius:8px;padding:12px;margin:20px 0 12px;font-size:13px;color:var(--cx-color-body)}
+.kb21-stats{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;margin:12px 0 20px}
+.kb21-stat{background:var(--cx-color-surface);border:1px solid var(--cx-divider);border-radius:10px;padding:14px}
+.kb21-stat strong{display:block;font-size:22px;color:var(--cx-ink)}
+.kb21-stat span{font-size:12px;color:var(--cx-color-body)}
+.kb21-stat small{display:block;font-size:11px;color:var(--cx-muted);margin-top:4px;line-height:1.5}
+.kb21-bars{display:flex;flex-direction:column;gap:10px}
+.kb21-bar-row{display:grid;grid-template-columns:180px 1fr 48px;gap:12px;align-items:center;font-size:12px;color:var(--cx-color-body)}
+.kb21-bar{background:var(--cx-color-subtle-surface);border-radius:6px;height:10px;overflow:hidden}
+.kb21-bar span{display:block;height:100%;background:var(--cx-primary);border-radius:6px}
+.kb21-step{border:1px solid var(--cx-divider);border-radius:10px;padding:14px;margin:12px 0}
+.kb21-step legend{font-size:12px;font-weight:600;color:var(--cx-muted);padding:0 6px}
+/* Rich editor */
+.kb21-editor{margin:10px 0}
+.kb21-editor-label{display:block;font-size:13px;font-weight:500;color:var(--cx-color-body);margin-bottom:6px}
+.kb21-editor-toolbar{display:flex;flex-wrap:wrap;gap:4px;background:var(--cx-color-subtle-surface);border:1px solid var(--cx-color-border);border-bottom:0;border-radius:8px 8px 0 0;padding:6px}
+.kb21-editor-button{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border:1px solid transparent;border-radius:6px;background:transparent;color:var(--cx-color-body);cursor:pointer}
+.kb21-editor-button:hover{background:var(--cx-color-surface);border-color:var(--cx-color-border)}
+.kb21-editor-button:disabled{opacity:.45;cursor:default}
+.kb21-editor-body{min-height:140px;border:1px solid var(--cx-color-border);border-radius:0 0 8px 8px;padding:12px;background:var(--cx-color-surface);color:var(--cx-color-body);font-size:14px;line-height:1.7;outline:none}
+.kb21-editor-body:focus{border-color:var(--cx-focus);box-shadow:0 0 0 2px var(--cx-color-selected-border)}
+.kb21-editor-body:empty::before{content:attr(data-placeholder);color:var(--cx-muted)}
+.kb21-editor-body h2,.kb21-editor-body h3{color:var(--cx-ink)}
+.kb21-editor-body table{border-collapse:collapse}
+.kb21-editor-body th,.kb21-editor-body td{border:1px solid var(--cx-color-border);padding:4px 8px}
+/* Self-service help widget */
+.kb21-widget{background:var(--cx-color-surface);border:1px solid var(--cx-divider);border-radius:10px;padding:20px;max-width:720px}
+.kb21-widget header h2{font-size:18px;color:var(--cx-ink);margin:0 0 4px}
+.kb21-widget header p{font-size:13px;color:var(--cx-muted);margin:0 0 16px}
+.kb21-widget-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px;margin-bottom:16px}
+.kb21-widget-cards button{display:flex;gap:10px;align-items:flex-start;text-align:left;border:1px solid var(--cx-color-border);background:var(--cx-color-surface);border-radius:8px;padding:12px;color:var(--cx-color-body);cursor:pointer}
+.kb21-widget-cards button.selected{background:var(--cx-selected);border-color:var(--cx-color-selected-border);color:var(--cx-ink)}
+.kb21-widget-cards strong{display:block;font-size:13px}
+.kb21-widget-cards small{display:block;font-size:11px;color:var(--cx-muted);margin-top:2px}
+@media (max-width:700px){
+ .kb21-bar-row{grid-template-columns:110px 1fr 40px}
+ .kb21-section-head{flex-direction:column}
+}
+@media (prefers-reduced-motion:reduce){
+ .kb21-editor-button,.kb21-sections button{transition:none}
+}

@@ -423,7 +423,25 @@ puts 'PRIYO_KB_FIXTURE=' + {ids: ids, answer_ids: answer_ids, category_id: categ
                 assert routed.json()['applied'] is True and routed.json()['owner_id']==supervisor_id, routed.text
                 allocation_activity=workspace.get('/cx/record/'+routed.json()['allocation_id']+'/activity')
                 assert any(event['action']=='routing.assigned' for event in allocation_activity.json()), 'Live routing assignment was not audited.'
-                second_admin=native.request('POST','/api/v1/users',{'firstname':'Synthetic','lastname':'Approver','email':'approver@priyo-test.invalid','password':password,'role_ids':[roles['Admin']],'active':True})
+                # An approver must be a real active support agent: real Zammad
+                # 7.3.0 users/search with permissions[]=ticket.agent only returns
+                # users whose roles grant ticket.agent, and the Admin role does
+                # NOT grant it (db/seeds/permissions.rb), so an Admin-only user
+                # is refused with "Choose an active support agent". Seed the
+                # approver as Admin+Agent, as Zammad itself seeds its first
+                # admin, so the approval creation passes the agent check and
+                # the supervisor check (Admin grants admin.role).
+                # The approver also needs direct membership of group 1: the
+                # decision is a write to a group-1 record, and the bridge
+                # checks group access from the user JSON's group_ids, which
+                # real Zammad 7.3.0 reports as direct memberships only
+                # (HasGroups#groups_access_map) — the seeded Admin/Agent
+                # roles carry no groups (db/seeds/roles.rb), so a user
+                # created without group_ids has no group access and the
+                # decision is correctly refused with "You do not have access
+                # to this support group." (PR #6 run 7). Seed it the same
+                # way the intake agent above is seeded.
+                second_admin=native.request('POST','/api/v1/users',{'firstname':'Synthetic','lastname':'Approver','email':'approver@priyo-test.invalid','password':password,'role_ids':[roles['Admin'],roles['Agent']],'group_ids':{'1':['full']},'active':True})
                 approval=workspace.post('/cx/records/approvals',headers=headers,json={'group_id':1,'ticket_id':ticket['id'],'data':{'title':'Synthetic close approval','reason':'Qualification only.','approver_ids':[second_admin['id']],'gated_state_id':closed_state,'gated_state_name':'closed'}})
                 assert approval.status_code==201, approval.text
                 approval_id=approval.json()['id']
@@ -687,12 +705,19 @@ puts 'PRIYO_KB_FIXTURE=' + {ids: ids, answer_ids: answer_ids, category_id: categ
                     assert workspace.put('/cx/portal/notifications/preferences',headers=headers,json={'notify_on_reply':False,'notify_on_status':True,'digest_mode':'portal_only'}).status_code==200
                     assert all(row['ticket_id']!=ticket['id'] for row in workspace.get('/cx/portal/notifications').json()['items'])
                     assert workspace.put('/cx/portal/notifications/preferences',headers=headers,json={'notify_on_reply':True,'notify_on_status':True,'digest_mode':'immediate'}).status_code==200
-                    # Close the customer's ticket temporarily to qualify native CSAT submission and staff report.
-                    assert workspace.get('/cx/portal/tickets/'+str(ticket['id'])+'/csat').json()['eligible'] is False
+                    # The ticket has been closed since the Phase 5 approval-gated close:
+                    # neither the customer follow-up nor the agent public reply reopened it.
+                    # Real Zammad 7.3.0 never reopens a closed ticket on a new article
+                    # (Ticket::Article::ResetsTicketState only moves new -> open on an
+                    # agent reply; customer articles never reset the state). CSAT is
+                    # therefore already eligible here; the close below re-asserts it.
+                    assert workspace.get('/cx/portal/tickets/'+str(ticket['id'])+'/csat').json()['eligible'] is True
                     native.request('PUT','/api/v1/tickets/'+str(ticket['id']),{'state':'closed'})
                     assert workspace.post('/cx/portal/tickets/'+str(ticket['id'])+'/csat',headers=headers,json={'rating':5,'comment':'Helpful native support — ধন্যবাদ'}).status_code==201
                     assert workspace.post('/cx/portal/tickets/'+str(ticket['id'])+'/csat',headers=headers,json={'rating':2,'comment':'Duplicate'}).status_code==409
                     native.request('PUT','/api/v1/tickets/'+str(ticket['id']),{'state':'open'})
+                    # Now that the ticket is genuinely open again, CSAT is not eligible.
+                    assert workspace.get('/cx/portal/tickets/'+str(ticket['id'])+'/csat').json()['eligible'] is False
                     print('PASS: native customer public web reply/file/duplicate/receipt, case notifications/read-state/preferences, CSAT and ordinary-agent public web response; recorded, not email delivery.',flush=True)
                     native.request('PUT','/api/v1/tickets/'+str(ticket['id']),{'customer_id':intake_customer['id']})
                     assert workspace.get('/cx/portal/tickets/'+str(ticket['id'])).status_code==404 and workspace.get(public_url).status_code==404,'Portal retained access after ownership change.'

@@ -273,13 +273,18 @@ publish, with approval and publication as separate steps:
   publishes it. The bridge creates the native answer with
   `POST /api/v1/knowledge_bases/{kb_id}/answers`
   (`translations_attributes` with runtime-discovered `kb_locale_id`
-  values from `GET /api/v1/knowledge_bases/{kb_id}`), then sets
-  visibility with `PATCH .../answers/{id}` (`published_at` for a
-  public audience, `internal_at` for internal), then re-reads
+  values — the ids come from the `POST /api/v1/knowledge_bases/init`
+  bundle, the primary locale's code from the `GET /help` redirect to
+  `/help/{code}`, and any other locale's code is resolved through
+  the native search; see `priyo_bridge/knowledge_publish.py`), then sets
+  visibility with `POST .../answers/{id}/has_publishing_update`
+  (`'--now--'` for `published_at` with a public audience,
+  `internal_at` for internal, the other timestamps `null`), then re-reads
   `/api/v1/knowledge_bases/init` and only records `published` when
   the answer classifies as public/internal. Any native failure
   returns 502 and leaves the draft `approved`.
-* Revocation archives the native answer (`PATCH` with `archived_at`)
+* Revocation archives the native answer (the same
+  `has_publishing_update` endpoint with `archived_at` as `'--now--'`)
   and is only recorded after the re-read classifies it `archived`.
   A revoked article disappears from the agent library and from the
   public help center / widget search. The workspace has no way to
@@ -288,21 +293,33 @@ publish, with approval and publication as separate steps:
   Publish button only appears for approved drafts.
 
 Limits, honestly stated: the native knowledge endpoints are not in
-Zammad's official OpenAPI documentation; the POST/PATCH contract
+Zammad's official OpenAPI documentation; the POST contract
 above comes from Zammad's admin/user documentation (visibility is
 the `published_at` / `internal_at` / `archived_at` timestamps,
 scheduled publishing and attachments are native features) and from
-community-documented REST usage. It has **not** been observed
-against a live Zammad 7.3.0. `scripts/test_native.py` contains the
-publish/revoke probe (draft → approve → publish → guest `/help`
-read → revoke → guest 404 and agent-library absence); that probe
-is the qualification gate and must pass in CI at the final push
-before publication is claimed. Bengali content is qualified
-end-to-end in the bridge test double (`test_phase4_knowledge.py`:
-create, approve, publish and read back in both languages, category
-association in both languages); a live Bengali locale still needs
-confirmation that `bn` is a configured Zammad system locale in the
-deployment, which the native probe does not yet seed.
+Zammad 7.3.0 source (`app/controllers/concerns/has_publishing.rb`,
+`config/routes/knowledge_base.rb`). The locale contract was corrected
+after CI run 4 (2026-12-05) ran the probe against a live Zammad
+7.3.0 and it failed: `GET /api/v1/knowledge_bases/{id}` returns no
+`kb_locales` key, so the old reader raised "returned no locales"
+for every publish. The visibility contract was corrected after CI
+run 5 (2026-12-05) failed one stage later: a timestamp-only `PATCH`
+is refused by live Zammad 7.3.0, so visibility now goes through the
+dedicated `has_publishing_update` endpoint. Locale ids are now resolved as described above
+(init bundle + `/help` redirect + native search), verified against
+the Zammad 7.3.0 source; the probe must pass in CI at the final
+push before publication is claimed. `scripts/test_native.py`
+contains the publish/revoke probe (draft → approve → publish →
+guest `/help` read → revoke → guest 404 and agent-library
+absence); that probe is the qualification gate. Bengali content is
+qualified end-to-end in the bridge test double
+(`test_phase4_knowledge.py`: create, approve, publish and read
+back in both languages, category association in both languages);
+a live Bengali locale still needs confirmation that `bn` is a
+configured Zammad system locale in the deployment, which the
+native probe does not yet seed — if it is not configured, a
+Bengali translation fails closed at publish time instead of being
+published into the wrong locale.
 
 ## Automation, routing and SLA clocks (Phase 5)
 
@@ -400,6 +417,55 @@ authorises the transition.
 direct Zammad write (native UI/API) bypasses the bridge and is not
 gated; gating direct native writes would need native core workflows
 and is out of scope for Phase 5.
+
+### Background automation — SLA sweep loop and webhook routing (M1/M2)
+
+Decided by the CTO (2026-12-05): the SLA enforcement sweep and
+automatic routing for webhook-arriving tickets run as one
+in-process background task inside the bridge — no separate daemon.
+
+**How to enable it.** Two settings, both off by default:
+
+1. `PRIYO_SLA_SWEEP_INTERVAL_SECONDS` — tick interval in seconds.
+   Unset or `0` means the loop never starts (dev/preview default).
+   Set `300` for the recommended five minutes.
+2. `BRIDGE_SERVICE_API_TOKEN` — a personal API token of a dedicated
+   Zammad service user. Create a Zammad agent account used only for
+   automation (for example "Priyo Automation"), give it manager
+   rights for the departments it sweeps and routes, create a
+   personal access token for it, and put the token in the bridge
+   environment. The token is server-side only and is never sent to
+   the browser. Without it the loop logs a warning each tick and
+   does nothing; the manual endpoints remain the only way to run a
+   sweep or route.
+
+**What each tick does, in order.** (1) The SLA enforcement sweep
+(`POST /cx/desk/sla-sweep` does the same thing on demand):
+breach / near-breach escalations are recorded, idempotently, and
+visible at `GET /cx/desk/sla-sweeps` and `GET
+/cx/desk/sla-escalations`. (2) The routing sweep (`POST
+/cx/desk/routing-sweep` on demand): every currently-unassigned open
+ticket is routed by the matching rule. Tickets that arrive via a
+provider webhook carry no user session, so this sweep is their
+automatic routing path.
+
+**Actor labels (audit).** Background actions are never attributed
+to a real agent. The SLA sweep is recorded as
+`system:sla-sweep` and automated routing as
+`system:webhook-router`, stamped in the audit detail (covered by
+the chain hash). A channel connection record may set
+`webhook_route_actor` to a different label for that channel's
+events; an invalid value falls back to the default. The recorded
+label changes only the attribution, never the capability: the
+service identity routes and assigns only — no customer messaging,
+no settings changes.
+
+**Replicas.** Both sweeps are idempotent (deterministic escalation
+ids; allocations keyed on ticket + rule + `updated_at`), so two
+bridge replicas sweeping at once never duplicate an escalation or
+assign a ticket twice. A rare concurrent write can fail one run
+with a duplicate-key error; that tick is logged and the next tick
+retries, and the failed run is visible in the sweep run records.
 
 ### What Phase 5 deliberately did not build
 

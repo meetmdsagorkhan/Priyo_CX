@@ -18,7 +18,7 @@ from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'services/bridge'))
 from fastapi import FastAPI, HTTPException, Request, Depends, WebSocket, WebSocketDisconnect
-from fastapi.responses import HTMLResponse, JSONResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 import uvicorn
 from priyo_bridge.api import create_app
 from priyo_bridge.db import WorkspaceRecord, WorkspaceAudit, connect, utcnow
@@ -31,8 +31,16 @@ GROUPS=[{'id':1,'name':'Customer support','active':True},{'id':2,'name':'Special
 native=FastAPI(docs_url=None,redoc_url=None)
 
 
-@native.get('/help', response_class=HTMLResponse)
+@native.get('/help')
 def sample_help_center():
+    # Real Zammad redirects /help to the primary locale's help root
+    # (KnowledgeBase::Public::CategoriesController#forward_root); the
+    # bridge reads the primary locale's code from this redirect.
+    return RedirectResponse('/help/en-us', status_code=302)
+
+
+@native.get('/help/en-us', response_class=HTMLResponse)
+def sample_help_root():
     return """<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>Priyo CX Help Center</title>
 <main><h1>Priyo CX Help Center</h1><p>Local preview · sample help articles</p>
@@ -107,6 +115,7 @@ def native_api(path:str, request:Request):
     if path.startswith('roles/'):return {'id':1,'active':True,'permissions':['ticket.agent','admin.role','chat.agent']}
     if path=='users/search' and request.query_params.get('permissions[]')=='ticket.customer':return [{**{'id':id,'active':True,'firstname':name.split()[0],'lastname':' '.join(name.split()[1:]),'email':email},**PREVIEW_CUSTOMER_DETAILS.get(id,{})} for id,(name,email) in CUSTOMERS.items() if request.query_params.get('query','').lower() in (name+' '+email).lower() and (not request.query_params.get('ids[]') or str(id)==request.query_params['ids[]'])]
     if path=='users/search':return [{'id':id,'active':True,'role_ids':[1] if id in (3,4) else [2],'firstname':name.split()[0],'lastname':' '.join(name.split()[1:])} for id,name in PEOPLE.items() if request.query_params.get('query','').lower() in name.lower() and (not request.query_params.get('ids[]') or str(id)==request.query_params['ids[]']) and (request.query_params.get('permissions[]')!='admin.role' or id in (3,4))]
+    if path=='users':return [{**{'id':id,'active':True,'role_ids':[2],'firstname':name.split()[0],'lastname':' '.join(name.split()[1:]),'email':email},**PREVIEW_CUSTOMER_DETAILS.get(id,{})} for id,(name,email) in CUSTOMERS.items()] + [{'id':id,'active':True,'role_ids':[1],'firstname':name.split()[0],'lastname':' '.join(name.split()[1:])} for id,name in PEOPLE.items()]
     if path.startswith('users/') and path.rsplit('/',1)[1].isdigit() and int(path.rsplit('/',1)[1]) in CUSTOMERS:
         id=int(path.rsplit('/',1)[1]);name,email=CUSTOMERS[id]
         if id in PREVIEW_CUSTOMER_DETAILS:return PREVIEW_CUSTOMER_DETAILS[id]
@@ -207,6 +216,10 @@ async def sample_knowledge(request:Request):
     data=await request.json();titles=['Checking a delayed payment confirmation','Helping a customer update verification details','Troubleshooting a missing sign-in code']
     bodies=['Sample procedure for interface review.\n\n1. Confirm the customer’s payment reference.\n2. Check the current processing status.\n3. Review any active incident before giving a timeline.\n4. Record the findings and agree on the next update.','Sample procedure for interface review.\n\nExplain which approved verification route to use. Never request a password or sign-in code. Record the customer’s question without copying identity documents into a public reply.','Sample procedure for interface review.\n\nConfirm the delivery channel and whether the customer requested the code recently. Avoid requesting repeated codes too quickly. Escalate persistent delivery failures with the time and channel.']
     assets={'KnowledgeBase':{'1':{'id':1,'active':True}},'KnowledgeBaseCategory':{'1':{'id':1,'knowledge_base_id':1}},'KnowledgeBaseCategoryTranslation':{'1':{'id':1,'category_id':1,'kb_locale_id':1,'title':'Customer support'}}}
+    # Real Zammad init-bundle shape: locale rows carry ids and the
+    # primary flag, no codes; the KB-name translation exists per locale.
+    assets['KnowledgeBase::Locale']={'1':{'id':1,'knowledge_base_id':1,'system_locale_id':1,'primary':True,'active':True}}
+    assets['KnowledgeBase::Translation']={'1':{'id':1,'kb_locale_id':1,'title':'Priyo Knowledge Base','footer_note':'© Priyo'}}
     assets['KnowledgeBaseAnswer']={str(i):{'id':i,'category_id':1,'published_at':'2026-11-20T08:00:00Z'} for i in range(1,4)}
     assets['KnowledgeBaseAnswer']['2'].update(published_at=None,internal_at='2026-11-20T08:00:00Z')
     assets['KnowledgeBaseAnswerTranslation']={str(i):{'id':i,'answer_id':i,'content_id':i,'title':titles[i-1],'kb_locale_id':1,'updated_at':'2026-11-25T08:00:00Z'} for i in range(1,4)}
@@ -275,8 +288,16 @@ async def sample_update(id:int,request:Request):
     if request.cookies.get('priyo_preview')!='sample-supervisor':return JSONResponse({},status_code=401)
     data=await request.json();ticket=next((t for t in PREVIEW_TICKETS if t['id']==id),None)
     if not ticket:return JSONResponse({},status_code=404)
+    prev_state_id=ticket.get('state_id')
     ticket.update(data);ticket['updated_at']=utcnow().isoformat()
     ticket['state']={1:'new',2:'open',3:'pending reminder',4:'closed'}[ticket['state_id']];ticket['state_type']=ticket['state'];ticket['owner']=PEOPLE.get(ticket['owner_id'],'Unassigned');ticket['priority']={1:'1 low',2:'2 normal',3:'3 high'}[ticket['priority_id']]
+    # Mirror real Zammad 7.3.0 Ticket::SetsCloseTime: last_close_at moves on
+    # every close, close_at is stamped once on the first close, and neither
+    # moves when an article is added — the portal feed tells a reply after
+    # the close apart from the resolution with these two stamps.
+    if ticket['state']=='closed':
+        if ticket.get('state_id')!=prev_state_id or not ticket.get('last_close_at'):ticket['last_close_at']=ticket['updated_at']
+        if not ticket.get('close_at'):ticket['close_at']=ticket['updated_at']
     return ticket
 
 

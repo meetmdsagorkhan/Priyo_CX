@@ -11,7 +11,7 @@ const {ticketSources,ticketSource,sourceLabel,legacyChatRedirect}=await load('..
 const {channelName}=await load('../src/deskTypes.ts')
 
 test('live chat is a channel filter of the unified inbox, after Web forms',()=>{
- assert.deepEqual(ticketSources.map(s=>s.key),['email','whatsapp','facebook','messenger','telegram','sms','phone','web','chat','x'])
+ assert.deepEqual(ticketSources.map(s=>s.key),['email','whatsapp','facebook','messenger','instagram','telegram','line','wechat','wecom','discord','sms','phone','web','chat','x'])
  assert.equal(ticketSource('chat'),'chat')
  assert.equal(sourceLabel('chat'),'Live chat')
  assert.equal(channelName('chat'),'Live chat')

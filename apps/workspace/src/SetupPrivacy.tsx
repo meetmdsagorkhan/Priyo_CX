@@ -1,0 +1,196 @@
+// Increment 26 — Setup: Privacy & security (data subject requests, read
+// receipts, audit log, attachments control, trusted domains, email
+// recipients, PII anonymization, allowlist/blocklist).
+//
+// Already built elsewhere and linked, not rebuilt: masking & redaction,
+// SSO / MFA / session policy (admin_security.py) and erasure execution
+// (privacy.py). A DSR of type erasure links to that erasure request.
+import {useEffect,useState} from 'react'
+import {LoaderCircle,Plus, Trash2} from 'lucide-react'
+import {api} from './types'
+import type {Group,User} from './types'
+import {Empty,Field,GroupPicker,Section,SetupNote,Toggle,useSetupList,useWritableGroups,setupDelete} from './SetupShared'
+
+type Named = {id: string; data: Record<string, unknown>}
+
+const DSR_STATUSES = ['received', 'in_review', 'approved', 'executed', 'rejected']
+
+export default function SetupPrivacy({user, groups}: {user: User; groups: Group[]}) {
+  const {writable, canManage} = useWritableGroups(user, groups)
+  const [groupId, setGroupId] = useState(writable[0]?.id || 0)
+  useEffect(() => { if (!groupId && writable[0]) setGroupId(writable[0].id) }, [groupId, writable])
+  const [notice, setNotice] = useState('')
+  const [error, setError] = useState('')
+  const [readReceipts, setReadReceipts] = useState({email: true, whatsapp: true, messenger: false, sms: false, show_in_timeline: true})
+  const [attachments, setAttachments] = useState({max_size_mb: 10, allowed_extensions: [] as string[], blocked_extensions: ['exe', 'bat', 'scr'], scan_required: true, quarantine_on_fail: true})
+  const [auditLog, setAuditLog] = useState<{id: string; action: string; actor_id: number; created_at: string}[]>([])
+  const [auditLoading, setAuditLoading] = useState(true)
+
+  const dsr = useSetupList<Named>('/desk/setup/privacy/dsr', groupId)
+  const trusted = useSetupList<Named>('/desk/setup/privacy/trusted-domains', groupId)
+  const recipients = useSetupList<Named>('/desk/setup/privacy/email-recipients', groupId)
+  const allowBlock = useSetupList<Named>('/desk/setup/privacy/allow-block', groupId)
+
+  const [dsrType, setDsrType] = useState('access')
+  const [dsrCustomerId, setDsrCustomerId] = useState('')
+  const [dsrRequestedBy, setDsrRequestedBy] = useState('')
+  const [dsrReason, setDsrReason] = useState('')
+  const [domain, setDomain] = useState('')
+  const [recipientPattern, setRecipientPattern] = useState('')
+  const [recipientList, setRecipientList] = useState('allow')
+  const [allowValue, setAllowValue] = useState('')
+  const [allowKind, setAllowKind] = useState('email')
+  const [allowType, setAllowType] = useState('block')
+  const [anonCustomerIds, setAnonCustomerIds] = useState('')
+  const [anonJobs, setAnonJobs] = useState<Named[]>([])
+
+  useEffect(() => {
+    if (!groupId) return
+    api<Record<string, unknown>>(`/desk/setup/privacy/read-receipts?group_id=${groupId}`)
+      .then(r => setReadReceipts(prev => ({...prev, ...(r as typeof readReceipts)}))).catch(() => undefined)
+    api<Record<string, unknown>>(`/desk/setup/privacy/attachments-control?group_id=${groupId}`)
+      .then(r => setAttachments(prev => ({...prev, ...(r as typeof attachments), allowed_extensions: (r.allowed_extensions as string[]) || [], blocked_extensions: (r.blocked_extensions as string[]) || []}))).catch(() => undefined)
+    setAuditLoading(true)
+    api<{items: {id: string; action: string; actor_id: number; created_at: string}[]}>(`/desk/setup/privacy/audit-log?group_id=${groupId}`)
+      .then(r => setAuditLog(r.items)).catch(err => setError((err as Error).message)).finally(() => setAuditLoading(false))
+    api<{jobs: Named[]}>(`/desk/setup/privacy/anonymization?group_id=${groupId}`)
+      .then(r => setAnonJobs(r.jobs)).catch(() => undefined)
+  }, [groupId])
+
+  async function create(kind: string, body: Record<string, unknown>, reload: () => void, what: string, reset: () => void) {
+    if (!canManage) return
+    setError(''); setNotice('')
+    try { await api(`/desk/setup/privacy/${kind}`, 'POST', {group_id: groupId, ...body}); reset(); reload(); setNotice(`${what} created.`) }
+    catch (err) { setError((err as Error).message) }
+  }
+
+  async function remove(kind: string, id: string, reload: () => void, what: string) {
+    if (!canManage) return
+    setError(''); setNotice('')
+    try { await setupDelete(`/desk/setup/privacy/${kind}/${id}/delete`, groupId); reload(); setNotice(`${what} removed (kept in the recycle bin).`) }
+    catch (err) { setError((err as Error).message) }
+  }
+
+  if (!groupId) return <Empty message="No writable support group — a supervisor must grant access first." />
+  return (
+    <div className="cx-setup-page">
+      <GroupPicker groups={writable} groupId={groupId} onChange={setGroupId} />
+      {error ? <p className="cx-setup-error" role="alert">{error}</p> : null}
+      {notice ? <p className="cx-setup-notice" role="status">{notice}</p> : null}
+      <SetupNote>Masking &amp; redaction, SSO, MFA and session policy already have admin pages (admin_security) and are not duplicated here. Erasure executes through the privacy module — a DSR of type erasure links to that request.</SetupNote>
+
+      <Section title="Data subject requests" blurb="Access, correction, portability and erasure requests. Due 30 days after receipt. Erasure needs a linked privacy-module erasure request before it can be marked executed.">
+        {dsr.loading ? <p className="cx-setup-empty">Loading…</p> : dsr.items.length === 0 ? <Empty message="No data subject requests yet." /> : (
+          <ul className="cx-setup-list">{dsr.items.map(item => (
+            <li key={item.id}><strong>{String(item.data.type)} · customer {Number(item.data.customer_id)}</strong><span>{String(item.data.status)}{item.data.days_left !== undefined && item.data.days_left !== null ? ` · ${Number(item.data.days_left)} day(s) left` : ''}</span>
+              <span className="cx-setup-row-actions">
+                <select disabled={!canManage} value={String(item.data.status)} aria-label={`Move ${String(item.data.type)} request`} onChange={async e => {
+                  setError('')
+                  try { await api(`/desk/setup/privacy/dsr/${item.id}/transition`, 'POST', {group_id: groupId, status: e.target.value, note: ''}); dsr.load(); setNotice('Request moved.') }
+                  catch (err) { setError((err as Error).message) }
+                }}>{DSR_STATUSES.map(s => <option key={s} value={s}>{s}</option>)}</select>
+                <button type="button" disabled={!canManage} onClick={() => void remove('dsr', item.id, dsr.load, 'Request')} aria-label="Delete request"><Trash2 size={14} /></button>
+              </span></li>))}
+          </ul>)}
+        <form className="cx-setup-form" onSubmit={e => { e.preventDefault(); void create('dsr', {type: dsrType, customer_id: Number(dsrCustomerId), requested_by: dsrRequestedBy.trim(), reason: dsrReason.trim(), linked_erasure_request_id: ''}, dsr.load, 'Data subject request', () => { setDsrCustomerId(''); setDsrRequestedBy(''); setDsrReason('') }) }}>
+          <Field label="Type"><select value={dsrType} disabled={!canManage} onChange={e => setDsrType(e.target.value)}><option value="access">Access</option><option value="rectification">Rectification</option><option value="portability">Portability</option><option value="erasure">Erasure</option></select></Field>
+          <Field label="Customer id (native)"><input type="number" min={1} value={dsrCustomerId} disabled={!canManage} onChange={e => setDsrCustomerId(e.target.value)} /></Field>
+          <Field label="Requested by"><input value={dsrRequestedBy} disabled={!canManage} onChange={e => setDsrRequestedBy(e.target.value)} placeholder="Customer name or email" /></Field>
+          <Field label="Reason"><textarea rows={2} value={dsrReason} disabled={!canManage} onChange={e => setDsrReason(e.target.value)} /></Field>
+          <button className="cx-setup-primary" type="submit" disabled={!canManage}><Plus size={14} /> New request</button>
+        </form>
+      </Section>
+
+      <Section title="Read receipts" blurb="Which channels report delivery and reads. Status is reconciled per message and shown in the ticket timeline.">
+        <form className="cx-setup-form" onSubmit={async e => {
+          e.preventDefault(); setError(''); setNotice('')
+          try { await api('/desk/setup/privacy/read-receipts', 'PUT', {group_id: groupId, ...readReceipts}); setNotice('Read receipts saved.') }
+          catch (err) { setError((err as Error).message) }
+        }}>
+          <Toggle checked={readReceipts.email} disabled={!canManage} onChange={v => setReadReceipts({...readReceipts, email: v})} label="Email" />
+          <Toggle checked={readReceipts.whatsapp} disabled={!canManage} onChange={v => setReadReceipts({...readReceipts, whatsapp: v})} label="WhatsApp" />
+          <Toggle checked={readReceipts.messenger} disabled={!canManage} onChange={v => setReadReceipts({...readReceipts, messenger: v})} label="Messenger" />
+          <Toggle checked={readReceipts.sms} disabled={!canManage} onChange={v => setReadReceipts({...readReceipts, sms: v})} label="SMS" />
+          <Toggle checked={readReceipts.show_in_timeline} disabled={!canManage} onChange={v => setReadReceipts({...readReceipts, show_in_timeline: v})} label="Show in the ticket timeline" />
+          <button className="cx-setup-primary" type="submit" disabled={!canManage}>Save read receipts</button>
+        </form>
+      </Section>
+
+      <Section title="Audit log" blurb="Who did what, when. Verification of the tamper-evident chain lives in the security admin page.">
+        {auditLoading ? <p className="cx-setup-empty"><LoaderCircle size={14} /> Loading…</p> : auditLog.length === 0 ? <Empty message="No audit entries yet." /> : (
+          <ul className="cx-setup-list">{auditLog.slice(0, 20).map(entry => (
+            <li key={entry.id}><strong>{entry.action}</strong><span>agent {entry.actor_id}</span><span>{entry.created_at}</span></li>))}
+          </ul>)}
+      </Section>
+
+      <Section title="Attachments control" blurb="Size limits and allowed or blocked file types. Scanning itself is enforced by the ingress scan gate; this policy is the admin record and the gate does not read it yet.">
+        <form className="cx-setup-form" onSubmit={async e => {
+          e.preventDefault(); setError(''); setNotice('')
+          try { await api('/desk/setup/privacy/attachments-control', 'PUT', {group_id: groupId, ...attachments}); setNotice('Attachments control saved.') }
+          catch (err) { setError((err as Error).message) }
+        }}>
+          <Field label="Max size (MB)"><input type="number" min={1} max={100} value={attachments.max_size_mb} disabled={!canManage} onChange={e => setAttachments({...attachments, max_size_mb: Number(e.target.value)})} /></Field>
+          <Field label="Blocked extensions" hint="Comma-separated, e.g. exe, bat, scr"><input value={attachments.blocked_extensions.join(', ')} disabled={!canManage} onChange={e => setAttachments({...attachments, blocked_extensions: e.target.value.split(',').map(s => s.trim()).filter(Boolean)})} /></Field>
+          <Toggle checked={attachments.scan_required} disabled={!canManage} onChange={v => setAttachments({...attachments, scan_required: v})} label="Scan every attachment before release" />
+          <Toggle checked={attachments.quarantine_on_fail} disabled={!canManage} onChange={v => setAttachments({...attachments, quarantine_on_fail: v})} label="Quarantine files that fail the scan" />
+          <button className="cx-setup-primary" type="submit" disabled={!canManage}>Save attachments control</button>
+        </form>
+      </Section>
+
+      <Section title="Trusted domains" blurb="Domains the widget, portal and API may be embedded on.">
+        {trusted.loading ? <p className="cx-setup-empty">Loading…</p> : trusted.items.length === 0 ? <Empty message="No trusted domains yet." /> : (
+          <ul className="cx-setup-list">{trusted.items.map(item => (
+            <li key={item.id}><strong>{String(item.data.domain)}</strong><span>{String(item.data.purpose)}</span>
+              <span className="cx-setup-row-actions"><button type="button" disabled={!canManage} onClick={() => void remove('trusted-domains', item.id, trusted.load, 'Domain')} aria-label={`Delete ${String(item.data.domain)}`}><Trash2 size={14} /></button></span></li>))}
+          </ul>)}
+        <form className="cx-setup-inline" onSubmit={e => { e.preventDefault(); void create('trusted-domains', {domain: domain.trim(), purpose: 'widget', active: true}, trusted.load, 'Trusted domain', () => setDomain('')) }}>
+          <input value={domain} disabled={!canManage} onChange={e => setDomain(e.target.value)} placeholder="support.priyo.com" aria-label="Domain" />
+          <button className="cx-setup-primary" type="submit" disabled={!canManage}><Plus size={14} /> Trust domain</button>
+        </form>
+      </Section>
+
+      <Section title="Email recipients" blurb="Which addresses and domains outbound mail may go to. Use an address, an @domain, or a bare domain.">
+        {recipients.loading ? <p className="cx-setup-empty">Loading…</p> : recipients.items.length === 0 ? <Empty message="No email recipient rules yet." /> : (
+          <ul className="cx-setup-list">{recipients.items.map(item => (
+            <li key={item.id}><strong>{String(item.data.pattern)}</strong><span>{String(item.data.list)} · {String(item.data.scope)}</span>
+              <span className="cx-setup-row-actions"><button type="button" disabled={!canManage} onClick={() => void remove('email-recipients', item.id, recipients.load, 'Recipient rule')} aria-label={`Delete ${String(item.data.pattern)}`}><Trash2 size={14} /></button></span></li>))}
+          </ul>)}
+        <form className="cx-setup-inline" onSubmit={e => { e.preventDefault(); void create('email-recipients', {pattern: recipientPattern.trim(), list: recipientList, scope: 'outbound', reason: '', active: true}, recipients.load, 'Recipient rule', () => setRecipientPattern('')) }}>
+          <input value={recipientPattern} disabled={!canManage} onChange={e => setRecipientPattern(e.target.value)} placeholder="name@example.com or @example.com" aria-label="Email pattern" />
+          <select value={recipientList} disabled={!canManage} onChange={e => setRecipientList(e.target.value)} aria-label="List"><option value="allow">Allow</option><option value="block">Block</option></select>
+          <button className="cx-setup-primary" type="submit" disabled={!canManage}><Plus size={14} /> New rule</button>
+        </form>
+      </Section>
+
+      <Section title="PII anonymization" blurb="Anonymization policy and bulk jobs for bridge-held data. Native Zammad records still need a native admin. Jobs are work lists — each customer is anonymized through the erasure flow.">
+        {anonJobs.length === 0 ? <Empty message="No anonymization jobs yet." /> : (
+          <ul className="cx-setup-list">{anonJobs.map(item => (
+            <li key={item.id}><strong>Anonymize {((item.data.customer_ids as number[]) || []).length} customer(s)</strong><span>{String(item.data.status)}</span></li>))}
+          </ul>)}
+        <form className="cx-setup-inline" onSubmit={async e => {
+          e.preventDefault(); setError(''); setNotice('')
+          const ids = anonCustomerIds.split(',').map(s => Number(s.trim())).filter(n => Number.isInteger(n) && n > 0)
+          if (!ids.length) { setError('Give comma-separated native customer ids.'); return }
+          try { await api('/desk/setup/privacy/anonymization/jobs', 'POST', {group_id: groupId, customer_ids: ids}); setAnonCustomerIds(''); setNotice('Anonymization job recorded.'); } catch (err) { setError((err as Error).message) }
+        }}>
+          <input value={anonCustomerIds} disabled={!canManage} onChange={e => setAnonCustomerIds(e.target.value)} placeholder="Customer ids, e.g. 12, 34" aria-label="Customer ids" />
+          <button className="cx-setup-primary" type="submit" disabled={!canManage}><Plus size={14} /> New job</button>
+        </form>
+      </Section>
+
+      <Section title="Allowlist & blocklist" blurb="Global allow and block entries for email addresses, domains, IPs and users.">
+        {allowBlock.loading ? <p className="cx-setup-empty">Loading…</p> : allowBlock.items.length === 0 ? <Empty message="No allowlist or blocklist entries yet." /> : (
+          <ul className="cx-setup-list">{allowBlock.items.map(item => (
+            <li key={item.id}><strong>{String(item.data.value)}</strong><span>{String(item.data.type)} · {String(item.data.kind)}</span>
+              <span className="cx-setup-row-actions"><button type="button" disabled={!canManage} onClick={() => void remove('allow-block', item.id, allowBlock.load, 'Entry')} aria-label={`Delete ${String(item.data.value)}`}><Trash2 size={14} /></button></span></li>))}
+          </ul>)}
+        <form className="cx-setup-inline" onSubmit={e => { e.preventDefault(); void create('allow-block', {type: allowType, kind: allowKind, value: allowValue.trim(), reason: '', active: true}, allowBlock.load, 'Entry', () => setAllowValue('')) }}>
+          <input value={allowValue} disabled={!canManage} onChange={e => setAllowValue(e.target.value)} placeholder="Value to allow or block" aria-label="Value" />
+          <select value={allowKind} disabled={!canManage} onChange={e => setAllowKind(e.target.value)} aria-label="Kind"><option value="email">Email</option><option value="domain">Domain</option><option value="ip">IP</option><option value="user">User</option></select>
+          <select value={allowType} disabled={!canManage} onChange={e => setAllowType(e.target.value)} aria-label="Type"><option value="block">Block</option><option value="allow">Allow</option></select>
+          <button className="cx-setup-primary" type="submit" disabled={!canManage}><Plus size={14} /> New entry</button>
+        </form>
+      </Section>
+    </div>
+  )
+}

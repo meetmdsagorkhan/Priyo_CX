@@ -56,10 +56,17 @@ def test_registry_covers_every_channel_with_a_user_supply_list():
         assert entry['user_supply'], channel
         assert all(isinstance(item, str) and item.strip() for item in entry['user_supply'])
     summary = inventory_summary()
-    assert summary == {'implemented': 1, 'implemented_native': 4, 'test_transport': 8,
-                       'missing': 5, 'integrations_missing': 7, 'total_channels': 18}
-    assert len(INTEGRATIONS) == 7
-    assert all(entry['implementation'] == 'missing' for entry in INTEGRATIONS.values())
+    # Union (consolidation): channels 13/0 from inc-23 + integrations 88/0 from inc-27.
+    assert summary == {'implemented': 1, 'implemented_native': 4, 'test_transport': 13,
+                       'missing': 0, 'integrations_missing': 0, 'integrations_test_transport': 88,
+                       'integrations_total': 88, 'total_channels': 18}
+    assert len(INTEGRATIONS) == 88
+    # Increment 27: every integration has a test-fake adapter (none missing).
+    # Each entry carries its family, live-qualification supply list and
+    # declared canned test actions.
+    assert all(entry['implementation'] == 'test_transport' for entry in INTEGRATIONS.values())
+    assert all(entry['family'] in ('priyo_product', 'third_party') for entry in INTEGRATIONS.values())
+    assert all(entry['user_supply'] and entry['test_actions'] for entry in INTEGRATIONS.values())
 
 
 def test_connect_decision_never_claims_live():
@@ -74,8 +81,10 @@ def test_connect_decision_never_claims_live():
         connect_decision('whatsapp', 'live')
     with pytest.raises(ValueError):
         connect_decision('telegram', 'test-fake', secret_ref='xoxb-1234-secret-value')
+    # Increment 23: LINE has a test-fake adapter now, so it connects.
+    assert connect_decision('line', 'test-fake')['status'] == 'connected_test'
     with pytest.raises(ValueError):
-        connect_decision('line', 'test-fake')
+        connect_decision('gmail', 'test-fake')
     with pytest.raises(ValueError):
         connect_decision('email', 'native', secret_ref='not a name!')
 
@@ -135,7 +144,16 @@ def test_adapter_registry_allows_test_fake_for_every_adapter_channel(desk):
     line = c.post('/cx/desk/channels/adapters', headers=h, json={
         'group_id': 1, 'provider': 'line', 'account_label': 'Test LINE',
         'webhook_secret_configured': True, 'enabled': True, 'transport': 'test-fake'})
-    assert line.status_code == 501
+    # Increment 23: LINE has a test-fake adapter now, so it registers.
+    assert line.status_code == 201
+    assert line.json()['live_qualified'] is False
+    # A live adapter is still refused: every provider in the payload
+    # Literal now has a test-fake adapter, so the 501 case is a live
+    # transport, not an unadapted provider.
+    live = c.post('/cx/desk/channels/adapters', headers=h, json={
+        'group_id': 1, 'provider': 'line', 'account_label': 'Test LINE live',
+        'webhook_secret_configured': True, 'enabled': True, 'transport': 'live'})
+    assert live.status_code == 501
 
 
 # --- Generic adapters on the test transport --------------------------------
@@ -226,8 +244,8 @@ def test_make_adapter_factory_and_whatsapp_passthrough():
     assert isinstance(make_adapter('messenger'), BaseChannelAdapter)
     assert isinstance(make_adapter('whatsapp'), WhatsAppAdapter)
     assert isinstance(make_adapter('whatsapp').transport, FakeWhatsAppTransport)
-    with pytest.raises(ValueError):
-        make_adapter('line')
+    # Increment 23: LINE has a test-fake adapter now.
+    assert isinstance(make_adapter('line'), BaseChannelAdapter)
     with pytest.raises(ValueError):
         make_adapter('livechat')
     with pytest.raises(ValueError):
@@ -308,7 +326,9 @@ def test_generic_webhook_accepts_verifies_and_dedups(desk):
     again = c.post('/cx/webhooks/messenger', content=raw, headers=headers)
     assert again.json() == {'accepted': False, 'duplicate': True, 'transport': 'test-fake',
                             'provider_message_id': 'm-1'}
-    assert c.post('/cx/webhooks/line', content=raw, headers=headers).status_code == 501
+    # Increment 23: LINE has an adapter now, so it is refused as not connected (409), not as missing (501).
+    assert c.post('/cx/webhooks/line', content=raw, headers=headers).status_code == 409
+    assert c.post('/cx/webhooks/gmail', content=raw, headers=headers).status_code == 501
     assert c.post('/cx/webhooks/nope', content=raw, headers=headers).status_code == 404
 
 

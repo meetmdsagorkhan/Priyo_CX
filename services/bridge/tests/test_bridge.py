@@ -1,9 +1,13 @@
 import hashlib
 import hmac
 import json
+import os
+import secrets
+import time
 from datetime import timedelta
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
+from sqlalchemy.exc import OperationalError
 from priyo_bridge.db import InboxEvent, Operation, TicketProjection, utcnow
 from priyo_bridge.events import normalize
 from priyo_bridge.worker import claim, fail, project, run_once
@@ -168,3 +172,77 @@ def test_no_cache_on_private_endpoints(system):
     client, config, *_ = system
     assert client.get('/ops/queue', headers=ops(config)).headers['cache-control'] == 'no-store'
     assert client.get('/openapi.json').json()['info']['title'] == 'Priyo CX Bridge'
+
+
+def test_connect_merges_url_options_instead_of_replacing_them():
+    """connect() must keep libpq options already on the URL (the test
+    fixture's -csearch_path=<per-test schema>) and add its lock/statement
+    timeouts alongside them. A bare replacement silently dropped the
+    search_path, so every Postgres test shared one public schema and saw
+    other tests' rows (increment 14 regression; CI child pytest failed
+    100/708 while SQLite passed)."""
+    from unittest import mock
+    import psycopg
+    from priyo_bridge.db import connect
+    with mock.patch.object(psycopg, 'connect') as mocked:
+        mocked.return_value = mock.MagicMock()
+        engine, _ = connect('postgresql+psycopg://u:p@127.0.0.1/db?options=-csearch_path%3Dpriyo_test_abc')
+        try:
+            engine.connect()
+        except Exception:
+            pass  # The mocked connection is not usable; only the call args matter.
+        options = mocked.call_args.kwargs['options']
+        assert '-csearch_path=priyo_test_abc' in options
+        assert '-c lock_timeout=30s' in options
+        assert '-c statement_timeout=120s' in options
+        engine.dispose()
+    with mock.patch.object(psycopg, 'connect') as mocked:
+        mocked.return_value = mock.MagicMock()
+        engine, _ = connect('postgresql+psycopg://u:p@127.0.0.1/db')
+        try:
+            engine.connect()
+        except Exception:
+            pass
+        assert mocked.call_args.kwargs['options'] == '-c lock_timeout=30s -c statement_timeout=120s'
+        engine.dispose()
+
+
+def test_postgres_admin_drop_schema_fails_fast_on_leaked_transaction():
+    """A leaked open transaction must fail teardown fast, never hang CI.
+
+    Regression for CI run 3 (PR #6): the teardown DROP SCHEMA CASCADE
+    waited forever on a leaked AccessShareLock because the admin
+    engine had no lock_timeout — the run stalled 8+ min at 83% in the
+    teardown of test_ingress_media_blocked_is_quarantined_and_never_
+    delivered. This proves the admin-engine helper bounds the drop:
+    with a leaked transaction holding a lock on a table in the
+    schema, the drop raises within seconds instead of blocking.
+    """
+    url = os.environ.get('PRIYO_TEST_DATABASE_URL', '')
+    if not url.startswith('postgresql'):
+        pytest.skip('Postgres-only regression test')
+    from conftest import _postgres_admin_engine
+    schema = 'priyo_test_leak_' + secrets.token_hex(6)
+    admin = _postgres_admin_engine(url, lock_timeout_seconds=2)
+    blocker = _postgres_admin_engine(url, lock_timeout_seconds=0)
+    try:
+        with admin.begin() as db:
+            db.execute(text(f'CREATE SCHEMA {schema}'))
+            db.execute(text(f'CREATE TABLE {schema}.t (id integer)'))
+        conn = blocker.connect()
+        txn = conn.begin()
+        conn.execute(text(f'SELECT * FROM {schema}.t'))  # AccessShareLock, txn open
+        try:
+            start = time.monotonic()
+            with pytest.raises(OperationalError):
+                with admin.begin() as db:
+                    db.execute(text(f'DROP SCHEMA {schema} CASCADE'))
+            assert time.monotonic() - start < 10
+        finally:
+            txn.rollback()
+            conn.close()
+            with admin.begin() as db:
+                db.execute(text(f'DROP SCHEMA IF EXISTS {schema} CASCADE'))
+    finally:
+        admin.dispose()
+        blocker.dispose()
