@@ -10,6 +10,25 @@
 // data: each one is fed by a bridge endpoint or by rows already loaded.
 
 import { areaPath, barPercent, donutSegments, linePoints, timeOfDay } from './chartMath'
+import type { CSSProperties } from 'react'
+
+/**
+ * Per-series colour, carried as a CSS variable so the colour itself is
+ * applied by design-system.css, never by an inline style override (the
+ * UI contract forbids inline style={...} colour overrides). The value
+ * is always a DESIGN.md token from CHART_COLORS.
+ */
+function chartColorStyle(color: string): CSSProperties {
+  return { '--chart-color': color } as CSSProperties
+}
+
+/** Bar fill: proportional width plus the series colour variable. */
+function barFillStyle(value: number, max: number, color?: string): CSSProperties {
+  return {
+    width: `${barPercent(value, max)}%`,
+    '--chart-color': color ?? 'var(--cx-color-primary)',
+  } as CSSProperties
+}
 
 /** Series colours, all DESIGN.md tokens. Keys are stable across charts. */
 export const CHART_COLORS: Record<string, string> = {
@@ -196,7 +215,7 @@ export function AreaChart({
       <div className="chart-legend">
         {series.map((row) => (
           <span key={row.name}>
-            <i style={{ background: row.color }} aria-hidden="true" />
+            <i style={chartColorStyle(row.color)} aria-hidden="true" />
             {row.name}
           </span>
         ))}
@@ -266,7 +285,7 @@ export function DonutChart({
         <ul className="chart-legend chart-legend-list">
           {segments.map((row) => (
             <li key={row.label}>
-              <i style={{ background: row.color }} aria-hidden="true" />
+              <i style={chartColorStyle(row.color)} aria-hidden="true" />
               <span>{row.label}</span>
               <strong>{row.value.toLocaleString()}</strong>
             </li>
@@ -320,10 +339,7 @@ export function BarList({
             <span className="chart-bar-track">
               <span
                 className="chart-bar-fill"
-                style={{
-                  width: `${barPercent(row.value, max)}%`,
-                  background: row.color ?? 'var(--cx-color-primary)',
-                }}
+                style={barFillStyle(row.value, max, row.color)}
               />
             </span>
             <strong className="chart-bar-value">
