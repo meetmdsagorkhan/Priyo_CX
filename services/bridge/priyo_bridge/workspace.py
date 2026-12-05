@@ -31,6 +31,13 @@ def audit(db, row, user, action, detail=None):
     from .audit_chain import chain_hash, latest_chained_hash
 
     detail = dict(detail or {})
+    # M1/M2: a service identity stamps its actor label here, so the
+    # chain hash covers who (or what) acted. Real agent sessions
+    # carry no label and are unchanged; automated actions are never
+    # attributed to a real agent's numeric id alone.
+    actor = getattr(user, 'actor', None)
+    if isinstance(actor, str) and actor:
+        detail['actor'] = actor
     now = utcnow()
     prev = latest_chained_hash(db)
     digest = chain_hash(prev, action, user.id, row.id, detail, now.isoformat())

@@ -3,9 +3,9 @@ import {ticketSources} from './ticketSources'
 import type {TicketSource} from './ticketSources'
 import type {Ref} from 'react'
 import {useEffect} from 'react'
-import {Inbox,UserRound,Users,Archive,List,AlertTriangle,Clock,X} from 'lucide-react'
+import {Inbox,UserRound,Users,Archive,List,AlertTriangle,Clock,X,UserCheck,Tags,CalendarClock} from 'lucide-react'
 import type {User,Group} from './types'
-export type TicketView='open'|'pending'|'mine'|'unassigned'|'high_priority'|'closed'|'all'
+export type TicketView='open'|'pending'|'mine'|'unassigned'|'high_priority'|'closed'|'all'|'agent_queue'|'team_queue'|'tags'|'scheduled_replies'
 const views=[
  {key:'open',name:'All open tickets',icon:Inbox},
  {key:'pending',name:'Pending tickets',icon:Clock},
@@ -14,6 +14,10 @@ const views=[
  {key:'high_priority',name:'High priority',icon:AlertTriangle},
  {key:'closed',name:'Closed tickets',icon:Archive},
  {key:'all',name:'All tickets',icon:List},
+ {key:'agent_queue',name:'Agent queue',icon:UserCheck},
+ {key:'team_queue',name:'Team queue',icon:Users},
+ {key:'tags',name:'Tags',icon:Tags},
+ {key:'scheduled_replies',name:'Scheduled replies',icon:CalendarClock},
 ] as const
 export default function InboxNavigation({user,groups,view,group=0,channel,open,onClose,onView,onGroup,panelRef}:{
  user:User;groups:Group[];view?:TicketView;group?:number;channel?:TicketSource;open:boolean;

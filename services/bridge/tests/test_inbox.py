@@ -7,6 +7,52 @@ from priyo_bridge.db import CustomerCreation, NativeAction, WorkspaceRecord, Sch
 from priyo_bridge.migrate import migrate
 
 
+# Role -> permission names, mirroring Zammad 7.3.0 db/seeds/permissions.rb.
+# The Admin role (1) is granted admin, user_preferences, report and
+# knowledge_base.editor — it does NOT grant ticket.agent. Only the Agent
+# role (2) grants ticket.agent; only the Customer role (3) grants
+# ticket.customer. Real Zammad's users/search enforces this server-side:
+# a permissions[] filter is converted to the roles granting it
+# (Role.with_permissions, expanding each key to its parents via
+# Permission.with_parents, e.g. ticket.agent -> ticket, ticket.agent).
+ROLE_PERMISSIONS = {
+    1: {'admin', 'user_preferences', 'report', 'knowledge_base.editor'},
+    2: {'ticket.agent', 'chat.agent', 'cti.agent', 'knowledge_base.reader', 'user_preferences'},
+    3: {'ticket.customer', 'user_preferences', 'user_preferences.password',
+        'user_preferences.two_factor_authentication', 'user_preferences.language',
+        'user_preferences.linked_accounts', 'user_preferences.avatar',
+        'user_preferences.appearance'},
+}
+
+
+def role_grants_permission(role_ids, permission):
+    """True when any of the given native roles grants ``permission``.
+
+    Mirrors Permission.with_parents: 'ticket.agent' matches a role holding
+    'ticket' or 'ticket.agent'; 'admin.role' matches 'admin' or 'admin.role'.
+    """
+    wanted = set()
+    parts = permission.split('.')
+    for index in range(len(parts)):
+        wanted.add('.'.join(parts[:index + 1]))
+    return any(wanted & ROLE_PERMISSIONS.get(role, set()) for role in (role_ids or []))
+
+
+def search_users(rows, params):
+    """Filter canned native users the way real Zammad 7.3.0 users/search does.
+
+    ``ids[]`` restricts to one id; ``permissions[]`` restricts to users whose
+    roles grant that permission. A row without role_ids grants nothing, so a
+    double that forgets to seed roles fails closed instead of silently
+    passing every agent check.
+    """
+    ids = params.get('ids[]')
+    required = params.get('permissions[]')
+    return [row for row in rows
+            if (not ids or str(row['id']) == ids)
+            and (not required or role_grants_permission(row.get('role_ids'), required))]
+
+
 @pytest.fixture
 def desk(system):
     client,config,engine,sessions=system
@@ -81,8 +127,9 @@ def desk(system):
             return httpx.Response(state.get('download_status',200),content=b'hello')
         if path=='/api/v1/users/30':return httpx.Response(200,json={'id':30,'firstname':'Synthetic','lastname':'Customer','email':state.get('customer_email','customer@example.invalid'),'phone':'','active':True})
         if path=='/api/v1/users/search':
-            if request.url.params.get('ids[]')=='30':return httpx.Response(200,json=[state.get('customer_30',{'id':30,'firstname':'Synthetic','lastname':'Customer','email':'customer@example.invalid','phone':'','note':'','vip':False,'active':True})])
-            return httpx.Response(200,json=[{'id':7,'active':True,'firstname':'Agent'}])
+            customer_30=dict(state.get('customer_30',{'id':30,'firstname':'Synthetic','lastname':'Customer','email':'customer@example.invalid','phone':'','note':'','vip':False,'active':True}))
+            customer_30.setdefault('role_ids',[3])
+            return httpx.Response(200,json=search_users([{'id':7,'active':True,'firstname':'Agent','role_ids':[2]},customer_30],request.url.params))
         if path=='/api/v1/groups':return httpx.Response(200,json=[{'id':1,'name':'Support','active':True},{'id':2,'name':'Other','active':True}])
         if path=='/api/v1/groups/1':return httpx.Response(200,json={'id':1,'email_address_id':1 if state['email'] else None})
         if path=='/api/v1/email_addresses/1':return httpx.Response(200,json=state.get('email_address',{'id':1,'email':'support@example.invalid','active':True}))
@@ -1306,6 +1353,40 @@ def test_portal_notifications_are_customer_scoped_and_track_read_state(desk):
     assert c.post('/cx/portal/notifications/read', headers=h, json={'ticket_id': 101}).status_code == 404
     as_user(7)
     assert c.get('/cx/portal/notifications').status_code == 403
+
+
+def test_portal_notification_agent_reply_after_close_is_reply_not_resolved(desk):
+    """An agent reply after the close is the newest event, not the resolution.
+
+    Real Zammad 7.3.0 stamps close_at on the first close and last_close_at
+    on every close (Ticket::SetsCloseTime); neither moves when an article is
+    added, while last_contact_agent_at does. The CI probe closes the ticket,
+    then the customer follows up and the agent replies publicly; the feed
+    must show that reply as kind 'reply', not 'resolved'.
+    """
+    c, h, state, as_user, *_ = desk
+    as_user(9)
+    state['ticket']['customer_id'] = 9
+    state['ticket']['created_at'] = '2026-11-29T10:00:00Z'
+    state['ticket']['updated_at'] = '2026-11-29T10:15:00Z'
+    state['ticket']['last_contact_agent_at'] = '2026-11-29T10:15:00Z'
+
+    assert c.get('/cx/portal/notifications').json()['items'][0]['kind'] == 'reply'
+
+    # Close: the resolution notifies as 'resolved' while the close is newest.
+    state['ticket']['state'] = 'closed'
+    state['ticket']['updated_at'] = '2026-11-29T10:20:00Z'
+    state['ticket']['close_at'] = '2026-11-29T10:20:00Z'
+    state['ticket']['last_close_at'] = '2026-11-29T10:20:00Z'
+    assert c.get('/cx/portal/notifications').json()['items'][0]['kind'] == 'resolved'
+
+    # Customer follow-up, then an agent public reply after the close.
+    state['ticket']['last_contact_customer_at'] = '2026-11-29T10:25:00Z'
+    state['ticket']['last_contact_agent_at'] = '2026-11-29T10:30:00Z'
+    state['ticket']['updated_at'] = '2026-11-29T10:30:00Z'
+    feed = c.get('/cx/portal/notifications').json()
+    assert feed['items'][0]['kind'] == 'reply'
+    assert feed['items'][0]['unread'] is True
 
 
 def test_portal_notification_preferences_filter_and_persist(desk):

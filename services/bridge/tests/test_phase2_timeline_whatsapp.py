@@ -124,6 +124,17 @@ def test_channel_delivery_never_claims_delivery_for_private_or_inbound():
 
 
 def adapter(**kwargs):
+    # Pin the adapter clock to NOW. The inbound seeds below are recorded
+    # at NOW, and a send with no explicit `now` is judged against the
+    # adapter clock — so the clock must be NOW too. Without this, the
+    # inside-window tests silently became time-bombs: they passed only
+    # while the suite ran within 24 hours of NOW (2026-12-04 12:00 UTC)
+    # and failed once real time crossed NOW + 24h. That is exactly what
+    # CI run 8 showed — the SQLite run passed before the boundary and
+    # the Postgres re-run in the same job failed after it, with
+    # WhatsAppWindowExpired on every inside-window send. The 24-hour
+    # window rule itself is unchanged; only the test clock is fixed.
+    kwargs.setdefault('now', NOW)
     return WhatsAppAdapter(FakeWhatsAppTransport(), approved_templates={'order_update'}, identity_store={'+8801700000001': 30}, **kwargs)
 
 
@@ -139,6 +150,21 @@ def test_whatsapp_plain_and_bengali_text_inside_window():
     assert receipt['transport'] == 'test-fake'
     assert receipt['provider_message_id'].startswith('wamid.test-')
     assert wa.transport.sent[0]['body'].startswith('আপনার অর্ডার')
+
+
+def test_whatsapp_inside_window_flow_does_not_depend_on_wall_clock():
+    # Regression test for the CI run-8 failure: the inside-window tests
+    # seed inbound at NOW but sent against the real wall clock, so they
+    # passed only while the suite ran within 24 hours of NOW and failed
+    # once real time crossed NOW + 24h (SQLite run passed, Postgres
+    # re-run in the same job failed, identical WhatsAppWindowExpired).
+    # The adapter() helper pins the adapter clock to NOW, so this flow
+    # must succeed no matter when the suite runs.
+    wa = adapter()
+    inbound(wa)
+    assert wa.window_open('+8801700000001') is True
+    receipt = wa.send_text('+8801700000001', 'Still inside the window.')
+    assert receipt['state'] == 'transport_accepted'
 
 
 def test_whatsapp_free_form_refused_outside_window_but_template_allowed():

@@ -302,7 +302,13 @@ def create_invitation(payload: InvitationPayload, request: Request, user=Depends
         if data.get('trigger') == 'ticket_closed':
             if not payload.ticket_id:
                 raise HTTPException(422, 'This survey triggers on ticket closure: link a ticket.')
-            ticket = user.ticket(payload.ticket_id)
+            # Real Zammad 7.3.0 returns the state NAME only with
+            # expand=true (attributes_with_association_names); the plain
+            # ticket read carries state_id only, so ticket['state'] is
+            # never present there and every closed ticket was refused
+            # with "the ticket is not closed yet" (CI run 9). Read the
+            # expanded ticket for the closure check.
+            ticket = user.fresh_ticket(payload.ticket_id)
             if ticket.get('group_id') != survey.group_id:
                 raise HTTPException(422, 'The linked ticket belongs to a different support group.')
             if ticket.get('customer_id') != payload.customer_id:

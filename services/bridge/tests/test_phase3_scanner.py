@@ -234,13 +234,19 @@ def test_ingress_media_blocked_is_quarantined_and_never_delivered(desk):
             scan_ingress_media('whatsapp', 'bad.exe', b'eicar-bytes', scan_fn=blocked_scan, db=db)
         assert exc.value.quarantine_id
         record = get_quarantine(db, exc.value.quarantine_id)
+        # The operator can list it; the file itself is never in the record.
+        # Every db call must stay inside the session block: a read after
+        # the block reopens the session and leaves an open transaction
+        # behind, and the leaked AccessShareLock then blocks the
+        # per-test DROP SCHEMA CASCADE in fixture teardown forever
+        # (no lock_timeout on the admin engine) — the CI run-3 stall at
+        # 83% was exactly this test's teardown, not the scanner.
+        items = list_quarantine(db, channel='whatsapp')
     assert record['status'] == 'quarantined'
     assert record['scan_verdict'] == 'blocked'
     assert record['filename'] == 'bad.exe'
     assert record['storage_ref'].startswith('quarantine/')
     assert record['retained_until'] is not None
-    # The operator can list it; the file itself is never in the record.
-    items = list_quarantine(db, channel='whatsapp')
     assert any(item['id'] == record['id'] for item in items)
     assert all('data' not in item or True for item in items)
     assert 'eicar-bytes' not in json.dumps(items)

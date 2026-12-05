@@ -1,21 +1,33 @@
 """Phase 4 — knowledge authoring + real multilingual qualification.
 
 Local-only: the native Zammad API is replaced by a delegating test
-double (``kb_transport``) that implements the documented native
-contract — ``GET /api/v1/knowledge_bases/{id}`` for locale discovery,
-``POST .../answers`` to create, ``PATCH .../answers/{id}`` to set
-``published_at`` / ``internal_at`` / ``archived_at`` — against the
-same in-memory ``state`` the agent library, insertion and widget
-search read from. A single state mutation (archiving) therefore has
-to disappear from *both* the agent library and the public portal
-search, which is what the revocation tests assert.
+double (``kb_transport``) that implements the native contract as
+Zammad 7.3.0 actually serves it — the ``/api/v1/knowledge_bases/init``
+bundle carries the ``KnowledgeBase::Locale`` rows (ids, no codes),
+``GET /help`` redirects to the primary locale's help root
+(``/help/{code}``), and ``POST /api/v1/knowledge_bases/search``
+resolves a locale code server-side and returns the KB-name
+translation detail the bundle maps to the kb-locale id — plus
+``POST .../answers`` to create, ``POST .../answers/{id}/has_publishing_update``
+to set ``published_at`` / ``internal_at`` / ``archived_at``
+(``'--now--'`` for the target timestamp, ``null`` for the other two),
+and ``PATCH .../answers/{id}`` for content edits only (a
+timestamp-only PATCH is refused, as live Zammad 7.3.0 refused it in
+CI run 5, 2026-12-05) — against the same in-memory ``state`` the
+agent library, insertion and widget search read from. A single state
+mutation (archiving) therefore has to disappear from *both* the agent
+library and the public portal search, which is what the revocation
+tests assert.
 
 What these tests do NOT prove: that a live Zammad 7.3.0 accepts
-this exact PATCH payload. That is the ``scripts/test_native.py``
-publish/revoke probe, deferred to CI at the final push.
+this exact content-edit PATCH payload, or that its search backend
+matches a KB-name title the way the double does. That is the
+``scripts/test_native.py`` publish/revoke probe, deferred to CI at
+the final push.
 """
 import base64
 import json
+from datetime import datetime, timezone
 
 import httpx
 import pytest
@@ -34,6 +46,13 @@ BN_TITLE = 'পেমেন্ট সহায়তা'
 EN_BODY = '<p>Check the settlement batch and confirm clearing status.</p>'
 BN_BODY = '<p>সেটেলমেন্ট ব্যাচ যাচাই করুন এবং ক্লিয়ারিং স্থিতি নিশ্চিত করুন।</p>'
 
+# The double's internal locale-code map: real Zammad knows each
+# kb-locale's code server-side (the ``locales`` table); no bridge read
+# returns it. The double keeps it internal, exactly as native does —
+# the bridge must discover codes from the /help redirect and the
+# search, never from this map.
+_KB_LOCALE_CODES = {1: 'en-us', 2: 'bn'}
+
 
 def install_kb(desk_fixture):
     """Swap the native transport for a delegating double (KB paths here, rest to the desk fixture handler)."""
@@ -46,9 +65,15 @@ def install_kb(desk_fixture):
 
 def _dispatch(request, state, base_handler):
     path = request.url.path
-    if path == '/api/v1/knowledge_bases/1' and request.method == 'GET':
-        return httpx.Response(200, json={'id': 1, 'kb_locales': [
-            {'id': 1, 'locale': 'en-us'}, {'id': 2, 'locale': 'bn'}]})
+    if path == '/help' and request.method == 'GET':
+        # Real Zammad redirects /help to the primary locale's help root
+        # (KnowledgeBase::Public::CategoriesController#forward_root).
+        locales = state['knowledge_assets'].get('KnowledgeBase::Locale', {})
+        primary = next((row for row in locales.values() if row.get('primary') is True), None)
+        code = _KB_LOCALE_CODES.get(primary.get('id')) if isinstance(primary, dict) else None
+        if not code:
+            return httpx.Response(404)
+        return httpx.Response(302, headers={'Location': f'/help/{code}'})
     if path == '/api/v1/knowledge_bases/1/answers' and request.method == 'POST':
         data = json.loads(request.content)
         answer_id = state.get('kb_next_answer', 50)
@@ -68,15 +93,54 @@ def _dispatch(request, state, base_handler):
             contents[str(cid)] = {'id': cid, 'body': item['content_attributes']['body']}
             created.append({'id': tid})
         return httpx.Response(201, json={'id': answer_id, 'translations_attributes': created})
+    if path.startswith('/api/v1/knowledge_bases/1/answers/') and request.method == 'POST' and path.endswith('/has_publishing_update'):
+        # The dedicated visibility endpoint (Zammad 7.3.0
+        # HasPublishing#has_publishing_update): only the four timestamp
+        # fields are permitted; '--now--' means now on the server.
+        if state.get('kb_patch_status'):
+            return httpx.Response(state['kb_patch_status'], json={'error': 'Synthetic native failure'})
+        answer_id = int(path.rsplit('/', 2)[1])
+        answer = state['knowledge_assets']['KnowledgeBase::Answer'][str(answer_id)]
+        payload = json.loads(request.content)
+        now = datetime.now(timezone.utc).isoformat().replace('+00:00', 'Z')
+        for field in ('published_at', 'internal_at', 'archived_at'):
+            value = payload.get(field)
+            answer[field] = now if value == '--now--' else value
+        return httpx.Response(200, json=dict(answer))
     if path.startswith('/api/v1/knowledge_bases/1/answers/') and request.method == 'PATCH':
         if state.get('kb_patch_status'):
             return httpx.Response(state['kb_patch_status'], json={'error': 'Synthetic native failure'})
         answer_id = int(path.rsplit('/', 1)[1])
         answer = state['knowledge_assets']['KnowledgeBase::Answer'][str(answer_id)]
-        answer.update(json.loads(request.content))
+        payload = json.loads(request.content)
+        # Live Zammad 7.3.0 refuses a timestamp-only PATCH (CI run 5,
+        # 2026-12-05): visibility goes through has_publishing_update;
+        # PATCH is for content edits (translations, category).
+        if (not payload.get('translations_attributes') and not payload.get('category_id')
+                and any(key in payload for key in ('published_at', 'internal_at', 'archived_at'))):
+            return httpx.Response(422, json={'error': 'Visibility changes use has_publishing_update.'})
+        answer.update(payload)
         return httpx.Response(200, json=dict(answer))
     if path == '/api/v1/knowledge_bases/search' and request.method == 'POST':
         data = json.loads(request.content)
+        if data.get('index') == 'KnowledgeBase::Translation':
+            # Locale resolution (see knowledge_publish._derive_locale_id):
+            # the server resolves the requested code and returns the
+            # KB-name translation detail for that locale only.
+            code = data.get('locale')
+            query = data.get('query', '').casefold()
+            details = []
+            for row in state['knowledge_assets'].get('KnowledgeBase::Translation', {}).values():
+                if _KB_LOCALE_CODES.get(row.get('kb_locale_id')) != code:
+                    continue
+                if query and query not in row.get('title', '').casefold():
+                    continue
+                details.append({'id': row['id'], 'type': 'KnowledgeBase::Translation',
+                                'title': row['title'], 'url': f'/help/{code}',
+                                'body': row.get('footer_note', '') or ''})
+            return httpx.Response(200, json={
+                'result': [{'type': 'KnowledgeBase::Translation', 'id': d['id']} for d in details],
+                'details': details})
         query = data.get('query', '').casefold()
         details = []
         assets = state['knowledge_assets']
@@ -104,6 +168,15 @@ def seed_category(state):
             '1': {'category_id': 20, 'kb_locale_id': 1, 'title': 'Payments'},
             '2': {'category_id': 20, 'kb_locale_id': 2, 'title': 'পেমেন্ট'}},
         'KnowledgeBase::Answer::Translation': {},
+        # Real Zammad init-bundle shape: locale rows carry ids and the
+        # primary flag, no codes; the KB-name translation exists for
+        # every configured locale.
+        'KnowledgeBase::Locale': {
+            '1': {'id': 1, 'knowledge_base_id': 1, 'system_locale_id': 1, 'primary': True, 'active': True},
+            '2': {'id': 2, 'knowledge_base_id': 1, 'system_locale_id': 2, 'primary': False, 'active': True}},
+        'KnowledgeBase::Translation': {
+            '1': {'id': 1, 'kb_locale_id': 1, 'title': 'Priyo Knowledge Base', 'footer_note': '© Priyo'},
+            '2': {'id': 2, 'kb_locale_id': 2, 'title': 'প্রিয় জ্ঞানভাণ্ডার', 'footer_note': '© Priyo'}},
     }
     state['knowledge_contents'] = {}
 
@@ -379,13 +452,112 @@ def test_archived_articles_are_excluded_from_agent_library(desk):
 def test_native_publisher_helpers_fail_closed():
     from priyo_bridge.knowledge_publish import resolve_locale_ids as resolve
 
+    # No kb-locale rows in the init bundle: nothing to resolve.
     def no_locales(request):
-        return httpx.Response(200, json={'id': 1, 'kb_locales': []})
+        if request.url.path == '/api/v1/knowledge_bases/init':
+            return httpx.Response(200, json={})
+        return httpx.Response(404)
     client = httpx.Client(transport=httpx.MockTransport(no_locales), base_url='http://native.invalid')
     with pytest.raises(NativeKnowledgeError):
         resolve(client)
+
+    def bundle(request):
+        return httpx.Response(200, json={'KnowledgeBase::Locale': {
+            '1': {'id': 1, 'knowledge_base_id': 1, 'system_locale_id': 1, 'primary': True, 'active': True}}})
+
+    # A bundle with a primary locale but no help redirect: the primary
+    # code cannot be proven, so resolution fails closed.
+    def no_redirect(request):
+        if request.url.path == '/api/v1/knowledge_bases/init':
+            return bundle(request)
+        return httpx.Response(404)
+    client = httpx.Client(transport=httpx.MockTransport(no_redirect), base_url='http://native.invalid')
+    with pytest.raises(NativeKnowledgeError):
+        resolve(client)
+
+    # Primary resolution from the bundle plus the help redirect.
+    def primary_only(request):
+        if request.url.path == '/api/v1/knowledge_bases/init':
+            return bundle(request)
+        if request.url.path == '/help':
+            return httpx.Response(302, headers={'Location': '/help/en-us'})
+        return httpx.Response(404)
+    client = httpx.Client(transport=httpx.MockTransport(primary_only), base_url='http://native.invalid')
+    assert resolve(client) == {'en-us': 1}
     with pytest.raises(NativeKnowledgeError):
         set_answer_visibility(client, kb_id=1, answer_id=99, visibility='public')
     assert verify_visibility({'KnowledgeBaseAnswer': {'1': {'id': 1, 'published_at': None}}}, 1, 'public') is False
     assert verify_visibility(
         {'KnowledgeBaseAnswer': {'1': {'id': 1, 'published_at': '2026-01-01T00:00:00Z'}}}, 1, 'public') is True
+
+
+def test_visibility_change_uses_the_dedicated_publishing_endpoint():
+    """Regression for PR #6 CI run 5 (2026-12-05): the bridge changed
+    visibility with a plain ``PATCH`` carrying only the visibility
+    timestamps, and live Zammad 7.3.0 refused it ("The native
+    knowledge service refused the visibility change."). Zammad exposes
+    visibility through ``HasPublishing#has_publishing_update``
+    (``app/controllers/concerns/has_publishing.rb``,
+    ``config/routes/knowledge_base.rb``), which permits exactly the
+    four timestamp fields and converts ``'--now--'`` to server time.
+    This mock is shaped like real Zammad 7.3.0 on both points: it
+    refuses a timestamp-only PATCH and honours the dedicated endpoint.
+    """
+    seen = []
+
+    def real_zammad(request):
+        if request.method == 'PATCH' and request.url.path.endswith('/answers/10'):
+            seen.append(('PATCH', json.loads(request.content)))
+            return httpx.Response(422, json={'error': 'Unprocessable Content'})
+        if request.method == 'POST' and request.url.path.endswith('/answers/10/has_publishing_update'):
+            payload = json.loads(request.content)
+            seen.append(('POST', payload))
+            record = {'id': 10, 'category_id': 20,
+                      'published_at': None, 'internal_at': None, 'archived_at': None}
+            for field in ('published_at', 'internal_at', 'archived_at'):
+                if payload.get(field) == '--now--':
+                    record[field] = '2026-12-05T10:00:00Z'
+            return httpx.Response(200, json=record)
+        return httpx.Response(404)
+
+    client = httpx.Client(transport=httpx.MockTransport(real_zammad), base_url='http://native.invalid')
+    # The endpoint the old code used is refused by real Zammad.
+    refused = client.patch('/api/v1/knowledge_bases/1/answers/10', json={
+        'published_at': '2026-12-05T10:00:00Z', 'internal_at': None, 'archived_at': None})
+    assert refused.status_code == 422
+    # The bridge now uses the dedicated endpoint for publish...
+    record = set_answer_visibility(client, kb_id=1, answer_id=10, visibility='public')
+    assert record['published_at'] == '2026-12-05T10:00:00Z'
+    assert record['internal_at'] is None and record['archived_at'] is None
+    assert seen[-1][0] == 'POST' and seen[-1][1]['published_at'] == '--now--'
+    # ...and for revoke (archived).
+    record = set_answer_visibility(client, kb_id=1, answer_id=10, visibility='archived')
+    assert record['archived_at'] == '2026-12-05T10:00:00Z'
+    assert record['published_at'] is None and record['internal_at'] is None
+    assert seen[-1][1]['archived_at'] == '--now--'
+
+    # A refusal now carries the status and the native body, so the
+    # next failure is diagnosable instead of a bare sentence.
+    def refusing(request):
+        return httpx.Response(403, json={'error': 'Forbidden'})
+
+    failing = httpx.Client(transport=httpx.MockTransport(refusing), base_url='http://native.invalid')
+    with pytest.raises(NativeKnowledgeError) as excinfo:
+        set_answer_visibility(failing, kb_id=1, answer_id=10, visibility='public')
+    assert 'HTTP 403' in str(excinfo.value)
+    assert 'Forbidden' in str(excinfo.value)
+    assert 'refused the visibility change' in str(excinfo.value)
+
+
+def test_publish_with_unconfigured_locale_fails_closed(desk):
+    c, h, state, as_user, *_ = install_kb(desk)
+    seed_category(state)
+    as_user(7)
+    draft = create_draft(c, h, translations=[{'locale': 'fr', 'title': 'Aide', 'body': 'Contenu en français.'}])
+    as_user(3)
+    set_editor(state, True)
+    assert c.post(f"/cx/desk/knowledge/drafts/{draft['id']}/approve", headers=h, json={}).status_code == 200
+    failed = c.post(f"/cx/desk/knowledge/drafts/{draft['id']}/publish", headers=h, json={})
+    assert failed.status_code == 502, failed.text
+    assert "No native locale is configured for 'fr'" in failed.json()['detail']
+    assert c.get('/cx/desk/knowledge/drafts').json()['items'][0]['status'] == 'approved'

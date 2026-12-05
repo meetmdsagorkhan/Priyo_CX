@@ -1,0 +1,64 @@
+/* Increment 28 — live presence warning + portal account forms.
+ * DESIGN.md tokens only (design-tokens.css); no new colours. Shared
+ * buttons and error text come from design-system.css (.desk-primary,
+ * .desk-secondary, .desk-error, .desk-icon). */
+
+/* Live presence banner, shown above the conversation in the ticket
+ * detail. A warning, never a block: warm surface, calm text. */
+.inc28-presence{
+ display:flex;
+ gap:.6rem;
+ align-items:flex-start;
+ padding:.65rem .8rem;
+ margin:0 0 .75rem;
+ border:1px solid var(--cx-color-warning-surface);
+ border-left:3px solid var(--cx-color-warning-text);
+ border-radius:.55rem;
+ background:var(--cx-color-warning-surface);
+ color:var(--cx-color-ink);
+}
+.inc28-presence svg{flex:none;margin-top:.1rem;color:var(--cx-color-warning-text)}
+.inc28-presence>div{flex:1;min-width:0}
+.inc28-presence strong{color:var(--cx-color-ink)}
+.inc28-presence ul{margin:.25rem 0;padding:0;list-style:none}
+.inc28-presence li{color:var(--cx-color-body)}
+.inc28-presence p{margin:.3rem 0 0;color:var(--cx-color-muted);font-size:.85rem}
+
+/* Portal account forms (registration + recovery). Follows the
+ * sign-in panel's shape: one column, full-width fields. */
+.inc28-portal{
+ max-width:26rem;
+ margin:0 auto;
+ padding:1rem;
+ color:var(--cx-color-ink);
+}
+.inc28-portal h2{
+ display:flex;
+ align-items:center;
+ gap:.45rem;
+ margin:.2rem 0 .6rem;
+ font-size:1.15rem;
+}
+.inc28-portal p{color:var(--cx-color-body)}
+.inc28-portal form{display:grid;gap:.7rem;margin:.8rem 0}
+.inc28-portal label{display:grid;gap:.3rem;font-weight:600;color:var(--cx-color-ink)}
+.inc28-portal label small{font-weight:400;color:var(--cx-color-muted)}
+.inc28-portal input{
+ padding:.55rem .65rem;
+ border:1px solid var(--cx-color-control-border);
+ border-radius:.45rem;
+ background:var(--cx-color-field-surface);
+ color:var(--cx-color-ink);
+}
+.inc28-portal input:focus-visible{outline:2px solid var(--cx-color-focus);outline-offset:1px}
+.inc28-portal input:disabled{opacity:.6}
+.inc28-portal-ok{
+ display:flex;
+ align-items:flex-start;
+ gap:.4rem;
+ color:var(--cx-color-success-text);
+}
+.inc28-portal-ok svg{flex:none;margin-top:.1rem}
+@media (max-width:480px){
+ .inc28-portal{padding:.75rem}
+}

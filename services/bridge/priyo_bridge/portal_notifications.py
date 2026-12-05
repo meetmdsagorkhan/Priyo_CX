@@ -55,6 +55,16 @@ def _classify(row):
     agent_dt = _parse_utc(row.get('last_contact_agent_at'))
     customer_dt = _parse_utc(row.get('last_contact_customer_at'))
     if state == 'closed':
+        # Real Zammad 7.3.0 stamps last_close_at on every close and close_at
+        # on the first (Ticket::SetsCloseTime); neither moves when an article
+        # is added, while last_contact_agent_at does. An agent reply after
+        # the latest close is the newest event, so it notifies as a reply,
+        # not as the earlier resolution. Without close timestamps the old
+        # behaviour stands (a close with no recorded time is the resolution).
+        close_dt = _parse_utc(row.get('last_close_at')) or _parse_utc(row.get('close_at'))
+        if (agent_dt is not None and close_dt is not None and agent_dt > close_dt
+                and (customer_dt is None or agent_dt >= customer_dt)):
+            return 'reply', 'reply'
         return 'resolved', 'status'
     if state and state.startswith('pending'):
         return 'pending', 'status'

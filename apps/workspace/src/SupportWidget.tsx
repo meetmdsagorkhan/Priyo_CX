@@ -26,22 +26,44 @@ export function widgetModes(settings:PublicWidget){
 export default function SupportWidget(){
  const [settings,setSettings]=useState<PublicWidget|null>(null),[open,setOpen]=useState(window.parent===window)
  const [selected,setSelected]=useState<Mode|null>(null),[started,setStarted]=useState<Mode[]>([])
+ const [unread,setUnread]=useState(0),[greetingDismissed,setGreetingDismissed]=useState(false)
+ // Zoho rebuild consolidation — increment 29: a proactive invite that
+ // fired for this visitor (trigger greeting). Shown in the greeting
+ // pill; opening the widget goes straight to chat.
+ const [invite,setInvite]=useState('')
+ const inviteFired=useRef(false)
  const launcher=useRef<HTMLButtonElement>(null),heading=useRef<HTMLHeadingElement>(null)
+ const openRef=useRef(open)
 
  useEffect(()=>{
+  const loadedAt=performance.now()
+  let timer:ReturnType<typeof setTimeout>|undefined
   void api<PublicWidget>('/widget/config').then(data=>{
    const preferred=new URLSearchParams(location.search).get('action')
    const modes=data.enabled?widgetModes(data):[]
    const first=modes.find(row=>row.mode===preferred)?.mode??modes[0]?.mode??null
    if(first){setSelected(first);setSettings(data);if(window.parent===window)setStarted([first])}else notify('hidden','right')
+   // Zoho rebuild consolidation — increment 29: report this visit and
+   // evaluate proactive triggers. Both endpoints need an agent
+   // session, so an anonymous visitor gets a 401 and both calls are
+   // silently skipped — the widget itself keeps working.
+   void api('/chat/visitors','POST',{page_title:document.title,origin:parentOrigin,referrer:document.referrer||''}).catch(()=>{})
+   if(data.chat_topic){
+    const evaluate=()=>{if(inviteFired.current)return;void api<{fire:boolean;action?:string;greeting?:string}>('/chat/triggers/evaluate','POST',{page_title:document.title,referrer:document.referrer||'',page_url:location.href,seconds_on_page:Math.floor((performance.now()-loadedAt)/1000)}).then(d=>{if(d.fire&&d.action==='invite'){inviteFired.current=true;setInvite(d.greeting||'Hi! Need help?');setSelected('chat')}}).catch(()=>{})}
+    void evaluate()
+    timer=setTimeout(evaluate,10000)
+   }
   }).catch(()=>notify('hidden','right'))
+  return ()=>{if(timer)clearTimeout(timer)}
  },[])
  useEffect(()=>{
   if(!settings)return
   notify(open?'open':'closed',settings.position)
  },[open,settings])
  function toggle(value:boolean){
+  openRef.current=value
   setOpen(value)
+  if(value){setUnread(0);setGreetingDismissed(true)}
   if(value&&selected&&!started.includes(selected))setStarted([...started,selected])
   requestAnimationFrame(()=>value?heading.current?.focus():launcher.current?.focus())
  }
@@ -51,12 +73,15 @@ export default function SupportWidget(){
  }
  if(!settings||!selected)return null
  return <div className={'support-widget '+(open?'widget-expanded':'widget-collapsed')} style={widgetStyle(settings)} onKeyDown={e=>{if(e.key==='Escape'&&open)toggle(false)}}>
-  {!open&&<button ref={launcher} className="widget-launcher widget-primary" data-position={settings.position} onClick={()=>toggle(true)}><MessageCircle size={20}/>{settings.launcher}</button>}
+  {!open&&<div className="widget-launcher-wrap" data-position={settings.position}>
+   {!greetingDismissed&&<div className="widget-greeting" role="status"><span>{invite||settings.greeting}</span><button type="button" aria-label="Dismiss greeting" onClick={()=>setGreetingDismissed(true)}><X size={13}/></button></div>}
+   <button ref={launcher} className="widget-launcher widget-primary" data-position={settings.position} onClick={()=>toggle(true)} aria-label={settings.launcher}><MessageCircle size={22}/>{unread>0&&<span className="widget-unread" aria-label={unread+' unread message'+(unread===1?'':'s')}>{unread>9?'9+':unread}</span>}</button>
+  </div>}
   <section className="widget-panel" aria-label={settings.title} hidden={!open}>
-   <header><div><h1 ref={heading} tabIndex={-1}>{settings.title}</h1><p>{settings.greeting}</p></div><button type="button" className="widget-close" aria-label="Close support" onClick={()=>toggle(false)}><X size={20}/></button></header>
+   <header><span className="widget-brand-mark" aria-hidden="true">P</span><div><h1 ref={heading} tabIndex={-1}>{settings.title}</h1><p>{settings.greeting}</p></div><button type="button" className="widget-close" aria-label="Close support" onClick={()=>toggle(false)}><X size={20}/></button></header>
    <nav aria-label="Support options">{widgetModes(settings).map(({mode,label,icon:Icon})=><button key={mode} type="button" aria-pressed={selected===mode} onClick={()=>choose(mode)}><Icon size={17}/>{label}</button>)}</nav>
    <div className="widget-content">
-    {(started.includes('chat')||(open&&selected==='chat'))&&settings.chat_topic&&<div hidden={selected!=='chat'}><VisitorChat topic={settings.chat_topic} site={parentOrigin}/></div>}
+    {(started.includes('chat')||(open&&selected==='chat'))&&settings.chat_topic&&<div hidden={selected!=='chat'}><VisitorChat topic={settings.chat_topic} site={parentOrigin} onAgentMessage={()=>{if(!openRef.current)setUnread(n=>n+1)}} onSwitchMode={choose}/></div>}
     {(started.includes('ticket')||(open&&selected==='ticket'))&&<div hidden={selected!=='ticket'}><WidgetTicket preview={settings.preview===true}/></div>}
     {(started.includes('knowledge')||(open&&selected==='knowledge'))&&<div hidden={selected!=='knowledge'}><WidgetKnowledge/></div>}
    </div>
@@ -105,6 +130,14 @@ function WidgetKnowledge(){
  const [query,setQuery]=useState(''),[results,setResults]=useState<HelpItem[]|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState('')
  const [article,setArticle]=useState<HelpItem|null>(null),[articleBody,setArticleBody]=useState(''),[reading,setReading]=useState(false)
  const readingRequest=useRef(0)
+ // Zoho rebuild consolidation — increment 29: Answer Hub FAQs and
+ // knowledge articles in the help tab. These endpoints need an agent
+ // session, so an anonymous visitor gets a 401 and the section stays
+ // hidden — the widget search below keeps working.
+ type HubFaq={id:string;question:string;answer:string}
+ type HubArticle={id:number;title:string;category:string}
+ const [faqs,setFaqs]=useState<HubFaq[]|null>(null),[hubArticles,setHubArticles]=useState<HubArticle[]|null>(null)
+ useEffect(()=>{void api<{items:HubFaq[]}>('/chat/answer-hub/faqs?published_only=true').then(d=>setFaqs(d.items)).catch(()=>setFaqs(null));void api<{items:HubArticle[]}>('/chat/answer-hub/articles').then(d=>setHubArticles(d.items)).catch(()=>setHubArticles(null))},[])
  async function read(item:HelpItem){
   const request=++readingRequest.current
   setArticle(item);setArticleBody('');setError('');setReading(true)
@@ -120,6 +153,8 @@ function WidgetKnowledge(){
   <a href={article.url} target="_blank" rel="noopener">Open in Help Center</a>
  </div>
  return <div className="widget-knowledge">
+  {faqs&&faqs.length>0&&<div className="widget-answer-hub"><h2>Frequently asked</h2>{faqs.map(f=><details key={f.id}><summary>{f.question}</summary><p>{f.answer}</p></details>)}</div>}
+  {hubArticles&&hubArticles.length>0&&<div className="widget-answer-hub"><h2>From the knowledge base</h2><ul>{hubArticles.slice(0,5).map(a=><li key={a.id}><a href="/help" target="_blank" rel="noopener">{a.title}</a><span> · {a.category}</span></li>)}</ul></div>}
   <form onSubmit={e=>{
    e.preventDefault()
    if(!query.trim()||busy)return

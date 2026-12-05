@@ -80,6 +80,10 @@ def channel_delivery(article):
     generic channel adapter (messenger, telegram, sms, facebook,
     instagram), keyed on the native article type. A status without a
     provider message id is never evidence.
+
+    Increment 23: the same rule now covers the five new adapters
+    (LINE, WeChat, WeCom, X, Discord) — see
+    ``_GENERIC_ARTICLE_PROVIDERS``.
     """
     if not isinstance(article, dict) or article.get('internal') is not False:
         return None
@@ -107,6 +111,13 @@ _GENERIC_ARTICLE_PROVIDERS = {
     'instagram direct-message': 'instagram',
     'telegram': 'telegram',
     'sms': 'sms',
+    # Increment 23: the five new test-transport adapters.
+    'line message': 'line',
+    'wechat message': 'wechat',
+    'wecom message': 'wecom',
+    'twitter direct-message': 'x',
+    'twitter status': 'x',
+    'discord message': 'discord',
 }
 
 

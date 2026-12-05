@@ -7,6 +7,7 @@ permissions:
 jobs:
   tests:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     strategy:
       matrix:
         python: ['3.13', '3.14']
@@ -26,6 +27,7 @@ jobs:
       - run: python -m pip install -r services/bridge/requirements-dev.txt
       - run: python -m pytest -q
       - run: python scripts/test_postgres.py
+        timeout-minutes: 15
       - run: docker build --file services/bridge/Dockerfile --tag priyo-cx/bridge:0.3.0 .
       - run: python scripts/smoke_bridge.py
       - name: Qualify real Zammad integration

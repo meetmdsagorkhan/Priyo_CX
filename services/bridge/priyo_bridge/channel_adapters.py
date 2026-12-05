@@ -21,6 +21,12 @@ Shared policy, enforced for every channel:
 * Channels that do not support outbound sends (phone call logs, web
   forms) refuse ``send_*`` with ``ChannelNotSupported`` instead of
   pretending to send.
+
+Increment 23: adapters added for LINE, WeChat, WeCom, X and Discord
+on the same test transport, plus ``publish_post`` for public social
+posts (used by ``social.py``). Per-channel text/media limits below are
+the adapter's own; live qualification must confirm each against the
+provider's current limits before any live send.
 """
 from datetime import datetime, timedelta, timezone
 
@@ -91,6 +97,44 @@ CHANNEL_ADAPTER_SPECS = {
         'supports_outbound': False, 'requires_consent': False,
         'id_prefix': 'form', 'template': False,
     },
+    # Increment 23: the five channels that were ``missing`` in the
+    # registry. Same test-fake policy as the others; every limit is
+    # adapter-own and needs live confirmation.
+    'line': {
+        'article_type': 'line message', 'text_max_chars': 5000,
+        'media_types': ('image', 'video', 'audio', 'document'),
+        'media_max_bytes': 10 * 1024 * 1024, 'window_hours': None,
+        'supports_outbound': True, 'requires_consent': False,
+        'id_prefix': 'line', 'template': False,
+    },
+    'wechat': {
+        'article_type': 'wechat message', 'text_max_chars': 2048,
+        'media_types': ('image', 'video', 'audio'),
+        'media_max_bytes': 10 * 1024 * 1024, 'window_hours': 48,
+        'supports_outbound': True, 'requires_consent': False,
+        'id_prefix': 'wx', 'template': False,
+    },
+    'wecom': {
+        'article_type': 'wecom message', 'text_max_chars': 2048,
+        'media_types': ('image', 'video', 'document'),
+        'media_max_bytes': 10 * 1024 * 1024, 'window_hours': None,
+        'supports_outbound': True, 'requires_consent': False,
+        'id_prefix': 'wecom', 'template': False,
+    },
+    'x': {
+        'article_type': 'twitter direct-message', 'text_max_chars': 10000,
+        'media_types': ('image', 'video'),
+        'media_max_bytes': 5 * 1024 * 1024, 'window_hours': None,
+        'supports_outbound': True, 'requires_consent': False,
+        'id_prefix': 'x', 'template': False,
+    },
+    'discord': {
+        'article_type': 'discord message', 'text_max_chars': 2000,
+        'media_types': ('image', 'video', 'audio', 'document'),
+        'media_max_bytes': 8 * 1024 * 1024, 'window_hours': None,
+        'supports_outbound': True, 'requires_consent': False,
+        'id_prefix': 'dc', 'template': False,
+    },
 }
 
 # Inbound event types accepted per channel (normalized envelope).
@@ -103,6 +147,11 @@ INBOUND_TYPES = {
     'facebook': ('text', 'image', 'video'),
     'phone': ('text',),  # call-log summary text
     'webform': ('text',),
+    'line': ('text', 'image', 'video', 'audio', 'document'),
+    'wechat': ('text', 'image', 'video', 'audio'),
+    'wecom': ('text', 'image', 'video', 'document'),
+    'x': ('text', 'image', 'video'),
+    'discord': ('text', 'image', 'video', 'audio', 'document'),
 }
 
 
@@ -233,6 +282,13 @@ class BaseChannelAdapter:
     gate — and the transport owns provider I/O. It never writes a
     native article itself: ``normalize_inbound`` returns the article
     payload for the caller to post through the authenticated desk path.
+
+    The adapter is stateless across requests: ``last_inbound_at`` is
+    an in-memory map for one process only. Durable window state lives
+    in the conversation record (see ``im_hub.window_open_from``);
+    callers that send on a windowed channel must seed
+    ``last_inbound_at`` from the stored conversation before sending,
+    or the window check will (correctly) refuse.
     """
 
     def __init__(self, channel, transport=None, identity_store=None, now=None):
@@ -290,6 +346,38 @@ class BaseChannelAdapter:
             raise ValueError('%s send needs a recipient.' % self.channel)
         self._check_sendable(recipient.strip(), internal=internal, now=now)
         payload = {'to': recipient.strip(), 'type': 'text', 'body': body}
+        try:
+            receipt = self.transport.send(payload)
+        except ChannelTimeout:
+            self.outbox.append({**payload, 'provider_message_id': None, 'state': 'unknown',
+                                'transport': getattr(self.transport, 'TRANSPORT', 'unknown')})
+            raise
+        record = {**payload, 'provider_message_id': receipt['provider_message_id'],
+                  'state': 'transport_accepted', 'transport': receipt.get('transport', 'unknown')}
+        self.outbox.append(record)
+        return record
+
+    def publish_post(self, text, *, in_reply_to=None):
+        """Publish a public social post (Increment 23, ``social.py``).
+
+        A public post is not a direct message: it has no recipient,
+        so no messaging window and no consent record apply. The
+        channel's own text ceiling is enforced as a backstop; the
+        per-channel public-post limit (e.g. 280 characters for X) is
+        enforced by the caller in ``social.py`` before this is called.
+        Text only in this increment — a post with media needs the scan
+        gate first and is not implemented yet. A timeout leaves the
+        post ``unknown``; it is never republished automatically.
+        """
+        if not self.spec['supports_outbound']:
+            raise ChannelNotSupported(
+                '%s does not support outbound sends. Phone records call logs; web forms are inbound only.' % self.channel)
+        if not isinstance(text, str) or not text.strip() or len(text) > self.spec['text_max_chars']:
+            raise ValueError('%s post text must be 1-%d characters.' % (self.channel, self.spec['text_max_chars']))
+        if in_reply_to is not None and (not isinstance(in_reply_to, str) or not in_reply_to.strip()):
+            raise ValueError('A reply needs the provider id of the post it answers.')
+        payload = {'type': 'text', 'body': text, 'visibility': 'public',
+                   'in_reply_to': in_reply_to.strip() if isinstance(in_reply_to, str) else None}
         try:
             receipt = self.transport.send(payload)
         except ChannelTimeout:
@@ -364,8 +452,10 @@ def make_adapter(channel, transport=None, **kwargs):
     WhatsApp returns its Phase 2 ``WhatsAppAdapter``; every other
     adapter channel returns ``BaseChannelAdapter`` on a
     ``FakeTransport`` unless a transport is injected. Raises
-    ValueError for channels with no adapter (line, wechat, wecom, x,
-    discord, gmail, outlook, livechat, widget).
+    ValueError for channels with no adapter (gmail, outlook, livechat,
+    widget). Since Increment 23 there is no channel left without an
+    adapter: LINE, WeChat, WeCom, X and Discord are test-transport
+    adapters too.
     """
     if channel not in ADAPTER_CHANNELS:
         raise ValueError('No bridge adapter exists for channel: %r.' % (channel,))

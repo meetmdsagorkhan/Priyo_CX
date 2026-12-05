@@ -110,11 +110,19 @@ def _load_holidays(db, group_id):
 
 
 def _policy_calendar(policy_data, holidays):
+    # Consolidation fix (was inc-24's known follow-up): explicit None
+    # checks, not `or` fallbacks — a start hour of 0 is a real all-day
+    # start, and `0 or 9` silently evaluated it as 09:00. End hour 24
+    # is passed through as-is; BusinessCalendar already ends it at
+    # next-day midnight (inc-24 fix in sla_clocks.py) instead of
+    # calling time(24).
+    start_hour = policy_data.get('business_start_hour')
+    end_hour = policy_data.get('business_end_hour')
     return BusinessCalendar(
         timezone_name=policy_data.get('timezone') or 'Asia/Dhaka',
         business_days=policy_data.get('business_days') or [6, 0, 1, 2, 3],
-        start_hour=policy_data.get('business_start_hour') or 9,
-        end_hour=policy_data.get('business_end_hour') or 18,
+        start_hour=9 if start_hour is None else start_hour,
+        end_hour=18 if end_hour is None else end_hour,
         holidays=holidays)
 
 
@@ -132,7 +140,156 @@ def _load_pause_windows(db, ticket_id):
     return windows
 
 
-def _tombstone(db, user, kind, snapshot):
+def _load_pause_windows_for(db, ticket_ids):
+    """Stored pause windows for several tickets, grouped by ticket id.
+
+    Increment 28: the SLA sweep loads every ticket's windows in one
+    query instead of one query per ticket.
+    """
+    if not ticket_ids:
+        return {}
+    rows = list(db.scalars(select(WorkspaceRecord).where(
+        WorkspaceRecord.kind == 'sla_pause_windows',
+        WorkspaceRecord.ticket_id.in_(list(ticket_ids)))))
+    grouped = {}
+    for row in rows:
+        data = row.data or {}
+        start = _parse_utc(data.get('starts_at'))
+        end = _parse_utc(data.get('ends_at'))
+        if start is not None and end is not None and end > start:
+            grouped.setdefault(row.ticket_id, []).append((start, end))
+    return grouped
+
+
+def _policy_for(policies, priority_id):
+    """The policy for a ticket: priority-specific first, then the
+    department default (no priority). Increment 28: shared by the
+    on-read endpoint and the enforcement sweep."""
+    policy = next((p for p in policies if p.data.get('priority_id') == priority_id), None)
+    if policy is None:
+        policy = next((p for p in policies if p.data.get('priority_id') is None), None)
+    return policy
+
+
+def compute_ticket_sla(*, policy, holidays, pause_windows, ticket, articles, now):
+    """Evaluate one ticket's SLA clocks. Pure computation: no database
+    and no native calls — the caller loads the policy, holidays,
+    pause windows and articles first.
+
+    Increment 28: extracted unchanged from the ``GET /tickets/{id}/sla``
+    endpoint so the enforcement sweep evaluates exactly the same
+    clocks the agent sees on read. ``now`` is an explicit parameter
+    (tests pass a fixed instant); callers must pass an aware instant
+    — see ``workspace.timestamp()`` for the SQLite naive/aware trap.
+    Returns the same shape as the endpoint: ``{'policy': None}`` when
+    no policy applies, otherwise the three clocks plus the escalation
+    flag (a flag only — enforcement lives in ``sla_enforcement``).
+    """
+    if policy is None:
+        return {'policy': None}
+    data = policy.data
+    calendar = _policy_calendar(data, holidays)
+    created_dt = _parse_utc(ticket.get('created_at')) or now
+    parsed_articles = []
+    for article in articles:
+        created = _parse_utc(article.get('created_at'))
+        if created is None:
+            continue
+        parsed_articles.append((created, article))
+    first_agent = next(
+        (created for created, a in parsed_articles
+         if a.get('internal') is False and a.get('sender') == 'Agent'),
+        None)
+    last_agent = next(
+        (created for created, a in reversed(parsed_articles)
+         if a.get('internal') is False and a.get('sender') == 'Agent'),
+        None)
+    last_customer = next(
+        (created for created, a in reversed(parsed_articles)
+         if a.get('internal') is False and a.get('sender') == 'Customer'),
+        None)
+    updated_dt = _parse_utc(ticket.get('updated_at')) or now
+    pause_states = data.get('pause_states') or list(DEFAULT_PAUSE_STATES)
+    is_closed = ticket.get('state') == 'closed'
+
+    warn_pct = data.get('warn_percent', 80)
+    fr_target = data['first_response_minutes']
+    fr_end = first_agent or now
+    fr_pauses = list(pause_windows) + current_pause_window(
+        ticket.get('state'), updated_dt, fr_end, pause_states)
+    fr_elapsed = business_minutes_between(created_dt, fr_end, calendar, fr_pauses)
+    fr_deadline = add_business_minutes(created_dt, fr_target, calendar, fr_pauses)
+
+    res_target = data['resolution_minutes']
+    res_end = updated_dt if is_closed else now
+    res_pauses = list(pause_windows) + current_pause_window(
+        ticket.get('state'), updated_dt, res_end, pause_states)
+    res_elapsed = business_minutes_between(created_dt, res_end, calendar, res_pauses)
+    res_deadline = add_business_minutes(created_dt, res_target, calendar, res_pauses)
+
+    update_block = None
+    if data.get('update_minutes') is not None:
+        update_end = updated_dt if is_closed else now
+        update_pauses = list(pause_windows) + current_pause_window(
+            ticket.get('state'), updated_dt, update_end, pause_states)
+        update_block = evaluate_update_clock(
+            created=created_dt, now=update_end, last_agent=last_agent,
+            last_customer=last_customer, target_minutes=data['update_minutes'],
+            mode=data.get('update_mode') or 'between_agent_updates',
+            warn_percent=warn_pct, calendar=calendar, pauses=update_pauses)
+        update_block['mode'] = data.get('update_mode') or 'between_agent_updates'
+
+    statuses = [clock_status(fr_elapsed, fr_target, warn_pct, first_agent is not None),
+                clock_status(res_elapsed, res_target, warn_pct, is_closed)]
+    if update_block is not None and update_block['status'] != 'waiting_customer':
+        statuses.append(update_block['status'])
+    breached = 'breached' in statuses
+
+    timers = ['first_response', 'solution']
+    if data.get('update_minutes') is not None:
+        timers.insert(1, 'update')
+    return {
+        'policy': {
+            'id': policy.id,
+            'name': data['name'],
+            'first_response': {
+                'target_minutes': fr_target,
+                'elapsed_minutes': fr_elapsed,
+                'status': statuses[0],
+                'deadline': fr_deadline.astimezone(timezone.utc).isoformat().replace('+00:00', 'Z'),
+            },
+            'update': update_block,
+            'resolution': {
+                'target_minutes': res_target,
+                'elapsed_minutes': res_elapsed,
+                'status': statuses[1],
+                'deadline': res_deadline.astimezone(timezone.utc).isoformat().replace('+00:00', 'Z'),
+            },
+            'calendar': {
+                'timezone': calendar.timezone_name,
+                'business_days': sorted(calendar.business_days),
+                'business_hours': f'{calendar.start_hour:02d}:00-{calendar.end_hour:02d}:00',
+                'holidays': sorted(d.isoformat() for d in calendar.holidays),
+                'pause_states': pause_states,
+            },
+            # One native SLA carries all three timers; see module docstring.
+            'native_mirror': {
+                'native_sla': 'single',
+                'timers': timers,
+                'note': 'Mirror this policy to one native Zammad SLA with the same timers and calendar.',
+            },
+            # Escalation is a flag, not an executed action: Phase 5 does
+            # not automatically reassign or move a breached ticket.
+            # Increment 28 records that flag as an sla_escalations row
+            # (see sla_enforcement); this on-read shape is unchanged.
+            'escalation': {
+                'breached': breached,
+                'due': breached,
+                'action': 'escalate_to_supervisor' if breached else None,
+                'note': 'Flagged for supervisor review; no automatic reassignment in Phase 5.',
+            },
+        }
+    }
     """Audit trail for a deleted policy/rule: the deleted row cannot
     carry its own audit row, so a tombstone record does."""
     row = WorkspaceRecord(
@@ -328,7 +485,6 @@ def delete_sla_holiday(holiday_id: str, request: Request, user=Depends(manager))
 def ticket_sla(id: int, request: Request, user=Depends(identity)):
     ticket = checked(user, id)
     group_id = ticket.get('group_id')
-    priority_id = ticket.get('priority_id')
     with request.app.state.sessions() as db:
         policies = list(db.scalars(
             select(WorkspaceRecord)
@@ -337,115 +493,13 @@ def ticket_sla(id: int, request: Request, user=Depends(identity)):
         ))
         holidays = _load_holidays(db, group_id)
         stored_pauses = _load_pause_windows(db, id)
-    policy = next((p for p in policies if p.data.get('priority_id') == priority_id), None)
-    if policy is None:
-        policy = next((p for p in policies if p.data.get('priority_id') is None), None)
+    policy = _policy_for(policies, ticket.get('priority_id'))
     if policy is None:
         return {'policy': None}
-
-    data = policy.data
-    calendar = _policy_calendar(data, holidays)
-    created_dt = _parse_utc(ticket.get('created_at')) or utcnow()
-    now = utcnow()
     articles = ticket_articles(user, id)
-    parsed_articles = []
-    for article in articles:
-        created = _parse_utc(article.get('created_at'))
-        if created is None:
-            continue
-        parsed_articles.append((created, article))
-    first_agent = next(
-        (created for created, a in parsed_articles
-         if a.get('internal') is False and a.get('sender') == 'Agent'),
-        None)
-    last_agent = next(
-        (created for created, a in reversed(parsed_articles)
-         if a.get('internal') is False and a.get('sender') == 'Agent'),
-        None)
-    last_customer = next(
-        (created for created, a in reversed(parsed_articles)
-         if a.get('internal') is False and a.get('sender') == 'Customer'),
-        None)
-    updated_dt = _parse_utc(ticket.get('updated_at')) or now
-    pause_states = data.get('pause_states') or list(DEFAULT_PAUSE_STATES)
-    is_closed = ticket.get('state') == 'closed'
-
-    warn_pct = data.get('warn_percent', 80)
-    fr_target = data['first_response_minutes']
-    fr_end = first_agent or now
-    fr_pauses = stored_pauses + current_pause_window(
-        ticket.get('state'), updated_dt, fr_end, pause_states)
-    fr_elapsed = business_minutes_between(created_dt, fr_end, calendar, fr_pauses)
-    fr_deadline = add_business_minutes(created_dt, fr_target, calendar, fr_pauses)
-
-    res_target = data['resolution_minutes']
-    res_end = updated_dt if is_closed else now
-    res_pauses = stored_pauses + current_pause_window(
-        ticket.get('state'), updated_dt, res_end, pause_states)
-    res_elapsed = business_minutes_between(created_dt, res_end, calendar, res_pauses)
-    res_deadline = add_business_minutes(created_dt, res_target, calendar, res_pauses)
-
-    update_block = None
-    if data.get('update_minutes') is not None:
-        update_end = updated_dt if is_closed else now
-        update_pauses = stored_pauses + current_pause_window(
-            ticket.get('state'), updated_dt, update_end, pause_states)
-        update_block = evaluate_update_clock(
-            created=created_dt, now=update_end, last_agent=last_agent,
-            last_customer=last_customer, target_minutes=data['update_minutes'],
-            mode=data.get('update_mode') or 'between_agent_updates',
-            warn_percent=warn_pct, calendar=calendar, pauses=update_pauses)
-        update_block['mode'] = data.get('update_mode') or 'between_agent_updates'
-
-    statuses = [clock_status(fr_elapsed, fr_target, warn_pct, first_agent is not None),
-                clock_status(res_elapsed, res_target, warn_pct, is_closed)]
-    if update_block is not None and update_block['status'] != 'waiting_customer':
-        statuses.append(update_block['status'])
-    breached = 'breached' in statuses
-
-    timers = ['first_response', 'solution']
-    if data.get('update_minutes') is not None:
-        timers.insert(1, 'update')
-    return {
-        'policy': {
-            'id': policy.id,
-            'name': data['name'],
-            'first_response': {
-                'target_minutes': fr_target,
-                'elapsed_minutes': fr_elapsed,
-                'status': statuses[0],
-                'deadline': fr_deadline.astimezone(timezone.utc).isoformat().replace('+00:00', 'Z'),
-            },
-            'update': update_block,
-            'resolution': {
-                'target_minutes': res_target,
-                'elapsed_minutes': res_elapsed,
-                'status': statuses[1],
-                'deadline': res_deadline.astimezone(timezone.utc).isoformat().replace('+00:00', 'Z'),
-            },
-            'calendar': {
-                'timezone': calendar.timezone_name,
-                'business_days': sorted(calendar.business_days),
-                'business_hours': f'{calendar.start_hour:02d}:00-{calendar.end_hour:02d}:00',
-                'holidays': sorted(d.isoformat() for d in calendar.holidays),
-                'pause_states': pause_states,
-            },
-            # One native SLA carries all three timers; see module docstring.
-            'native_mirror': {
-                'native_sla': 'single',
-                'timers': timers,
-                'note': 'Mirror this policy to one native Zammad SLA with the same timers and calendar.',
-            },
-            # Escalation is a flag, not an executed action: Phase 5 does
-            # not automatically reassign or move a breached ticket.
-            'escalation': {
-                'breached': breached,
-                'due': breached,
-                'action': 'escalate_to_supervisor' if breached else None,
-                'note': 'Flagged for supervisor review; no automatic reassignment in Phase 5.',
-            },
-        }
-    }
+    return compute_ticket_sla(
+        policy=policy, holidays=holidays, pause_windows=stored_pauses,
+        ticket=ticket, articles=articles, now=utcnow())
 
 
 @router.get('/routing-rules')
@@ -626,14 +680,21 @@ def _advance_round_robin(db, group_id, rule_id, candidate_count):
 
 
 def _create_allocation(db, user, *, ticket_id, group_id, rule, mode,
-                       outcome, owner_id, ticket_updated_at, reason=None):
+                       outcome, owner_id, ticket_updated_at, reason=None,
+                       trigger='manual'):
+    """One allocation record. ``trigger`` names what caused the routing
+    (Increment 28): ``manual`` (the endpoint), ``created`` / ``updated``
+    (the ticket-event hooks in ``auto_routing``), ``sweep`` (the
+    routing sweep), or ``webhook`` (reserved for inc-25's event hook).
+    """
     row = WorkspaceRecord(
         id=secrets.token_hex(16), kind='routing_allocations',
         group_id=group_id, ticket_id=ticket_id, author_id=user.id,
         data={'rule_id': rule.id if rule is not None else None,
               'rule_name': rule.data.get('name') if rule is not None else None,
               'mode': mode, 'outcome': outcome, 'owner_id': owner_id,
-              'ticket_updated_at': ticket_updated_at, 'reason': reason})
+              'ticket_updated_at': ticket_updated_at, 'reason': reason,
+              'trigger': trigger})
     db.add(row)
     db.flush()
     return row
@@ -694,20 +755,23 @@ def auto_route_ticket(id: int, request: Request, user=Depends(identity)):
     return {'matched': matched.data['name'], 'applied': False, 'updates': updates}
 
 
-@router.post('/tickets/{id}/route', dependencies=[Depends(mutation)])
-def route_ticket(id: int, request: Request, user=Depends(identity)):
-    """Skill/capacity/availability routing with fallback and
-    concurrent-allocation safety (ZD-021).
+def route_ticket_for(sessions, user, ticket_id, *, trigger='manual'):
+    """Skill/capacity/availability routing for one ticket (ZD-021).
 
-    ``POST /tickets/{id}/auto-route`` keeps the original keyword-rule
-    behaviour; this endpoint is the Phase 5 router: it picks the
-    assignee from capacity/skill/availability, falls back when nobody
-    can take the ticket, and never assigns the same ticket twice for
-    one ticket state.
+    Increment 28: extracted unchanged from the ``POST
+    /tickets/{id}/route`` endpoint so the automatic paths
+    (``auto_routing.maybe_auto_route`` on ticket events, the routing
+    sweep, and inc-25's event hook) run exactly the same routing as
+    the manual invoke — same candidate pool, same idempotency, same
+    audit rows. ``trigger`` is recorded on the allocation (see
+    ``_create_allocation``). Raises the same HTTPExceptions the
+    endpoint raised; callers that must not fail a ticket operation
+    use ``auto_routing.maybe_auto_route`` instead of calling this
+    directly.
     """
-    ticket = checked(user, id, True)
+    ticket = checked(user, ticket_id, True)
     group_id = ticket.get('group_id')
-    with request.app.state.sessions() as db:
+    with sessions() as db:
         rules = _load_rules(db, group_id)
     matched = _matching_rule(rules, ticket)
     if matched is None:
@@ -715,13 +779,13 @@ def route_ticket(id: int, request: Request, user=Depends(identity)):
     rule_data = matched.data
     mode = rule_data.get('mode') or 'direct'
 
-    with ticket_write_lock(id):
-        with request.app.state.sessions.begin() as db:
-            acquire_bridge_lock(db, id)
-            fresh = user.fresh_ticket(id)
+    with ticket_write_lock(ticket_id):
+        with sessions.begin() as db:
+            acquire_bridge_lock(db, ticket_id)
+            fresh = user.fresh_ticket(ticket_id)
             user.group(fresh['group_id'], True)
             existing = _find_allocation(
-                db, id, matched.id, fresh.get('updated_at'))
+                db, ticket_id, matched.id, fresh.get('updated_at'))
             if existing is not None:
                 # Idempotent replay: this ticket state was already
                 # routed by this rule. No second native PUT.
@@ -774,10 +838,10 @@ def route_ticket(id: int, request: Request, user=Depends(identity)):
                     # Fallback queue: no native change. The ticket
                     # stays visible in the unassigned queue.
                     allocation = _create_allocation(
-                        db, user, ticket_id=id, group_id=group_id, rule=matched,
+                        db, user, ticket_id=ticket_id, group_id=group_id, rule=matched,
                         mode=mode, outcome='fallback_queued', owner_id=None,
                         ticket_updated_at=fresh.get('updated_at'),
-                        reason='no_available_agent')
+                        reason='no_available_agent', trigger=trigger)
                     _audit_allocation(db, allocation, user, 'routing.fallback',
                                       {'rule_id': matched.id, 'reason': 'no_available_agent'})
                     return {'matched': rule_data['name'], 'applied': False,
@@ -789,17 +853,18 @@ def route_ticket(id: int, request: Request, user=Depends(identity)):
                 return {'matched': rule_data['name'], 'applied': False, 'fallback': False}
 
             allocation = _create_allocation(
-                db, user, ticket_id=id, group_id=group_id, rule=matched,
+                db, user, ticket_id=ticket_id, group_id=group_id, rule=matched,
                 mode=mode, outcome='pending', owner_id=owner_id,
-                ticket_updated_at=fresh.get('updated_at'), reason=reason)
+                ticket_updated_at=fresh.get('updated_at'), reason=reason,
+                trigger=trigger)
             try:
-                result(user.client.put(f'/api/v1/tickets/{id}', params={'expand': 'true'}, json=updates))
+                result(user.client.put(f'/api/v1/tickets/{ticket_id}', params={'expand': 'true'}, json=updates))
             except HTTPException:
                 allocation.data = {**allocation.data, 'outcome': 'failed'}
                 _audit_allocation(db, allocation, user, 'routing.failed',
                                   {'rule_id': matched.id, 'updates': updates})
                 raise
-            after = user.fresh_ticket(id)
+            after = user.fresh_ticket(ticket_id)
             allocation.data = {**allocation.data, 'outcome': outcome,
                                'ticket_updated_at': after.get('updated_at')}
             _audit_allocation(db, allocation, user,
@@ -810,3 +875,18 @@ def route_ticket(id: int, request: Request, user=Depends(identity)):
                     'fallback': outcome == 'fallback_owner',
                     'owner_id': owner_id, 'updates': updates,
                     'allocation_id': allocation.id}
+
+
+@router.post('/tickets/{id}/route', dependencies=[Depends(mutation)])
+def route_ticket(id: int, request: Request, user=Depends(identity)):
+    """Skill/capacity/availability routing with fallback and
+    concurrent-allocation safety (ZD-021).
+
+    ``POST /tickets/{id}/auto-route`` keeps the original keyword-rule
+    behaviour; this endpoint is the Phase 5 router: it picks the
+    assignee from capacity/skill/availability, falls back when nobody
+    can take the ticket, and never assigns the same ticket twice for
+    one ticket state. Increment 28: the logic lives in
+    :func:`route_ticket_for` so the automatic paths share it.
+    """
+    return route_ticket_for(request.app.state.sessions, user, id, trigger='manual')

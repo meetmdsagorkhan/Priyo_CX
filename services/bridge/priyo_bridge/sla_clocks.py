@@ -81,7 +81,18 @@ class BusinessCalendar:
         if day.weekday() not in self.business_days or day in self.holidays:
             return None
         start = datetime.combine(day, time(self.start_hour), tzinfo=self.tz)
-        end = datetime.combine(day, time(self.end_hour), tzinfo=self.tz)
+        # end_hour 24 is a valid end of day — the constructor allows
+        # 0 <= start < end <= 24, and the SLA policy API allows an
+        # end hour of 24 for an all-day calendar. time(24) raises, so
+        # midnight is the start of the next day. (Increment 24: an
+        # all-day policy used to crash business_minutes_between here,
+        # and the error surfaced as a misleading identity 503 because
+        # the value error was thrown into the yielded identity
+        # dependency during cleanup.)
+        if self.end_hour == 24:
+            end = datetime.combine(day + timedelta(days=1), time(0), tzinfo=self.tz)
+        else:
+            end = datetime.combine(day, time(self.end_hour), tzinfo=self.tz)
         return start, end
 
     def is_business_time(self, moment: datetime) -> bool:
