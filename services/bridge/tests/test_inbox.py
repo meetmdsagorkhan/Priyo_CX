@@ -1355,6 +1355,40 @@ def test_portal_notifications_are_customer_scoped_and_track_read_state(desk):
     assert c.get('/cx/portal/notifications').status_code == 403
 
 
+def test_portal_notification_agent_reply_after_close_is_reply_not_resolved(desk):
+    """An agent reply after the close is the newest event, not the resolution.
+
+    Real Zammad 7.3.0 stamps close_at on the first close and last_close_at
+    on every close (Ticket::SetsCloseTime); neither moves when an article is
+    added, while last_contact_agent_at does. The CI probe closes the ticket,
+    then the customer follows up and the agent replies publicly; the feed
+    must show that reply as kind 'reply', not 'resolved'.
+    """
+    c, h, state, as_user, *_ = desk
+    as_user(9)
+    state['ticket']['customer_id'] = 9
+    state['ticket']['created_at'] = '2026-11-29T10:00:00Z'
+    state['ticket']['updated_at'] = '2026-11-29T10:15:00Z'
+    state['ticket']['last_contact_agent_at'] = '2026-11-29T10:15:00Z'
+
+    assert c.get('/cx/portal/notifications').json()['items'][0]['kind'] == 'reply'
+
+    # Close: the resolution notifies as 'resolved' while the close is newest.
+    state['ticket']['state'] = 'closed'
+    state['ticket']['updated_at'] = '2026-11-29T10:20:00Z'
+    state['ticket']['close_at'] = '2026-11-29T10:20:00Z'
+    state['ticket']['last_close_at'] = '2026-11-29T10:20:00Z'
+    assert c.get('/cx/portal/notifications').json()['items'][0]['kind'] == 'resolved'
+
+    # Customer follow-up, then an agent public reply after the close.
+    state['ticket']['last_contact_customer_at'] = '2026-11-29T10:25:00Z'
+    state['ticket']['last_contact_agent_at'] = '2026-11-29T10:30:00Z'
+    state['ticket']['updated_at'] = '2026-11-29T10:30:00Z'
+    feed = c.get('/cx/portal/notifications').json()
+    assert feed['items'][0]['kind'] == 'reply'
+    assert feed['items'][0]['unread'] is True
+
+
 def test_portal_notification_preferences_filter_and_persist(desk):
     c, h, state, as_user, *_ = desk
     as_user(9)

@@ -288,8 +288,16 @@ async def sample_update(id:int,request:Request):
     if request.cookies.get('priyo_preview')!='sample-supervisor':return JSONResponse({},status_code=401)
     data=await request.json();ticket=next((t for t in PREVIEW_TICKETS if t['id']==id),None)
     if not ticket:return JSONResponse({},status_code=404)
+    prev_state_id=ticket.get('state_id')
     ticket.update(data);ticket['updated_at']=utcnow().isoformat()
     ticket['state']={1:'new',2:'open',3:'pending reminder',4:'closed'}[ticket['state_id']];ticket['state_type']=ticket['state'];ticket['owner']=PEOPLE.get(ticket['owner_id'],'Unassigned');ticket['priority']={1:'1 low',2:'2 normal',3:'3 high'}[ticket['priority_id']]
+    # Mirror real Zammad 7.3.0 Ticket::SetsCloseTime: last_close_at moves on
+    # every close, close_at is stamped once on the first close, and neither
+    # moves when an article is added — the portal feed tells a reply after
+    # the close apart from the resolution with these two stamps.
+    if ticket['state']=='closed':
+        if ticket.get('state_id')!=prev_state_id or not ticket.get('last_close_at'):ticket['last_close_at']=ticket['updated_at']
+        if not ticket.get('close_at'):ticket['close_at']=ticket['updated_at']
     return ticket
 
 
