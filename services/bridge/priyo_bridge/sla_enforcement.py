@@ -32,13 +32,22 @@ after a policy change) gets a new record, because the id differs.
 
 How it runs
 -----------
-There is no service identity in the bridge (per-user native sessions
-only), so the sweep cannot run from the projection worker on its own:
-it runs as an authenticated manager endpoint (``POST
-/cx/desk/sla-sweep``) and as the pure function :func:`run_sla_sweep`,
-which the inc-25 scheduler can call once it has a session. A run
-record (``sla_sweep_runs``) is written for every sweep, so a missed
-or partial run is visible instead of silent.
+Three ways, all the same sweep:
+
+* The manager endpoint (``POST /cx/desk/sla-sweep``) runs it on
+  demand under the calling manager's session.
+* The pure function :func:`run_sla_sweep`, which any caller with a
+  native session can invoke.
+* The in-process background loop (M1, ``sla_scheduler``): one
+  asyncio task started with the bridge, ticking every
+  ``PRIYO_SLA_SWEEP_INTERVAL_SECONDS`` seconds (recommended 300),
+  running the sweep under the dedicated service identity
+  (``system:sla-sweep``). The loop is off unless the env var is set
+  to a positive value AND ``BRIDGE_SERVICE_API_TOKEN`` is
+  configured — see ``service_identity`` for the credential.
+  There is no service identity in the bridge's request path
+  (per-user native sessions only); the loop is the one place a
+  server-side service session exists, and only for automation.
 
 Datetimes
 ---------

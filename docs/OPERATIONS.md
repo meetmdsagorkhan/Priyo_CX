@@ -401,6 +401,55 @@ direct Zammad write (native UI/API) bypasses the bridge and is not
 gated; gating direct native writes would need native core workflows
 and is out of scope for Phase 5.
 
+### Background automation — SLA sweep loop and webhook routing (M1/M2)
+
+Decided by the CTO (2026-12-05): the SLA enforcement sweep and
+automatic routing for webhook-arriving tickets run as one
+in-process background task inside the bridge — no separate daemon.
+
+**How to enable it.** Two settings, both off by default:
+
+1. `PRIYO_SLA_SWEEP_INTERVAL_SECONDS` — tick interval in seconds.
+   Unset or `0` means the loop never starts (dev/preview default).
+   Set `300` for the recommended five minutes.
+2. `BRIDGE_SERVICE_API_TOKEN` — a personal API token of a dedicated
+   Zammad service user. Create a Zammad agent account used only for
+   automation (for example "Priyo Automation"), give it manager
+   rights for the departments it sweeps and routes, create a
+   personal access token for it, and put the token in the bridge
+   environment. The token is server-side only and is never sent to
+   the browser. Without it the loop logs a warning each tick and
+   does nothing; the manual endpoints remain the only way to run a
+   sweep or route.
+
+**What each tick does, in order.** (1) The SLA enforcement sweep
+(`POST /cx/desk/sla-sweep` does the same thing on demand):
+breach / near-breach escalations are recorded, idempotently, and
+visible at `GET /cx/desk/sla-sweeps` and `GET
+/cx/desk/sla-escalations`. (2) The routing sweep (`POST
+/cx/desk/routing-sweep` on demand): every currently-unassigned open
+ticket is routed by the matching rule. Tickets that arrive via a
+provider webhook carry no user session, so this sweep is their
+automatic routing path.
+
+**Actor labels (audit).** Background actions are never attributed
+to a real agent. The SLA sweep is recorded as
+`system:sla-sweep` and automated routing as
+`system:webhook-router`, stamped in the audit detail (covered by
+the chain hash). A channel connection record may set
+`webhook_route_actor` to a different label for that channel's
+events; an invalid value falls back to the default. The recorded
+label changes only the attribution, never the capability: the
+service identity routes and assigns only — no customer messaging,
+no settings changes.
+
+**Replicas.** Both sweeps are idempotent (deterministic escalation
+ids; allocations keyed on ticket + rule + `updated_at`), so two
+bridge replicas sweeping at once never duplicate an escalation or
+assign a ticket twice. A rare concurrent write can fail one run
+with a duplicate-key error; that tick is logged and the next tick
+retries, and the failed run is visible in the sweep run records.
+
 ### What Phase 5 deliberately did not build
 
 * **No visual rule builder and no simulation/test mode.** The rule

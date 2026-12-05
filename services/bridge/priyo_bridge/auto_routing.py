@@ -46,16 +46,20 @@ Manual override
   (``manual`` / ``created`` / ``updated`` / ``sweep``) and why a
   ticket fell back to the unassigned queue.
 
-Webhook events and inc-25
---------------------------
+Webhook events and the service identity (M2)
+------------------------------------------------
 Routing on the Zammad webhook (``InboxEvent`` → ``worker.project``)
 is NOT wired here, deliberately: the projection worker has no user
 session, and routing needs one to read native assignee metadata
-and to PUT the assignment. ``route_ticket_for`` /
-``maybe_auto_route`` are the callables inc-25's event/worker hook
-invokes once it has a session — the exact merge points are listed
-in increment-28/README.md. Until then the sweep above is the
-automatic path for webhook-arriving tickets.
+and to PUT the assignment. The wiring that closes this gap is the
+background loop (``sla_scheduler``): once per tick it runs the
+routing sweep below under the dedicated service identity
+(``service_identity.build_service_identity``), so tickets that
+arrive via webhooks — which carry no user session — are routed as
+``system:webhook-router`` (or the channel's per-channel override).
+``route_ticket_for`` / ``maybe_auto_route`` are the callables the
+loop invokes; the audit rows they write carry the service actor
+label (see ``workspace.audit``), never a real agent's name.
 """
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import select
@@ -119,12 +123,23 @@ def routing_sweep(request: Request, user=Depends(identity)):
     recognised by the allocation record and not assigned twice, and
     tickets with an owner are skipped outright.
     """
+    return run_routing_sweep(request.app.state.sessions, user)
+
+
+def run_routing_sweep(sessions, user):
+    """Route every currently-unassigned open ticket for ``user``.
+
+    Extracted from the endpoint so the background loop (M1/M2) can
+    run the same sweep under the service identity: webhook-arriving
+    tickets have no user session, so the loop is their automatic
+    routing path. The endpoint above is unchanged — a manager
+    invoking it manually gets exactly this behaviour.
+    """
     readable = {gid for gid, rights in user.groups.items()
                 if {'full', 'change', 'read'}.intersection(rights)}
     checked = routed = skipped = failed = 0
     truncated = False
     results = []
-    sessions = request.app.state.sessions
     for group_id in sorted(readable):
         params = queue_parameters(user, view='open', group_id=group_id)
         if params is None:

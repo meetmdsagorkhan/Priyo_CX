@@ -32,9 +32,17 @@ def create_app(config=None, engine=None, session_factory=None):
         app.state.config = config or settings()
         owned = engine is None
         app.state.engine, app.state.sessions = (engine, session_factory) if engine is not None else connect(app.state.config.database_url.get_secret_value())
-        yield
-        if owned:
-            app.state.engine.dispose()
+        # M1: in-process SLA sweep loop. Off unless
+        # PRIYO_SLA_SWEEP_INTERVAL_SECONDS is set (dev/preview
+        # default); started here so it dies with the process.
+        from .sla_scheduler import start_sla_sweep_loop, stop_sla_sweep_loop
+        start_sla_sweep_loop(app)
+        try:
+            yield
+        finally:
+            await stop_sla_sweep_loop(app)
+            if owned:
+                app.state.engine.dispose()
 
     app = FastAPI(title='Priyo CX Bridge', version=__version__, lifespan=lifespan, docs_url=None, redoc_url=None)
 

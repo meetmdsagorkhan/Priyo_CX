@@ -54,6 +54,7 @@ from .channel_registry import CHANNELS
 from .connections import CONNECTION_KIND, connection_record_id
 from .db import WorkspaceRecord
 from .ingress_scan import IngressScanBlocked, scan_inbound_media
+from .service_identity import resolve_webhook_actor
 
 router = APIRouter(prefix='/cx/webhooks')
 
@@ -188,13 +189,21 @@ async def receive_webhook(channel: str, request: Request):
         raise HTTPException(500, 'Ingress scan did not block unfetchable media.')  # pragma: no cover
 
     record_id = webhook_event_record_id(channel, normalized['provider_message_id'])
+    # M2: the actor this channel's automated routing runs as. A
+    # provider webhook carries no user session, so the event itself
+    # is attributed to the dedicated service identity (or the
+    # channel's per-channel override). The ticket this event belongs
+    # to is routed later by the background routing sweep under that
+    # same actor — see service_identity / sla_scheduler.
+    actor = resolve_webhook_actor(request.app.state.sessions, channel)
     with request.app.state.sessions() as db:
         if db.get(WorkspaceRecord, record_id) is not None:
             return {'accepted': False, 'duplicate': True, 'transport': 'test-fake',
                     'provider_message_id': normalized['provider_message_id']}
         db.add(WorkspaceRecord(id=record_id, kind='webhook_event', group_id=0, ticket_id=None, author_id=0,
                                data={'channel': channel, 'provider_message_id': normalized['provider_message_id'],
-                                     'from': normalized['from'], 'type': normalized['type'], 'transport': 'test-fake'}))
+                                     'from': normalized['from'], 'type': normalized['type'], 'transport': 'test-fake',
+                                     'actor': actor}))
         db.commit()
     adapter = make_adapter(channel)
     adapter_event = event if channel == 'whatsapp' else {

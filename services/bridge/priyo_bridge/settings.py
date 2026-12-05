@@ -18,6 +18,15 @@ class Settings(BaseSettings):
     max_body_bytes: int = Field(default=1_048_576, ge=1024, le=10_485_760)
     max_attempts: int = Field(default=5, ge=1, le=20)
     lease_seconds: int = Field(default=60, ge=10, le=3600)
+    # M1/M2: dedicated Zammad service user for background automation.
+    # A personal API token of a dedicated Zammad agent account (with
+    # manager rights for the departments it sweeps/routes). Server-side
+    # only — never sent to the browser. When unset, the SLA sweep
+    # loop and service-identity routing stay off and the manual
+    # endpoints are the only way to run them. There is deliberately
+    # no default: a shared privileged credential must be supplied
+    # explicitly by the operator, never invented by the bridge.
+    service_api_token: SecretStr | None = None
     # Phase 6: AI provider choice. Only 'deterministic' (default,
     # grounded matching, zero cost) and 'fake' (tests only) exist.
     # No live provider is configured until the user chooses one and
