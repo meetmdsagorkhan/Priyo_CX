@@ -431,7 +431,17 @@ puts 'PRIYO_KB_FIXTURE=' + {ids: ids, answer_ids: answer_ids, category_id: categ
                 # approver as Admin+Agent, as Zammad itself seeds its first
                 # admin, so the approval creation passes the agent check and
                 # the supervisor check (Admin grants admin.role).
-                second_admin=native.request('POST','/api/v1/users',{'firstname':'Synthetic','lastname':'Approver','email':'approver@priyo-test.invalid','password':password,'role_ids':[roles['Admin'],roles['Agent']],'active':True})
+                # The approver also needs direct membership of group 1: the
+                # decision is a write to a group-1 record, and the bridge
+                # checks group access from the user JSON's group_ids, which
+                # real Zammad 7.3.0 reports as direct memberships only
+                # (HasGroups#groups_access_map) — the seeded Admin/Agent
+                # roles carry no groups (db/seeds/roles.rb), so a user
+                # created without group_ids has no group access and the
+                # decision is correctly refused with "You do not have access
+                # to this support group." (PR #6 run 7). Seed it the same
+                # way the intake agent above is seeded.
+                second_admin=native.request('POST','/api/v1/users',{'firstname':'Synthetic','lastname':'Approver','email':'approver@priyo-test.invalid','password':password,'role_ids':[roles['Admin'],roles['Agent']],'group_ids':{'1':['full']},'active':True})
                 approval=workspace.post('/cx/records/approvals',headers=headers,json={'group_id':1,'ticket_id':ticket['id'],'data':{'title':'Synthetic close approval','reason':'Qualification only.','approver_ids':[second_admin['id']],'gated_state_id':closed_state,'gated_state_name':'closed'}})
                 assert approval.status_code==201, approval.text
                 approval_id=approval.json()['id']

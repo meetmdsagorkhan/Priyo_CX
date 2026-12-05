@@ -17,7 +17,13 @@ def workspace(system):
     # agent but not a supervisor; customer 9 is Customer-only. User 10 is
     # Admin-only on purpose: real Zammad does not treat it as a support
     # agent, so it must fail every agent check (regression: PR #6 run 6).
-    users = {3: {'role_ids':[1, 2], 'group_ids': {'1':['full'],'2':['full']}, 'firstname':'Supervisor'}, 4: {'role_ids':[1, 2], 'group_ids':{'1':['full']}, 'firstname':'Approver'}, 7: {'role_ids':[2], 'group_ids':{'1':['full']}, 'firstname':'Agent'}, 8: {'role_ids':[2], 'group_ids':{'1':['read']}, 'firstname':'Observer'}, 9: {'role_ids':[3], 'group_ids':{}, 'firstname':'Customer'}, 10: {'role_ids':[1], 'group_ids':{'1':['full']}, 'firstname':'Admin Only'}}
+    # User 11 is Admin+Agent with NO group membership on purpose: real
+    # Zammad 7.3.0 reports only direct memberships in the user JSON's
+    # group_ids (HasGroups#groups_access_map) and the seeded Admin/Agent
+    # roles carry no groups (db/seeds/roles.rb), so it must fail every
+    # group write — a decision by it is refused with the group error
+    # (regression: PR #6 run 7). Group access is never implied by roles.
+    users = {3: {'role_ids':[1, 2], 'group_ids': {'1':['full'],'2':['full']}, 'firstname':'Supervisor'}, 4: {'role_ids':[1, 2], 'group_ids':{'1':['full']}, 'firstname':'Approver'}, 7: {'role_ids':[2], 'group_ids':{'1':['full']}, 'firstname':'Agent'}, 8: {'role_ids':[2], 'group_ids':{'1':['read']}, 'firstname':'Observer'}, 9: {'role_ids':[3], 'group_ids':{}, 'firstname':'Customer'}, 10: {'role_ids':[1], 'group_ids':{'1':['full']}, 'firstname':'Admin Only'}, 11: {'role_ids':[1, 2], 'group_ids':{}, 'firstname':'Ungrouped Approver'}}
     def handler(request):
         cookie = request.headers.get('cookie','')
         id = next((id for id in users if f'cx_user={id}' in cookie), None)
@@ -123,6 +129,26 @@ def test_ordered_approval_chain_rejects_self_approval_and_duplicate_decisions(wo
     assert response.json()['data']['status']=='approved'
     assert client.post('/cx/approvals/'+id+'/decision',json=decision(3),headers=headers).status_code == 409
     assert client.put('/cx/record/'+id,json={'version':3,'data':request},headers=headers).status_code == 409
+
+
+def test_approval_decision_requires_group_access(workspace):
+    client, headers, as_user, *_ = workspace
+    # Regression: PR #6 run 7. The native probe seeded its approver
+    # Admin+Agent with no group_ids and the decision was refused with
+    # "You do not have access to this support group." That refusal is
+    # correct and must stay: a decision writes a group-1 record, and
+    # group access comes only from direct memberships — real Zammad
+    # 7.3.0 reports only direct memberships in the user JSON's
+    # group_ids (HasGroups#groups_access_map) and the seeded Admin/Agent
+    # roles carry no groups (db/seeds/roles.rb). The probe must seed
+    # group_ids for its approver, as it already does for the intake
+    # agent in scripts/test_native.py.
+    request={'title':'Approve correction','reason':'Supporting evidence reviewed','approver_ids':[11]}
+    as_user(7); row=create(workspace,'approvals',request,ticket_id=101).json(); id=row['id']
+    as_user(11)
+    response=client.post('/cx/approvals/'+id+'/decision',json={'version':1,'decision':'approved','comment':'Verified the evidence.'},headers=headers)
+    assert response.status_code == 403, response.text
+    assert response.json()['detail'] == 'You do not have access to this support group.'
 
 
 def test_conditional_form_validation_and_immutable_submission_snapshot(workspace):
