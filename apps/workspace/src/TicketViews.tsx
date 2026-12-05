@@ -29,6 +29,7 @@ export const VIEW_SORTS: { key: SortKey; label: string }[] = [
   { key: 'updated', label: 'Recently updated' },
   { key: 'created', label: 'Recently created' },
   { key: 'due_date', label: 'Due date' },
+  { key: 'waiting', label: 'Longest waiting' },
 ]
 
 export function TicketViewsBar({ views, activeViewId, onApplyView, onClearView, sort, sortDir, onSort, workMode, onWorkMode, layout, onLayout, savedFilters, onApplyFilter, onRefreshViews }: {
@@ -49,6 +50,7 @@ export function TicketViewsBar({ views, activeViewId, onApplyView, onClearView, 
 }) {
   const [viewsOpen, setViewsOpen] = useState(false)
   const [filtersOpen, setFiltersOpen] = useState(false)
+  const [moreOpen, setMoreOpen] = useState(false)
   const [creating, setCreating] = useState(false)
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
@@ -83,7 +85,7 @@ export function TicketViewsBar({ views, activeViewId, onApplyView, onClearView, 
   return (
     <div className="inc16-views-bar">
       <div className="inc16-views-menu">
-        <button type="button" className="desk-secondary" aria-expanded={viewsOpen} onClick={() => { setViewsOpen((v) => !v); setFiltersOpen(false) }}>
+        <button type="button" className="desk-secondary" aria-expanded={viewsOpen} onClick={() => { setViewsOpen((v) => !v); setFiltersOpen(false); setMoreOpen(false) }}>
           {activeViewId ? views.find((v) => v.id === activeViewId)?.name ?? 'Custom view' : 'All views'} <ChevronDown size={13} />
         </button>
         {viewsOpen && (
@@ -108,7 +110,7 @@ export function TicketViewsBar({ views, activeViewId, onApplyView, onClearView, 
         )}
       </div>
       <div className="inc16-views-menu">
-        <button type="button" className="desk-secondary" aria-expanded={filtersOpen} onClick={() => { setFiltersOpen((v) => !v); setViewsOpen(false) }}>
+        <button type="button" className="desk-secondary" aria-expanded={filtersOpen} onClick={() => { setFiltersOpen((v) => !v); setViewsOpen(false); setMoreOpen(false) }}>
           <Bookmark size={13} /> Saved filters <ChevronDown size={13} />
         </button>
         {filtersOpen && (
@@ -132,17 +134,26 @@ export function TicketViewsBar({ views, activeViewId, onApplyView, onClearView, 
           <option value="asc">Oldest first</option>
         </select>
       </label>
-      <label className="inc16-sort">Work mode
-        <select aria-label="Work mode" value={workMode} onChange={(e) => onWorkMode(e.target.value as WorkMode)}>
-          {WORK_MODES.map((m) => <option key={m.key} value={m.key} title={m.hint}>{m.label}</option>)}
-        </select>
-      </label>
-      <div className="inc16-layout-switch" role="group" aria-label="Queue layout">
-        {(['classic', 'compact', 'table'] as const).map((mode) => (
-          <button key={mode} type="button" aria-pressed={layout === mode} className={layout === mode ? 'active' : ''} onClick={() => onLayout(mode)}>
-            {mode === 'classic' ? 'Classic' : mode === 'compact' ? 'Compact' : 'Table'}
-          </button>
-        ))}
+      <div className="inc16-views-menu">
+        <button type="button" className="desk-secondary" aria-expanded={moreOpen} onClick={() => { setMoreOpen((v) => !v); setViewsOpen(false); setFiltersOpen(false) }}>
+          More <ChevronDown size={13} />
+        </button>
+        {moreOpen && (
+          <div className="inc16-views-popover" role="menu">
+            <label className="inc16-sort">Work mode
+              <select aria-label="Work mode" value={workMode} onChange={(e) => onWorkMode(e.target.value as WorkMode)}>
+                {WORK_MODES.map((m) => <option key={m.key} value={m.key} title={m.hint}>{m.label}</option>)}
+              </select>
+            </label>
+            <div className="inc16-layout-switch" role="group" aria-label="Queue layout">
+              {(['classic', 'compact', 'table'] as const).map((mode) => (
+                <button key={mode} type="button" aria-pressed={layout === mode} className={layout === mode ? 'active' : ''} onClick={() => onLayout(mode)}>
+                  {mode === 'classic' ? 'Classic' : mode === 'compact' ? 'Compact' : 'Table'}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
       {error && <p className="desk-error" role="alert">{error}</p>}
     </div>

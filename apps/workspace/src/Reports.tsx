@@ -19,6 +19,7 @@ import Dashboards from './Dashboards'
 import StaticReports from './StaticReports'
 import Pulse from './Pulse'
 import DeepDive from './DeepDive'
+import { agentDisplayName, dailyVolumeSeries } from './hqTypes'
 import type { AnalyticsResponse, QueueHealth } from './analyticsHelpers'
 
 type Summary = { counts: Record<string, number>; scope: string; as_of: string }
@@ -65,6 +66,12 @@ export default function Reports({ preview }: { preview: boolean }) {
   const [historyError, setHistoryError] = useState('')
   const [queue, setQueue] = useState<QueueHealth | null>(null)
   const [queueError, setQueueError] = useState('')
+  // Real agent names for the quality-recognition list, resolved the
+  // same way the rest of the workspace does it (GET /people/:id).
+  // Until a name loads, agentDisplayName renders a readable label —
+  // never a raw "Agent #N".
+  const [agentNames, setAgentNames] = useState<Record<number, string>>({})
+  const namesFetched = useRef(new Set<number>())
 
   async function load(isPoll = false) {
     if (isPoll) setLiveState('updating')
@@ -108,6 +115,18 @@ export default function Reports({ preview }: { preview: boolean }) {
   const loadRef = useRef(load)
   loadRef.current = load
   useEffect(() => { void load(); void loadHistory() }, [])
+  useEffect(() => {
+    if (!board) return
+    let cancelled = false
+    for (const agent of board.agents) {
+      if (namesFetched.current.has(agent.agent_id)) continue
+      namesFetched.current.add(agent.agent_id)
+      void api<{ name: string }>('/people/' + agent.agent_id)
+        .then((person) => { if (!cancelled) setAgentNames((old) => ({ ...old, [agent.agent_id]: person.name })) })
+        .catch(() => {})
+    }
+    return () => { cancelled = true }
+  }, [board])
   useEffect(() => {
     if (paused) return
     const timer = setInterval(() => { if (!document.hidden) void loadRef.current(true) }, REFRESH_MS)
@@ -153,7 +172,6 @@ export default function Reports({ preview }: { preview: boolean }) {
   const labels: Record<string, string> = { open: 'New and open tickets', unassigned: 'Unassigned new and open', high_priority: 'High-priority new and open', closed: 'Closed tickets' }
   const views: Record<string, string> = { open: 'open', unassigned: 'unassigned', high_priority: 'high_priority', closed: 'closed' }
   const spark = (key: string) => trend.map((point) => point.values[key] ?? 0)
-  const trendLabels = trend.map((point) => timeOfDay(new Date(point.at).toISOString()))
 
   return (
     <section className="desk-reports">
@@ -193,30 +211,47 @@ export default function Reports({ preview }: { preview: boolean }) {
               <div className="report-scope">{preview ? 'Synthetic tickets in this local preview' : data.scope}<LiveStatus state={liveState} updatedAt={lastGood} error={error || undefined} /></div>
               <div className="stat-grid" aria-label="Queue headline metrics">{Object.entries(labels).map(([key, title]) => <StatCard key={key} label={title} value={data.counts[key] ?? 0} delta={seriesDelta(trend, key)} spark={spark(key)} href={'#tickets?view=' + views[key]} />)}</div>
 
+              {/* Queue health uses the same card shape as the headline
+               * row above (D10): label first, big number, a plain line
+               * saying when the count was taken, and a link to the
+               * matching queue. These are point-in-time counts with no
+               * session history, so there is no delta to show — and
+               * none is invented. */}
               {queue && (
-                <ul className="analytics-kpis" aria-label="Queue health now">
-                  <li><strong>{queue.overdue.toLocaleString()}</strong><span>Overdue</span></li>
-                  <li><strong>{queue.due_today.toLocaleString()}</strong><span>Due today</span></li>
-                  <li><strong>{queue.on_hold.toLocaleString()}</strong><span>On hold</span></li>
-                  <li><strong>{queue.unassigned_due_1h.toLocaleString()}</strong><span>Unassigned due within the hour</span></li>
-                </ul>
+                <div className="stat-grid" aria-label="Queue health now">
+                  <StatCard label="Overdue" value={queue.overdue} note={`Counted at ${timeOfDay(queue.as_of)}`} href="#tickets?view=open" />
+                  <StatCard label="Due today" value={queue.due_today} note={`Counted at ${timeOfDay(queue.as_of)}`} href="#tickets?view=open" />
+                  <StatCard label="On hold" value={queue.on_hold} note={`Counted at ${timeOfDay(queue.as_of)}`} href="#tickets?view=pending" />
+                  <StatCard label="Unassigned due within the hour" value={queue.unassigned_due_1h} note={`Counted at ${timeOfDay(queue.as_of)}`} href="#tickets?view=unassigned" />
+                </div>
               )}
               {queueError && <p className="analytics-note" role="status">Queue health is unavailable: {queueError}</p>}
 
               <div className="chart-grid">
-                <AreaChart title="Queue trend — live" series={[{ name: 'Open', color: CHART_COLORS.primary, values: spark('open') }, { name: 'Unassigned', color: CHART_COLORS.warning, values: spark('unassigned') }, { name: 'High priority', color: CHART_COLORS.error, values: spark('high_priority') }, { name: 'Closed', color: CHART_COLORS.muted, values: spark('closed') }]} labels={trendLabels} />
+                {/* D9: the volume chart is drawn from the real 30-day
+                 * history the analytics endpoint already returns, so a
+                 * supervisor opening the page sees the trend at once
+                 * instead of an empty chart that only records points
+                 * while the page stays open. When there is no daily
+                 * history, the chart is honestly a right-now snapshot
+                 * of the queue — never an empty live chart. */}
+                {(() => {
+                  const volume = history ? dailyVolumeSeries(history.daily) : null
+                  if (volume && history && history.tickets_considered > 0) {
+                    return <AreaChart title="Ticket volume — last 30 days" series={[{ name: 'Created', color: CHART_COLORS.primary, values: volume.created }, { name: 'Closed', color: CHART_COLORS.muted, values: volume.closed }]} labels={volume.labels} />
+                  }
+                  if (history || historyError) {
+                    return <BarList title="Queue right now" subtitle={`As of ${lastGood ? timeOfDay(lastGood) : 'just now'}`} rows={[{ label: 'Open', value: data.counts.open ?? 0, color: CHART_COLORS.primary }, { label: 'Unassigned', value: data.counts.unassigned ?? 0, color: CHART_COLORS.warning }, { label: 'High priority', value: data.counts.high_priority ?? 0, color: CHART_COLORS.error }, { label: 'Closed', value: data.counts.closed ?? 0, color: CHART_COLORS.muted }]} footnote={history && history.tickets_considered === 0 ? 'No tickets were created in the last 30 days, so there is no daily history to draw.' : historyError ? `Daily history is unavailable: ${historyError}` : 'No daily history is available, so the queue is shown as it stands now.'} />
+                  }
+                  return <div className="chart-card" role="status"><p>Reading the last 30 days…</p></div>
+                })()}
                 {channels && <DonutChart title="Open workload by channel" totalLabel="open tickets" segments={Object.entries(channels.channels).map(([key, count]) => ({ label: channelNames[key] || key, value: count, color: channelColors[key] || CHART_COLORS.muted }))} />}
               </div>
-              {channels && <p className="chart-note">Channel totals link to the matching queue: {Object.entries(channels.channels).map(([key]) => channelNames[key] || key).join(', ')}. Counts refresh every {REFRESH_MS / 1000} seconds while this page is open; the trend above records each refresh since the page opened.</p>}
+              {channels && <p className="chart-note">Channel totals link to the matching queue: {Object.entries(channels.channels).map(([key]) => channelNames[key] || key).join(', ')}. Counts refresh every {REFRESH_MS / 1000} seconds while this page is open; the volume chart above is real history for the last 30 days, not a recording made while this page was open.</p>}
               {reportSectionState(!!channels, channelsError) === 'unavailable' && <div className="report-unavailable" role="status"><strong>Open workload by channel — Unavailable</strong><p>Scope: open tickets by native channel. {channelsError}</p><button type="button" className="desk-secondary" disabled={loading} onClick={() => void load()}>Retry reports</button></div>}
 
-              {history && history.tickets_considered > 0 && (
-                <div className="chart-grid">
-                  <AreaChart title="Daily volume — last 30 days" series={[{ name: 'Created', color: CHART_COLORS.primary, values: history.daily.map((day) => day.created) }, { name: 'Closed', color: CHART_COLORS.muted, values: history.daily.map((day) => day.closed) }]} labels={history.daily.map((day) => day.date)} />
-                </div>
-              )}
-              {historyError && <p className="analytics-note" role="status">Daily history is unavailable: {historyError}</p>}
-              {history && history.tickets_considered === 0 && <p className="analytics-note" role="status">No tickets were created in the last 30 days, so there is no daily history to draw.</p>}
+              {/* The 30-day volume chart above already draws this daily
+               * history, so it is not repeated here. */}
 
               <div className="chart-grid">
                 {csat && <BarList title="Customer satisfaction (CSAT)" subtitle={csat.average_rating !== null ? `Avg ${csat.average_rating} / 5 · ${csat.satisfied_percent}% satisfied · ${csat.total_responses} responses` : `${csat.total_responses} responses · No ratings yet`} rows={[5, 4, 3, 2, 1].map((star) => ({ label: `${star} star${star === 1 ? '' : 's'}`, value: csat.distribution[String(star)] ?? 0, color: star >= 4 ? CHART_COLORS.success : star === 3 ? CHART_COLORS.warning : CHART_COLORS.error }))} footnote="Satisfaction responses in accessible departments." />}
@@ -225,9 +260,9 @@ export default function Reports({ preview }: { preview: boolean }) {
               {timeError && <div className="desk-error" role="alert">Time &amp; effort report unavailable: {timeError}</div>}
               {csat && csat.recent.filter((r) => r.comment).length > 0 && <div className="report-table"><div className="report-table-heading"><strong>Recent satisfaction comments</strong><span>{csat.total_responses} responses</span><span>Latest first</span></div>{csat.recent.filter((r) => r.comment).slice(0, 5).map((r) => <div className="report-row" key={r.ticket_id}><a href={'#tickets?ticket=' + r.ticket_id}>#{r.ticket_id} · {r.rating}/5<ArrowUpRight size={14} /></a><span>{r.comment}</span><time>{dateTime(r.created_at)}</time></div>)}</div>}
               {reportSectionState(!!csat, csatError) === 'unavailable' && <div className="report-unavailable" role="status"><strong>Customer satisfaction (CSAT) — Unavailable</strong><p>Scope: satisfaction responses in accessible departments. {csatError}</p><button type="button" className="desk-secondary" disabled={loading} onClick={() => void load()}>Retry reports</button></div>}
-              {board && board.agents.length > 0 && <BarList title="Quality recognition" subtitle="Agent XP and level, with QA averages where reviews exist" rows={board.agents.slice(0, 10).map((a) => ({ label: `Agent #${a.agent_id}${a.badges.length ? ` · ${a.badges.join(', ')}` : ''}`, value: a.xp, detail: `${a.xp} XP · Lv ${a.level} · ${a.qa_average !== null ? `QA ${a.qa_average}% (${a.qa_count})` : `${a.guided_resolutions} guided`}`, color: CHART_COLORS.primary }))} footnote={board.policy} />}
+              {board && board.agents.length > 0 && <BarList title="Quality recognition" subtitle="Agent XP and level, with QA averages where reviews exist" rows={board.agents.slice(0, 10).map((a) => ({ label: `${agentDisplayName(a.agent_id, agentNames)}${a.badges.length ? ` · ${a.badges.join(', ')}` : ''}`, value: a.xp, detail: `${a.xp} XP · Lv ${a.level} · ${a.qa_average !== null ? `QA ${a.qa_average}% (${a.qa_count})` : `${a.guided_resolutions} guided`}`, color: CHART_COLORS.primary }))} footnote={board.policy} />}
               {reportSectionState(!!board, boardError) === 'unavailable' && <div className="report-unavailable" role="status"><strong>Quality recognition — Unavailable</strong><p>Scope: agent XP, level and QA averages. {boardError}</p><button type="button" className="desk-secondary" disabled={loading} onClick={() => void load()}>Retry reports</button></div>}
-              <p className="report-explanation">These measures overlap. High-priority and unassigned tickets can also be part of the open workload. Counts reflect native account access and are read sequentially. The queue trend records one point per refresh while this page is open; the daily-volume chart above it is real multi-day history from the analytics endpoint, not the session trend.</p>
+              <p className="report-explanation">These measures overlap. High-priority and unassigned tickets can also be part of the open workload. Counts reflect native account access and are read sequentially. The volume chart shows tickets created and closed each day for the last 30 days — real multi-day history from the analytics endpoint, not a recording made while this page was open. The headline cards compare each count with when you opened this page, using the counts recorded since the page opened.</p>
             </>
           )}
         </>

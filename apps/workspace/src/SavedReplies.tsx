@@ -1,9 +1,10 @@
 import {useEffect,useId,useRef,useState} from 'react'
 import {ArrowLeft,ChevronLeft,ChevronRight,Search,TextQuote,BookOpen,X} from 'lucide-react'
 import {api} from './types'
+import type {DraftMode} from './draftText'
 import useModalPanel from './useModalPanel'
 type Reply={id:number;name:string;body:string;insertable:boolean;unresolved:string[];restricted?:boolean;visibility?:string}
-export default function SavedReplies({ticketId,mode,disabled,onInsert}:{ticketId:number;mode:'note'|'email'|'web';disabled:boolean;onInsert:(text:string,restricted:boolean)=>void}){
+export default function SavedReplies({ticketId,mode,disabled,onInsert}:{ticketId:number;mode:DraftMode;disabled:boolean;onInsert:(text:string,restricted:boolean)=>void}){
  const [source,setSource]=useState<'replies'|'knowledge'>('replies')
  const label=source==='replies'?'Saved replies':'Knowledge articles';const noun=source==='replies'?'reply':'article'
  const endpoint=`/desk/tickets/${ticketId}/${source==='replies'?'saved-replies':'knowledge-inserts'}`

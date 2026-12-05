@@ -10,6 +10,7 @@
 // data: each one is fed by a bridge endpoint or by rows already loaded.
 
 import { areaPath, barPercent, donutSegments, linePoints, timeOfDay } from './chartMath'
+import { statDeltaText } from './hqTypes'
 import type { CSSProperties } from 'react'
 
 /**
@@ -85,31 +86,39 @@ export function LiveStatus({
   )
 }
 
-/** One headline metric with a session sparkline and a change since opening. */
+/** One headline metric with a session sparkline and a change since opening.
+ *  `delta`/`spark` are optional: a point-in-time count (for example queue
+ *  health) has no session history, so it passes `note` instead — a plain
+ *  line such as when the count was taken — and renders the same card
+ *  shape (label, value, note, link) as the live cards. The delta line
+ *  always says what it measures: the change since this page was opened
+ *  (D22 — "No change since opened" read as if nothing ever changes). */
 export function StatCard({
   label,
   value,
   delta,
   spark,
   href,
+  note,
 }: {
   label: string
   value: number
-  /** Change since the first poll of this session; 0 renders as "No change". */
-  delta: number
+  /** Change since the first poll of this session; 0 renders as "Same as when you opened this page". */
+  delta?: number
   /** Per-poll values for this metric since the page opened. */
-  spark: number[]
+  spark?: number[]
   href?: string
+  /** Plain line shown in place of a delta when there is no session history to compare against. */
+  note?: string
 }) {
-  const deltaText =
-    delta === 0 ? 'No change since opened' : `${delta > 0 ? '+' : ''}${delta} since opened`
-  const points = linePoints(spark, 96, 28)
+  const deltaText = note ?? (delta === undefined ? '' : statDeltaText(delta))
+  const points = linePoints(spark ?? [], 96, 28)
   return (
     <div className="stat-card">
       <span className="stat-label">{label}</span>
       <strong className="stat-value">{value.toLocaleString()}</strong>
-      <span className="stat-delta">{deltaText}</span>
-      {spark.length > 1 && (
+      {deltaText && <span className="stat-delta">{deltaText}</span>}
+      {spark && spark.length > 1 && (
         <svg
           className="stat-spark"
           viewBox="0 0 96 28"

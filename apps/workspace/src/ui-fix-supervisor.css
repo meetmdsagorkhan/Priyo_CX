@@ -1,0 +1,84 @@
+/* Supervisor UI fix (D9/D10/D11/D20/D22) — styles for the reworked
+ * supervisor screens only (HQ, Reports, team queue). Approved tokens
+ * only (var(--cx-color-*)); no literal colours, so the design-token
+ * check cannot drift. Loaded last in main.tsx so these rules win at
+ * equal specificity over the earlier sheets. */
+
+/* D20 — the channel donut wasted half its width: a small donut on the
+ * left, a single-column legend in the middle, empty space on the right.
+ * The donut grows and the legend becomes a multi-column grid that
+ * fills the rest of the card. */
+.chart-donut-wrap {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 8px 28px;
+  align-items: center;
+}
+.chart-donut {
+  width: 200px;
+  height: 200px;
+}
+.chart-donut-wrap .chart-legend-list {
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 8px 24px;
+}
+
+/* D11 — "Who is carrying the queue" table on the team queue. Plain
+ * table over the shared tokens; the unassigned row (work with no
+ * owner yet) reads heavier than the named rows. */
+.team-load {
+  margin: 0 0 16px;
+}
+.team-load h3,
+.team-stuck h3,
+.team-buckets-heading {
+  font-size: 14px;
+  color: var(--cx-color-ink);
+  margin: 0 0 8px;
+}
+.team-load-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  color: var(--cx-color-body);
+}
+.team-load-table th,
+.team-load-table td {
+  text-align: left;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--cx-color-divider);
+}
+.team-load-table th {
+  font-size: 12px;
+  color: var(--cx-color-muted);
+  font-weight: 600;
+}
+.team-load-table td strong {
+  color: var(--cx-color-ink);
+  font-variant-numeric: tabular-nums;
+}
+.team-load-table td span {
+  color: var(--cx-color-muted);
+  font-size: 12px;
+}
+.team-load-unassigned td:first-child {
+  font-weight: 650;
+  color: var(--cx-color-ink);
+}
+.team-stuck {
+  margin: 0 0 16px;
+}
+
+@media (max-width: 760px) {
+  .chart-donut-wrap {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+  }
+  .chart-donut-wrap .chart-legend-list {
+    width: 100%;
+  }
+  .team-load-table th:nth-child(3),
+  .team-load-table td:nth-child(3) {
+    display: none;
+  }
+}

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { FileText, Clock, Paperclip, CloudOff } from 'lucide-react'
+import { FileText, Clock, Paperclip, CloudOff, ChevronUp, ChevronDown } from 'lucide-react'
 import { ApiError, api } from './types'
 import TimeEntries from './TimeEntries'
 import AttachmentPicker, { encodeFile } from './AttachmentPicker'
@@ -21,8 +21,9 @@ type AttachmentItem = {
   created_at: string; download_url: string
 }
 
-function ResolutionTab({ ticketId, canWrite, onSaved }: {
+function ResolutionTab({ ticketId, canWrite, onSaved, onLatest }: {
   ticketId: number; canWrite: boolean; onSaved: (message: string) => void
+  onLatest?: (text: string | null) => void
 }) {
   const [items, setItems] = useState<ResolutionItem[]>([])
   const [body, setBody] = useState('')
@@ -41,6 +42,9 @@ function ResolutionTab({ ticketId, canWrite, onSaved }: {
       .finally(() => setLoading(false))
   }
   useEffect(load, [ticketId])
+  // The collapsed dock bar shows the latest resolution as a one-line
+  // summary; the parent keeps it so the bar stays useful while closed.
+  useEffect(() => { onLatest?.(items[0]?.body ?? null) }, [items])
 
   async function save() {
     if (!body.trim() || busy) return
@@ -162,18 +166,23 @@ function AttachmentsTab({ ticketId, canWrite, onSaved }: {
   )
 }
 
-export default function TicketDetailTabs({ ticketId, canWrite, onSaved }: {
+export default function TicketDetailTabs({ ticketId, canWrite, onSaved, open, onToggle }: {
   ticketId: number; canWrite: boolean; onSaved: (message: string) => void
+  open: boolean; onToggle: (open: boolean) => void
 }) {
   const [tab, setTab] = useState<'resolution' | 'time' | 'attachments'>('resolution')
+  const [latestResolution, setLatestResolution] = useState<string | null>(null)
   return (
-    <section className="inc16-detail-tabs" aria-label="Ticket detail">
+    <section className={'inc16-detail-tabs' + (open ? '' : ' detail-dock-collapsed')} aria-label="Ticket detail">
       <div className="inc16-tab-bar" role="tablist" aria-label="Ticket detail sections">
         <button role="tab" aria-selected={tab === 'resolution'} className={tab === 'resolution' ? 'active' : ''} onClick={() => setTab('resolution')}><FileText size={14} /> Resolution</button>
         <button role="tab" aria-selected={tab === 'time'} className={tab === 'time' ? 'active' : ''} onClick={() => setTab('time')}><Clock size={14} /> Time entry</button>
         <button role="tab" aria-selected={tab === 'attachments'} className={tab === 'attachments' ? 'active' : ''} onClick={() => setTab('attachments')}><Paperclip size={14} /> Attachments</button>
+        {!open && <span className="detail-dock-summary">{latestResolution ? `Resolution: ${latestResolution.slice(0, 80)}${latestResolution.length > 80 ? '…' : ''}` : 'Resolution · Time entry · Attachments'}</span>}
+        <button type="button" className="desk-icon detail-dock-toggle" aria-label={open ? 'Collapse ticket details' : 'Expand ticket details'} aria-expanded={open} onClick={() => onToggle(!open)}>{open ? <ChevronDown size={16} /> : <ChevronUp size={16} />}</button>
       </div>
-      {tab === 'resolution' && <ResolutionTab ticketId={ticketId} canWrite={canWrite} onSaved={onSaved} />}
+      <div className="inc16-detail-panel">
+      {tab === 'resolution' && <ResolutionTab ticketId={ticketId} canWrite={canWrite} onSaved={onSaved} onLatest={setLatestResolution} />}
       {tab === 'time' && (
         <div className="inc16-subtab">
           <TimeEntries ticketId={ticketId} canWrite={canWrite} />
@@ -181,6 +190,7 @@ export default function TicketDetailTabs({ ticketId, canWrite, onSaved }: {
         </div>
       )}
       {tab === 'attachments' && <AttachmentsTab ticketId={ticketId} canWrite={canWrite} onSaved={onSaved} />}
+      </div>
     </section>
   )
 }

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { MoreHorizontal, Eye, EyeOff, Flag, Trash2, Copy, MessageSquareHeart, Zap } from 'lucide-react'
+import { MoreHorizontal, Eye, EyeOff, Flag, Trash2, Copy, MessageSquareHeart, Zap, Check } from 'lucide-react'
 import { api } from './types'
 
 /* Ticket actions menu (conversation header): Follow, Mark as Unread,
@@ -9,7 +9,7 @@ import { api } from './types'
  * Spam closes the ticket through the normal approval gate.
  */
 
-export default function TicketActions({ ticketId, ticketNumber, canWrite, isManager, isSpam, onRefresh, onNotice, onSelectTicket }: {
+export default function TicketActions({ ticketId, ticketNumber, canWrite, isManager, isSpam, onRefresh, onNotice, onSelectTicket, isClosed, onCloseTicket, onReopenTicket }: {
   ticketId: number
   ticketNumber: string
   canWrite: boolean
@@ -18,6 +18,9 @@ export default function TicketActions({ ticketId, ticketNumber, canWrite, isMana
   onRefresh: () => void
   onNotice: (message: string) => void
   onSelectTicket: (id: number) => void
+  isClosed?: boolean
+  onCloseTicket?: () => void
+  onReopenTicket?: () => void
 }) {
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -130,6 +133,11 @@ export default function TicketActions({ ticketId, ticketNumber, canWrite, isMana
           <button type="button" role="menuitem" disabled={busy} onClick={() => void feedback()}>
             <MessageSquareHeart size={14} /> Send feedback
           </button>
+          {(onCloseTicket || onReopenTicket) && (
+            <button type="button" role="menuitem" disabled={busy} onClick={() => { setOpen(false); if (isClosed) onReopenTicket?.(); else onCloseTicket?.() }}>
+              <Check size={14} /> {isClosed ? 'Reopen ticket' : 'Close ticket'}
+            </button>
+          )}
           <button type="button" role="menuitem" disabled={busy} onClick={() => { setConfirmDelete(true) }}>
             <Trash2 size={14} /> Delete ticket
           </button>

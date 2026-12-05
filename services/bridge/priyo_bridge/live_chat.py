@@ -234,6 +234,38 @@ def get_session(session_id: str, request: Request, user=Depends(identity)):
     return session_view(row.data)
 
 
+@router.get('/tickets/{ticket_id}/session')
+def get_session_for_ticket(ticket_id: int, request: Request, user=Depends(identity)):
+    """The live-chat session linked to a ticket, for the ticket composer.
+
+    A session is linked either directly (``link-ticket`` records the
+    ticket id on the session row) or by conversion (a
+    ``chat_conversions`` row carries both ids). The most recent
+    non-closed session wins, so a re-opened chat answers from the
+    ticket instead of a stale closed one. 404 when nothing is linked —
+    the composer then says so honestly instead of inventing a reply
+    path.
+    """
+    with request.app.state.sessions() as db:
+        rows = list(db.scalars(select(WorkspaceRecord).where(
+            WorkspaceRecord.kind == CHAT_SESSION_KIND,
+            WorkspaceRecord.ticket_id == ticket_id)))
+        if rows:
+            rows.sort(key=lambda row: (row.data or {}).get('created_at') or '',
+                      reverse=True)
+            rows.sort(key=lambda row: (row.data or {}).get('state') == 'closed')
+            return session_view(rows[0].data)
+        conversions = list(db.scalars(select(WorkspaceRecord).where(
+            WorkspaceRecord.kind == 'chat_conversions')))
+        for conversion in conversions:
+            data = conversion.data or {}
+            if data.get('ticket_id') == ticket_id and data.get('session_id'):
+                row = db.get(WorkspaceRecord, data['session_id'])
+                if row is not None and row.kind == CHAT_SESSION_KIND:
+                    return session_view(row.data)
+    raise HTTPException(404, 'No live chat session is linked to this ticket.')
+
+
 @router.post('/sessions/{session_id}/accept', dependencies=[Depends(mutation)])
 def accept(session_id: str, request: Request, user=Depends(identity)):
     _require_chat_agent(user)

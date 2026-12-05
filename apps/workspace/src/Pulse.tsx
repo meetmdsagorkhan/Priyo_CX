@@ -13,6 +13,7 @@ import { Activity, Pause, Play, RefreshCw } from 'lucide-react'
 import { api, dateTime } from './types'
 import { BarList, CHART_COLORS, DonutChart, LiveStatus } from './charts'
 import type { LiveState } from './charts'
+import { agentDisplayName } from './hqTypes'
 import { formatWait, timeOfDay } from './chartMath'
 import type {
   ChannelReport, ChatAnalytics, Leaderboard, QueueHealth, Summary,
@@ -37,6 +38,11 @@ export default function Pulse({ preview }: { preview: boolean }) {
   const [liveState, setLiveState] = useState<LiveState>('live')
   const [lastGood, setLastGood] = useState<string | null>(null)
   const [paused, setPaused] = useState(false)
+  // Real agent names for the leaderboard (D11), resolved via
+  // GET /people/:id like the rest of the workspace — never a raw
+  // "Agent #N".
+  const [agentNames, setAgentNames] = useState<Record<number, string>>({})
+  const namesFetched = useRef(new Set<number>())
 
   async function load(isPoll = false) {
     if (isPoll) setLiveState('updating')
@@ -74,6 +80,18 @@ export default function Pulse({ preview }: { preview: boolean }) {
   const loadRef = useRef(load)
   loadRef.current = load
   useEffect(() => { void load() }, [])
+  useEffect(() => {
+    if (!board) return
+    let cancelled = false
+    for (const agent of board.agents) {
+      if (namesFetched.current.has(agent.agent_id)) continue
+      namesFetched.current.add(agent.agent_id)
+      void api<{ name: string }>('/people/' + agent.agent_id)
+        .then((person) => { if (!cancelled) setAgentNames((old) => ({ ...old, [agent.agent_id]: person.name })) })
+        .catch(() => {})
+    }
+    return () => { cancelled = true }
+  }, [board])
   useEffect(() => {
     if (paused) return
     const timer = setInterval(() => { if (!document.hidden) void loadRef.current(true) }, REFRESH_MS)
@@ -135,7 +153,7 @@ export default function Pulse({ preview }: { preview: boolean }) {
               <BarList
                 title="Agent leaderboard"
                 subtitle="Agent XP and level, with QA averages where reviews exist"
-                rows={board.agents.slice(0, 5).map((a) => ({ label: `Agent #${a.agent_id}`, value: a.xp, detail: `${a.xp} XP · Lv ${a.level}`, color: CHART_COLORS.primary }))}
+                rows={board.agents.slice(0, 5).map((a) => ({ label: agentDisplayName(a.agent_id, agentNames), value: a.xp, detail: `${a.xp} XP · Lv ${a.level}`, color: CHART_COLORS.primary }))}
                 footnote={board.policy}
               />
             )}

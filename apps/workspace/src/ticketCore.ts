@@ -120,15 +120,17 @@ export function countdownLabel(dueDate: string | null | undefined, now = new Dat
   return diffMs < 0 ? `Overdue ${span}` : `${span} left`
 }
 
-export type SortKey = 'updated' | 'created' | 'due_date'
+export type SortKey = 'updated' | 'created' | 'due_date' | 'waiting'
 export type SortDir = 'asc' | 'desc'
 
 /** Page-local sort for tickets that already carry their overlay
     fields. `updated` / `created` are normally server-side; this is
-    only used for `due_date` (undated tickets always sort last) and
-    for re-sorting a loaded page. */
+    only used for `due_date` (undated tickets always sort last), for
+    `waiting` (closed tickets always sort last, waiting time is measured
+    from creation — see chartMath.oldestWaitingMs) and for re-sorting a
+    loaded page. */
 export function sortTickets<T extends {
-  updated_at: string; created_at: string; fields?: TicketFields | null
+  updated_at: string; created_at: string; state_type?: string; fields?: TicketFields | null
 }>(tickets: T[], sort: SortKey, dir: SortDir): T[] {
   const factor = dir === 'asc' ? 1 : -1
   const copy = [...tickets]
@@ -140,6 +142,15 @@ export function sortTickets<T extends {
       if (da === null) return 1
       if (db === null) return -1
       return (new Date(da).getTime() - new Date(db).getTime()) * factor
+    })
+  }
+  if (sort === 'waiting') {
+    const waiting = (t: T) => (t.state_type ?? '').toLowerCase() !== 'closed'
+    return copy.sort((a, b) => {
+      const wa = waiting(a)
+      const wb = waiting(b)
+      if (wa !== wb) return wa ? -1 : 1
+      return (new Date(a.created_at).getTime() - new Date(b.created_at).getTime()) * factor
     })
   }
   const key = sort === 'created' ? 'created_at' : 'updated_at'
