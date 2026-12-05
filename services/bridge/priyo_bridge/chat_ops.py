@@ -36,9 +36,10 @@ manual button anywhere; supplement-checked in the active/closed chat
 Options menus, the Desk chat module and triggers): ``POST
 /cx/chat/sessions/{id}/convert-to-ticket`` creates a native ticket
 from the chat with the full transcript attached, pre-filled from the
-visitor, idempotent on the chat id (the conversion record's id IS the
-chat id, so a second click — or a retry after an ambiguous result —
-returns the first ticket instead of creating another), and audited.
+visitor, idempotent on the chat id (the conversion record's id is a
+deterministic digest of the chat id — see ``_conversion_id`` — so a
+second click — or a retry after an ambiguous result — returns the
+first ticket instead of creating another), and audited.
 
 Record kinds (``WorkspaceRecord``, no schema change):
 * ``chat_presence`` — one row per agent {status, note}
@@ -57,9 +58,10 @@ Record kinds (``WorkspaceRecord``, no schema change):
   department_id, published, enabled}
 * ``chat_bot_flows`` — {name, steps, published}
 * ``chat_conversions`` — one row per converted session, id
-  ``chat-conversion-{session_id}`` {ticket_id, ticket_number,
-  customer_id, converted_by}
+  ``chat-conversion-{sha256(session_id)[:16]}`` {ticket_id,
+  ticket_number, customer_id, converted_by}
 """
+import hashlib
 import re
 import secrets
 from datetime import datetime, timezone
@@ -1104,7 +1106,16 @@ class ConvertPayload(StrictModel):
 
 
 def _conversion_id(session_id):
-    return 'chat-conversion-%s' % session_id
+    # WorkspaceRecord.id is String(32). 'chat-conversion-' (16 chars)
+    # plus the raw 32-hex-char session id is 48 chars, and Postgres
+    # rejects it ("value too long for type character varying(32)") —
+    # SQLite does not enforce varchar length, so the two convert
+    # tests only failed under test_postgres.py (CI run 3). The row is
+    # already namespaced by kind='chat_conversions', so a 16-hex-char
+    # (64-bit) digest of the session id is enough. It stays
+    # deterministic, so every read and the idempotency check go
+    # through this helper and resolve to the same row.
+    return 'chat-conversion-' + hashlib.sha256(session_id.encode()).hexdigest()[:16]
 
 
 def _split_name(name):

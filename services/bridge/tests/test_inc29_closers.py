@@ -8,6 +8,7 @@ live Zammad, no live model.
 """
 import base64
 
+from priyo_bridge.chat_ops import _conversion_id
 from test_inbox import desk  # noqa: F401
 from test_phase4_knowledge import install_kb, seed_published_article
 
@@ -387,3 +388,15 @@ def test_convert_needs_chat_agent_permission(desk):
     created = c.post('/cx/chat/sessions', json={'visitor_id': 'visitor-9'}).json()
     assert c.post(f"/cx/chat/sessions/{created['id']}/convert-to-ticket", headers=h, json={
         'group_id': 1, 'customer_id': 30}).status_code == 403
+
+
+def test_conversion_id_fits_varchar_32_and_stays_deterministic():
+    # CI run 3 (PR #6): 'chat-conversion-' + the 32-hex-char session
+    # id is 48 chars and Postgres rejects it (varchar(32)); SQLite
+    # does not enforce the length, so the two convert tests only
+    # failed under test_postgres.py.
+    session_id = 'a' * 32  # longest possible session id (token_hex(16))
+    conversion_id = _conversion_id(session_id)
+    assert len(conversion_id) <= 32
+    assert _conversion_id(session_id) == conversion_id  # deterministic
+    assert _conversion_id('b' * 32) != conversion_id  # distinct per session

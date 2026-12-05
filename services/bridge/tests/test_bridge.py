@@ -1,9 +1,13 @@
 import hashlib
 import hmac
 import json
+import os
+import secrets
+import time
 from datetime import timedelta
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
+from sqlalchemy.exc import OperationalError
 from priyo_bridge.db import InboxEvent, Operation, TicketProjection, utcnow
 from priyo_bridge.events import normalize
 from priyo_bridge.worker import claim, fail, project, run_once
@@ -201,3 +205,44 @@ def test_connect_merges_url_options_instead_of_replacing_them():
             pass
         assert mocked.call_args.kwargs['options'] == '-c lock_timeout=30s -c statement_timeout=120s'
         engine.dispose()
+
+
+def test_postgres_admin_drop_schema_fails_fast_on_leaked_transaction():
+    """A leaked open transaction must fail teardown fast, never hang CI.
+
+    Regression for CI run 3 (PR #6): the teardown DROP SCHEMA CASCADE
+    waited forever on a leaked AccessShareLock because the admin
+    engine had no lock_timeout — the run stalled 8+ min at 83% in the
+    teardown of test_ingress_media_blocked_is_quarantined_and_never_
+    delivered. This proves the admin-engine helper bounds the drop:
+    with a leaked transaction holding a lock on a table in the
+    schema, the drop raises within seconds instead of blocking.
+    """
+    url = os.environ.get('PRIYO_TEST_DATABASE_URL', '')
+    if not url.startswith('postgresql'):
+        pytest.skip('Postgres-only regression test')
+    from conftest import _postgres_admin_engine
+    schema = 'priyo_test_leak_' + secrets.token_hex(6)
+    admin = _postgres_admin_engine(url, lock_timeout_seconds=2)
+    blocker = _postgres_admin_engine(url, lock_timeout_seconds=0)
+    try:
+        with admin.begin() as db:
+            db.execute(text(f'CREATE SCHEMA {schema}'))
+            db.execute(text(f'CREATE TABLE {schema}.t (id integer)'))
+        conn = blocker.connect()
+        txn = conn.begin()
+        conn.execute(text(f'SELECT * FROM {schema}.t'))  # AccessShareLock, txn open
+        try:
+            start = time.monotonic()
+            with pytest.raises(OperationalError):
+                with admin.begin() as db:
+                    db.execute(text(f'DROP SCHEMA {schema} CASCADE'))
+            assert time.monotonic() - start < 10
+        finally:
+            txn.rollback()
+            conn.close()
+            with admin.begin() as db:
+                db.execute(text(f'DROP SCHEMA IF EXISTS {schema} CASCADE'))
+    finally:
+        admin.dispose()
+        blocker.dispose()
