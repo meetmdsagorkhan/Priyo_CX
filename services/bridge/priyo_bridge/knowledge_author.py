@@ -371,7 +371,9 @@ def _publish_native(user, data):
         raise HTTPException(409, 'Add a native category before publishing this draft.')
     translations = _translations_for_publish(data)
     try:
-        locale_ids = resolve_locale_ids(user.client)
+        locale_assets = knowledge_assets(user)
+        locale_ids = resolve_locale_ids(user.client, assets=locale_assets,
+                                        locales=[t['locale'] for t in translations])
         existing_answer = data.get('native_answer_id')
         if existing_answer:
             # Re-publish into the same native answer (edit-draft flow).

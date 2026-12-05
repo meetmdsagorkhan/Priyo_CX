@@ -18,7 +18,7 @@ from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'services/bridge'))
 from fastapi import FastAPI, HTTPException, Request, Depends, WebSocket, WebSocketDisconnect
-from fastapi.responses import HTMLResponse, JSONResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 import uvicorn
 from priyo_bridge.api import create_app
 from priyo_bridge.db import WorkspaceRecord, WorkspaceAudit, connect, utcnow
@@ -31,8 +31,16 @@ GROUPS=[{'id':1,'name':'Customer support','active':True},{'id':2,'name':'Special
 native=FastAPI(docs_url=None,redoc_url=None)
 
 
-@native.get('/help', response_class=HTMLResponse)
+@native.get('/help')
 def sample_help_center():
+    # Real Zammad redirects /help to the primary locale's help root
+    # (KnowledgeBase::Public::CategoriesController#forward_root); the
+    # bridge reads the primary locale's code from this redirect.
+    return RedirectResponse('/help/en-us', status_code=302)
+
+
+@native.get('/help/en-us', response_class=HTMLResponse)
+def sample_help_root():
     return """<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>Priyo CX Help Center</title>
 <main><h1>Priyo CX Help Center</h1><p>Local preview · sample help articles</p>
@@ -208,6 +216,10 @@ async def sample_knowledge(request:Request):
     data=await request.json();titles=['Checking a delayed payment confirmation','Helping a customer update verification details','Troubleshooting a missing sign-in code']
     bodies=['Sample procedure for interface review.\n\n1. Confirm the customer’s payment reference.\n2. Check the current processing status.\n3. Review any active incident before giving a timeline.\n4. Record the findings and agree on the next update.','Sample procedure for interface review.\n\nExplain which approved verification route to use. Never request a password or sign-in code. Record the customer’s question without copying identity documents into a public reply.','Sample procedure for interface review.\n\nConfirm the delivery channel and whether the customer requested the code recently. Avoid requesting repeated codes too quickly. Escalate persistent delivery failures with the time and channel.']
     assets={'KnowledgeBase':{'1':{'id':1,'active':True}},'KnowledgeBaseCategory':{'1':{'id':1,'knowledge_base_id':1}},'KnowledgeBaseCategoryTranslation':{'1':{'id':1,'category_id':1,'kb_locale_id':1,'title':'Customer support'}}}
+    # Real Zammad init-bundle shape: locale rows carry ids and the
+    # primary flag, no codes; the KB-name translation exists per locale.
+    assets['KnowledgeBase::Locale']={'1':{'id':1,'knowledge_base_id':1,'system_locale_id':1,'primary':True,'active':True}}
+    assets['KnowledgeBase::Translation']={'1':{'id':1,'kb_locale_id':1,'title':'Priyo Knowledge Base','footer_note':'© Priyo'}}
     assets['KnowledgeBaseAnswer']={str(i):{'id':i,'category_id':1,'published_at':'2026-11-20T08:00:00Z'} for i in range(1,4)}
     assets['KnowledgeBaseAnswer']['2'].update(published_at=None,internal_at='2026-11-20T08:00:00Z')
     assets['KnowledgeBaseAnswerTranslation']={str(i):{'id':i,'answer_id':i,'content_id':i,'title':titles[i-1],'kb_locale_id':1,'updated_at':'2026-11-25T08:00:00Z'} for i in range(1,4)}

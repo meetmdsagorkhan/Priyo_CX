@@ -273,7 +273,10 @@ publish, with approval and publication as separate steps:
   publishes it. The bridge creates the native answer with
   `POST /api/v1/knowledge_bases/{kb_id}/answers`
   (`translations_attributes` with runtime-discovered `kb_locale_id`
-  values from `GET /api/v1/knowledge_bases/{kb_id}`), then sets
+  values — the ids come from the `POST /api/v1/knowledge_bases/init`
+  bundle, the primary locale's code from the `GET /help` redirect to
+  `/help/{code}`, and any other locale's code is resolved through
+  the native search; see `priyo_bridge/knowledge_publish.py`), then sets
   visibility with `PATCH .../answers/{id}` (`published_at` for a
   public audience, `internal_at` for internal), then re-reads
   `/api/v1/knowledge_bases/init` and only records `published` when
@@ -292,17 +295,25 @@ Zammad's official OpenAPI documentation; the POST/PATCH contract
 above comes from Zammad's admin/user documentation (visibility is
 the `published_at` / `internal_at` / `archived_at` timestamps,
 scheduled publishing and attachments are native features) and from
-community-documented REST usage. It has **not** been observed
-against a live Zammad 7.3.0. `scripts/test_native.py` contains the
-publish/revoke probe (draft → approve → publish → guest `/help`
-read → revoke → guest 404 and agent-library absence); that probe
-is the qualification gate and must pass in CI at the final push
-before publication is claimed. Bengali content is qualified
-end-to-end in the bridge test double (`test_phase4_knowledge.py`:
-create, approve, publish and read back in both languages, category
-association in both languages); a live Bengali locale still needs
-confirmation that `bn` is a configured Zammad system locale in the
-deployment, which the native probe does not yet seed.
+community-documented REST usage. The locale contract was corrected
+after CI run 4 (2026-12-05) ran the probe against a live Zammad
+7.3.0 and it failed: `GET /api/v1/knowledge_bases/{id}` returns no
+`kb_locales` key, so the old reader raised "returned no locales"
+for every publish. Locale ids are now resolved as described above
+(init bundle + `/help` redirect + native search), verified against
+the Zammad 7.3.0 source; the probe must pass in CI at the final
+push before publication is claimed. `scripts/test_native.py`
+contains the publish/revoke probe (draft → approve → publish →
+guest `/help` read → revoke → guest 404 and agent-library
+absence); that probe is the qualification gate. Bengali content is
+qualified end-to-end in the bridge test double
+(`test_phase4_knowledge.py`: create, approve, publish and read
+back in both languages, category association in both languages);
+a live Bengali locale still needs confirmation that `bn` is a
+configured Zammad system locale in the deployment, which the
+native probe does not yet seed — if it is not configured, a
+Bengali translation fails closed at publish time instead of being
+published into the wrong locale.
 
 ## Automation, routing and SLA clocks (Phase 5)
 

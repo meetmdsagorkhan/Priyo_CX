@@ -1,9 +1,14 @@
 """Phase 4 — knowledge authoring + real multilingual qualification.
 
 Local-only: the native Zammad API is replaced by a delegating test
-double (``kb_transport``) that implements the documented native
-contract — ``GET /api/v1/knowledge_bases/{id}`` for locale discovery,
-``POST .../answers`` to create, ``PATCH .../answers/{id}`` to set
+double (``kb_transport``) that implements the native contract as
+Zammad 7.3.0 actually serves it — the ``/api/v1/knowledge_bases/init``
+bundle carries the ``KnowledgeBase::Locale`` rows (ids, no codes),
+``GET /help`` redirects to the primary locale's help root
+(``/help/{code}``), and ``POST /api/v1/knowledge_bases/search``
+resolves a locale code server-side and returns the KB-name
+translation detail the bundle maps to the kb-locale id — plus
+``POST .../answers`` to create and ``PATCH .../answers/{id}`` to set
 ``published_at`` / ``internal_at`` / ``archived_at`` — against the
 same in-memory ``state`` the agent library, insertion and widget
 search read from. A single state mutation (archiving) therefore has
@@ -11,8 +16,10 @@ to disappear from *both* the agent library and the public portal
 search, which is what the revocation tests assert.
 
 What these tests do NOT prove: that a live Zammad 7.3.0 accepts
-this exact PATCH payload. That is the ``scripts/test_native.py``
-publish/revoke probe, deferred to CI at the final push.
+this exact PATCH payload, or that its search backend matches a
+KB-name title the way the double does. That is the
+``scripts/test_native.py`` publish/revoke probe, deferred to CI at
+the final push.
 """
 import base64
 import json
@@ -34,6 +41,13 @@ BN_TITLE = 'পেমেন্ট সহায়তা'
 EN_BODY = '<p>Check the settlement batch and confirm clearing status.</p>'
 BN_BODY = '<p>সেটেলমেন্ট ব্যাচ যাচাই করুন এবং ক্লিয়ারিং স্থিতি নিশ্চিত করুন।</p>'
 
+# The double's internal locale-code map: real Zammad knows each
+# kb-locale's code server-side (the ``locales`` table); no bridge read
+# returns it. The double keeps it internal, exactly as native does —
+# the bridge must discover codes from the /help redirect and the
+# search, never from this map.
+_KB_LOCALE_CODES = {1: 'en-us', 2: 'bn'}
+
 
 def install_kb(desk_fixture):
     """Swap the native transport for a delegating double (KB paths here, rest to the desk fixture handler)."""
@@ -46,9 +60,15 @@ def install_kb(desk_fixture):
 
 def _dispatch(request, state, base_handler):
     path = request.url.path
-    if path == '/api/v1/knowledge_bases/1' and request.method == 'GET':
-        return httpx.Response(200, json={'id': 1, 'kb_locales': [
-            {'id': 1, 'locale': 'en-us'}, {'id': 2, 'locale': 'bn'}]})
+    if path == '/help' and request.method == 'GET':
+        # Real Zammad redirects /help to the primary locale's help root
+        # (KnowledgeBase::Public::CategoriesController#forward_root).
+        locales = state['knowledge_assets'].get('KnowledgeBase::Locale', {})
+        primary = next((row for row in locales.values() if row.get('primary') is True), None)
+        code = _KB_LOCALE_CODES.get(primary.get('id')) if isinstance(primary, dict) else None
+        if not code:
+            return httpx.Response(404)
+        return httpx.Response(302, headers={'Location': f'/help/{code}'})
     if path == '/api/v1/knowledge_bases/1/answers' and request.method == 'POST':
         data = json.loads(request.content)
         answer_id = state.get('kb_next_answer', 50)
@@ -77,6 +97,24 @@ def _dispatch(request, state, base_handler):
         return httpx.Response(200, json=dict(answer))
     if path == '/api/v1/knowledge_bases/search' and request.method == 'POST':
         data = json.loads(request.content)
+        if data.get('index') == 'KnowledgeBase::Translation':
+            # Locale resolution (see knowledge_publish._derive_locale_id):
+            # the server resolves the requested code and returns the
+            # KB-name translation detail for that locale only.
+            code = data.get('locale')
+            query = data.get('query', '').casefold()
+            details = []
+            for row in state['knowledge_assets'].get('KnowledgeBase::Translation', {}).values():
+                if _KB_LOCALE_CODES.get(row.get('kb_locale_id')) != code:
+                    continue
+                if query and query not in row.get('title', '').casefold():
+                    continue
+                details.append({'id': row['id'], 'type': 'KnowledgeBase::Translation',
+                                'title': row['title'], 'url': f'/help/{code}',
+                                'body': row.get('footer_note', '') or ''})
+            return httpx.Response(200, json={
+                'result': [{'type': 'KnowledgeBase::Translation', 'id': d['id']} for d in details],
+                'details': details})
         query = data.get('query', '').casefold()
         details = []
         assets = state['knowledge_assets']
@@ -104,6 +142,15 @@ def seed_category(state):
             '1': {'category_id': 20, 'kb_locale_id': 1, 'title': 'Payments'},
             '2': {'category_id': 20, 'kb_locale_id': 2, 'title': 'পেমেন্ট'}},
         'KnowledgeBase::Answer::Translation': {},
+        # Real Zammad init-bundle shape: locale rows carry ids and the
+        # primary flag, no codes; the KB-name translation exists for
+        # every configured locale.
+        'KnowledgeBase::Locale': {
+            '1': {'id': 1, 'knowledge_base_id': 1, 'system_locale_id': 1, 'primary': True, 'active': True},
+            '2': {'id': 2, 'knowledge_base_id': 1, 'system_locale_id': 2, 'primary': False, 'active': True}},
+        'KnowledgeBase::Translation': {
+            '1': {'id': 1, 'kb_locale_id': 1, 'title': 'Priyo Knowledge Base', 'footer_note': '© Priyo'},
+            '2': {'id': 2, 'kb_locale_id': 2, 'title': 'প্রিয় জ্ঞানভাণ্ডার', 'footer_note': '© Priyo'}},
     }
     state['knowledge_contents'] = {}
 
@@ -379,13 +426,54 @@ def test_archived_articles_are_excluded_from_agent_library(desk):
 def test_native_publisher_helpers_fail_closed():
     from priyo_bridge.knowledge_publish import resolve_locale_ids as resolve
 
+    # No kb-locale rows in the init bundle: nothing to resolve.
     def no_locales(request):
-        return httpx.Response(200, json={'id': 1, 'kb_locales': []})
+        if request.url.path == '/api/v1/knowledge_bases/init':
+            return httpx.Response(200, json={})
+        return httpx.Response(404)
     client = httpx.Client(transport=httpx.MockTransport(no_locales), base_url='http://native.invalid')
     with pytest.raises(NativeKnowledgeError):
         resolve(client)
+
+    def bundle(request):
+        return httpx.Response(200, json={'KnowledgeBase::Locale': {
+            '1': {'id': 1, 'knowledge_base_id': 1, 'system_locale_id': 1, 'primary': True, 'active': True}}})
+
+    # A bundle with a primary locale but no help redirect: the primary
+    # code cannot be proven, so resolution fails closed.
+    def no_redirect(request):
+        if request.url.path == '/api/v1/knowledge_bases/init':
+            return bundle(request)
+        return httpx.Response(404)
+    client = httpx.Client(transport=httpx.MockTransport(no_redirect), base_url='http://native.invalid')
+    with pytest.raises(NativeKnowledgeError):
+        resolve(client)
+
+    # Primary resolution from the bundle plus the help redirect.
+    def primary_only(request):
+        if request.url.path == '/api/v1/knowledge_bases/init':
+            return bundle(request)
+        if request.url.path == '/help':
+            return httpx.Response(302, headers={'Location': '/help/en-us'})
+        return httpx.Response(404)
+    client = httpx.Client(transport=httpx.MockTransport(primary_only), base_url='http://native.invalid')
+    assert resolve(client) == {'en-us': 1}
     with pytest.raises(NativeKnowledgeError):
         set_answer_visibility(client, kb_id=1, answer_id=99, visibility='public')
     assert verify_visibility({'KnowledgeBaseAnswer': {'1': {'id': 1, 'published_at': None}}}, 1, 'public') is False
     assert verify_visibility(
         {'KnowledgeBaseAnswer': {'1': {'id': 1, 'published_at': '2026-01-01T00:00:00Z'}}}, 1, 'public') is True
+
+
+def test_publish_with_unconfigured_locale_fails_closed(desk):
+    c, h, state, as_user, *_ = install_kb(desk)
+    seed_category(state)
+    as_user(7)
+    draft = create_draft(c, h, translations=[{'locale': 'fr', 'title': 'Aide', 'body': 'Contenu en français.'}])
+    as_user(3)
+    set_editor(state, True)
+    assert c.post(f"/cx/desk/knowledge/drafts/{draft['id']}/approve", headers=h, json={}).status_code == 200
+    failed = c.post(f"/cx/desk/knowledge/drafts/{draft['id']}/publish", headers=h, json={})
+    assert failed.status_code == 502, failed.text
+    assert "No native locale is configured for 'fr'" in failed.json()['detail']
+    assert c.get('/cx/desk/knowledge/drafts').json()['items'][0]['status'] == 'approved'

@@ -17,20 +17,27 @@ cannot be implemented. The evidence for the contract:
   ``content_attributes: {body}``) and
   ``PATCH /api/v1/knowledge_bases/{kb_id}/answers/{answer_id}`` to edit
   it, including its visibility timestamps. Zammad supports one
-  knowledge base per system, so the knowledge-base id is discovered
-  from the locales endpoint, never hard-coded as a content id.
+  knowledge base per system, so the knowledge-base id is the constant
+  ``KNOWLEDGE_BASE_ID`` (1); the bridge never hard-codes a content
+  id, and the init bundle confirms the KB exists.
 * The bridge's own native qualification (``scripts/test_native.py``)
   creates answers with ``KnowledgeBase::Answer.create!`` and flips
   visibility with ``answer.update!(published_at: ...)`` — the same
   fields this module sets over HTTP.
 
-What is NOT claimed: this module has never been observed against a
-live Zammad 7.3.0. There is no official OpenAPI contract for the
+What is NOT claimed: there is no official OpenAPI contract for the
 knowledge-base endpoints, and the exact PATCH payload acceptance
 (and the ``knowledge_base.editor`` permission enforcement on it) is
-unverified on this VM — no Docker, no native Zammad here. The module
-is therefore written fail-closed and every step is verified before
-the bridge records anything as published:
+unverified on this VM — no Docker, no native Zammad here. The locale
+contract was corrected after CI run 4 observed the failure against a
+live Zammad 7.3.0: ``GET /api/v1/knowledge_bases/{id}`` returns no
+``kb_locales`` key (Zammad renders ``kb_locale_ids`` and the locale
+rows carry no code), so the old reader raised "returned no locales"
+for every publish. Locale ids are now resolved from the init bundle
+plus the ``/help`` redirect (primary) and the native search (other
+locales) — see ``resolve_locale_ids``. The module is therefore
+written fail-closed and every step is verified before the bridge
+records anything as published:
 
 * approval is a separate, earlier step (``knowledge_author`` refuses
   to publish a draft whose status is not ``approved``);
@@ -48,12 +55,19 @@ Live end-to-end verification is deferred to CI at the final push:
 guest 404 + agent-library absence). If that probe fails, publication
 is not qualified, whatever the unit tests below say.
 """
+import re
+
 import httpx
 
 from .db import utcnow
 from .knowledge_visibility import effective_visibility
 
 KNOWLEDGE_BASE_ID = 1  # Zammad supports one knowledge base per system; see module docstring.
+
+# A locale code as it appears in a help-center path (``/help/en-us``,
+# ``/help/bn``). Same shape as the draft locale pattern in
+# ``knowledge_author.LOCALE_PATTERN``.
+_HELP_LOCALE_RE = re.compile(r'/help/([a-z]{2,3}(?:-[a-z0-9]{2,8})?)(?:[/?#]|$)')
 
 
 class NativeKnowledgeError(Exception):
@@ -64,31 +78,154 @@ def _stamp():
     return utcnow().isoformat().replace('+00:00', 'Z')
 
 
-def resolve_locale_ids(client, kb_id=KNOWLEDGE_BASE_ID):
-    """Map locale codes (``en-us``, ``bn``) to native kb-locale ids.
+def _primary_locale_code(client):
+    """The primary locale's code, from the public help-center redirect.
 
-    Locale ids are discovered at runtime from
-    ``GET /api/v1/knowledge_bases/{kb_id}`` (``kb_locales``), never
-    hard-coded: the ids are installation data, not a contract.
+    Zammad 7.3.0 redirects ``GET /help`` to the primary locale's help
+    root (``/help/{code}``) — ``KnowledgeBase::Public::CategoriesController#forward_root``
+    always redirects to the locale flagged ``primary``, whatever the
+    visitor. There is no API endpoint that returns a kb-locale's code,
+    so this redirect is the only native read that names the primary
+    locale's code. Returns the code, or None when native does not
+    redirect to a locale root.
     """
     try:
-        response = client.get(f'/api/v1/knowledge_bases/{kb_id}')
-    except httpx.HTTPError as error:
-        raise NativeKnowledgeError('Could not read the native knowledge base.') from error
-    if response.status_code != 200:
-        raise NativeKnowledgeError('Could not read the native knowledge base.')
-    try:
-        locales = response.json().get('kb_locales')
-    except ValueError as error:
-        raise NativeKnowledgeError('The native knowledge base returned an invalid response.') from error
-    if not isinstance(locales, list):
+        response = client.get('/help', headers={'Accept': 'text/html'})
+    except httpx.HTTPError:
+        return None
+    match = _HELP_LOCALE_RE.search(response.headers.get('location') or '')
+    return match.group(1) if match else None
+
+
+def _derive_locale_id(client, *, kb_id, code, assets):
+    """Resolve one non-primary locale code via the native search.
+
+    Zammad resolves a locale code to its kb-locale server-side inside
+    ``KnowledgeBase::SearchController#search`` (``kb_locales.joins(:system_locale)
+    .find_by(locales: {locale: params[:locale]})``); the response details
+    carry the translation id, and the init bundle maps that id to its
+    kb-locale id. The KB-name translation (``KnowledgeBase::Translation``)
+    exists for every configured locale, so the derivation tries each
+    bundle KB-name title as the query until one returns a detail for
+    ``code``. The detail's URL must name ``code`` (``/help/{code}``) —
+    otherwise the backend did not scope to ``code`` and the result is
+    discarded, never attributed to it. Returns the kb-locale id, or
+    None when ``code`` cannot be proven. Raises ``NativeKnowledgeError``
+    when the search itself fails (transport or malformed response):
+    that is a service failure, not an unconfigured locale.
+    """
+    from .inbox import asset_rows
+
+    translations = [row for row in asset_rows(assets, 'KnowledgeBaseTranslation')
+                    if isinstance(row, dict) and type(row.get('id')) is int
+                    and type(row.get('kb_locale_id')) is int
+                    and isinstance(row.get('title'), str) and row['title']]
+    by_translation_id = {row['id']: row for row in translations}
+    for title in [row['title'] for row in translations]:
+        try:
+            response = client.post('/api/v1/knowledge_bases/search', json={
+                'knowledge_base_id': kb_id, 'locale': code, 'flavor': 'agent',
+                'index': 'KnowledgeBase::Translation', 'query': title, 'limit': 1})
+        except httpx.HTTPError as error:
+            raise NativeKnowledgeError('Could not resolve the native locale.') from error
+        if response.status_code != 200:
+            raise NativeKnowledgeError('Could not resolve the native locale.')
+        try:
+            payload = response.json()
+        except ValueError as error:
+            raise NativeKnowledgeError('The native knowledge service returned an invalid response.') from error
+        if not isinstance(payload, dict) or not isinstance(payload.get('details'), list):
+            raise NativeKnowledgeError('The native knowledge service returned an invalid response.')
+        for detail in payload['details']:
+            if not isinstance(detail, dict):
+                continue
+            if detail.get('type') != 'KnowledgeBase::Translation':
+                continue
+            if type(detail.get('id')) is not int:
+                continue
+            match = _HELP_LOCALE_RE.search(detail.get('url') or '')
+            if not match:
+                continue
+            if match.group(1).casefold() != code.casefold():
+                # The backend did not scope to the requested locale:
+                # never attribute another locale's row to this code.
+                return None
+            row = by_translation_id.get(detail['id'])
+            if row is None:
+                return None
+            return row['kb_locale_id']
+    return None
+
+
+def resolve_locale_ids(client, kb_id=KNOWLEDGE_BASE_ID, assets=None, locales=None):
+    """Map locale codes (``en-us``, ``bn``) to native kb-locale ids.
+
+    Locale ids are installation data, never hard-coded. Zammad 7.3.0
+    has no endpoint that returns a kb-locale's code, so the mapping is
+    built from native reads that do exist:
+
+    * the ``/api/v1/knowledge_bases/init`` bundle, which carries the
+      ``KnowledgeBase::Locale`` rows (``id``, ``system_locale_id``,
+      ``primary``) — the ids;
+    * ``GET /help``, which redirects to the primary locale's help root
+      (``/help/{code}``) — the primary locale's code
+      (``KnowledgeBase::Public::CategoriesController#forward_root``);
+    * for any other requested code, the native search
+      (``POST /api/v1/knowledge_bases/search``), which resolves the code
+      to its kb-locale server-side and returns the KB-name translation
+      detail whose id the init bundle maps to the kb-locale id
+      (see ``_derive_locale_id``).
+
+    Only codes the bridge can prove are returned. A code with no
+    provable kb-locale id raises ``NativeKnowledgeError`` instead of
+    being guessed — publishing into the wrong locale would mis-file
+    the article. ``locales`` is the list of codes the caller needs;
+    when it is None only the primary locale is resolved. ``assets``
+    is a pre-fetched init bundle; when omitted the bundle is fetched
+    here.
+    """
+    from .inbox import asset_rows
+
+    if assets is None:
+        try:
+            response = client.post('/api/v1/knowledge_bases/init',
+                                   json={'answer_translation_content_ids': []})
+        except httpx.HTTPError as error:
+            raise NativeKnowledgeError('Could not read the native knowledge base.') from error
+        if response.status_code != 200:
+            raise NativeKnowledgeError('Could not read the native knowledge base.')
+        try:
+            assets = response.json()
+        except ValueError as error:
+            raise NativeKnowledgeError('The native knowledge base returned an invalid response.') from error
+        if not isinstance(assets, dict):
+            raise NativeKnowledgeError('The native knowledge base returned an invalid response.')
+    locale_rows = [row for row in asset_rows(assets, 'KnowledgeBaseLocale')
+                   if isinstance(row, dict) and type(row.get('id')) is int]
+    if not locale_rows:
         raise NativeKnowledgeError('The native knowledge base returned no locales.')
+    primary_rows = [row for row in locale_rows if row.get('primary') is True]
+    if len(primary_rows) == 1:
+        primary = primary_rows[0]
+    elif len(locale_rows) == 1:
+        primary = locale_rows[0]
+    else:
+        raise NativeKnowledgeError('The native knowledge base has no primary locale.')
     mapping = {}
-    for row in locales:
-        if isinstance(row, dict) and type(row.get('id')) is int and isinstance(row.get('locale'), str):
-            mapping[row['locale']] = row['id']
+    primary_code = _primary_locale_code(client)
+    if primary_code:
+        mapping[primary_code] = primary['id']
+    for code in (locales or []):
+        if not isinstance(code, str) or not code:
+            raise NativeKnowledgeError('A locale code is missing.')
+        if code in mapping:
+            continue
+        locale_id = _derive_locale_id(client, kb_id=kb_id, code=code, assets=assets)
+        if locale_id is None or locale_id not in {row['id'] for row in locale_rows}:
+            raise NativeKnowledgeError(f"No native locale is configured for '{code}'.")
+        mapping[code] = locale_id
     if not mapping:
-        raise NativeKnowledgeError('The native knowledge base returned no locales.')
+        raise NativeKnowledgeError("Could not determine the native knowledge base's primary locale.")
     return mapping
 
 
