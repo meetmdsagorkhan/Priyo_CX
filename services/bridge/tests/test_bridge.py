@@ -168,3 +168,36 @@ def test_no_cache_on_private_endpoints(system):
     client, config, *_ = system
     assert client.get('/ops/queue', headers=ops(config)).headers['cache-control'] == 'no-store'
     assert client.get('/openapi.json').json()['info']['title'] == 'Priyo CX Bridge'
+
+
+def test_connect_merges_url_options_instead_of_replacing_them():
+    """connect() must keep libpq options already on the URL (the test
+    fixture's -csearch_path=<per-test schema>) and add its lock/statement
+    timeouts alongside them. A bare replacement silently dropped the
+    search_path, so every Postgres test shared one public schema and saw
+    other tests' rows (increment 14 regression; CI child pytest failed
+    100/708 while SQLite passed)."""
+    from unittest import mock
+    import psycopg
+    from priyo_bridge.db import connect
+    with mock.patch.object(psycopg, 'connect') as mocked:
+        mocked.return_value = mock.MagicMock()
+        engine, _ = connect('postgresql+psycopg://u:p@127.0.0.1/db?options=-csearch_path%3Dpriyo_test_abc')
+        try:
+            engine.connect()
+        except Exception:
+            pass  # The mocked connection is not usable; only the call args matter.
+        options = mocked.call_args.kwargs['options']
+        assert '-csearch_path=priyo_test_abc' in options
+        assert '-c lock_timeout=30s' in options
+        assert '-c statement_timeout=120s' in options
+        engine.dispose()
+    with mock.patch.object(psycopg, 'connect') as mocked:
+        mocked.return_value = mock.MagicMock()
+        engine, _ = connect('postgresql+psycopg://u:p@127.0.0.1/db')
+        try:
+            engine.connect()
+        except Exception:
+            pass
+        assert mocked.call_args.kwargs['options'] == '-c lock_timeout=30s -c statement_timeout=120s'
+        engine.dispose()
