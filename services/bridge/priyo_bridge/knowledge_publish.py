@@ -14,35 +14,55 @@ cannot be implemented. The evidence for the contract:
 * The community-documented REST shape is
   ``POST /api/v1/knowledge_bases/{kb_id}/answers`` to create an answer
   with ``translations_attributes`` (``kb_locale_id``, ``title``,
-  ``content_attributes: {body}``) and
-  ``PATCH /api/v1/knowledge_bases/{kb_id}/answers/{answer_id}`` to edit
-  it, including its visibility timestamps. Zammad supports one
+  ``content_attributes: {body}``). Zammad supports one
   knowledge base per system, so the knowledge-base id is the constant
   ``KNOWLEDGE_BASE_ID`` (1); the bridge never hard-codes a content
   id, and the init bundle confirms the KB exists.
+* Visibility is set with
+  ``POST /api/v1/knowledge_bases/{kb_id}/answers/{answer_id}/has_publishing_update``
+  — Zammad 7.3.0's dedicated visibility endpoint
+  (``app/controllers/concerns/has_publishing.rb`` plus the
+  ``has_publishing`` concern in ``config/routes/knowledge_base.rb``,
+  in place since knowledge-base support landed in 2019). It permits
+  exactly ``id``, ``internal_at``, ``published_at`` and
+  ``archived_at``; the literal string ``'--now--'`` means "now" on
+  the server. The target timestamp is sent as ``'--now--'`` and the
+  other two as ``null``, so setting one clears the others. Plain
+  ``PATCH .../answers/{answer_id}`` is the content-edit path
+  (translations, category) — it is NOT the visibility path: CI run 5
+  (2026-12-05) proved a timestamp-only PATCH is refused by live
+  Zammad 7.3.0, even though the same timestamps can be set with a
+  direct model ``update!`` (that is what the native qualification
+  fixture does in-process). The exact Rails-side cause of the PATCH
+  refusal is unobserved — the CI log carried no status code and the
+  bridge discarded the native body — so the refusal error now
+  carries the HTTP status and a truncated native body.
 * The bridge's own native qualification (``scripts/test_native.py``)
   creates answers with ``KnowledgeBase::Answer.create!`` and flips
-  visibility with ``answer.update!(published_at: ...)`` — the same
-  fields this module sets over HTTP.
+  visibility in-process with ``answer.update!(published_at: ...)`` —
+  model-level assignment, which is NOT the same as the REST contract
+  (see the ``has_publishing_update`` bullet above).
 
 What is NOT claimed: there is no official OpenAPI contract for the
-knowledge-base endpoints, and the exact PATCH payload acceptance
-(and the ``knowledge_base.editor`` permission enforcement on it) is
-unverified on this VM — no Docker, no native Zammad here. The locale
+knowledge-base endpoints, and the exact Rails-side reason a
+timestamp-only PATCH is refused is unobserved (see above) — no
+Docker, no native Zammad on this VM. The locale
 contract was corrected after CI run 4 observed the failure against a
 live Zammad 7.3.0: ``GET /api/v1/knowledge_bases/{id}`` returns no
 ``kb_locales`` key (Zammad renders ``kb_locale_ids`` and the locale
 rows carry no code), so the old reader raised "returned no locales"
 for every publish. Locale ids are now resolved from the init bundle
 plus the ``/help`` redirect (primary) and the native search (other
-locales) — see ``resolve_locale_ids``. The module is therefore
+locales) — see ``resolve_locale_ids``. The visibility contract was
+corrected after CI run 5 observed the failure one stage later (see
+above). The module is therefore
 written fail-closed and every step is verified before the bridge
 records anything as published:
 
 * approval is a separate, earlier step (``knowledge_author`` refuses
   to publish a draft whose status is not ``approved``);
-* the native create and the visibility PATCH must both return 2xx
-  with the expected fields, and the published state is then
+* the native create and the visibility ``has_publishing_update`` call
+  must both return 2xx with the expected fields, and the published state is then
   re-read from ``/api/v1/knowledge_bases/init`` and must classify
   as ``public`` (or ``internal``) via ``effective_visibility``;
 * any native failure leaves the draft ``approved`` (never
@@ -54,12 +74,22 @@ Live end-to-end verification is deferred to CI at the final push:
 (draft -> approve -> publish -> guest ``/help`` read -> revoke ->
 guest 404 + agent-library absence). If that probe fails, publication
 is not qualified, whatever the unit tests below say.
+
+Full-flow audit against Zammad 7.3.0 source (2026-12-05, PR #6 CI
+runs 4-5): answer creation (``translations_attributes``) and locale
+resolution were verified by CI run 5; visibility is corrected here;
+the re-read verification (init bundle + ``effective_visibility``),
+the guest ``/help`` readback and the revocation are first exercised
+by ``scripts/test_native.py`` in CI run 6 — they have not yet run
+against live Zammad. Re-publish (content PATCH via
+``update_native_answer``) is not covered by the native probe; if
+plain PATCH were broken wholesale it would fail there too — that
+stage is a named residual risk, not a verified assumption.
 """
 import re
 
 import httpx
 
-from .db import utcnow
 from .knowledge_visibility import effective_visibility
 
 KNOWLEDGE_BASE_ID = 1  # Zammad supports one knowledge base per system; see module docstring.
@@ -72,10 +102,6 @@ _HELP_LOCALE_RE = re.compile(r'/help/([a-z]{2,3}(?:-[a-z0-9]{2,8})?)(?:[/?#]|$)'
 
 class NativeKnowledgeError(Exception):
     """The native knowledge API did not complete a publication step."""
-
-
-def _stamp():
-    return utcnow().isoformat().replace('+00:00', 'Z')
 
 
 def _primary_locale_code(client):
@@ -317,15 +343,32 @@ def set_answer_visibility(client, *, kb_id, answer_id, visibility):
     timestamp clears the others, so an archived answer can never
     still read as published and a published answer never still reads
     as archived. Returns the native answer record.
+
+    Visibility goes through Zammad 7.3.0's dedicated endpoint
+    ``POST .../answers/{id}/has_publishing_update``
+    (``HasPublishing#has_publishing_update``), not the generic answer
+    ``update`` action: a plain ``PATCH`` carrying only the visibility
+    timestamps is refused by live Zammad (observed in CI run 5,
+    2026-12-05; the Rails-side cause was not observable from the
+    log). The endpoint permits exactly the four timestamp fields;
+    ``'--now--'`` is converted to the server's current time.
     """
     field = {'public': 'published_at', 'internal': 'internal_at', 'archived': 'archived_at'}[visibility]
-    payload = {'published_at': None, 'internal_at': None, 'archived_at': None, field: _stamp()}
+    payload = {'id': answer_id, 'published_at': None, 'internal_at': None, 'archived_at': None}
+    payload[field] = '--now--'
     try:
-        response = client.patch(f'/api/v1/knowledge_bases/{kb_id}/answers/{answer_id}', json=payload)
+        response = client.post(
+            f'/api/v1/knowledge_bases/{kb_id}/answers/{answer_id}/has_publishing_update',
+            json=payload,
+        )
     except httpx.HTTPError as error:
         raise NativeKnowledgeError('Could not change the native article visibility.') from error
     if response.status_code != 200:
-        raise NativeKnowledgeError('The native knowledge service refused the visibility change.')
+        body = (response.text or '')[:200]
+        raise NativeKnowledgeError(
+            'The native knowledge service refused the visibility change '
+            f'(HTTP {response.status_code}: {body}).'
+        )
     try:
         data = response.json()
     except ValueError as error:

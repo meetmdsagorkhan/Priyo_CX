@@ -8,21 +8,26 @@ bundle carries the ``KnowledgeBase::Locale`` rows (ids, no codes),
 (``/help/{code}``), and ``POST /api/v1/knowledge_bases/search``
 resolves a locale code server-side and returns the KB-name
 translation detail the bundle maps to the kb-locale id — plus
-``POST .../answers`` to create and ``PATCH .../answers/{id}`` to set
-``published_at`` / ``internal_at`` / ``archived_at`` — against the
-same in-memory ``state`` the agent library, insertion and widget
-search read from. A single state mutation (archiving) therefore has
-to disappear from *both* the agent library and the public portal
-search, which is what the revocation tests assert.
+``POST .../answers`` to create, ``POST .../answers/{id}/has_publishing_update``
+to set ``published_at`` / ``internal_at`` / ``archived_at``
+(``'--now--'`` for the target timestamp, ``null`` for the other two),
+and ``PATCH .../answers/{id}`` for content edits only (a
+timestamp-only PATCH is refused, as live Zammad 7.3.0 refused it in
+CI run 5, 2026-12-05) — against the same in-memory ``state`` the
+agent library, insertion and widget search read from. A single state
+mutation (archiving) therefore has to disappear from *both* the agent
+library and the public portal search, which is what the revocation
+tests assert.
 
 What these tests do NOT prove: that a live Zammad 7.3.0 accepts
-this exact PATCH payload, or that its search backend matches a
-KB-name title the way the double does. That is the
+this exact content-edit PATCH payload, or that its search backend
+matches a KB-name title the way the double does. That is the
 ``scripts/test_native.py`` publish/revoke probe, deferred to CI at
 the final push.
 """
 import base64
 import json
+from datetime import datetime, timezone
 
 import httpx
 import pytest
@@ -88,12 +93,33 @@ def _dispatch(request, state, base_handler):
             contents[str(cid)] = {'id': cid, 'body': item['content_attributes']['body']}
             created.append({'id': tid})
         return httpx.Response(201, json={'id': answer_id, 'translations_attributes': created})
+    if path.startswith('/api/v1/knowledge_bases/1/answers/') and request.method == 'POST' and path.endswith('/has_publishing_update'):
+        # The dedicated visibility endpoint (Zammad 7.3.0
+        # HasPublishing#has_publishing_update): only the four timestamp
+        # fields are permitted; '--now--' means now on the server.
+        if state.get('kb_patch_status'):
+            return httpx.Response(state['kb_patch_status'], json={'error': 'Synthetic native failure'})
+        answer_id = int(path.rsplit('/', 2)[1])
+        answer = state['knowledge_assets']['KnowledgeBase::Answer'][str(answer_id)]
+        payload = json.loads(request.content)
+        now = datetime.now(timezone.utc).isoformat().replace('+00:00', 'Z')
+        for field in ('published_at', 'internal_at', 'archived_at'):
+            value = payload.get(field)
+            answer[field] = now if value == '--now--' else value
+        return httpx.Response(200, json=dict(answer))
     if path.startswith('/api/v1/knowledge_bases/1/answers/') and request.method == 'PATCH':
         if state.get('kb_patch_status'):
             return httpx.Response(state['kb_patch_status'], json={'error': 'Synthetic native failure'})
         answer_id = int(path.rsplit('/', 1)[1])
         answer = state['knowledge_assets']['KnowledgeBase::Answer'][str(answer_id)]
-        answer.update(json.loads(request.content))
+        payload = json.loads(request.content)
+        # Live Zammad 7.3.0 refuses a timestamp-only PATCH (CI run 5,
+        # 2026-12-05): visibility goes through has_publishing_update;
+        # PATCH is for content edits (translations, category).
+        if (not payload.get('translations_attributes') and not payload.get('category_id')
+                and any(key in payload for key in ('published_at', 'internal_at', 'archived_at'))):
+            return httpx.Response(422, json={'error': 'Visibility changes use has_publishing_update.'})
+        answer.update(payload)
         return httpx.Response(200, json=dict(answer))
     if path == '/api/v1/knowledge_bases/search' and request.method == 'POST':
         data = json.loads(request.content)
@@ -463,6 +489,64 @@ def test_native_publisher_helpers_fail_closed():
     assert verify_visibility({'KnowledgeBaseAnswer': {'1': {'id': 1, 'published_at': None}}}, 1, 'public') is False
     assert verify_visibility(
         {'KnowledgeBaseAnswer': {'1': {'id': 1, 'published_at': '2026-01-01T00:00:00Z'}}}, 1, 'public') is True
+
+
+def test_visibility_change_uses_the_dedicated_publishing_endpoint():
+    """Regression for PR #6 CI run 5 (2026-12-05): the bridge changed
+    visibility with a plain ``PATCH`` carrying only the visibility
+    timestamps, and live Zammad 7.3.0 refused it ("The native
+    knowledge service refused the visibility change."). Zammad exposes
+    visibility through ``HasPublishing#has_publishing_update``
+    (``app/controllers/concerns/has_publishing.rb``,
+    ``config/routes/knowledge_base.rb``), which permits exactly the
+    four timestamp fields and converts ``'--now--'`` to server time.
+    This mock is shaped like real Zammad 7.3.0 on both points: it
+    refuses a timestamp-only PATCH and honours the dedicated endpoint.
+    """
+    seen = []
+
+    def real_zammad(request):
+        if request.method == 'PATCH' and request.url.path.endswith('/answers/10'):
+            seen.append(('PATCH', json.loads(request.content)))
+            return httpx.Response(422, json={'error': 'Unprocessable Content'})
+        if request.method == 'POST' and request.url.path.endswith('/answers/10/has_publishing_update'):
+            payload = json.loads(request.content)
+            seen.append(('POST', payload))
+            record = {'id': 10, 'category_id': 20,
+                      'published_at': None, 'internal_at': None, 'archived_at': None}
+            for field in ('published_at', 'internal_at', 'archived_at'):
+                if payload.get(field) == '--now--':
+                    record[field] = '2026-12-05T10:00:00Z'
+            return httpx.Response(200, json=record)
+        return httpx.Response(404)
+
+    client = httpx.Client(transport=httpx.MockTransport(real_zammad), base_url='http://native.invalid')
+    # The endpoint the old code used is refused by real Zammad.
+    refused = client.patch('/api/v1/knowledge_bases/1/answers/10', json={
+        'published_at': '2026-12-05T10:00:00Z', 'internal_at': None, 'archived_at': None})
+    assert refused.status_code == 422
+    # The bridge now uses the dedicated endpoint for publish...
+    record = set_answer_visibility(client, kb_id=1, answer_id=10, visibility='public')
+    assert record['published_at'] == '2026-12-05T10:00:00Z'
+    assert record['internal_at'] is None and record['archived_at'] is None
+    assert seen[-1][0] == 'POST' and seen[-1][1]['published_at'] == '--now--'
+    # ...and for revoke (archived).
+    record = set_answer_visibility(client, kb_id=1, answer_id=10, visibility='archived')
+    assert record['archived_at'] == '2026-12-05T10:00:00Z'
+    assert record['published_at'] is None and record['internal_at'] is None
+    assert seen[-1][1]['archived_at'] == '--now--'
+
+    # A refusal now carries the status and the native body, so the
+    # next failure is diagnosable instead of a bare sentence.
+    def refusing(request):
+        return httpx.Response(403, json={'error': 'Forbidden'})
+
+    failing = httpx.Client(transport=httpx.MockTransport(refusing), base_url='http://native.invalid')
+    with pytest.raises(NativeKnowledgeError) as excinfo:
+        set_answer_visibility(failing, kb_id=1, answer_id=10, visibility='public')
+    assert 'HTTP 403' in str(excinfo.value)
+    assert 'Forbidden' in str(excinfo.value)
+    assert 'refused the visibility change' in str(excinfo.value)
 
 
 def test_publish_with_unconfigured_locale_fails_closed(desk):

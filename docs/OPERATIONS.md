@@ -277,12 +277,14 @@ publish, with approval and publication as separate steps:
   bundle, the primary locale's code from the `GET /help` redirect to
   `/help/{code}`, and any other locale's code is resolved through
   the native search; see `priyo_bridge/knowledge_publish.py`), then sets
-  visibility with `PATCH .../answers/{id}` (`published_at` for a
-  public audience, `internal_at` for internal), then re-reads
+  visibility with `POST .../answers/{id}/has_publishing_update`
+  (`'--now--'` for `published_at` with a public audience,
+  `internal_at` for internal, the other timestamps `null`), then re-reads
   `/api/v1/knowledge_bases/init` and only records `published` when
   the answer classifies as public/internal. Any native failure
   returns 502 and leaves the draft `approved`.
-* Revocation archives the native answer (`PATCH` with `archived_at`)
+* Revocation archives the native answer (the same
+  `has_publishing_update` endpoint with `archived_at` as `'--now--'`)
   and is only recorded after the re-read classifies it `archived`.
   A revoked article disappears from the agent library and from the
   public help center / widget search. The workspace has no way to
@@ -291,15 +293,19 @@ publish, with approval and publication as separate steps:
   Publish button only appears for approved drafts.
 
 Limits, honestly stated: the native knowledge endpoints are not in
-Zammad's official OpenAPI documentation; the POST/PATCH contract
+Zammad's official OpenAPI documentation; the POST contract
 above comes from Zammad's admin/user documentation (visibility is
 the `published_at` / `internal_at` / `archived_at` timestamps,
 scheduled publishing and attachments are native features) and from
-community-documented REST usage. The locale contract was corrected
+Zammad 7.3.0 source (`app/controllers/concerns/has_publishing.rb`,
+`config/routes/knowledge_base.rb`). The locale contract was corrected
 after CI run 4 (2026-12-05) ran the probe against a live Zammad
 7.3.0 and it failed: `GET /api/v1/knowledge_bases/{id}` returns no
 `kb_locales` key, so the old reader raised "returned no locales"
-for every publish. Locale ids are now resolved as described above
+for every publish. The visibility contract was corrected after CI
+run 5 (2026-12-05) failed one stage later: a timestamp-only `PATCH`
+is refused by live Zammad 7.3.0, so visibility now goes through the
+dedicated `has_publishing_update` endpoint. Locale ids are now resolved as described above
 (init bundle + `/help` redirect + native search), verified against
 the Zammad 7.3.0 source; the probe must pass in CI at the final
 push before publication is claimed. `scripts/test_native.py`
