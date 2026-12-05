@@ -1,0 +1,88 @@
+/* UI fix — portal / phone batch (audit D12–D21, portal slice).
+ * Tokens only: every colour/border here is a var(--cx-*) token, so the
+ * design-token check and the approved palette are untouched. This file
+ * is imported last in main.tsx so its phone rules win over the
+ * fixed-width table rules in design-system.css at equal specificity. */
+
+/* D15 — Customers (and the Contracts table, which reuses .customer-table)
+ * does not adapt to a phone: design-system.css pins .customer-table to
+ * min-width:650px, so in a 390px viewport only Customer and a cut-off
+ * Email column were visible. On phones the table becomes labelled
+ * cards: one row per customer, each cell carrying its column name. */
+@media (max-width: 760px) {
+  .desk-customers .customer-table {
+    min-width: 0;
+    width: 100%;
+  }
+  .desk-customers .customer-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  .desk-customers .customer-table,
+  .desk-customers .customer-table tbody,
+  .desk-customers .customer-table tr,
+  .desk-customers .customer-table td {
+    display: block;
+  }
+  .desk-customers .customer-table tr {
+    margin-bottom: 12px;
+    padding: 4px 12px;
+    border: 1px solid var(--cx-divider);
+    border-radius: 10px;
+    background: var(--cx-surface);
+  }
+  .desk-customers .customer-table td {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    min-width: 0;
+    padding: 8px 0;
+    border-bottom: 0;
+  }
+  .desk-customers .customer-table td::before {
+    content: attr(data-label);
+    flex-shrink: 0;
+    min-width: 96px;
+    color: var(--cx-muted);
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .desk-customers .customer-table td .customer-name {
+    min-width: 0;
+    overflow-wrap: break-word;
+  }
+}
+
+/* D18 — the widget admin preview rendered the launcher with the live
+ * widget's 56px round-coin style, so its "Support" label spilled out of
+ * the circle and was cut off. In the admin preview the launcher is a
+ * pill that fits its whole label; the live widget coin is untouched. */
+.widget-config .widget-config-preview .widget-preview-launcher {
+  width: auto;
+  min-width: 0;
+  height: auto;
+  min-height: 44px;
+  padding: 8px 16px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+/* D19 — the Contracts search field was ~181px wide for a ~209px
+ * placeholder ("Search name, number, account…"), so it truncated.
+ * The placeholder is shortened in Contracts.tsx; the field also gets
+ * room to grow in the header so the full text fits. */
+.cx-contracts > header .desk-search {
+  flex: 1 1 280px;
+  min-width: 220px;
+}
+.cx-contracts > header .desk-search input {
+  flex: 1 1 auto;
+  width: 100%;
+}

@@ -188,3 +188,140 @@ export const LAUNCHER_MODULES: LauncherModule[] = [
 export function agentLine(user: User): string {
   return user.timezone ? `${user.name} · ${user.timezone}` : user.name
 }
+
+// --- Supervisor UI fix (D9/D10/D11/D20/D22) — pure helpers --------------
+// These helpers are pure and dependency-free (no runtime imports) so
+// the node test suite can assert them without a browser, like the
+// helpers above. They never invent data: every value they format
+// comes from a bridge endpoint or from rows already loaded on the page.
+
+/**
+ * Plain-language change line for a headline card (D22). The old text —
+ * "No change since opened" — read as if nothing ever changes. The delta
+ * is always measured against the first poll of this page view, so say
+ * that: what changed is "since you opened this page".
+ */
+export function statDeltaText(delta: number): string {
+  if (delta === 0) return 'Same as when you opened this page'
+  return `${delta > 0 ? '+' : ''}${delta} since you opened this page`
+}
+
+/**
+ * Display name for an agent id (D11). Owner id 1 is the native
+ * "unassigned" owner, not a person. Any other id with no known name
+ * gets a readable label — never a raw "Agent #N".
+ */
+export function agentDisplayName(agentId: number, names: Record<number, string>): string {
+  if (agentId === 1) return 'Unassigned'
+  return names[agentId] ?? 'Agent (name unavailable)'
+}
+
+export type AgentLoadRow = {
+  agentId: number; name: string; open: number
+  oldestWaitingMs: number | null; cap: number | null; onLeave: boolean; status: string
+}
+
+/** One-word load status for a team-load row (D11). */
+export function agentLoadStatus(open: number, cap: number | null, onLeave: boolean, overloaded: boolean): string {
+  if (onLeave) return 'On leave'
+  if (overloaded) return 'Over capacity'
+  if (cap !== null && open > 0 && open >= cap) return 'At cap'
+  if (open === 0) return 'Free'
+  return 'No cap set'
+}
+
+export type WorkloadAgent = {
+  agent_id: number; open_tickets: number; max_open_tickets: number
+  overloaded: boolean; on_leave: boolean; available_for_routing: boolean
+}
+
+export type LoadTicket = { owner_id: number; owner?: string | null; created_at: string }
+
+/**
+ * Per-agent load rows for the team queue (D11): who is loaded, who is
+ * free, what is stuck. Counts come from the queue endpoint's by_agent
+ * map; names come from the loaded tickets' `owner` field first (the
+ * queue endpoint already carries the real name per ticket) and from a
+ * `/people/:id` lookup map second. Capacity rows, when the workforce
+ * endpoint returns any, add the cap / leave / overload status; when
+ * it returns none, the status honestly says no cap is set. Unassigned
+ * sorts first — it is the pile that still needs an owner. `now` is
+ * injectable so tests can fix the oldest-waiting clock.
+ */
+export function teamLoadRows(
+  byAgent: Record<number, number>,
+  tickets: LoadTicket[],
+  names: Record<number, string>,
+  workload: WorkloadAgent[] | null,
+  now = Date.now(),
+): AgentLoadRow[] {
+  const capById = new Map((workload ?? []).map(w => [w.agent_id, w]))
+  const ids = new Set<number>([
+    ...Object.keys(byAgent).map(Number),
+    ...(workload ?? []).map(w => w.agent_id),
+  ])
+  const nameFromTickets = new Map<number, string>()
+  for (const ticket of tickets) {
+    if (ticket.owner) nameFromTickets.set(ticket.owner_id, ticket.owner)
+  }
+  const rows: AgentLoadRow[] = []
+  for (const id of ids) {
+    const profile = capById.get(id)
+    const open = byAgent[id] ?? profile?.open_tickets ?? 0
+    const mine = tickets.filter(t => t.owner_id === id)
+    const created = mine.map(t => Date.parse(t.created_at)).filter(n => Number.isFinite(n))
+    const oldestWaitingMs = created.length ? Math.max(0, now - Math.min(...created)) : null
+    const cap = profile?.max_open_tickets ?? null
+    const onLeave = profile?.on_leave ?? false
+    rows.push({
+      agentId: id,
+      name: id === 1 ? 'Unassigned' : nameFromTickets.get(id) ?? names[id] ?? 'Agent (name unavailable)',
+      open,
+      oldestWaitingMs,
+      cap,
+      onLeave,
+      status: agentLoadStatus(open, cap, onLeave, profile?.overloaded ?? false),
+    })
+  }
+  rows.sort((a, b) => {
+    if (a.agentId === 1) return -1
+    if (b.agentId === 1) return 1
+    return b.open - a.open || a.name.localeCompare(b.name)
+  })
+  return rows
+}
+
+export type DailyPoint = { date: string; created: number; closed: number }
+
+/**
+ * Daily-volume series for the trend chart (D9). The analytics endpoint
+ * already returns one created/closed pair per day for the last 30 days,
+ * so the chart can be drawn the moment the page opens instead of
+ * recording points only while the page stays open. Returns null when
+ * there is no daily history at all; callers fall back to a
+ * right-now snapshot rather than an empty chart.
+ */
+export function dailyVolumeSeries(daily: DailyPoint[]): { labels: string[]; created: number[]; closed: number[] } | null {
+  if (daily.length === 0) return null
+  return {
+    labels: daily.map(day => day.date),
+    created: daily.map(day => day.created),
+    closed: daily.map(day => day.closed),
+  }
+}
+
+/**
+ * Split due-date buckets into the ones with tickets and the empty ones
+ * (D11). The team queue renders only the non-empty buckets as columns;
+ * the empty labels collapse into one summary line instead of five
+ * boxes that mostly say "Nothing here". Insertion order is preserved,
+ * so the buckets keep their countdown order.
+ */
+export function splitBuckets(buckets: Record<string, unknown[]>): { shown: string[]; empty: string[] } {
+  const shown: string[] = []
+  const empty: string[] = []
+  for (const [key, value] of Object.entries(buckets)) {
+    ;(Array.isArray(value) && value.length > 0 ? shown : empty).push(key)
+  }
+  return { shown, empty }
+}

@@ -26,7 +26,7 @@ export default function InboxNavigation({user,groups,view,group=0,channel,open,o
  // Increment 11 — the folder nav scrolls at desktop heights, so the selected
  // channel (e.g. Live chat, near the bottom of the Channels list) could sit
  // below the fold with nothing showing it is active. Keep it in view.
- useEffect(()=>{document.querySelector('#ticket-views .inbox-folder-link.active')?.scrollIntoView({block:'center'})},[channel])
+ useEffect(()=>{document.querySelector('#ticket-views .inbox-folder-link.active')?.scrollIntoView({block:'nearest'})},[channel])
  return <aside id="ticket-views" ref={panelRef} tabIndex={-1} role={open?'dialog':undefined} aria-modal={open?true:undefined} className="desk-views" aria-label="Inbox navigation">
   <button className="desk-icon desk-views-close" aria-label="Close ticket views" onClick={onClose}><X size={17}/></button>
   <div className="desk-workspace-name"><span className="workspace-square">P</span><div><strong>Priyo Support</strong><small>Agent workspace</small></div></div>

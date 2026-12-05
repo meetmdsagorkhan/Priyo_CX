@@ -1,8 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Users, UserRound, Tags, Pencil, Trash2 } from 'lucide-react'
 import { api } from './types'
 import { DUE_BUCKETS, DUE_BUCKET_LABELS, countdownLabel } from './ticketCore'
 import type { DueBucket } from './ticketCore'
+import { agentDisplayName, splitBuckets, teamLoadRows } from './hqTypes'
+import type { WorkloadAgent } from './hqTypes'
+import { formatWait } from './chartMath'
 
 /* Agent Queue, Team Queue and Tags views.
  *
@@ -15,34 +18,48 @@ import type { DueBucket } from './ticketCore'
 
 type QueueTicket = {
   id: number; number: string; title: string; state: string; priority: string
-  owner_id: number; customer: string; updated_at: string; created_at: string
+  owner_id: number; owner: string; customer: string; updated_at: string; created_at: string
   due_date: string | null; tags: string[]
 }
 
 type Buckets = Record<DueBucket, QueueTicket[]>
 
-function BucketColumns({ buckets }: { buckets: Buckets }) {
+/**
+ * Due-date columns. With `hideEmpty`, empty buckets collapse into one
+ * summary line instead of a row of boxes that mostly say "Nothing
+ * here" (D11) — the team queue passes it; the single-agent queue keeps
+ * all five buckets, because for one person the empty ones are the
+ * answer ("nothing overdue").
+ */
+function BucketColumns({ buckets, hideEmpty }: { buckets: Buckets; hideEmpty?: boolean }) {
+  const { shown, empty } = splitBuckets(buckets)
+  const list = hideEmpty ? shown as DueBucket[] : DUE_BUCKETS
   return (
-    <div className="inc16-queue-buckets">
-      {DUE_BUCKETS.map((bucket) => (
-        <section key={bucket} aria-label={DUE_BUCKET_LABELS[bucket]}>
-          <h3>{DUE_BUCKET_LABELS[bucket]} ({buckets[bucket].length})</h3>
-          {buckets[bucket].length === 0 ? (
-            <p className="composer-channel-note">Nothing here.</p>
-          ) : (
-            <ul>
-              {buckets[bucket].map((t) => (
-                <li key={t.id}>
-                  <a href={`#tickets?ticket=${t.id}`}>
-                    <strong>#{t.number}</strong> {t.title}
-                    <small>{t.customer} · {t.state}{t.due_date ? ` · ${countdownLabel(t.due_date)}` : ''}</small>
-                  </a>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-      ))}
+    <div>
+      <div className="inc16-queue-buckets">
+        {list.map((bucket) => (
+          <section key={bucket} aria-label={DUE_BUCKET_LABELS[bucket]}>
+            <h3>{DUE_BUCKET_LABELS[bucket]} ({buckets[bucket].length})</h3>
+            {buckets[bucket].length === 0 ? (
+              <p className="composer-channel-note">Nothing here.</p>
+            ) : (
+              <ul>
+                {buckets[bucket].map((t) => (
+                  <li key={t.id}>
+                    <a href={`#tickets?ticket=${t.id}`}>
+                      <strong>#{t.number}</strong> {t.title}
+                      <small>{t.customer} · {t.state}{t.due_date ? ` · ${countdownLabel(t.due_date)}` : ''}</small>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        ))}
+      </div>
+      {hideEmpty && empty.length > 0 && (
+        <p className="composer-channel-note">Empty: {empty.map((bucket) => DUE_BUCKET_LABELS[bucket as DueBucket]).join(' · ')} — no tickets sit in those buckets right now.</p>
+      )}
     </div>
   )
 }
@@ -106,6 +123,17 @@ export function TeamQueueView({ groups }: { groups: { id: number; name: string }
   const [teams, setTeams] = useState<{ group_id: number; open_count: number }[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  // Real agent names (D11). The queue endpoint already carries the
+  // owner's name on every ticket (`owner`); names for any owner id
+  // the loaded tickets do not cover are resolved via GET /people/:id,
+  // exactly like the rest of the workspace. Anything still unknown
+  // renders as "Agent (name unavailable)" — never a raw "Agent #N".
+  const [names, setNames] = useState<Record<number, string>>({})
+  const namesFetched = useRef(new Set<number>())
+  // Capacity profiles (cap / leave / overload) when the workforce
+  // endpoint has any for this department. The seeded preview has
+  // none, so the load table works from queue data alone and says so.
+  const [workload, setWorkload] = useState<WorkloadAgent[] | null>(null)
 
   useEffect(() => {
     void api<{ teams: { group_id: number; open_count: number }[] }>('/desk/queues/teams')
@@ -122,7 +150,35 @@ export function TeamQueueView({ groups }: { groups: { id: number; name: string }
       .then((d) => { setBuckets(d.buckets); setTotal(d.total); setByAgent(d.by_agent) })
       .catch((e) => setError((e as Error).message))
       .finally(() => setLoading(false))
+    void api<{ agents: WorkloadAgent[] }>(`/desk/workforce/workload?group_id=${groupId}`)
+      .then((d) => setWorkload(d.agents))
+      .catch(() => setWorkload(null))
   }, [groupId, mode])
+
+  const allTickets = buckets ? Object.values(buckets).flat() : []
+  const knownFromTickets = new Set(allTickets.filter((t) => t.owner).map((t) => t.owner_id))
+  useEffect(() => {
+    let cancelled = false
+    for (const key of Object.keys(byAgent)) {
+      const id = Number(key)
+      if (id === 1 || knownFromTickets.has(id) || namesFetched.current.has(id)) continue
+      namesFetched.current.add(id)
+      void api<{ name: string }>('/people/' + id)
+        .then((person) => { if (!cancelled) setNames((old) => ({ ...old, [id]: person.name })) })
+        .catch(() => {})
+    }
+    return () => { cancelled = true }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [byAgent, buckets])
+
+  // Who is loaded, who is free, what is stuck — from the loaded
+  // tickets, not from the due-date buckets.
+  const loadRows = teamLoadRows(byAgent, allTickets, names, workload)
+  const stuck = buckets ? [...buckets.overdue, ...buckets.due_within_1h] : []
+  const oldest = allTickets.length
+    ? allTickets.reduce((a, b) => (Date.parse(a.created_at) <= Date.parse(b.created_at) ? a : b))
+    : null
+  const capsAvailable = workload !== null && workload.length > 0
 
   return (
     <div className="inc16-queue-view">
@@ -145,11 +201,49 @@ export function TeamQueueView({ groups }: { groups: { id: number; name: string }
         <span className="composer-channel-note">{total} open tickets on this page</span>
       </div>
       {error && <div className="desk-error" role="alert">{error}</div>}
-      {loading ? <p role="status">Loading the team queue…</p> : buckets && <BucketColumns buckets={buckets} />}
-      {Object.keys(byAgent).length > 0 && (
-        <p className="composer-channel-note">
-          Open by agent: {Object.entries(byAgent).map(([agent, count]) => `${agent === '1' ? 'Unassigned' : `Agent #${agent}`} (${count})`).join(' · ')}
-        </p>
+      {loading ? <p role="status">Loading the team queue…</p> : buckets && (
+        <>
+          <section className="team-load" aria-label="Who is carrying the queue">
+            <h3>Who is carrying the queue</h3>
+            {loadRows.length === 0 ? (
+              <p className="composer-channel-note">No open tickets in this department — nobody is carrying anything right now.</p>
+            ) : (
+              <table className="team-load-table">
+                <thead><tr><th>Agent</th><th>Open tickets</th><th>Oldest waiting</th><th>Status</th></tr></thead>
+                <tbody>
+                  {loadRows.map((row) => (
+                    <tr key={row.agentId} className={row.agentId === 1 ? 'team-load-unassigned' : ''}>
+                      <td>{row.name}</td>
+                      <td><strong>{row.open}</strong>{total > 0 && <span> · {Math.round((row.open / total) * 100)}% of the queue</span>}</td>
+                      <td>{row.oldestWaitingMs === null ? '—' : formatWait(row.oldestWaitingMs)}</td>
+                      <td>{row.status}{row.cap !== null ? ` · cap ${row.cap}` : ''}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+            <p className="composer-channel-note">Only agents carrying open tickets are listed — the queue data does not name agents with nothing open.{!capsAvailable && ' No capacity profiles are set for this department, so caps are not shown.'}</p>
+          </section>
+          <section className="team-stuck" aria-label="What is stuck">
+            <h3>What is stuck</h3>
+            {stuck.length === 0 ? (
+              <p className="composer-channel-note">Nothing is overdue or due within the hour.{oldest ? ` Oldest waiting ticket is #${oldest.number} (${oldest.title}), waiting ${formatWait(Date.now() - Date.parse(oldest.created_at))}.` : ''}</p>
+            ) : (
+              <ul className="inc16-queue-list">
+                {stuck.map((t) => (
+                  <li key={t.id}>
+                    <a href={`#tickets?ticket=${t.id}`}>
+                      <strong>#{t.number}</strong> {t.title}
+                      <small>{t.customer} · {t.state} · {t.due_date ? countdownLabel(t.due_date) : 'No due date'} · {t.owner || agentDisplayName(t.owner_id, names)}</small>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+          <h3 className="team-buckets-heading">By due date</h3>
+          <BucketColumns buckets={buckets} hideEmpty />
+        </>
       )}
     </div>
   )

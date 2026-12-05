@@ -2,7 +2,13 @@
 .portal-layout{display:grid;grid-template-columns:300px minmax(0,1fr);overflow:hidden}
 .portal-queue{display:flex;flex-direction:column;min-height:0;border-right:1px solid var(--cx-divider)}
 .portal-queue>header,.portal-thread-header{display:flex;align-items:center;gap:12px;padding:16px;border-bottom:1px solid var(--cx-divider)}
-.portal-queue h1,.portal-thread-header h2{font-size:16px;margin:0;line-height:1.5;overflow-wrap:anywhere}
+/* D12 — the queue heading shares its row with the New request button and
+   two icon buttons, so in the 300px column it was squeezed to ~56px and
+   "Your requests" split mid-word (overflow-wrap:anywhere). Give the
+   heading its own row and never split a word inside it. */
+.portal-queue>header{flex-wrap:wrap}
+.portal-queue h1{font-size:16px;margin:0;line-height:1.5;overflow-wrap:normal;word-break:normal;flex:1 1 100%}
+.portal-thread-header h2{font-size:16px;margin:0;line-height:1.5;overflow-wrap:anywhere}
 .portal-queue>header>button,.portal-thread-header>button:last-child{margin-left:auto;flex-shrink:0}
 .portal-search{display:flex;flex-wrap:wrap;gap:8px;padding:16px}
 .portal-search .desk-search{flex:1;min-width:0;width:100%}.portal-search input{width:100%;min-width:0}
@@ -11,7 +17,7 @@
 .portal-request{display:block;text-align:left;width:100%;padding:18px 16px;border:0;border-bottom:1px solid var(--cx-divider);background:var(--cx-surface);color:var(--cx-ink)}
 .portal-request:hover{background:var(--cx-canvas)}.portal-request.selected{background:var(--cx-selected)}
 .portal-request>span{display:flex;justify-content:space-between;gap:8px;font-size:12px;color:var(--cx-muted)}.portal-request time{font-variant-numeric:tabular-nums;text-align:right}
-.portal-request>b{display:block;font-size:14px;font-weight:600;line-height:1.6;margin:8px 0;overflow-wrap:anywhere}.portal-request>small{font-size:12px;color:var(--cx-muted)}
+.portal-request>b{display:block;font-size:14px;font-weight:600;line-height:1.6;margin:8px 0;overflow-wrap:break-word}.portal-request>small{font-size:12px;color:var(--cx-muted)}
 .portal-pagination{display:flex;align-items:center;justify-content:space-between;padding:8px 16px;border-top:1px solid var(--cx-divider);font-size:12px}
 .portal-account{border-top:1px solid var(--cx-divider);margin:0;padding:16px;overflow-wrap:anywhere}.portal-account small{display:block;color:var(--cx-muted);margin-top:4px}
 .portal-detail-layout{display:grid;grid-template-columns:minmax(0,1fr) 250px;min-width:0;min-height:0}
@@ -29,6 +35,10 @@
 .portal-notice{padding:12px 16px;margin:0;background:var(--cx-color-success-surface);color:var(--cx-color-success-text)}.portal-loading{padding:12px 16px;margin:0;color:var(--cx-muted)}
 .portal-error{margin:12px 16px}.portal-file-note{padding:8px 12px;font-size:12px;color:var(--cx-muted)}.portal-file-note button{background:none;border:0;text-decoration:underline;color:var(--cx-primary)}
 .portal-queue>header>.desk-primary{margin-left:auto;white-space:nowrap}.portal-queue>header>a+.desk-icon{margin-left:0}.portal-queue>header>.desk-icon+.desk-icon{margin-left:0}
+/* D13 — the sign-in gate links ("Help center" / "Agent workspace") were
+   bare inline siblings and ran together. Keep them on one separated row. */
+.portal-gate-links{display:flex;flex-wrap:wrap;gap:8px 20px;margin-top:16px}
+.portal-gate-links a{white-space:nowrap}
 .portal-notif-btn{position:relative}.portal-notif-badge{position:absolute;top:4px;right:4px;min-width:16px;height:16px;padding:0 4px;border-radius:999px;background:var(--cx-primary);color:var(--cx-surface);font-size:10px;font-weight:700;line-height:16px;text-align:center}
 .portal-notif-toolbar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 16px;border-bottom:1px solid var(--cx-divider)}
 .portal-notif-toolbar>strong{font-size:13px}.portal-notif-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap}

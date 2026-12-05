@@ -81,7 +81,12 @@ test('widget preview header title uses the on-accent colour and colour inputs sh
 })
 
 test('the active channel is scrolled into view in the folder nav', () => {
-  assert.ok(nav.includes("document.querySelector('#ticket-views .inbox-folder-link.active')?.scrollIntoView({block:'center'})"))
+  // UI fix D4: block:'center' scrolled the whole .desk-stage (its
+  // scrollTop went to 54) and slid the top bar off-screen. 'nearest'
+  // scrolls only the views panel, and only when the link is not
+  // already visible — the channel is still brought into view.
+  assert.ok(nav.includes("document.querySelector('#ticket-views .inbox-folder-link.active')?.scrollIntoView({block:'nearest'})"))
+  assert.ok(!nav.includes("scrollIntoView({block:'center'})"))
 })
 
 test('customer no-results state is a structured empty state with a way out', () => {

@@ -149,6 +149,27 @@ def queue_conditions(user,source,view,assets=None):
     return conditions
 
 
+def sort_queue_page(items, sort, sort_dir, overlays=None):
+    """Page-local re-sort for sorts native search cannot express.
+
+    'due_date' orders by the bridge overlay's due date (undated last);
+    'waiting' orders by waiting time — waiting means the native state
+    type is not closed, measured from creation (see
+    chartMath.oldestWaitingMs) — with closed tickets last in both
+    directions. The closed-last sort is stable, so the created order
+    survives inside each group.
+    """
+    if sort == 'due_date':
+        def due_key(row):
+            due = (overlays.get(row.get('id')) or {}).get('due_date') if overlays else None
+            return (due is None, due or '')
+        items.sort(key=due_key, reverse=(sort_dir == 'desc'))
+    elif sort == 'waiting':
+        items.sort(key=lambda row: row.get('created_at') or '', reverse=(sort_dir == 'desc'))
+        items.sort(key=lambda row: (row.get('state_type') or '').lower() == 'closed')
+    return items
+
+
 def queue_parameters(user,view='all',q='',page=1,source=None,customer_id=None,group_id=None,assets=None,sort='updated',sort_dir='desc'):
     conditions=queue_conditions(user,source,view,assets)
     if conditions is None:return None
@@ -158,9 +179,10 @@ def queue_parameters(user,view='all',q='',page=1,source=None,customer_id=None,gr
     if exact_id:
         conditions['id']=[int(exact_id[1])]
         q=''
-    # 'due_date' sort is page-local (due dates live in the bridge
-    # overlay, not in native search); it is applied in tickets().
-    sort_by='created_at' if sort=='created' else 'updated_at'
+    # 'due_date' and 'waiting' sorts are page-local (due dates live in
+    # the bridge overlay, waiting time is derived from the native state
+    # type; both are applied in tickets()).
+    sort_by='created_at' if sort in ('created','waiting') else 'updated_at'
     params={'query':q or '*','page':page,'per_page':30,'expand':'true','sort_by':sort_by,'order_by':'asc' if sort_dir=='asc' else 'desc'}
     for field,values in conditions.items():
         params['condition[ticket.'+field+'][operator]']='is'
@@ -169,7 +191,7 @@ def queue_parameters(user,view='all',q='',page=1,source=None,customer_id=None,gr
 
 
 @router.get('/tickets')
-def tickets(request:Request,q:str=Query(default='',max_length=200),view:Literal['open','pending','mine','unassigned','high_priority','closed','all']='open',page:int=Query(default=1,ge=1,le=10000),customer_id:int|None=Query(default=None,ge=1),group_id:int|None=Query(default=None,ge=1),source:Literal['email','whatsapp','facebook','messenger','telegram','sms','phone','web','x','chat']|None=None,sort:Literal['updated','created','due_date']='updated',sort_dir:Literal['asc','desc']='desc',tag:str|None=Query(default=None,max_length=40),user=Depends(identity)):
+def tickets(request:Request,q:str=Query(default='',max_length=200),view:Literal['open','pending','mine','unassigned','high_priority','closed','all']='open',page:int=Query(default=1,ge=1,le=10000),customer_id:int|None=Query(default=None,ge=1),group_id:int|None=Query(default=None,ge=1),source:Literal['email','whatsapp','facebook','messenger','telegram','sms','phone','web','x','chat']|None=None,sort:Literal['updated','created','due_date','waiting']='updated',sort_dir:Literal['asc','desc']='desc',tag:str|None=Query(default=None,max_length=40),user=Depends(identity)):
     # Native search owns authorization, ranking and server-side pagination.
     from .ticket_actions import read_markers, spam_flags
     from .ticket_fields import normalize_tag, tag_ticket_ids, ticket_field_overlays
@@ -189,11 +211,7 @@ def tickets(request:Request,q:str=Query(default='',max_length=200),view:Literal[
         overlays=ticket_field_overlays(db,[row.get('id') for row in items])
         markers=read_markers(db,[row.get('id') for row in items],user.id)
         spam=spam_flags(db,[row.get('id') for row in items])
-    if sort=='due_date':
-        def due_key(row):
-            due=(overlays.get(row.get('id')) or {}).get('due_date')
-            return (due is None,due or '')
-        items.sort(key=due_key,reverse=(sort_dir=='desc'))
+    sort_queue_page(items, sort, sort_dir, overlays)
     summaries=[]
     for row in items:
         fields=overlays.get(row.get('id'))

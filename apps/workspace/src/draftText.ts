@@ -1,8 +1,8 @@
-export type DraftMode='note'|'email'|'web'
-export function restoreDraftMode(savedMode:string|null,hasDraft:boolean,canReplyEmail:boolean,internalKnowledge:boolean,canReplyWeb=false):DraftMode{
+export type DraftMode='note'|'email'|'web'|'chat'
+export function restoreDraftMode(savedMode:string|null,hasDraft:boolean,canReplyEmail:boolean,internalKnowledge:boolean,canReplyWeb=false,canReplyChat=false):DraftMode{
  if(internalKnowledge)return 'note'
- if(savedMode==='email'||savedMode==='web')return savedMode
- if(!savedMode&&!hasDraft)return canReplyWeb?'web':canReplyEmail?'email':'note'
+ if(savedMode==='email'||savedMode==='web'||savedMode==='chat')return savedMode
+ if(!savedMode&&!hasDraft)return canReplyChat?'chat':canReplyWeb?'web':canReplyEmail?'email':'note'
  return 'note'
 }
 export function canChangeDraftMode(current:DraftMode,next:DraftMode,hasDraft:boolean,hasFiles:boolean,internalKnowledge:boolean){

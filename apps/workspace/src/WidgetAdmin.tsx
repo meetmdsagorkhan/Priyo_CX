@@ -66,7 +66,7 @@ export default function WidgetAdmin(){
      <section className="widget-panel" aria-label="Widget appearance preview">
       <header><div><h1>{settings.title}</h1><p>{settings.greeting}</p></div><MessageCircle size={22}/></header>
       <nav aria-label="Enabled widget actions">{widgetModes(settings).map(({mode,label,icon:Icon})=><button disabled type="button" key={mode}><Icon size={17}/>{label}</button>)}</nav>
-      <div className="widget-content"><span className="widget-launcher widget-primary"><MessageCircle size={18}/>{settings.launcher}</span></div>
+      <div className="widget-content"><span className="widget-launcher widget-primary widget-preview-launcher"><MessageCircle size={18}/>{settings.launcher}</span></div>
      </section>
     </div>
     <h2>Install script</h2>
