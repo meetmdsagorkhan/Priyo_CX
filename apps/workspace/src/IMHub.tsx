@@ -29,15 +29,15 @@ export default function IMHub({user,preview}:{user:User;preview:boolean}){
  const [draft,setDraft]=useState('');const [pending,setPending]=useState(false);const [uncertain,setUncertain]=useState('');const [notice,setNotice]=useState('')
  const log=useRef<HTMLDivElement|null>(null)
  const chosen=items.find(c=>c.id===selected)
- async function loadChannels(){try{const data=await api<{items:ImChannel[]}>('/cx/im/channels');setChannels(data.items)}catch(e){setError((e as Error).message)}}
- async function loadList(){setLoading(true);setError('');try{const query=filter==='all'?'':'&channel='+filter;const data=await api<{items:ImConversation[]}>(`/cx/im/conversations?state=open&limit=50${query}`);setItems(data.items)}catch(e){setError((e as Error).message)}finally{setLoading(false)}}
- async function loadDetail(id:string){setDetailLoading(true);setDetailError('');try{const data=await api<{conversation:ImConversation;messages:ImMessage[]}>(`/cx/im/conversations/${id}`);setMessages(data.messages);void api(`/cx/im/conversations/${id}/read`,'POST').catch(()=>undefined)}catch(e){setDetailError((e as Error).message)}finally{setDetailLoading(false)}}
+ async function loadChannels(){try{const data=await api<{items:ImChannel[]}>('/im/channels');setChannels(data.items)}catch(e){setError((e as Error).message)}}
+ async function loadList(){setLoading(true);setError('');try{const query=filter==='all'?'':'&channel='+filter;const data=await api<{items:ImConversation[]}>(`/im/conversations?state=open&limit=50${query}`);setItems(data.items)}catch(e){setError((e as Error).message)}finally{setLoading(false)}}
+ async function loadDetail(id:string){setDetailLoading(true);setDetailError('');try{const data=await api<{conversation:ImConversation;messages:ImMessage[]}>(`/im/conversations/${id}`);setMessages(data.messages);void api(`/im/conversations/${id}/read`,'POST').catch(()=>undefined)}catch(e){setDetailError((e as Error).message)}finally{setDetailLoading(false)}}
  useEffect(()=>{void loadChannels()},[])
  useEffect(()=>{void loadList()},[filter])
  useEffect(()=>{if(selected)void loadDetail(selected)},[selected])
  useEffect(()=>{const el=log.current;if(el)el.scrollTop=el.scrollHeight},[messages.length,selected])
- function send(){if(!chosen||!draft.trim()||pending)return;const body=draft;setDraft('');setPending(true);setUncertain('');setError('');api<ImMessage>(`/cx/im/conversations/${chosen.id}/messages`,'POST',{body}).then(message=>{setMessages(all=>[...all,message]);if(message.uncertain)setUncertain('The message was not confirmed. Check the provider conversation before sending again; it will not be resent automatically.');void loadList()}).catch(e=>{setDraft(body);setError((e as Error).message)}).finally(()=>setPending(false))}
- async function close(){if(!chosen)return;setError('');try{await api(`/cx/im/conversations/${chosen.id}/close`,'POST');setNotice('Conversation closed. A new inbound message reopens it.');setSelected('');void loadList()}catch(e){setError((e as Error).message)}}
+ function send(){if(!chosen||!draft.trim()||pending)return;const body=draft;setDraft('');setPending(true);setUncertain('');setError('');api<ImMessage>(`/im/conversations/${chosen.id}/messages`,'POST',{body}).then(message=>{setMessages(all=>[...all,message]);if(message.uncertain)setUncertain('The message was not confirmed. Check the provider conversation before sending again; it will not be resent automatically.');void loadList()}).catch(e=>{setDraft(body);setError((e as Error).message)}).finally(()=>setPending(false))}
+ async function close(){if(!chosen)return;setError('');try{await api(`/im/conversations/${chosen.id}/close`,'POST');setNotice('Conversation closed. A new inbound message reopens it.');setSelected('');void loadList()}catch(e){setError((e as Error).message)}}
  const windowNote=chosen?channels.find(c=>c.channel===chosen.channel)?.window_hours:null
  return<div className="desk-ticket-columns im-panel">
   <section className="desk-ticket-list" aria-label="All IM conversations">

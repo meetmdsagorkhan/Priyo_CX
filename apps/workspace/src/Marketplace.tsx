@@ -69,42 +69,42 @@ export default function Marketplace({user,preview}:{user:User;preview:boolean}){
  const [busy,setBusy]=useState(false)
  const filteredExt=featuredFirst(filterExtensions(extensions,extCategory,extQuery))
  async function loadExtensions(){setExtLoading(true);setError('');try{
-  const [cats,exts]=await Promise.all([api<{items:CategoryEntry[]}>('/cx/ecosystem/extensions/categories'),api<{items:ExtensionEntry[];total:number}>('/cx/ecosystem/extensions')])
+  const [cats,exts]=await Promise.all([api<{items:CategoryEntry[]}>('/ecosystem/extensions/categories'),api<{items:ExtensionEntry[];total:number}>('/ecosystem/extensions')])
   setCategories(cats.items);setExtensions(exts.items)
  }catch(e){setError((e as Error).message)}finally{setExtLoading(false)}}
  async function loadIntegrations(){try{
-  const data=await api<{items:Integration[];total:number}>(`/cx/ecosystem/integrations${intFamily?`?family=${intFamily}`:''}`)
+  const data=await api<{items:Integration[];total:number}>(`/ecosystem/integrations${intFamily?`?family=${intFamily}`:''}`)
   setIntegrations(data.items)
  }catch(e){setError((e as Error).message)}}
  async function loadTelephony(page:number,query:string=telQuery,source:string=telSource){try{
-  const data=await api<{items:Telephony[];total:number}>(`/cx/ecosystem/telephony?q=${encodeURIComponent(query)}${source?`&source=${source}`:''}&limit=50&offset=${page*50}`)
+  const data=await api<{items:Telephony[];total:number}>(`/ecosystem/telephony?q=${encodeURIComponent(query)}${source?`&source=${source}`:''}&limit=50&offset=${page*50}`)
   setTelephony(data.items);setTelTotal(data.total);setTelPage(page)
  }catch(e){setError((e as Error).message)}}
  async function installTelephony(provider:Telephony){
   setBusy(true);setError('');try{
-   const updated=await api<Telephony>(`/cx/ecosystem/telephony/${provider.id}/install`,'POST',{})
+   const updated=await api<Telephony>(`/ecosystem/telephony/${provider.id}/install`,'POST',{})
    setTelephony(all=>all.map(p=>p.id===provider.id?{...p,install_status:updated.install_status}:p))
    setNotice(`${provider.name} installed. That records your choice — the provider account itself still needs live qualification, and no provider was contacted.`)
   }catch(e){setError((e as Error).message)}finally{setBusy(false)}
  }
  async function setTelephonyStatus(provider:Telephony,status:'installed'|'disabled'){
   setBusy(true);setError('');try{
-   const updated=await api<Telephony>(`/cx/ecosystem/telephony/${provider.id}/${status==='installed'?'enable':'disable'}`,'POST',{})
+   const updated=await api<Telephony>(`/ecosystem/telephony/${provider.id}/${status==='installed'?'enable':'disable'}`,'POST',{})
    setTelephony(all=>all.map(p=>p.id===provider.id?{...p,install_status:updated.install_status}:p))
   }catch(e){setError((e as Error).message)}finally{setBusy(false)}
  }
  async function uninstallTelephony(provider:Telephony){
   setBusy(true);setError('');try{
-   await api(`/cx/ecosystem/telephony/${provider.id}/uninstall`,'POST',{})
+   await api(`/ecosystem/telephony/${provider.id}/uninstall`,'POST',{})
    setTelephony(all=>all.map(p=>p.id===provider.id?{...p,install_status:'not_installed'}:p))
    setNotice(`${provider.name} uninstalled.`)
   }catch(e){setError((e as Error).message)}finally{setBusy(false)}
  }
  async function loadAutomation(){try{
-  const [trig,acts,recs]=await Promise.all([api<{items:Trigger[]}>('/cx/ecosystem/automation/triggers'),api<{items:Action[]}>('/cx/ecosystem/automation/actions'),api<{items:Recipe[]}>('/cx/ecosystem/automation/recipes')])
+  const [trig,acts,recs]=await Promise.all([api<{items:Trigger[]}>('/ecosystem/automation/triggers'),api<{items:Action[]}>('/ecosystem/automation/actions'),api<{items:Recipe[]}>('/ecosystem/automation/recipes')])
   setTriggers(trig.items);setActions(acts.items);setRecipes(recs.items)
  }catch(e){setError((e as Error).message)}}
- async function loadZia(){try{setZiaStatus(await api<ZiaStatus>('/cx/ecosystem/zia/status'))}catch(e){setError((e as Error).message)}}
+ async function loadZia(){try{setZiaStatus(await api<ZiaStatus>('/ecosystem/zia/status'))}catch(e){setError((e as Error).message)}}
  useEffect(()=>{void loadExtensions()},[])
  useEffect(()=>{if(tab==='integrations')void loadIntegrations()},[tab,intFamily])
  useEffect(()=>{if(tab==='telephony')void loadTelephony(0)},[tab])
@@ -113,7 +113,7 @@ export default function Marketplace({user,preview}:{user:User;preview:boolean}){
  async function installExtension(entry:ExtensionEntry){
   if(!canInstallHere(entry.action)){setError(`${entry.name} is ${extensionActionLabel(entry.action)} in the catalogue. Purchase or sign-up happens on the provider's site — this registry never takes payment.`);return}
   setBusy(true);setError('');try{
-   const updated=await api<ExtensionEntry>(`/cx/ecosystem/extensions/${entry.id}/install`,'POST',{})
+   const updated=await api<ExtensionEntry>(`/ecosystem/extensions/${entry.id}/install`,'POST',{})
    setExtensions(all=>all.map(e=>e.id===entry.id?{...e,install_status:updated.install_status}:e))
    setSelectedExt({...entry,install_status:updated.install_status})
    setNotice(`${entry.name} installed. It is a registry entry — nothing live was connected.`)
@@ -121,14 +121,14 @@ export default function Marketplace({user,preview}:{user:User;preview:boolean}){
  }
  async function setExtensionStatus(entry:ExtensionEntry,status:'installed'|'disabled'){
   setBusy(true);setError('');try{
-   const updated=await api<ExtensionEntry>(`/cx/ecosystem/extensions/${entry.id}/${status==='installed'?'enable':'disable'}`,'POST',{})
+   const updated=await api<ExtensionEntry>(`/ecosystem/extensions/${entry.id}/${status==='installed'?'enable':'disable'}`,'POST',{})
    setExtensions(all=>all.map(e=>e.id===entry.id?{...e,install_status:updated.install_status}:e))
    setSelectedExt({...entry,install_status:updated.install_status})
   }catch(e){setError((e as Error).message)}finally{setBusy(false)}
  }
  async function uninstallExtension(entry:ExtensionEntry){
   setBusy(true);setError('');try{
-   await api(`/cx/ecosystem/extensions/${entry.id}/uninstall`,'POST',{})
+   await api(`/ecosystem/extensions/${entry.id}/uninstall`,'POST',{})
    setExtensions(all=>all.map(e=>e.id===entry.id?{...e,install_status:'not_installed'}:e))
    setSelectedExt({...entry,install_status:'not_installed'})
    setNotice(`${entry.name} uninstalled.`)
@@ -136,7 +136,7 @@ export default function Marketplace({user,preview}:{user:User;preview:boolean}){
  }
  async function connectIntegration(entry:Integration){
   setBusy(true);setError('');setTestResult('');try{
-   const updated=await api<Integration>(`/cx/ecosystem/integrations/${entry.integration}/connect`,'POST',{transport:connectTransport,account_label:connectLabel.trim()||null,secret_ref:connectSecret.trim()||null,webhook_configured:false})
+   const updated=await api<Integration>(`/ecosystem/integrations/${entry.integration}/connect`,'POST',{transport:connectTransport,account_label:connectLabel.trim()||null,secret_ref:connectSecret.trim()||null,webhook_configured:false})
    setIntegrations(all=>all.map(i=>i.integration===entry.integration?updated:i))
    setSelectedInt(updated)
    setNotice(connectTransport==='live'?`${entry.label} recorded as pending live — nothing was connected.`:`${entry.label} connected on the test transport. Nothing live was contacted.`)
@@ -144,41 +144,41 @@ export default function Marketplace({user,preview}:{user:User;preview:boolean}){
  }
  async function disconnectIntegration(entry:Integration){
   setBusy(true);setError('');try{
-   const updated=await api<Integration>(`/cx/ecosystem/integrations/${entry.integration}/disconnect`,'POST',{})
+   const updated=await api<Integration>(`/ecosystem/integrations/${entry.integration}/disconnect`,'POST',{})
    setIntegrations(all=>all.map(i=>i.integration===entry.integration?updated:i))
    setSelectedInt(updated)
   }catch(e){setError((e as Error).message)}finally{setBusy(false)}
  }
  async function runTestAction(entry:Integration,actionId:string){
   setBusy(true);setError('');try{
-   const result=await api<{result:Record<string,unknown>;live:boolean}>(`/cx/ecosystem/integrations/${entry.integration}/test-action`,'POST',{action_id:actionId,payload:{}})
+   const result=await api<{result:Record<string,unknown>;live:boolean}>(`/ecosystem/integrations/${entry.integration}/test-action`,'POST',{action_id:actionId,payload:{}})
    setTestResult(`Sample result for ${actionId}: ${JSON.stringify(result.result)} — test transport only, not live data.`)
   }catch(e){setError((e as Error).message)}finally{setBusy(false)}
  }
  async function saveRecipe(){
   if(!recipeName.trim()||!recipeActions.length||busy)return
   setBusy(true);setError('');try{
-   const created=await api<Recipe>('/cx/ecosystem/automation/recipes','POST',{name:recipeName.trim(),trigger_id:recipeTrigger,actions:recipeActions.map(id=>({action_id:id,params:recipeParams[id]||{}}))})
+   const created=await api<Recipe>('/ecosystem/automation/recipes','POST',{name:recipeName.trim(),trigger_id:recipeTrigger,actions:recipeActions.map(id=>({action_id:id,params:recipeParams[id]||{}}))})
    setRecipes(all=>[created,...all]);setRecipeName('');setRecipeActions([]);setRecipeParams({})
    setNotice(created.warnings.length?`Recipe saved as a draft. It will not run: ${created.warnings.join(' ')}`:'Recipe saved as a draft. Recipes do not execute until the workflow engine lands.')
   }catch(e){setError((e as Error).message)}finally{setBusy(false)}
  }
  async function toggleRecipe(recipe:Recipe){
   setBusy(true);setError('');try{
-   const updated=await api<Recipe>(`/cx/ecosystem/automation/recipes/${recipe.id}/toggle`,'POST',{})
+   const updated=await api<Recipe>(`/ecosystem/automation/recipes/${recipe.id}/toggle`,'POST',{})
    setRecipes(all=>all.map(r=>r.id===recipe.id?updated:r))
    setNotice(updated.enabled?'Recipe enabled — it still will not run until the workflow engine lands.':'Recipe disabled.')
   }catch(e){setError((e as Error).message)}finally{setBusy(false)}
  }
  async function testRecipe(recipe:Recipe){
   setBusy(true);setError('');try{
-   const dry=await api<{valid:boolean;errors:string[];warnings:string[];executed:boolean}>(`/cx/ecosystem/automation/recipes/${recipe.id}/test`,'POST',{})
+   const dry=await api<{valid:boolean;errors:string[];warnings:string[];executed:boolean}>(`/ecosystem/automation/recipes/${recipe.id}/test`,'POST',{})
    setNotice(dry.valid?`Dry run passed — nothing executed. ${dry.warnings.join(' ')}`:`Dry run found problems: ${dry.errors.join(' ')}`)
   }catch(e){setError((e as Error).message)}finally{setBusy(false)}
  }
  async function ziaEnable(enable:boolean){
   setBusy(true);setError('');try{
-   const updated=await api<{enabled:boolean;provider:string}>(`/cx/ecosystem/zia/${enable?'enable':'disable'}`,'POST',enable?{}:{})
+   const updated=await api<{enabled:boolean;provider:string}>(`/ecosystem/zia/${enable?'enable':'disable'}`,'POST',enable?{}:{})
    setNotice(enable?`Zia enabled on the ${updated.provider} provider. No live model is involved.`:'Zia disabled.')
    await loadZia()
   }catch(e){setError((e as Error).message)}finally{setBusy(false)}
@@ -280,14 +280,14 @@ export default function Marketplace({user,preview}:{user:User;preview:boolean}){
      <section className="eco-form" aria-label="Auto-tags and sentiment"><h3>Intelligence — tags &amp; sentiment</h3>
       <label>Ticket title<input value={ziaTitle} onChange={e=>setZiaTitle(e.target.value)} placeholder="Ticket subject"/></label>
       <label>Ticket text<textarea value={ziaBody} onChange={e=>setZiaBody(e.target.value)} rows={3} placeholder="Latest customer message…"/></label>
-      <div className="eco-actions"><button type="button" className="desk-secondary" disabled={busy||!ziaTitle.trim()&&!ziaBody.trim()} onClick={()=>void ziaCall('/cx/ecosystem/zia/intelligence/tags',{title:ziaTitle,body:ziaBody},data=>`Suggested tags: ${(data.tags as {tag:string}[]).map(t=>t.tag).join(', ')||'none'} — model output, needs a human to accept.`)}>Suggest tags</button>
-      <button type="button" className="desk-secondary" disabled={busy||!ziaBody.trim()} onClick={()=>void ziaCall('/cx/ecosystem/zia/intelligence/sentiment',{text:ziaBody},data=>`Sentiment: ${String(data.sentiment)} (score ${String(data.score)}) — word-list heuristic, not a model.`)}>Check sentiment</button>
-      <button type="button" className="desk-secondary" disabled={busy||!ziaTitle.trim()&&!ziaBody.trim()} onClick={()=>void ziaCall('/cx/ecosystem/zia/field-predictions',{title:ziaTitle,body:ziaBody},data=>`Suggested priority: ${String(data.priority)}; classification: ${String(data.classification)} — model output, needs a human to accept.`)}>Predict fields</button></div>
+      <div className="eco-actions"><button type="button" className="desk-secondary" disabled={busy||!ziaTitle.trim()&&!ziaBody.trim()} onClick={()=>void ziaCall('/ecosystem/zia/intelligence/tags',{title:ziaTitle,body:ziaBody},data=>`Suggested tags: ${(data.tags as {tag:string}[]).map(t=>t.tag).join(', ')||'none'} — model output, needs a human to accept.`)}>Suggest tags</button>
+      <button type="button" className="desk-secondary" disabled={busy||!ziaBody.trim()} onClick={()=>void ziaCall('/ecosystem/zia/intelligence/sentiment',{text:ziaBody},data=>`Sentiment: ${String(data.sentiment)} (score ${String(data.score)}) — word-list heuristic, not a model.`)}>Check sentiment</button>
+      <button type="button" className="desk-secondary" disabled={busy||!ziaTitle.trim()&&!ziaBody.trim()} onClick={()=>void ziaCall('/ecosystem/zia/field-predictions',{title:ziaTitle,body:ziaBody},data=>`Suggested priority: ${String(data.priority)}; classification: ${String(data.classification)} — model output, needs a human to accept.`)}>Predict fields</button></div>
       <label>Daily ticket counts (one label:count per line)<textarea value={ziaSeries} onChange={e=>setZiaSeries(e.target.value)} rows={5}/></label>
       <div className="eco-actions"><button type="button" className="desk-secondary" disabled={busy} onClick={()=>{
        const series=parseAnomalySeries(ziaSeries)
        if(!series.length){setError('Give at least one "label:count" line.');return}
-       void ziaCall('/cx/ecosystem/zia/anomaly/scan',{series},data=>`Anomalies: ${((data.anomalies as {label:string;count:number;z:number;direction:string}[])||[]).map(a=>`${a.label} (${a.count}, z=${a.z}, ${a.direction})`).join('; ')||'none'} — mean ${String(data.mean)}, ${String(data.points)} points.`)
+       void ziaCall('/ecosystem/zia/anomaly/scan',{series},data=>`Anomalies: ${((data.anomalies as {label:string;count:number;z:number;direction:string}[])||[]).map(a=>`${a.label} (${a.count}, z=${a.z}, ${a.direction})`).join('; ')||'none'} — mean ${String(data.mean)}, ${String(data.points)} points.`)
       }}>Scan for anomalies</button></div>
      </section>
      <section className="eco-form" aria-label="Answer Bot and generative drafts"><h3>Answer Bot &amp; generative drafts</h3>
@@ -295,8 +295,8 @@ export default function Marketplace({user,preview}:{user:User;preview:boolean}){
       <label>Question<input value={ziaQuestion} onChange={e=>setZiaQuestion(e.target.value)} placeholder="What the customer asked…"/></label>
       <label>Source title (optional)<input value={ziaSourceTitle} onChange={e=>setZiaSourceTitle(e.target.value)} placeholder="Approved article title"/></label>
       <label>Source excerpt (optional)<textarea value={ziaSourceExcerpt} onChange={e=>setZiaSourceExcerpt(e.target.value)} rows={3} placeholder="Paste the approved excerpt the answer must come from…"/></label>
-      <div className="eco-actions"><button type="button" className="desk-secondary" disabled={busy||!ziaQuestion.trim()} onClick={()=>ziaAsk('/cx/ecosystem/zia/answer-bot/ask')}>Ask Answer Bot</button>
-      <button type="button" className="desk-secondary" disabled={busy||!ziaQuestion.trim()} onClick={()=>ziaAsk('/cx/ecosystem/zia/generative/draft')}>Draft a reply</button></div>
+      <div className="eco-actions"><button type="button" className="desk-secondary" disabled={busy||!ziaQuestion.trim()} onClick={()=>ziaAsk('/ecosystem/zia/answer-bot/ask')}>Ask Answer Bot</button>
+      <button type="button" className="desk-secondary" disabled={busy||!ziaQuestion.trim()} onClick={()=>ziaAsk('/ecosystem/zia/generative/draft')}>Draft a reply</button></div>
      </section>
      {ziaResult&&<p className="eco-result" role="status">{ziaResult}</p>}
     </>}

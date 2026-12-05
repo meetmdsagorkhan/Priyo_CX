@@ -56,7 +56,7 @@ export default function VisitorChat({topic,site,onAgentMessage,onSwitchMode}:{to
  useEffect(()=>{
   setState('connecting')
   presenceOffline.current=false
-  void api<{operators:unknown[];available_count:number}>('/cx/chat/presence').then(d=>{if(d.operators.length>0&&d.available_count===0){presenceOffline.current=true;setState(current=>['connecting','online','offline'].includes(current)?'offline':current)}}).catch(()=>{})
+  void api<{operators:unknown[];available_count:number}>('/chat/presence').then(d=>{if(d.operators.length>0&&d.available_count===0){presenceOffline.current=true;setState(current=>['connecting','online','offline'].includes(current)?'offline':current)}}).catch(()=>{})
   try{session.current=sessionStorage.getItem(storageKey)||session.current}catch{}
   const url=new URL('/ws',location.href)
   url.protocol=location.protocol==='https:'?'wss:':'ws:'

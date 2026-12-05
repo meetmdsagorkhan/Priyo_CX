@@ -16,7 +16,7 @@ export default function ChatConvertButton({sessionId, groupId, visitorName, visi
  async function convert(){
   setState('working');setError('');setDuplicate(false)
   try{
-   const result=await api<{ticket_id:number;ticket_number?:string;duplicate:boolean;already_converted:boolean}>(`/cx/chat/sessions/${sessionId}/convert-to-ticket`,'POST',{group_id:groupId,visitor_name:visitorName||'',visitor_email:visitorEmail||''})
+   const result=await api<{ticket_id:number;ticket_number?:string;duplicate:boolean;already_converted:boolean}>(`/chat/sessions/${sessionId}/convert-to-ticket`,'POST',{group_id:groupId,visitor_name:visitorName||'',visitor_email:visitorEmail||''})
    setTicket({id:result.ticket_id,number:result.ticket_number});setDuplicate(!!result.duplicate);setState('done')
   }catch(e){setError((e as Error).message);setState('error')}
  }

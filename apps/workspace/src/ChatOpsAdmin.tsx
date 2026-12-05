@@ -41,14 +41,14 @@ export default function ChatOpsAdmin({groupId}:{groupId:number}){
   setError('')
   try{
    const [d,c,r,t,v,f,h,b]=await Promise.all([
-    api<{items:Department[]}>('/cx/chat/departments'),
-    api<{items:Canned[]}>('/cx/chat/canned-replies'),
-    api<{items:Rule[]}>('/cx/chat/routing-rules'),
-    api<{items:Trigger[]}>('/cx/chat/triggers'),
-    api<{items:Visitor[]}>('/cx/chat/visitors'),
-    api<{items:Faq[]}>('/cx/chat/answer-hub/faqs'),
-    api<{items:HubArticle[];synced_from:string}>('/cx/chat/answer-hub/articles'),
-    api<{items:Bot[]}>('/cx/chat/bots')])
+    api<{items:Department[]}>('/chat/departments'),
+    api<{items:Canned[]}>('/chat/canned-replies'),
+    api<{items:Rule[]}>('/chat/routing-rules'),
+    api<{items:Trigger[]}>('/chat/triggers'),
+    api<{items:Visitor[]}>('/chat/visitors'),
+    api<{items:Faq[]}>('/chat/answer-hub/faqs'),
+    api<{items:HubArticle[];synced_from:string}>('/chat/answer-hub/articles'),
+    api<{items:Bot[]}>('/chat/bots')])
    setDepartments(d.items);setCanned(c.items);setRules(r.items);setTriggers(t.items);setVisitors(v.items);setFaqs(f.items);setHub(h.items);setBots(b.items)
   }catch(e){setError((e as Error).message)}
  }
@@ -70,11 +70,11 @@ export default function ChatOpsAdmin({groupId}:{groupId:number}){
    <div className="kb29-form"><h3>New department</h3>
     <label>Name<input value={deptName} onChange={e=>setDeptName(e.target.value)} placeholder="Support"/></label>
     <label>Operator ids (comma separated)<input value={deptOperators} onChange={e=>setDeptOperators(e.target.value)} placeholder="3, 7"/></label>
-    <button className="desk-primary" disabled={!deptName.trim()} onClick={()=>{void post('/cx/chat/departments',{group_id:groupId,name:deptName.trim(),operator_ids:deptOperators.split(',').map(s=>Number(s.trim())).filter(n=>Number.isInteger(n)&&n>0)});setDeptName('');setDeptOperators('')}}>Create department</button>
+    <button className="desk-primary" disabled={!deptName.trim()} onClick={()=>{void post('/chat/departments',{group_id:groupId,name:deptName.trim(),operator_ids:deptOperators.split(',').map(s=>Number(s.trim())).filter(n=>Number.isInteger(n)&&n>0)});setDeptName('');setDeptOperators('')}}>Create department</button>
    </div>
   </>}
   {tab==='canned'&&<>
-   <button className="desk-secondary" onClick={()=>void post('/cx/chat/canned-replies/seed-defaults',{})}>Seed the 9 default replies</button>
+   <button className="desk-secondary" onClick={()=>void post('/chat/canned-replies/seed-defaults',{})}>Seed the 9 default replies</button>
    <ul className="kb29-list">{canned.map(c=><li key={c.id}><strong>{c.title}</strong> — {c.body}{c.tags.length?` · tags: ${c.tags.join(', ')}`:''}{c.seeded?' · default':''}</li>)}</ul>
    {!canned.length&&<p className="kb29-hint">No canned replies yet. Seed the defaults or add your own — typing “/” in the chat composer opens them.</p>}
   </>}
@@ -88,7 +88,7 @@ export default function ChatOpsAdmin({groupId}:{groupId:number}){
     <label>Audience field<select value={ruleField} onChange={e=>setRuleField(e.target.value)}>{AUDIENCE_FIELDS.map(f=><option key={f} value={f}>{f}</option>)}</select></label>
     <label>Operator<select value={ruleOp} onChange={e=>setRuleOp(e.target.value)}>{AUDIENCE_OPERATORS.map(o=><option key={o} value={o}>{o.replace('_',' ')}</option>)}</select></label>
     <label>Value<input value={ruleValue} onChange={e=>setRuleValue(e.target.value)} placeholder="e.g. Pricing"/></label>
-    <button className="desk-primary" disabled={!ruleName.trim()||!ruleValue.trim()} onClick={()=>{void post('/cx/chat/routing-rules',{group_id:groupId,name:ruleName.trim(),kind:ruleKind,routing_type:ruleType,audience:{field:ruleField,operator:ruleOp,value:ruleValue.trim()},target:'all_available'});setRuleName('');setRuleValue('')}}>Create rule</button>
+    <button className="desk-primary" disabled={!ruleName.trim()||!ruleValue.trim()} onClick={()=>{void post('/chat/routing-rules',{group_id:groupId,name:ruleName.trim(),kind:ruleKind,routing_type:ruleType,audience:{field:ruleField,operator:ruleOp,value:ruleValue.trim()},target:'all_available'});setRuleName('');setRuleValue('')}}>Create rule</button>
    </div>
   </>}
   {tab==='triggers'&&<>
@@ -101,7 +101,7 @@ export default function ChatOpsAdmin({groupId}:{groupId:number}){
     <label>Audience field<select value={triggerField} onChange={e=>setTriggerField(e.target.value)}>{AUDIENCE_FIELDS.map(f=><option key={f} value={f}>{f}</option>)}</select></label>
     <label>Operator<select value={triggerOp} onChange={e=>setTriggerOp(e.target.value)}>{AUDIENCE_OPERATORS.map(o=><option key={o} value={o}>{o.replace('_',' ')}</option>)}</select></label>
     <label>Value<input value={triggerValue} onChange={e=>setTriggerValue(e.target.value)} placeholder="e.g. Pricing"/></label>
-    <button className="desk-primary" disabled={!triggerName.trim()||!triggerValue.trim()} onClick={()=>{void post('/cx/chat/triggers',{group_id:groupId,name:triggerName.trim(),action:'invite',delay_seconds:triggerDelay,greeting:triggerGreeting.trim(),audience:{field:triggerField,operator:triggerOp,value:triggerValue.trim()}});setTriggerName('');setTriggerValue('');setTriggerGreeting('')}}>Create trigger</button>
+    <button className="desk-primary" disabled={!triggerName.trim()||!triggerValue.trim()} onClick={()=>{void post('/chat/triggers',{group_id:groupId,name:triggerName.trim(),action:'invite',delay_seconds:triggerDelay,greeting:triggerGreeting.trim(),audience:{field:triggerField,operator:triggerOp,value:triggerValue.trim()}});setTriggerName('');setTriggerValue('');setTriggerGreeting('')}}>Create trigger</button>
    </div>
   </>}
   {tab==='visitors'&&<>
@@ -117,7 +117,7 @@ export default function ChatOpsAdmin({groupId}:{groupId:number}){
     <label>Question<input value={faqQ} onChange={e=>setFaqQ(e.target.value)} placeholder="How do I start a chat?"/></label>
     <label>Answer<input value={faqA} onChange={e=>setFaqA(e.target.value)} placeholder="Open the chat button at the bottom of any help page."/></label>
     <label>Category<input value={faqCategory} onChange={e=>setFaqCategory(e.target.value)}/></label>
-    <button className="desk-primary" disabled={!faqQ.trim()||!faqA.trim()} onClick={()=>{void post('/cx/chat/answer-hub/faqs',{group_id:groupId,question:faqQ.trim(),answer:faqA.trim(),category:faqCategory.trim()||'General',published:true});setFaqQ('');setFaqA('')}}>Add FAQ</button>
+    <button className="desk-primary" disabled={!faqQ.trim()||!faqA.trim()} onClick={()=>{void post('/chat/answer-hub/faqs',{group_id:groupId,question:faqQ.trim(),answer:faqA.trim(),category:faqCategory.trim()||'General',published:true});setFaqQ('');setFaqA('')}}>Add FAQ</button>
    </div>
    <h3>Help articles in chat</h3>
    <p className="kb29-hint">These are the same articles as the knowledge base — read live, not copied. Publish or revoke an article in the KB and chat sees the same change.</p>
@@ -130,7 +130,7 @@ export default function ChatOpsAdmin({groupId}:{groupId:number}){
    <div className="kb29-form"><h3>New bot</h3>
     <p className="kb29-hint">A starter bot greets the visitor, searches the knowledge base for their question, and offers to raise a ticket. Edit its steps after creating it — the full flow editor is a follow-up (see README).</p>
     <label>Name<input value={botName} onChange={e=>setBotName(e.target.value)} placeholder="Help bot"/></label>
-    <button className="desk-primary" disabled={!botName.trim()} onClick={()=>{void post('/cx/chat/bots',{group_id:groupId,name:botName.trim(),steps:[{id:'greet',kind:'message',text:'Hello! How can I help?',next:'search'},{id:'search',kind:'kb_search',next:'offer'},{id:'offer',kind:'question',text:'Did that answer help?',next:'ticket'},{id:'ticket',kind:'create_ticket',next:'end'},{id:'end',kind:'end'}]});setBotName('')}}>Create starter bot</button>
+    <button className="desk-primary" disabled={!botName.trim()} onClick={()=>{void post('/chat/bots',{group_id:groupId,name:botName.trim(),steps:[{id:'greet',kind:'message',text:'Hello! How can I help?',next:'search'},{id:'search',kind:'kb_search',next:'offer'},{id:'offer',kind:'question',text:'Did that answer help?',next:'ticket'},{id:'ticket',kind:'create_ticket',next:'end'},{id:'end',kind:'end'}]});setBotName('')}}>Create starter bot</button>
    </div>
   </>}
  </div>

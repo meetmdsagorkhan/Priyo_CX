@@ -47,9 +47,9 @@ export default function SupportWidget(){
    // evaluate proactive triggers. Both endpoints need an agent
    // session, so an anonymous visitor gets a 401 and both calls are
    // silently skipped — the widget itself keeps working.
-   void api('/cx/chat/visitors','POST',{page_title:document.title,origin:parentOrigin,referrer:document.referrer||''}).catch(()=>{})
+   void api('/chat/visitors','POST',{page_title:document.title,origin:parentOrigin,referrer:document.referrer||''}).catch(()=>{})
    if(data.chat_topic){
-    const evaluate=()=>{if(inviteFired.current)return;void api<{fire:boolean;action?:string;greeting?:string}>('/cx/chat/triggers/evaluate','POST',{page_title:document.title,referrer:document.referrer||'',page_url:location.href,seconds_on_page:Math.floor((performance.now()-loadedAt)/1000)}).then(d=>{if(d.fire&&d.action==='invite'){inviteFired.current=true;setInvite(d.greeting||'Hi! Need help?');setSelected('chat')}}).catch(()=>{})}
+    const evaluate=()=>{if(inviteFired.current)return;void api<{fire:boolean;action?:string;greeting?:string}>('/chat/triggers/evaluate','POST',{page_title:document.title,referrer:document.referrer||'',page_url:location.href,seconds_on_page:Math.floor((performance.now()-loadedAt)/1000)}).then(d=>{if(d.fire&&d.action==='invite'){inviteFired.current=true;setInvite(d.greeting||'Hi! Need help?');setSelected('chat')}}).catch(()=>{})}
     void evaluate()
     timer=setTimeout(evaluate,10000)
    }
@@ -137,7 +137,7 @@ function WidgetKnowledge(){
  type HubFaq={id:string;question:string;answer:string}
  type HubArticle={id:number;title:string;category:string}
  const [faqs,setFaqs]=useState<HubFaq[]|null>(null),[hubArticles,setHubArticles]=useState<HubArticle[]|null>(null)
- useEffect(()=>{void api<{items:HubFaq[]}>('/cx/chat/answer-hub/faqs?published_only=true').then(d=>setFaqs(d.items)).catch(()=>setFaqs(null));void api<{items:HubArticle[]}>('/cx/chat/answer-hub/articles').then(d=>setHubArticles(d.items)).catch(()=>setHubArticles(null))},[])
+ useEffect(()=>{void api<{items:HubFaq[]}>('/chat/answer-hub/faqs?published_only=true').then(d=>setFaqs(d.items)).catch(()=>setFaqs(null));void api<{items:HubArticle[]}>('/chat/answer-hub/articles').then(d=>setHubArticles(d.items)).catch(()=>setHubArticles(null))},[])
  async function read(item:HelpItem){
   const request=++readingRequest.current
   setArticle(item);setArticleBody('');setError('');setReading(true)

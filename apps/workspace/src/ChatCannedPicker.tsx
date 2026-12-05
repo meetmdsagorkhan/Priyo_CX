@@ -17,7 +17,7 @@ export default function ChatCannedPicker({draft, onInsert}: {draft:string; onIns
  useEffect(()=>{
   if(query===null)return
   let current=true
-  void api<{items:CannedReply[]}>(`/cx/chat/canned-replies?q=${encodeURIComponent(query)}`).then(data=>{if(current){setReplies(pickCanned(data.items,query));setActive(0)}}).catch(()=>{if(current)setReplies([])})
+  void api<{items:CannedReply[]}>(`/chat/canned-replies?q=${encodeURIComponent(query)}`).then(data=>{if(current){setReplies(pickCanned(data.items,query));setActive(0)}}).catch(()=>{if(current)setReplies([])})
   return()=>{current=false}
  },[query]) // eslint-disable-line react-hooks/exhaustive-deps
  useEffect(()=>{function onKey(e:KeyboardEvent){

@@ -36,15 +36,15 @@ export default function ChatOperatorConsole({groupId, userId}: {groupId:number; 
   setLoading(true);setError('')
   try{
    const [consoleData,queue,me]=await Promise.all([
-    api<ConsoleData>('/cx/chat/console'),
-    api<{items:SessionItem[]}>('/cx/chat/queue'),
-    api<{status:string}>('/cx/chat/presence/me')])
+    api<ConsoleData>('/chat/console'),
+    api<{items:SessionItem[]}>('/chat/queue'),
+    api<{status:string}>('/chat/presence/me')])
    setData(consoleData);setSessions(queue.items);setMyStatus(me.status)
   }catch(e){setError((e as Error).message)}finally{setLoading(false)}
  }
  useEffect(()=>{void load()},[]) // eslint-disable-line react-hooks/exhaustive-deps
  async function setStatus(status:string){
-  try{await api('/cx/chat/presence','POST',{status,note:''});setMyStatus(status);setNotice(`Your chat status is now ${presenceLabel(status)}. This is the one status the console, the Desk profile area and the widget all read.`);void load()}catch(e){setError((e as Error).message)}
+  try{await api('/chat/presence','POST',{status,note:''});setMyStatus(status);setNotice(`Your chat status is now ${presenceLabel(status)}. This is the one status the console, the Desk profile area and the widget all read.`);void load()}catch(e){setError((e as Error).message)}
  }
  if(loading)return <p className="desk-empty" role="status">Loading operator console…</p>
  return <div className="kb29-section">

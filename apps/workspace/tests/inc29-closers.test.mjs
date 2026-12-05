@@ -118,8 +118,8 @@ test('increment-29 screens exist and wire the right endpoints', async () => {
   for (const label of ['Active over 5 mins', 'Monitored', 'Reopened', 'Missed', 'Feedback', 'Operators']) {
     assert.ok(consoleSrc.includes(label), `ChatOperatorConsole should show ${label}`)
   }
-  assert.match(consoleSrc, /\/cx\/chat\/console/)
-  assert.match(consoleSrc, /\/cx\/chat\/presence/)
+  assert.match(consoleSrc, /\/chat\/console/)
+  assert.match(consoleSrc, /\/chat\/presence/)
   assert.ok(consoleSrc.includes('<ChatConvertButton'))
   assert.ok(consoleSrc.includes('<ChatCannedPicker'))
   const convert = await src('ChatConvertButton.tsx')
@@ -129,7 +129,7 @@ test('increment-29 screens exist and wire the right endpoints', async () => {
   for (const label of ['Departments', 'Canned replies', 'Routing', 'Triggers', 'Visitors', 'Answer Hub', 'Bots']) {
     assert.ok(admin.includes(label), `ChatOpsAdmin should show ${label}`)
   }
-  for (const endpoint of ['/cx/chat/departments', '/cx/chat/canned-replies', '/cx/chat/routing-rules', '/cx/chat/triggers', '/cx/chat/visitors', '/cx/chat/answer-hub/faqs', '/cx/chat/answer-hub/articles', '/cx/chat/bots']) {
+  for (const endpoint of ['/chat/departments', '/chat/canned-replies', '/chat/routing-rules', '/chat/triggers', '/chat/visitors', '/chat/answer-hub/faqs', '/chat/answer-hub/articles', '/chat/bots']) {
     assert.ok(admin.includes(endpoint), `ChatOpsAdmin should call ${endpoint}`)
   }
 })
