@@ -717,3 +717,102 @@
  .knowledge-reader{padding:16px}
  .new-customer-intake{padding:14px}
 }
+
+/* Increment 13 — modern analytics dashboard and live indicators.
+   Hand-rolled SVG charts on DESIGN.md tokens only: no new colours, no
+   new design language, no charting dependency. Chart series reuse the
+   token text colours (primary, success, info, warning, error, email,
+   avatar, muted), which are dark enough for text on white; fills are the
+   same tokens at low opacity. Live state is always words plus a dot,
+   never the dot colour alone. */
+
+/* Live indicator pill. */
+.live-pill{display:inline-flex;align-items:center;gap:7px;background:var(--cx-color-surface);border:1px solid var(--cx-color-border);border-radius:999px;padding:5px 11px;font-size:12px;color:var(--cx-color-body);white-space:nowrap}
+.live-dot{width:8px;height:8px;border-radius:50%;background:var(--cx-color-muted);flex-shrink:0}
+.live-live .live-dot{background:var(--cx-color-success-text);animation:live-pulse 2s ease-in-out infinite}
+.live-updating .live-dot{background:var(--cx-color-warning-text);animation:live-pulse 1s ease-in-out infinite}
+.live-stale{border-color:var(--cx-color-warning-text);color:var(--cx-color-warning-text)}
+.live-stale .live-dot{background:var(--cx-color-warning-text)}
+.live-updated{color:var(--cx-color-muted);font-size:12px}
+.live-error{display:block;color:var(--cx-color-error-text);font-size:12px}
+@keyframes live-pulse{0%,100%{opacity:1}50%{opacity:.35}}
+
+/* Headline metric cards. */
+.stat-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin-bottom:16px}
+.stat-card{background:var(--cx-color-surface);border:1px solid var(--cx-color-divider);border-radius:12px;padding:16px 18px;display:grid;gap:4px;min-width:0}
+.stat-label{font-size:12px;color:var(--cx-color-muted);line-height:1.5}
+.stat-value{font-size:28px;font-weight:650;color:var(--cx-color-ink);font-variant-numeric:tabular-nums;line-height:1.2}
+.stat-delta{font-size:12px;color:var(--cx-color-muted)}
+.stat-spark{width:100%;height:28px;margin-top:6px}
+.stat-link{font-size:12px;color:var(--cx-color-primary)}
+
+/* Chart cards and grids. */
+.chart-grid{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:16px;margin-bottom:16px}
+.chart-card{background:var(--cx-color-surface);border:1px solid var(--cx-color-divider);border-radius:12px;padding:18px 20px;margin:0;min-width:0}
+.chart-card>figcaption{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.chart-card>figcaption strong{font-size:14px;font-weight:600;color:var(--cx-color-ink)}
+.chart-card>figcaption span{font-size:12px;color:var(--cx-color-muted)}
+.chart-area svg{width:100%;height:180px;display:block}
+.chart-legend{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:12px;font-size:12px;color:var(--cx-color-muted)}
+.chart-legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.chart-legend-list{display:grid;gap:8px;margin-top:0;list-style:none;padding:0}
+.chart-legend-list li{display:flex;align-items:center;gap:8px}
+.chart-legend-list li span{flex:1;color:var(--cx-color-body)}
+.chart-legend-list li strong{color:var(--cx-color-ink);font-variant-numeric:tabular-nums}
+.chart-donut-wrap{display:flex;align-items:center;gap:20px;flex-wrap:wrap}
+.chart-donut{width:170px;height:170px;flex-shrink:0}
+.chart-donut-total{font-size:30px;font-weight:650;fill:var(--cx-color-ink)}
+.chart-donut-label{font-size:12px;fill:var(--cx-color-muted)}
+.chart-bars{list-style:none;padding:0;margin:0;display:grid;gap:12px}
+.chart-bars li{display:grid;grid-template-columns:minmax(120px,1fr) minmax(0,2fr) auto;gap:12px;align-items:center}
+.chart-bar-label{font-size:12px;color:var(--cx-color-body);overflow-wrap:anywhere}
+.chart-bar-label a{color:var(--cx-color-primary)}
+.chart-bar-track{display:block;height:10px;background:var(--cx-color-subtle-surface);border-radius:5px;overflow:hidden}
+.chart-bar-fill{display:block;height:100%;border-radius:5px}
+.chart-bar-value{font-size:12px;color:var(--cx-color-ink);font-variant-numeric:tabular-nums;white-space:nowrap}
+.chart-footnote{font-size:12px;color:var(--cx-color-muted);line-height:1.6;margin:12px 0 0}
+.chart-note{font-size:12px;color:var(--cx-color-muted);line-height:1.7;margin:0 0 16px;max-width:75ch}
+
+/* Queue health strip in the ticket queue (TicketDesk). */
+.queue-health{display:flex;align-items:center;flex-wrap:wrap;gap:6px 18px;padding:12px 14px;border-bottom:1px solid var(--cx-color-divider);background:var(--cx-color-canvas);font-size:12px;color:var(--cx-color-muted)}
+.queue-health strong{color:var(--cx-color-ink);font-variant-numeric:tabular-nums}
+.queue-health-states{display:flex;height:6px;width:100%;border-radius:3px;overflow:hidden;background:var(--cx-color-subtle-surface)}
+.queue-health-states i{display:block;height:100%}
+.queue-health-state-new,.queue-health-state-open{background:var(--cx-color-primary)}
+.queue-health-state-pending{background:var(--cx-color-warning-text)}
+.queue-health-state-closed,.queue-health-state-merged,.queue-health-state-removed{background:var(--cx-color-muted)}
+
+/* Agent live-chat presence and waiting hero (LiveChatPanel). */
+.chat-presence{display:inline-flex;align-items:center;gap:7px;font-size:12px;font-weight:600;color:var(--cx-color-body)}
+.chat-presence::before{content:'';width:8px;height:8px;border-radius:50%;background:var(--cx-color-muted)}
+.chat-presence.chat-ready::before{background:var(--cx-color-success-text)}
+.chat-presence.chat-connecting::before{background:var(--cx-color-warning-text)}
+.chat-presence.chat-disconnected::before{background:var(--cx-color-error-text)}
+.chat-updated{font-size:12px;color:var(--cx-color-muted)}
+.chat-waiting-pulse{animation:live-pulse 2s ease-in-out infinite}
+.chat-sessions-bar{display:flex;height:6px;border-radius:3px;overflow:hidden;background:var(--cx-color-subtle-surface);margin-top:14px}
+.chat-sessions-running{background:var(--cx-color-primary)}
+.chat-sessions-ended{background:var(--cx-color-muted)}
+.chat-sessions-summary{margin-top:8px}
+.chat-last-message{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:210px;color:var(--cx-color-muted)}
+
+/* Library and operations at-a-glance strips (Knowledge, Operations). */
+.knowledge-strip,.ops-glance{display:grid;gap:8px;background:var(--cx-color-surface);border:1px solid var(--cx-color-divider);border-radius:10px;padding:14px 18px;margin-bottom:16px}
+.knowledge-strip-title,.ops-glance-title{font-size:12px;font-weight:600;color:var(--cx-color-ink)}
+.knowledge-strip-row,.ops-glance-row{display:grid;grid-template-columns:minmax(120px,1fr) minmax(0,2fr) auto;gap:12px;align-items:center;font-size:12px;color:var(--cx-color-body)}
+.knowledge-strip-row strong,.ops-glance-row strong{color:var(--cx-color-ink);font-variant-numeric:tabular-nums}
+
+@media(max-width:1100px){
+ .chart-grid{grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:760px){
+ .stat-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .chart-bars li,.knowledge-strip-row,.ops-glance-row{grid-template-columns:minmax(0,1fr) auto;gap:6px}
+ .chart-bars li .chart-bar-track,.knowledge-strip-row .chart-bar-track,.ops-glance-row .chart-bar-track{grid-column:1/-1}
+ .chart-donut-wrap{justify-content:center}
+ .report-scope{flex-wrap:wrap;gap:8px}
+}
+@media(max-width:360px){
+ .stat-grid{grid-template-columns:minmax(0,1fr)}
+ .chart-card{padding:14px}
+}

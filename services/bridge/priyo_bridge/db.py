@@ -53,6 +53,8 @@ class Operation(Base):
 
 def connect(url):
     kwargs = {'connect_args': {'check_same_thread': False}} if url.startswith('sqlite') else {}
+    if url.startswith('postgresql'):
+        kwargs['connect_args'] = {'options': '-c lock_timeout=30s -c statement_timeout=120s'}
     engine = create_engine(url, pool_pre_ping=True, **kwargs)
     if url.startswith('sqlite'):
         @event.listens_for(engine, 'connect')

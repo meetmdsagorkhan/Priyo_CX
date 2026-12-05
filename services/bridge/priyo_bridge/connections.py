@@ -28,6 +28,12 @@ Health is operator-visible only: ``ok`` (test transport answering),
 ``down`` (configured and failing), ``unknown`` (not connected, native
 — the bridge cannot check it — or pending live). Health never claims
 a live provider is reachable.
+
+Increment 23: ``require_test_connected`` is the shared gate for
+Social (``social.py``) and the IM hub (``im_hub.py``). A brand account
+may only link, and a post / IM reply may only send, while the channel
+is ``connected_test`` and enabled. A live request still lands on
+``pending_live`` (disabled) and is refused here.
 """
 import re
 import secrets
@@ -148,6 +154,29 @@ def connection_view(channel, stored_row=None):
     return health_for(record)
 
 
+def require_test_connected(db, channel):
+    """Return the stored connection record for a channel connected on
+    the test transport, or raise ValueError.
+
+    Shared gate for Social (``social.py``) and the IM hub
+    (``im_hub.py``): a brand account may only link, and a post or IM
+    reply may only send, while the channel is ``connected_test`` and
+    enabled. Anything else — not connected, native, pending live,
+    disabled — is refused before any send is attempted, so a missing
+    or unqualified connection can never look like a sent message.
+    """
+    if channel not in CHANNELS:
+        raise ValueError('Unknown channel: %r.' % (channel,))
+    row = db.get(WorkspaceRecord, connection_record_id(channel))
+    record = dict(row.data) if row is not None else default_connection(channel)
+    if record.get('status') != 'connected_test' or not record.get('enabled'):
+        raise ValueError(
+            'Channel %s is not connected on the test transport (status: %s). '
+            'Connect it on test-fake before linking an account or sending.' % (
+                channel, record.get('status')))
+    return record
+
+
 class ConnectionConnect(StrictModel):
     transport: str = Field(pattern='^(test-fake|native|live)$')
     account_label: str | None = Field(default=None, min_length=2, max_length=120)
@@ -261,7 +290,7 @@ def check_channel(channel: str, request: Request, user=Depends(manager)):
         record['health_reason'] = 'Live connection requested but not qualified. No provider was contacted.'
     else:
         record['health'] = 'unknown'
-        record['health_reason'] = 'Not connected. No provider has been contacted.'
+        record['health_reason'] = 'Not connected. No provider is contacted.'
     with request.app.state.sessions() as db:
         _save(db, channel, record, user.id)
     return health_for(record)

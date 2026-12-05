@@ -25,7 +25,8 @@ def articles(id: int, mode: Literal['note', 'email'], q: str = Query(default='',
     checked(user, id, True)
     rows = [row for row in insertion_rows(user, mode) if q.casefold() in (row['title'] + ' ' + row['category']).casefold()]
     offset = (page - 1) * 50
-    return {'items': [{'id': row['id'], 'name': row['title']} for row in rows[offset:offset + 50]],
+    return {'items': [{'id': row['id'], 'name': row['title'], 'category': row['category'],
+                       'visibility': row['visibility']} for row in rows[offset:offset + 50]],
             'next_page': page + 1 if len(rows) > offset + 50 else None}
 
 

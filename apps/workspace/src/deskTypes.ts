@@ -13,9 +13,12 @@ const channels=new Map([
  ['email','Email'],['sms','SMS'],['chat','Live chat'],['phone','Phone'],['web','Web form'],['fax','Fax'],
  ['facebook feed post','Facebook post'],['facebook feed comment','Facebook comment'],['facebook direct-message','Messenger'],
  ['telegram personal-message','Telegram'],['whatsapp message','WhatsApp'],
+ ['instagram direct-message','Instagram'],['line message','LINE'],['wechat message','WeChat'],
+ ['wecom message','WeCom'],['discord message','Discord'],
  ['twitter status','X post'],['twitter direct-message','X direct message'],
  // Unified-timeline channel keys (inbox.article_channel) alongside native types.
  ['whatsapp','WhatsApp'],['messenger','Messenger'],['telegram','Telegram'],['note','Private note'],
+ ['instagram','Instagram'],['line','LINE'],['wechat','WeChat'],['wecom','WeCom'],['discord','Discord'],
 ])
 export const channelName=(channel:string)=>channels.get(channel)??(channel==='x'?'X':'Ticket')
 export const initials=(name:string)=>name.split(' ').filter(Boolean).map(s=>s[0]).slice(0,2).join('').toUpperCase()

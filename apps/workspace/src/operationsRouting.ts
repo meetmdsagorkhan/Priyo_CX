@@ -1,7 +1,7 @@
 export const OP_KINDS = ['incidents', 'approvals', 'forms', 'guides', 'reviews', 'shifts'] as const
 export type OpKind = typeof OP_KINDS[number]
 
-export const M1A_OP_SUBVIEWS = ['notifications', 'sla', 'routing', 'macros', 'community'] as const
+export const M1A_OP_SUBVIEWS = ['notifications', 'sla', 'routing', 'macros', 'community', 'automation'] as const
 export type M1AOpSubview = typeof M1A_OP_SUBVIEWS[number]
 
 export type OperationSubview = OpKind | M1AOpSubview

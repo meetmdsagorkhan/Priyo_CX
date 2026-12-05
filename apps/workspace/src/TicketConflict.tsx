@@ -17,12 +17,23 @@ import type {Ticket} from './deskTypes'
  *   of the freshly loaded ticket (mine, on top of theirs).
  * - Dismiss: keep the local view and the in-progress draft exactly
  *   as they are; nothing is sent.
+ *
+ * Tickets core adds labels for the bridge field-overlay fields
+ * (subject, due date, classification, product, language, tags,
+ * channel), which share the same precheck and 409 shape.
  */
 const fieldLabels:Record<string,string>={
  state_id:'Status',
  priority_id:'Priority',
  group_id:'Department',
  owner_id:'Owner',
+ title:'Subject',
+ due_date:'Due date',
+ classification:'Classification',
+ product:'Product',
+ language:'Language',
+ tags:'Tags',
+ channel:'Channel',
 }
 
 function describe(conflict:TicketConflict, ticket:Ticket|null){
@@ -54,8 +65,8 @@ export default function TicketConflict({conflict, ticket, onRefresh, onRetry, on
   <dl className="desk-conflict-values">
    {rows.map(row=><div key={row.field}>
     <dt>{row.label}</dt>
-    <dd>Yours: {String(row.attempted)}</dd>
-    <dd>Current: {row.current===undefined||row.current===null?'—':String(row.current)}</dd>
+    <dd>Yours: {Array.isArray(row.attempted)?row.attempted.join(', '):String(row.attempted)}</dd>
+    <dd>Current: {row.current===undefined||row.current===null?'—':Array.isArray(row.current)?row.current.join(', '):String(row.current)}</dd>
    </div>)}
   </dl>
   {updatedAt&&<p className="desk-conflict-meta">Current version saved {updatedAt}. Refresh to see the latest conversation before deciding.</p>}
@@ -63,7 +74,7 @@ export default function TicketConflict({conflict, ticket, onRefresh, onRetry, on
    <button type="button" className="desk-primary" onClick={onRefresh}>
     <RefreshCw size={14}/> Refresh ticket
    </button>
-   {single&&<button type="button" className="desk-secondary" onClick={()=>onRetry(single.field, single.attempted)}>
+   {single&&typeof single.attempted==='number'&&<button type="button" className="desk-secondary" onClick={()=>onRetry(single.field, single.attempted as number)}>
     <RotateCcw size={14}/> Retry with current values
    </button>}
    <button type="button" className="desk-secondary" onClick={onDismiss}>

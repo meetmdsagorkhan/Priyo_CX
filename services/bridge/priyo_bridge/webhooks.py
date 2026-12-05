@@ -33,6 +33,13 @@ qualification. Media events carry only a media id on the test
 transport, so there are no provider bytes to scan: the file is
 quarantined by metadata and no article is produced — exactly the
 Phase 2/3 rule that an unscanned file is never released.
+
+Increment 23: LINE, WeChat, WeCom, X and Discord now have
+test-transport adapters, so the generic receiver admits them too —
+no code change was needed beyond the registry and adapter specs; the
+``CHANNEL_ADAPTER_SPECS`` gate below accepts exactly the channels
+with an adapter. Their signatures verify on the schemes above
+(LINE/WeCom/X/Discord ``hmac-sha256``, WeChat ``hmac-sha1``).
 """
 import base64
 import hashlib

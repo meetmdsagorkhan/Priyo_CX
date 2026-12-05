@@ -128,6 +128,50 @@ def create_native_answer(client, *, kb_id, category_id, translations, locale_ids
     return data['id']
 
 
+def update_native_answer(client, *, kb_id, answer_id, category_id, translations, locale_ids,
+                         translation_ids=None):
+    """Update an existing native answer (re-publish after an edit).
+
+    Increment 21: an edit-draft created from a published article
+    re-publishes into the *same* native answer instead of creating a
+    duplicate. Translations that already exist are updated by id
+    (``translation_ids`` maps locale code -> native translation id);
+    a locale with no known translation id is sent as a new
+    translation for that locale. Same unverified-against-live caveat
+    as ``create_native_answer``: the caller must verify by re-read
+    before recording anything as published.
+    """
+    translation_ids = translation_ids or {}
+    payload_translations = []
+    for item in translations:
+        locale_id = locale_ids.get(item['locale'])
+        if locale_id is None:
+            raise NativeKnowledgeError(f"No native locale is configured for '{item['locale']}'.")
+        translation = {'title': item['title'], 'content_attributes': {'body': item['body']}}
+        known = translation_ids.get(item['locale'])
+        if type(known) is int:
+            translation['id'] = known
+        else:
+            translation['kb_locale_id'] = locale_id
+        payload_translations.append(translation)
+    try:
+        response = client.patch(
+            f'/api/v1/knowledge_bases/{kb_id}/answers/{answer_id}',
+            json={'category_id': category_id, 'translations_attributes': payload_translations},
+        )
+    except httpx.HTTPError as error:
+        raise NativeKnowledgeError('Could not update the native knowledge article.') from error
+    if response.status_code != 200:
+        raise NativeKnowledgeError('The native knowledge service refused to update the article.')
+    try:
+        data = response.json()
+    except ValueError as error:
+        raise NativeKnowledgeError('The native knowledge service returned an invalid response.') from error
+    if not isinstance(data, dict) or type(data.get('id')) is not int or data['id'] != answer_id:
+        raise NativeKnowledgeError('The native knowledge service returned an unexpected article.')
+    return data
+
+
 def set_answer_visibility(client, *, kb_id, answer_id, visibility):
     """Set a native answer's visibility by timestamp.
 

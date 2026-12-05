@@ -6,6 +6,9 @@ import AttachmentDownload from './AttachmentDownload'
 import AttachmentPicker,{encodeFile} from './AttachmentPicker'
 import NewPortalRequest from './NewPortalRequest'
 import PortalCommunity from './PortalCommunity'
+import PortalRegister from './PortalRegister'
+import PortalRecovery from './PortalRecovery'
+import {portalTokenFromHash} from './inc28Validation'
 import './portal.css'
 
 type AccountOptions={registration:boolean;password_reset:boolean}
@@ -25,6 +28,11 @@ const notificationLabel=(kind:NotificationItem['kind'])=>kind==='reply'?'New sup
 
 export default function CustomerPortal(){
  const [user,setUser]=useState<Customer|null>(null),[loading,setLoading]=useState(true),[error,setError]=useState(''),[preview,setPreview]=useState(false),[helpAvailable,setHelpAvailable]=useState(false),[accountOptions,setAccountOptions]=useState<AccountOptions|null>(null)
+ // Zoho rebuild consolidation — increment 28: custom registration /
+ // password recovery screens, and confirmation/reset tokens from the
+ // portal hash (#portal?verify=… / #portal?reset=…).
+ const [portalScreen,setPortalScreen]=useState<'register'|'recovery'|null>(null)
+ const tokens=portalTokenFromHash(location.hash)
  async function connect(){setLoading(true);setError('');try{const me=await api<Customer>('/portal/me');setDisplayTimezone(me.timezone);setUser(me)}catch(e){if(!(e instanceof ApiError&&e.status===401))setError((e as Error).message)}finally{setLoading(false)}}
  useEffect(()=>{
   void api<{preview:boolean}>('/status').then(v=>setPreview(v.preview)).catch(()=>{})
@@ -36,7 +44,7 @@ export default function CustomerPortal(){
  },[loading,user,preview])
  async function sample(){try{await api('/preview/customer-session','POST',{});await connect()}catch(e){setError((e as Error).message)}}
  if(user)return <Requests user={user} preview={preview} helpAvailable={helpAvailable} onExpired={message=>{setUser(null);setError(message);setLoading(false)}}/>
- return <div className="desk-signin"><div className="desk-wordmark"><span>P</span>Priyo <b>CX</b></div><section><Inbox size={28}/><h1>Your support requests.</h1><p>Read your conversations and follow up with Priyo Support.</p>{loading?<p role="status">Checking your customer session…</p>:<>{preview?<><p className="desk-sample">Local preview · synthetic customer requests</p><button className="desk-primary" onClick={()=>void sample()}><LogIn size={16}/>Open sample customer requests</button></>:<><a className="desk-primary" href="/">Sign in with your customer account</a>{accountOptions?.registration&&<a href="/#signup">Create a customer account</a>}{accountOptions?.password_reset&&<a href="/#password_reset">Reset your password</a>}</>}<button className="desk-secondary" onClick={()=>void connect()}>Check session again</button>{helpAvailable&&<a href="/help">Help center</a>}<a href="#tickets">Agent workspace</a></>}{error&&<p className="desk-error" role="alert">{error}</p>}</section></div>
+ return <div className="desk-signin"><div className="desk-wordmark"><span>P</span>Priyo <b>CX</b></div><section><Inbox size={28}/><h1>Your support requests.</h1><p>Read your conversations and follow up with Priyo Support.</p>{loading?<p role="status">Checking your customer session…</p>:<>{preview?<><p className="desk-sample">Local preview · synthetic customer requests</p><button className="desk-primary" onClick={()=>void sample()}><LogIn size={16}/>Open sample customer requests</button></>:<>{tokens.verify?<PortalRegister token={tokens.verify}/>:tokens.reset?<PortalRecovery token={tokens.reset}/>:portalScreen==='register'?<><PortalRegister/><button className="desk-secondary" onClick={()=>setPortalScreen(null)}>Back to sign in</button></>:portalScreen==='recovery'?<><PortalRecovery/><button className="desk-secondary" onClick={()=>setPortalScreen(null)}>Back to sign in</button></>:<><a className="desk-primary" href="/">Sign in with your customer account</a>{accountOptions?.registration&&<><button className="desk-secondary" onClick={()=>setPortalScreen('register')}>Create a customer account</button><a href="/#signup">Use the classic sign-up page instead</a></>}{accountOptions?.password_reset&&<><button className="desk-secondary" onClick={()=>setPortalScreen('recovery')}>Reset your password</button><a href="/#password_reset">Use the classic password reset page instead</a></>}</>}</>}<button className="desk-secondary" onClick={()=>void connect()}>Check session again</button>{helpAvailable&&<a href="/help">Help center</a>}<a href="#tickets">Agent workspace</a></>}{error&&<p className="desk-error" role="alert">{error}</p>}</section></div>
 }
 
 function Requests({user,preview,helpAvailable,onExpired}:{user:Customer;preview:boolean;helpAvailable:boolean;onExpired:(message:string)=>void}){

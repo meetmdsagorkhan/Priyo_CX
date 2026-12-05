@@ -28,6 +28,39 @@ def _canonical(ticket_id: int, target_id: int, relation: str):
     return ticket_id, target_id, relation
 
 
+def create_case_link_record(db, *, ticket_id: int, target_ticket_id: int,
+                            relation: str, author_id: int, group_id: int) -> str:
+    """Insert one link row, or return the existing id when the same
+    link already exists. Shared by the link endpoint and by merge,
+    split and clone, so all four write exactly one link shape.
+    ``db`` must be an open session the caller commits."""
+    parent_id, child_id, rel = _canonical(ticket_id, target_ticket_id, relation)
+    link_id = hashlib.sha256(f'case_link:{parent_id}:{child_id}:{rel}'.encode()).hexdigest()[:32]
+    if rel == 'parent' and _has_ancestor_path(db, parent_id, child_id):
+        raise HTTPException(422, 'Parent-child links cannot form a cycle.')
+    existing = db.get(WorkspaceRecord, link_id)
+    if existing is not None:
+        return existing.id
+    row = WorkspaceRecord(
+        id=link_id,
+        kind='case_links',
+        group_id=group_id,
+        ticket_id=parent_id,
+        author_id=author_id,
+        data={'target_ticket_id': child_id, 'relation': rel},
+    )
+    try:
+        db.add(row)
+        db.flush()
+    except IntegrityError:
+        db.rollback()
+        existing = db.get(WorkspaceRecord, link_id)
+        if existing is None:
+            raise
+        return existing.id
+    return link_id
+
+
 def _effective_relation(row: WorkspaceRecord, viewer_ticket_id: int) -> tuple[int, str]:
     rel = row.data.get('relation', 'related')
     target_id = row.data.get('target_ticket_id')
@@ -105,31 +138,12 @@ def create_link(id: int, payload: CreateCaseLink, request: Request, user=Depends
     user.group(src.get('group_id'), write=True)
     user.ticket(payload.target_ticket_id)
 
-    parent_id, child_id, rel = _canonical(id, payload.target_ticket_id, payload.relation)
-    link_id = hashlib.sha256(f'case_link:{parent_id}:{child_id}:{rel}'.encode()).hexdigest()[:32]
-
     with request.app.state.sessions() as db:
-        if rel == 'parent' and _has_ancestor_path(db, parent_id, child_id):
-            raise HTTPException(422, 'Parent-child links cannot form a cycle.')
-        existing = db.get(WorkspaceRecord, link_id)
-        if existing:
-            return {'id': existing.id, 'ticket_id': payload.target_ticket_id, 'relation': payload.relation}
-        row = WorkspaceRecord(
-            id=link_id,
-            kind='case_links',
-            group_id=src.get('group_id') or 1,
-            ticket_id=parent_id,
-            author_id=user.id,
-            data={'target_ticket_id': child_id, 'relation': rel},
-        )
-        try:
-            db.add(row)
-            db.commit()
-        except IntegrityError:
-            db.rollback()
-            existing = db.get(WorkspaceRecord, link_id)
-            if existing is None:
-                raise
+        link_id = create_case_link_record(
+            db, ticket_id=id, target_ticket_id=payload.target_ticket_id,
+            relation=payload.relation, author_id=user.id,
+            group_id=src.get('group_id') or 1)
+        db.commit()
     return {'id': link_id, 'ticket_id': payload.target_ticket_id, 'relation': payload.relation}
 
 

@@ -65,3 +65,68 @@ html:has(body > #root > .support-widget), body:has(> #root > .support-widget), #
 .widget-config input[type=color]{height:40px;padding:2px}
 .widget-result-title {text-decoration:underline;text-underline-offset:3px;text-align:left;font-weight:700;padding:5px 0}
 .widget-knowledge h2 {margin:12px 0 0}
+
+/* Increment 13 — SalesIQ-inspired widget redesign.
+   The launcher becomes a round coin with a greeting pill and an unread
+   badge; the panel header carries the Priyo mark; chat opens on a welcome
+   card; messages are bubbles (visitor on the accent, agent on a subtle
+   surface); the composer is a rounded input with a circular send button.
+   All colour comes from the admin-configured --widget-* variables, so a
+   host site's brand settings keep working; no new colour is introduced.
+   Presence is only shown where the socket actually reports it — the
+   launcher has no presence dot because availability is unknown until the
+   chat tab connects. */
+
+/* Launcher coin + greeting pill. */
+.widget-launcher-wrap{display:flex;align-items:flex-end;gap:10px}
+.widget-launcher-wrap[data-position="left"]{flex-direction:row-reverse}
+.widget-launcher{position:relative;width:56px;height:56px;min-width:56px;min-height:56px;padding:0;border-radius:50%;display:grid;place-items:center}
+.widget-unread{position:absolute;top:-4px;right:-4px;min-width:20px;height:20px;padding:0 5px;border-radius:999px;background:var(--widget-on-accent);color:var(--widget-accent);border:2px solid var(--widget-accent);font-size:11px;font-weight:750;display:grid;place-items:center}
+.widget-greeting{display:flex;align-items:flex-start;gap:8px;max-width:230px;background:var(--widget-background);color:var(--widget-text);border:1px solid color-mix(in srgb,var(--widget-text) 20%,transparent);border-radius:12px;padding:10px 12px;font-size:.92em;line-height:1.45;box-shadow:0 4px 14px color-mix(in srgb,var(--widget-text) 25%,transparent)}
+.widget-greeting>span{flex:1;overflow-wrap:anywhere}
+.widget-greeting button{flex-shrink:0;background:transparent;border:0;color:inherit;padding:2px;cursor:pointer;display:grid;place-items:center}
+
+/* Branded panel header. */
+.widget-panel>header{align-items:center}
+.widget-panel>header>div{flex:1;min-width:0}
+.widget-brand-mark{flex-shrink:0;width:36px;height:36px;border-radius:9px;display:grid;place-items:center;font-weight:750;font-size:20px}
+.widget-panel>header .widget-brand-mark{background:color-mix(in srgb,var(--widget-on-accent) 18%,transparent);color:var(--widget-on-accent)}
+.widget-welcome .widget-brand-mark{background:var(--widget-accent);color:var(--widget-on-accent)}
+
+/* Welcome, queue and offline cards inside the chat tab. */
+.widget-welcome,.widget-queue,.widget-offline{display:grid;justify-items:center;text-align:center;gap:10px;padding:10px 4px}
+.widget-welcome h2,.widget-offline h2{margin:4px 0 0;font-size:1.15em}
+.widget-welcome p,.widget-offline p{margin:0;color:color-mix(in srgb,var(--widget-text) 78%,transparent)}
+.widget-welcome-links{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 14px}
+.widget-welcome-links button{background:transparent;border:0;color:inherit;text-decoration:underline;text-underline-offset:3px;cursor:pointer;font:inherit;padding:6px 0}
+.widget-welcome-links .widget-primary{text-decoration:none}
+.widget-typing{display:inline-flex;gap:4px;align-items:center;height:18px}
+.widget-typing i{width:6px;height:6px;border-radius:50%;background:currentColor;opacity:.4;animation:widget-typing 1.2s ease-in-out infinite}
+.widget-typing i:nth-child(2){animation-delay:.2s}
+.widget-typing i:nth-child(3){animation-delay:.4s}
+@keyframes widget-typing{0%,100%{opacity:.35;transform:translateY(0)}50%{opacity:1;transform:translateY(-3px)}}
+
+/* Message bubbles: visitor on the accent (right), agent on a subtle
+   surface (left), each with a small author label and timestamp. */
+.widget-messages{display:flex;flex-direction:column;gap:8px}
+.widget-messages li{max-width:88%;padding:9px 12px;border-radius:12px}
+.widget-messages li p{margin:2px 0}
+.widget-message-visitor{align-self:flex-end;background:var(--widget-accent);color:var(--widget-on-accent);border-bottom-right-radius:4px}
+.widget-message-agent{align-self:flex-start;background:color-mix(in srgb,var(--widget-text) 7%,var(--widget-background));border-bottom-left-radius:4px}
+.widget-message-author{display:block;font-size:.78em;font-weight:700;opacity:.75}
+.widget-messages li time{display:block;font-size:.75em;opacity:.7;margin-top:4px}
+.widget-message-visitor time{text-align:right}
+
+/* Composer: rounded input row with a circular send button. */
+.widget-composer-row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px}
+.widget-composer-hint{font-size:.78em;opacity:.7}
+.widget-send{flex-shrink:0;width:40px;height:40px;min-width:40px;min-height:40px;border-radius:50%;border:0;background:var(--widget-accent);color:var(--widget-on-accent);cursor:pointer;display:grid;place-items:center}
+.widget-send:disabled{opacity:.52;cursor:default}
+
+@media(max-width:480px){
+ .widget-panel{border-radius:0;border:0}
+ .widget-greeting{max-width:180px}
+}
+@media(prefers-reduced-motion:reduce){
+ .widget-typing i{animation:none}
+}
