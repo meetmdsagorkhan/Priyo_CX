@@ -31,6 +31,23 @@
 .desk-views-rail .inbox-folder-link:focus-visible::after,
 .desk-views-rail .department-filter:focus-visible::after{content:attr(title);position:absolute;left:calc(100% + 10px);top:50%;transform:translateY(-50%);z-index:90;background:var(--cx-color-rail);color:var(--cx-color-surface);border-radius:6px;padding:5px 9px;font-size:12px;line-height:1.5;white-space:nowrap;pointer-events:none}
 
+/* F1 — a drawer is never a rail: if the pane carries the rail class
+   while rendered as an open drawer (e.g. the persisted 768px default
+   is the rail state), the drawer still shows full labels, headings
+   and footer instead of the icon-only rail. The docked rail at
+   desktop widths is untouched — these rules only apply under
+   .desk-menu-open. */
+.desk-menu-open .desk-views-rail .desk-workspace-name{justify-content:flex-start;padding:0 35px 0 12px}
+.desk-menu-open .desk-views-rail .desk-workspace-name>div,
+.desk-menu-open .desk-views-rail .views-heading,
+.desk-menu-open .desk-views-rail .channel-filter-hint{display:block}
+.desk-menu-open .desk-views-rail .views-footer{display:flex}
+.desk-menu-open .desk-views.desk-views-rail nav button,
+.desk-menu-open .desk-views-rail .department-filter{justify-content:flex-start;padding:9px 10px}
+.desk-menu-open .desk-views.desk-views-rail nav button span{position:static;width:auto;height:auto;padding:0;margin:0;overflow:visible;clip:auto;white-space:normal;border:0}
+.desk-menu-open .desk-views-rail .inbox-folder-link{justify-content:flex-start;font-size:13px;padding:9px 10px}
+.desk-menu-open .desk-views-rail .department-filter{font-size:13px}
+
 /* === §2 — Queue toolbar: wrapping, never scrolling === */
 .desk-ticket-list{overflow-y:auto;overflow-x:hidden}
 .inc16-views-bar{flex-wrap:wrap;overflow-x:hidden}

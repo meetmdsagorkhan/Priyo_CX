@@ -13,7 +13,7 @@ import {slaStatusMeta,worstSlaStatus} from './adminValidation'
 import {countByState,formatWait,oldestWaitingMs} from './chartMath'
 import {composerDescribedBy,formatBulkFailures} from './phase8Validation'
 import type {BulkFailureRow} from './phase8Validation'
-import {useEffect,useRef,useState} from 'react'
+import {useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react'
 import {Inbox,ChevronLeft,ChevronRight,ChevronDown,ChevronUp,GripHorizontal,MessageSquare,Search,RefreshCw,Mail,MessageCircle,Phone,Send,LockKeyhole,ExternalLink,PanelRightClose,PanelRightOpen,Check,List,Columns2,ArrowUpRight,Clock,BookOpen,GitBranch,ClipboardCheck,AlertTriangle,Plus,PanelLeft,MoreHorizontal,Sparkles,Forward,Tag} from 'lucide-react'
 import {ApiError,api,dateTime,isTicketConflict} from './types'
 import type {TicketConflict} from './types'
@@ -113,7 +113,7 @@ function TicketFieldsEditor({ticketId,fields,updatedAt,canWrite,onSaved}:{ticket
  return <section className="desk-ticket-properties inc16-ticket-fields" aria-label="Ticket fields"><h3>Ticket fields</h3><form onSubmit={e=>void save(e)}><label>Due date<input type="datetime-local" value={due} disabled={busy} onChange={e=>setDue(e.target.value)}/></label><label>Classification<select value={classification} disabled={busy} onChange={e=>setClassification(e.target.value)}><option value="">Not set</option>{CLASSIFICATIONS.map(c=><option key={c.key} value={c.key}>{c.label}</option>)}</select></label><label>Product<input maxLength={120} value={product} disabled={busy} onChange={e=>setProduct(e.target.value)} placeholder="Product this ticket is about"/></label><label>Language<select value={language} disabled={busy} onChange={e=>setLanguage(e.target.value)}><option value="">Not set</option>{LANGUAGES.map(l=><option key={l.key} value={l.key}>{l.label}</option>)}</select></label><label>Tags (comma separated)<input maxLength={400} value={tags} disabled={busy} onChange={e=>setTags(e.target.value)} placeholder="billing, refund"/></label><label>Creation channel<select value={channel} disabled={busy} onChange={e=>setChannel(e.target.value)}><option value="">Not set</option>{TICKET_CHANNELS.map(c=><option key={c.key} value={c.key}>{c.label}</option>)}</select></label>{error&&<p className="desk-error" role="alert">{error}</p>}{saved&&<p role="status">Ticket fields saved.</p>}<button type="submit" className="desk-secondary" disabled={busy}>{busy?'Saving…':'Save ticket fields'}</button></form></section>
 }
 
-export default function TicketDesk({user,groups,preview,navigationOpen,onCloseNavigation,onToggleNavigation,sidebarState='expanded'}:{user:User;groups:Group[];preview:boolean;navigationOpen:boolean;onCloseNavigation:()=>void;sidebarState?:'expanded'|'rail'|'hidden';onToggleNavigation:()=>void}){
+export default function TicketDesk({user,groups,preview,navigationOpen,onCloseNavigation,onToggleNavigation,sidebarState='expanded',railToggleRef}:{user:User;groups:Group[];preview:boolean;navigationOpen:boolean;onCloseNavigation:()=>void;sidebarState?:'expanded'|'rail'|'hidden';onToggleNavigation:()=>void;railToggleRef?:React.RefObject<HTMLButtonElement|null>}){
  const [view,setView]=useState<View>(()=>routeView(new URLSearchParams(location.hash.split('?')[1])));const [group,setGroup]=useState(()=>Number(new URLSearchParams(location.hash.split('?')[1]).get('group'))||0);const [query,setQuery]=useState('');const [search,setSearch]=useState('');const [tickets,setTickets]=useState<TicketWithFields[]>([]);const [selected,setSelected]=useState<number|null>(()=>{const id=Number(new URLSearchParams(location.hash.split('?')[1]).get('ticket'));return id>0?id:null});const [conversation,setConversation]=useState<ConversationWithCore|null>(null);const [loading,setLoading]=useState(true);const [threadLoading,setThreadLoading]=useState(false);const [error,setError]=useState('');const [threadError,setThreadError]=useState('');const [conflict,setConflict]=useState<TicketConflict|null>(null);const [conflictField,setConflictField]=useState<{field:string;value:number}|null>(null);const [context,setContext]=useState(()=>window.matchMedia('(min-width:1101px)').matches);const [layout,setLayout]=useState<'split'|'list'>('split');const [refresh,setRefresh]=useState(0);const [page,setPage]=useState(1);const [next,setNext]=useState<number|null>(null);const [options,setOptions]=useState<{states:Option[];priorities:Option[]}>({states:[],priorities:[]});const [notice,setNotice]=useState('');const [caseId,setCaseId]=useState(new URLSearchParams(location.hash.split('?')[1]).get('ticket')||'');const [customer,setCustomer]=useState(()=>new URLSearchParams(location.hash.split('?')[1]).get('customer')||'')
  const [source,setSource]=useState(()=>ticketSource(new URLSearchParams(location.hash.split('?')[1]).get('source')))
  const [mode,setMode]=useState<DraftMode>('note');const [drafts,setDrafts]=useState<Record<number,string>>({});const [sending,setSending]=useState(false);const [uncertain,setUncertain]=useState(false);const [checking,setChecking]=useState(false);const requestId=useRef<string>(crypto.randomUUID());const messages=useRef<HTMLDivElement>(null);const composer=useRef<HTMLTextAreaElement>(null);const activeTicket=useRef(selected);activeTicket.current=selected
@@ -128,10 +128,37 @@ export default function TicketDesk({user,groups,preview,navigationOpen,onCloseNa
  useEffect(()=>{refreshEpoch.current++;setRefreshingConversation(false)},[selected,refresh])
  const [internalDrafts,setInternalDrafts]=useState<Record<number,boolean>>({})
  const [fileDrafts,setFileDrafts]=useState<Record<number,File[]>>({})
- const [compact,setCompact]=useState(()=>window.matchMedia('(max-width:1100px)').matches);const panel=useRef<HTMLElement>(null);const viewsPanel=useRef<HTMLElement>(null);const viewsToggleRef=useRef<HTMLButtonElement>(null);const inspectorToggleRef=useRef<HTMLButtonElement>(null)
+ const [compact,setCompact]=useState(()=>window.matchMedia('(max-width:1100px)').matches);const panel=useRef<HTMLElement>(null);const viewsPanel=useRef<HTMLElement>(null);const viewsToggleRef=useRef<HTMLButtonElement>(null);const inspectorToggleRef=useRef<HTMLButtonElement>(null);const deskRef=useRef<HTMLDivElement>(null)
+ /* F2 — the open narrow drawer must start below the queue header, so
+    the "Views" toggle that opened it stays visible and clickable
+    instead of sitting underneath the fixed drawer. The header bottom
+    is measured (TopBar height varies by width) and handed to CSS as
+    --desk-drawer-top; when the header is hidden (390px with a ticket
+    open) the variable is removed and the drawer falls back to its
+    full-height top. useLayoutEffect (not useEffect) so the drawer
+    never paints one frame at the wrong top. */
+ useLayoutEffect(()=>{
+  const update=()=>{
+   const desk=deskRef.current;if(!desk)return
+   const header=desk.querySelector('.inbox-queue-header')
+   const rect=header?.getBoundingClientRect()
+   if(rect&&rect.height>0)desk.style.setProperty('--desk-drawer-top',`${Math.ceil(rect.bottom)}px`)
+   else desk.style.removeProperty('--desk-drawer-top')
+  }
+  update()
+  window.addEventListener('resize',update)
+  window.addEventListener('scroll',update,true)
+  return()=>{window.removeEventListener('resize',update);window.removeEventListener('scroll',update,true)}
+ },[navigationOpen,source,selected])
  useEffect(()=>{const media=window.matchMedia('(max-width:1100px)');const changed=()=>setCompact(media.matches);media.addEventListener('change',changed);return()=>media.removeEventListener('change',changed)},[])
  useModalPanel(panel,compact&&context&&!!conversation,()=>setContext(false),inspectorToggleRef)
- useModalPanel(viewsPanel,navigationOpen,onCloseNavigation,viewsToggleRef)
+ /* F2 — the views drawer has two owning toggles at narrow widths
+    (the queue-header "Views" button and the product-rail toggle);
+    neither may be inerted while the drawer is open, and focus must
+    return to the one that opened it. Memoised so the modal effect
+    does not re-run on every render. */
+ const viewsTriggers=useMemo(()=>[viewsToggleRef,railToggleRef].filter((r):r is React.RefObject<HTMLButtonElement|null>=>!!r),[railToggleRef])
+ useModalPanel(viewsPanel,navigationOpen,onCloseNavigation,viewsTriggers)
  useEffect(()=>{const keys=(e:KeyboardEvent)=>{if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='i'){const t=e.target as HTMLElement|null;if(t&&(t.tagName==='INPUT'||t.tagName==='TEXTAREA'||t.isContentEditable))return;e.preventDefault();setContext(v=>!v)}};window.addEventListener('keydown',keys);return()=>window.removeEventListener('keydown',keys)},[])
  useEffect(()=>{const timer=setTimeout(()=>{setQuery(search);setPage(1)},300);return()=>clearTimeout(timer)},[search])
  /* Tickets core: custom views / saved filters / sort / work modes. */
@@ -182,7 +209,21 @@ export default function TicketDesk({user,groups,preview,navigationOpen,onCloseNa
   setFileDrafts(old=>({...old,[selected]:files}))
  }
  useEffect(()=>{if(!selected)return;const key=draftKey(selected)+':request';requestId.current=sessionStorage.getItem(key)||crypto.randomUUID();setUncertain(!!sessionStorage.getItem(key))},[selected,user.id])
- useEffect(()=>{if(messages.current)messages.current.scrollTop=messages.current.scrollHeight},[conversation?.messages.length,chatMessages.length])
+ /* F4 — the timeline jumps to the newest message when messages are
+    appended to the conversation already on screen (a reply sent, a
+    live-chat message arriving). Opening a ticket is different: the
+    conversation starts at the top so "Ticket opened" and the first
+    message header are visible. The old effect scrolled to the bottom
+    on every load, which at 390px hid "Ticket opened" under the case
+    title (scrollTop 224 for ticket 10430) whenever the thread overflowed
+    the short viewport at all. */
+ const timelineTicket=useRef<number|null>(null)
+ useEffect(()=>{
+  if(!messages.current)return
+  if(selected===null){timelineTicket.current=null;return}
+  if(timelineTicket.current!==selected){timelineTicket.current=selected;messages.current.scrollTop=0;return}
+  messages.current.scrollTop=messages.current.scrollHeight
+ },[conversation?.messages.length,chatMessages.length,selected])
  useEffect(()=>{if(!notice)return;const timer=setTimeout(()=>setNotice(''),7000);return()=>clearTimeout(timer)},[notice])
  useEffect(()=>{if(!files.length)return;const warn=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue=''};window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn)},[files.length])
  function chooseView(value:View){setCaseId('');setBulkFailures([]);setView(value);setPage(1);setSelected(null);setConversation(null);const params=new URLSearchParams({view:value});if(customer)params.set('customer',customer);if(source)params.set('source',source);if(group)params.set('group',String(group));location.hash='tickets?'+params}
@@ -335,8 +376,13 @@ export default function TicketDesk({user,groups,preview,navigationOpen,onCloseNa
   return <button key={t.id} className={'ticket-list-item '+(selected===t.id?'selected':'')+(t.unread?' inc16-unread':'')+(queueLayout==='compact'?' inc16-compact-item':'')} onClick={()=>setSelected(t.id)} aria-current={selected===t.id?'true':undefined}><span className={'ticket-avatar color-'+t.customer_id%5}>{initials(t.customer||'Customer')}</span><span className="ticket-item-copy"><span className="ticket-item-meta"><strong>{t.unread&&<span className="inc16-unread-dot" aria-label="Unread"/>}{t.customer||'Customer'}</strong><time>{new Intl.DateTimeFormat(undefined,{hour:'numeric',minute:'2-digit',timeZone:user.timezone}).format(new Date(t.updated_at))}</time></span><span className="ticket-item-title">{t.title}</span><span className="ticket-item-bottom"><span>#{t.number}</span><State name={t.state||'open'}/>{t.priority_id===3&&<span className="ticket-priority-dot" title="High priority"/>}{t.spam&&<span title="Marked as spam">Spam</span>}</span>{(t.fields?.due_date||(t.fields?.tags??[]).length>0)&&<span className="inc16-card-chips">{t.fields?.due_date&&<span className={'inc16-due-chip '+(new Date(t.fields.due_date)<new Date()?'overdue':'')}>{countdownLabel(t.fields.due_date)}</span>}{(t.fields?.tags??[]).slice(0,2).map(tag=><span key={tag} className="inc16-tag-chip">{tag}</span>)}</span>}</span></button>
  }
  function openTicket(id:number){location.hash='tickets?ticket='+id}
- return<div className={'ticket-desk '+(selected?'ticket-is-open':'')}>
-  <InboxNavigation user={user} groups={groups} view={view} group={group} channel={source} open={navigationOpen} onClose={onCloseNavigation} onView={v=>chooseView(v)} panelRef={viewsPanel} mode={sidebarState} hiddenPane={sidebarState==='hidden'&&!navigationOpen} onGroup={id=>{setGroup(id);setPage(1);setSelected(null);setConversation(null);onCloseNavigation()}}/>
+ /* F1 — the narrow views drawer is a dialog, never an icon rail: when
+    it is open at <=1100px the pane renders expanded (full labels),
+    even though the persisted desktop default at 768px is the rail
+    state, whose CSS hides every label (1px spans, font-size 0). The
+    docked pane at desktop widths keeps the persisted sidebar state. */
+ return<div className={'ticket-desk '+(selected?'ticket-is-open':'')} ref={deskRef}>
+  <InboxNavigation user={user} groups={groups} view={view} group={group} channel={source} open={navigationOpen} onClose={onCloseNavigation} onView={v=>chooseView(v)} panelRef={viewsPanel} mode={navigationOpen?'expanded':sidebarState} hiddenPane={sidebarState==='hidden'&&!navigationOpen} onGroup={id=>{setGroup(id);setPage(1);setSelected(null);setConversation(null);onCloseNavigation()}}/>
   <main className={'desk-main '+(layout==='list'?'inbox-table-mode':'')}>
    {source==='chat'&&!caseId?<LiveChatPanel user={user} groups={groups} preview={preview} heading={sourceLabel('chat')+' · '+viewNames[view]} onToggleNavigation={onToggleNavigation} viewsToggleRef={viewsToggleRef} navigationOpen={navigationOpen}/>:isImChannel(source)&&!caseId?<IMHub user={user} preview={preview}/>:isQueueView(view)?<div className="desk-ticket-columns">{view==='agent_queue'?<AgentQueueView agentId={user.id}/>:view==='team_queue'?<TeamQueueView groups={groups}/>:view==='tags'?<TagsView onSelectTicket={openTicket}/>:<ScheduledRepliesView onSelectTicket={openTicket}/>}</div>:<div className={'desk-ticket-columns '+(layout==='list'?'table-layout ':'')+(context?'':'context-hidden')}>
     <section className="desk-ticket-list" aria-label="Ticket queue">

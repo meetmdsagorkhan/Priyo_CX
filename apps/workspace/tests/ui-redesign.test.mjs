@@ -21,6 +21,8 @@ const modal = await read('../src/useModalPanel.ts')
 const notices = await read('../src/NoticesView.tsx')
 const charts = await read('../src/charts.tsx')
 const css = await read('../src/ui-redesign.css')
+const system = await read('../src/design-system.css')
+const kb21 = await read('../src/zoho-inc21.css')
 const main = await read('../src/main.tsx')
 const liveChat = await read('../src/LiveChatPanel.tsx')
 
@@ -60,10 +62,55 @@ test('§1.5: useModalPanel never inerts the owning trigger', () => {
   assert.ok(modal.includes('containsTrigger'), 'trigger exclusion missing')
   assert.ok(!modal.includes('while(branch.parentElement&&branch.parentElement!==document.body){for(const sibling of Array.from(branch.parentElement.children)){if(sibling!==branch&&sibling instanceof HTMLElement)background.push(sibling)}'),
     'old blanket-inert walk survives')
-  assert.ok(desk.includes('useModalPanel(viewsPanel,navigationOpen,onCloseNavigation,viewsToggleRef)'), 'views drawer does not pass its trigger')
+  assert.ok(desk.includes('useModalPanel(viewsPanel,navigationOpen,onCloseNavigation,viewsTriggers)'), 'views drawer does not pass its triggers')
   assert.ok(desk.includes('useModalPanel(panel,compact&&context&&!!conversation,()=>setContext(false),inspectorToggleRef)'), 'inspector does not pass its trigger')
   assert.ok(desk.includes('aria-label="Ticket views"'), 'narrow drawer button is not the labelled Views button')
   assert.ok(desk.includes("⌘I"), 'inspector shortcut hint missing')
+})
+
+/* PR #9 follow-up F1/F2: the 768px drawer opened as an icon-only rail
+ * and could not be closed with the same toggle (the fixed drawer
+ * covered the queue toggle; the rail toggle was inerted). */
+test('F1: the narrow views drawer renders expanded, never as an icon rail', () => {
+  assert.ok(desk.includes("mode={navigationOpen?'expanded':sidebarState}"), 'open narrow drawer still inherits the rail mode')
+  assert.ok(css.includes('.desk-menu-open .desk-views-rail .desk-workspace-name>div,'), 'drawer rail guard does not restore the workspace name')
+  assert.ok(css.includes('.desk-menu-open .desk-views.desk-views-rail nav button span{position:static;'), 'drawer rail guard does not restore view label spans')
+  assert.ok(css.includes('.desk-menu-open .desk-views-rail .inbox-folder-link{justify-content:flex-start;font-size:13px;'), 'drawer rail guard does not restore channel labels')
+  assert.ok(css.includes('.desk-menu-open .desk-views-rail .department-filter{font-size:13px}'), 'drawer rail guard does not restore department labels')
+})
+
+test('F2: the open drawer starts below the queue header so its toggle stays clickable', () => {
+  assert.ok(desk.includes('--desk-drawer-top'), 'drawer top variable is not measured')
+  assert.ok(desk.includes("querySelector('.inbox-queue-header')"), 'drawer top is not measured from the queue header')
+  assert.ok(desk.includes('useLayoutEffect'), 'drawer top must be measured before paint, not after')
+  assert.ok(system.includes('top:var(--desk-drawer-top,8px)'), 'drawer has no measured top at 761-1100px')
+  assert.ok(system.includes('top:var(--desk-drawer-top,0)'), 'drawer has no measured top at <=760px')
+})
+
+test('F2: every owning toggle stays usable while the drawer is open', () => {
+  assert.ok(app.includes('railToggleRef'), 'rail toggle has no ref to pass to the drawer')
+  assert.ok(app.includes('railToggleRef={railToggleRef}'), 'rail toggle ref is not passed to TicketDesk')
+  assert.ok(desk.includes('railToggleRef'), 'TicketDesk does not accept the rail toggle ref')
+  assert.ok(desk.includes('[viewsToggleRef,railToggleRef]'), 'views drawer does not list both owning toggles')
+  assert.ok(modal.includes('RefObject<HTMLElement|null>[]'), 'useModalPanel does not accept a list of triggers')
+  assert.ok(modal.includes('triggers.some'), 'trigger exclusion does not check every trigger')
+  assert.ok(modal.includes('liveTriggers'), 'focus trap does not include the owning triggers')
+  assert.ok(modal.includes('opener'), 'focus does not return to the trigger that opened the panel')
+})
+
+test('F4: opening a ticket starts the timeline at the top', () => {
+  assert.ok(desk.includes('timelineTicket'), 'no per-conversation scroll guard')
+  assert.ok(desk.includes('messages.current.scrollTop=0'), 'opening a ticket does not reset the timeline to the top')
+  assert.ok(desk.includes('messages.current.scrollTop=messages.current.scrollHeight'), 'appended messages no longer jump to the newest')
+})
+
+/* PR #9 follow-up F3: at 390px the Knowledge search squeezed the
+ * Published/Drafts tabs below their text width, so "Published"
+ * overflowed and the Drafts button painted over its final "d". */
+test('F3: Knowledge Published/Drafts tabs never shrink below their text', () => {
+  assert.ok(kb21.includes('.queue-display-actions.kb21-article-tabs{flex-wrap:wrap;gap:8px}'), 'article tabs row still cannot wrap')
+  assert.ok(kb21.includes('.kb21-article-tabs>.desk-secondary{flex-shrink:0;white-space:nowrap}'), 'article tabs can still shrink or wrap mid-word')
+  assert.ok(kb21.includes('.kb21-article-tabs>.desk-search{flex:1 1 200px;min-width:0}'), 'knowledge search does not yield its own row at phone widths')
 })
 
 test('§2: queue toolbar wraps and never scrolls; sort is a button + direction button', () => {

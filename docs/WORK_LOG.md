@@ -348,3 +348,39 @@ E2E UI contract updated for the in-app `#notices` route. Frontend
 302 passed, bridge pytest 765 passed (+1 contract failure fixed by
 the contract update; re-verify after commit), build + check:design
 clean. PR into `dev` opened, NOT merged — awaiting user approval.
+
+Follow-up 8 December 2026 (evening) — toggle defects F1–F4 fixed on
+`ui-redesign-apple` (local commit `6b7d3ed`, 7 files, +169/−23; PR #9
+head unchanged until this is pushed). F1: the 768px drawer opened as
+an icon-only rail (persisted rail default) with every label at 1px;
+the open narrow drawer now renders expanded (`mode` forced when
+`navigationOpen`), plus a `.desk-menu-open .desk-views-rail` CSS guard
+so a drawer never renders rail styling. F2: the fixed drawer covered
+the queue-header Views toggle and `useModalPanel` inerted the rail
+toggle, so the drawer could not be closed with the same toggle at
+768/390px. The drawer now starts below the measured queue-header
+bottom (`--desk-drawer-top`, set by `TicketDesk` with
+`useLayoutEffect`; full-height fallback when the header is hidden at
+390px with a ticket open), both owning toggles are excluded from
+inerting and join the focus-trap cycle, and focus returns to the
+trigger that opened it. X and Escape still close with focus return.
+F3: Knowledge Published/Drafts tabs at 390px no longer shrink below
+their text (row wraps, tabs `flex-shrink:0`, search takes its own
+row). F4: opening a ticket no longer auto-scrolls the timeline to
+the bottom at 390px (scrollTop 224 hid "Ticket opened" for ticket
+10430); the timeline starts at the top and only appended messages
+jump to the newest. Local pixel check (production build, Playwright):
+768/390 drawer opens with full labels, closes with the same toggle
+(mouse, Tab+Enter, rail toggle, X, Escape — focus returns to the
+trigger each time); 390 ticket 10430 opens at scrollTop 0 with
+"Ticket opened" visible; Knowledge Published reads in full with an
+8px gap to Drafts; desktop 3-state cycle Expanded → Rail (64px) →
+Hidden → Expanded intact; inspector drawer still opens with Ctrl+I
+and closes with Escape. Frontend 307 passed (302 + 5 new F1–F4
+tests), tsc/build/check:design clean. Bridge pytest full re-run
+after the fix: 766 passed / 13 skipped / 0 failed. One interim
+contract failure — `#10430` in a code comment tripping the
+hex-literal scan and uncommitted `design-system.css` — was fixed by
+rewording the comment and committing. Nothing merged; PR #9 still
+open, awaiting independent re-verification and the user's merge
+decision.
