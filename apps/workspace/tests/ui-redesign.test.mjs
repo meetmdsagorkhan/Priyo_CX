@@ -211,3 +211,47 @@ test('toolbar menus are fixed popovers anchored to their trigger (not clipped by
   assert.ok(css.includes('.desk-menu-open .desk-views{position:fixed'), 'phone drawer must be position:fixed')
   assert.ok(css.includes('.desk-customer-panel[aria-modal=true]{position:fixed'), 'inspector drawer must be position:fixed')
 })
+
+/* PR #9 follow-up (desktop toggle cycle): the 3-state rail cycle is
+ * correct — Expanded -> Rail -> Hidden -> Expanded — but at desktop
+ * there were TWO visible toggles. The queue-header "Views" button was
+ * meant to be narrow-only (design-system.css:63 display:none), yet the
+ * later `.desk-icon{display:inline-grid}` (design-system.css:613, same
+ * specificity) kept it visible at >=1101px, where it is a dead control:
+ * it only flips `desk-menu-open`, which has no desktop effect, its
+ * aria-expanded never changes, and it never touches the sidebar state.
+ * A tester clicking it reasonably concludes the toggle is broken. The
+ * fix hides it at desktop so the rail toggle is the one desktop toggle,
+ * and this test pins both halves: the hide rule, the narrow rule that
+ * must survive for the F2 drawer close paths, and the full cycle
+ * simulated from the transition written in App.tsx. */
+test('§1: desktop has one sidebar toggle and the cycle returns to expanded in three clicks', () => {
+  assert.ok(css.includes('@media(min-width:1101px){\n .inbox-queue-header .inbox-nav-toggle{display:none}'),
+    'queue Views button is not hidden at desktop — a dead second toggle survives')
+  assert.ok(css.includes('.inbox-queue-header .inbox-nav-toggle{display:inline-flex'),
+    'narrow drawer toggle rule missing — the F2 close paths need it')
+  // Read the transition table out of App.tsx instead of restating it,
+  // so a future edit to the cycle fails this test rather than drifting.
+  const cycle = app.match(/sidebar==='expanded'\?'(\w+)':sidebar==='rail'\?'(\w+)':'(\w+)'/)
+  assert.ok(cycle, 'three-state cycle ternary missing from App.tsx')
+  const next = { expanded: cycle[1], rail: cycle[2], hidden: cycle[3] }
+  assert.deepEqual(next, { expanded: 'rail', rail: 'hidden', hidden: 'expanded' },
+    'cycle must be expanded -> rail -> hidden -> expanded')
+  const label = { expanded: 'Collapse ticket views', rail: 'Hide ticket views', hidden: 'Show ticket views' }
+  const expanded = { expanded: true, rail: false, hidden: false }
+  let state = 'expanded'
+  const seen = [state]
+  for (let click = 1; click <= 7; click++) {
+    state = next[state]
+    seen.push(state)
+    assert.ok(label[state], `no label for state ${state}`)
+    assert.equal(expanded[state], state === 'expanded', `aria-expanded wrong in ${state}`)
+  }
+  assert.deepEqual(seen,
+    ['expanded', 'rail', 'hidden', 'expanded', 'rail', 'hidden', 'expanded', 'rail'],
+    'seven clicks from expanded must pass through expanded at clicks 3 and 6')
+  assert.equal(seen[3], 'expanded', 'click 3 must return to exactly the starting layout')
+  assert.equal(seen[6], 'expanded', 'click 6 must return to exactly the starting layout')
+  assert.equal(label[seen[3]], label.expanded, 'label on return to expanded must match the start')
+})
+

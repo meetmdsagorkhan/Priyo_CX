@@ -100,8 +100,22 @@
 
 /* Queue-header "Views" drawer button (narrow widths only; the rail toggle
    owns desktop). One labelled button — the old three-way "Toggle ticket
-   views" duplicates are gone. */
+   views" duplicates are gone.
+   PR #9 follow-up (desktop toggle cycle): the comment above was not true
+   at desktop. design-system.css:63 sets `.inbox-nav-toggle{display:none}`,
+   but the later `.desk-icon{display:inline-grid}` (design-system.css:613,
+   same specificity) wins the cascade, so the queue "Views" button stayed
+   visible at >=1101px — a second, dead toggle next to the working rail
+   toggle. At desktop it only flips the `desk-menu-open` class, which has
+   no desktop effect (`navigationOpen = narrow && menu` is always false),
+   its aria-expanded never changes, and it never touches the sidebar
+   state. The rule below restores one-toggle-only at desktop with a
+   selector (0,2,0) that beats `.desk-icon` (0,1,0). Narrow widths are
+   untouched: the button stays the drawer toggle there (F2). */
 .inbox-nav-toggle-label{display:none}
+@media(min-width:1101px){
+ .inbox-queue-header .inbox-nav-toggle{display:none}
+}
 @media(max-width:1100px){
  .inbox-queue-header .inbox-nav-toggle{display:inline-flex;align-items:center;gap:6px;width:auto;min-width:44px;padding:0 10px}
  .inbox-nav-toggle-label{display:inline;font-size:12px}

@@ -384,3 +384,39 @@ hex-literal scan and uncommitted `design-system.css` — was fixed by
 rewording the comment and committing. Nothing merged; PR #9 still
 open, awaiting independent re-verification and the user's merge
 decision.
+Follow-up 9 December 2026 (early hours) — desktop toggle-cycle fix on
+`ui-redesign-apple` (local commit `63c1693`, 3 files, +95/−1; PR #9 head unchanged until
+this is pushed). Live-browser click-through on the fix deployment
+(00:22–00:25 Dhaka, 1920px) reported the rail toggle cycling
+Collapse → Hide → Show → Collapse without the original expanded
+navigation ever returning in 7 clicks. Root cause was NOT the 3-state
+cycle — reproduced locally with real clicks, it is correct
+(Expanded → Rail 64px → Hidden → Expanded, clicks 3 and 6 return to
+exactly the starting layout: views 210px at x=60, queue at x=270,
+label "Collapse ticket views", aria-expanded true) — but a SECOND,
+dead toggle: the queue-header "Views" button was meant to be
+narrow-only (`design-system.css:63` display:none), yet the later
+`.desk-icon{display:inline-grid}` (`design-system.css:613`, same
+specificity) kept it visible at desktop, where it only flips the
+`desk-menu-open` class (no desktop effect; `navigationOpen` is always
+false above 1100px), its aria-expanded never changes, and it never
+touches the sidebar state. Three clicks on it changed nothing visible
+in the local reproduction. Fix: one desktop-only rule in
+`ui-redesign.css` hides the queue toggle at >=1101px
+(`.inbox-queue-header .inbox-nav-toggle{display:none}`, specificity
+0,2,0 beats `.desk-icon` 0,1,0); the rail toggle is now the one
+desktop toggle. Narrow widths untouched — the button stays the drawer
+toggle there, and the F2 close paths were re-verified live at 768px
+(drawer opens/closes with the same queue toggle, opens/closes with
+the rail toggle, Escape closes, focus returns to the trigger each
+time) and 390px (opens/closes with the same queue toggle, focus
+returns). Post-fix 1920px probe: queue toggle display:none at every
+step; 7-click rail cycle returns to expanded at clicks 3 and 6 with
+identical layout; rail state persists across reload (per-user
+localStorage, as specified). New frontend test simulates the full
+cycle from the transition written in App.tsx and pins the desktop
+hide rule plus the narrow rule. Frontend 308 passed (307 + 1 new),
+tsc/build/check:design clean. Bridge pytest full re-run after the
+fix: 766 passed / 13 skipped / 0 failed. Nothing merged; PR #9 still
+open, awaiting independent re-verification and the user's merge
+decision.
