@@ -23,6 +23,7 @@ from . import __version__
 from .db import InboxEvent, Operation, SchemaRevision, connect, utcnow
 from .events import normalize
 from .migrate import REVISION
+from .native import mutation
 from .settings import settings
 
 
@@ -32,6 +33,27 @@ def create_app(config=None, engine=None, session_factory=None):
         app.state.config = config or settings()
         owned = engine is None
         app.state.engine, app.state.sessions = (engine, session_factory) if engine is not None else connect(app.state.config.database_url.get_secret_value())
+        if app.state.config.preview:
+            # Vercel / review preview only: there is no real Zammad and
+            # no managed database, so the bridge migrates a local
+            # SQLite database, seeds synthetic workspace records once,
+            # and serves the fake native service in-process (see
+            # priyo_bridge.preview). Production never takes this path:
+            # explicit migration is mandatory there and no preview
+            # transport is installed.
+            import logging
+            from .migrate import migrate
+            from .preview import preview_transport, seed
+            from .db import WorkspaceRecord
+            migrate(app.state.engine)
+            app.state.native_transport = preview_transport()
+            try:
+                with app.state.sessions() as db:
+                    empty = db.scalar(select(func.count()).select_from(WorkspaceRecord)) == 0
+                if empty:
+                    seed(app.state.sessions)
+            except Exception:
+                logging.getLogger('priyo.preview').exception('preview_seed_failed')
         # M1: in-process SLA sweep loop. Off unless
         # PRIYO_SLA_SWEEP_INTERVAL_SECONDS is set (dev/preview
         # default); started here so it dies with the process.
@@ -100,6 +122,27 @@ def create_app(config=None, engine=None, session_factory=None):
             if revision != [REVISION]:
                 raise HTTPException(503, 'Database migration is required.')
         return {'status': 'ready', 'schema_revision': REVISION}
+
+    # Preview-only sample sessions (Vercel review deployments and the
+    # local preview app). The frontend's "Open sample workspace" button
+    # posts here; the cookie is what the fake native service in
+    # priyo_bridge.preview checks. These routes are 404 unless
+    # BRIDGE_PREVIEW=true, so production sign-in is never affected.
+    @app.post('/cx/preview/session', dependencies=[Depends(mutation)])
+    def preview_session(request: Request):
+        if not request.app.state.config.preview:
+            raise HTTPException(404, 'Preview is not enabled.')
+        response = JSONResponse({'sample_session': True})
+        response.set_cookie('priyo_preview', 'sample-supervisor', httponly=True, samesite='strict', path='/')
+        return response
+
+    @app.post('/cx/preview/customer-session', dependencies=[Depends(mutation)])
+    def preview_customer_session(request: Request):
+        if not request.app.state.config.preview:
+            raise HTTPException(404, 'Preview is not enabled.')
+        response = JSONResponse({'sample_session': True})
+        response.set_cookie('priyo_preview', 'sample-customer', httponly=True, samesite='strict', path='/')
+        return response
 
     @app.post('/webhooks/zammad', status_code=202)
     async def webhook(request: Request):
