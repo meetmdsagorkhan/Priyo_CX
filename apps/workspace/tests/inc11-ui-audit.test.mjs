@@ -28,7 +28,9 @@ test('conversation header actions are one flex row, not a wrapped block that cli
 })
 
 test('inspector label/value pairs have a gap through the shared pattern', () => {
-  assert.ok(css.includes('.property-owner>span{margin-right:8px}'))
+  // UI redesign (spec §4): .property-owner is now a grid with a 4px gap and
+  // each SLA window is an .sla-row flex line with a 6px gap, so the old
+  // margin-right spacing is superseded — the gap lives in ui-redesign.css.
   assert.ok(!css.includes('.chat-panel .property-owner>span'))
 })
 
@@ -45,7 +47,10 @@ test('the folder-nav close button is hidden on desktop and only shows when the n
 test('761-1100px folders are disclosed from the queue header as a drawer, not always visible', () => {
   assert.ok(css.includes('@media(min-width:761px) and (max-width:1100px){'))
   assert.ok(css.includes('.desk-menu-open .desk-views{display:flex;position:fixed;left:52px;'))
-  assert.ok(css.includes('@media(min-width:1101px){.desk-menu-open .desk-views{display:none}}'))
+  // UI redesign (spec §1): desktop visibility is owned by the sidebar state
+  // (.desk-sidebar-hidden in ui-redesign.css), not by .desk-menu-open —
+  // the old rule that hid the in-flow sidebar at >=1101px is deleted.
+  assert.ok(!css.includes('@media(min-width:1101px){.desk-menu-open .desk-views{display:none}}'))
   assert.ok(!css.includes('@media(min-width:761px){.desk-menu-open .desk-views{display:none}}'))
   assert.ok(app.includes("matchMedia('(max-width:1100px)')"))
   assert.ok(!app.includes("max-width:760px"))

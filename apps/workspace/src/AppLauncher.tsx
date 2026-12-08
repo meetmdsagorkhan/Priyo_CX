@@ -22,7 +22,7 @@ export default function AppLauncher({open,onClose,user,preview}:{open:boolean;on
   <div className="hq-launcher-grid">{LAUNCHER_MODULES.map(module=><a key={module.key} className="hq-launcher-item" href={module.href} onClick={onClose}>{icons[module.icon]}<strong>{module.label}</strong><span>{module.hint}</span></a>)}
    {user.manager&&<a className="hq-launcher-item" href="#widget-admin" onClick={onClose}>{icons.widget}<strong>Support widget</strong><span>Widget text, greeting and colours</span></a>}
    {!preview&&<a className="hq-launcher-item" href="/#manage" onClick={onClose}>{icons.admin}<strong>Administration</strong><span>Native Zammad administration</span></a>}
-   <a className="hq-launcher-item" href="/priyo/workspace/third-party-notices.txt" onClick={onClose}><LifeBuoy size={18}/><strong>Source and notices</strong><span>Licences and attribution</span></a>
+   <a className="hq-launcher-item" href="#notices" onClick={onClose}><LifeBuoy size={18}/><strong>Source and notices</strong><span>Licences and attribution</span></a>
   </div>
   <footer><span>Signed in as {user.name}.</span></footer>
  </div>

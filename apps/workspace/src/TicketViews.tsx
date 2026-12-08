@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { Bookmark, ChevronDown, Trash2 } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { ArrowDown, ArrowUp, Bookmark, Check, ChevronDown, Trash2 } from 'lucide-react'
 import { api } from './types'
 import { WORK_MODES } from './ticketCore'
 import type { SortDir, SortKey, WorkMode } from './ticketCore'
@@ -51,6 +51,37 @@ export function TicketViewsBar({ views, activeViewId, onApplyView, onClearView, 
   const [viewsOpen, setViewsOpen] = useState(false)
   const [filtersOpen, setFiltersOpen] = useState(false)
   const [moreOpen, setMoreOpen] = useState(false)
+  const [sortOpen, setSortOpen] = useState(false)
+  /* Toolbar menus are position:fixed popovers anchored to their trigger
+     button's viewport rect. They used to be absolute inside the toolbar,
+     which now has overflow-x:hidden (spec §2: no horizontal scrollbar) —
+     the bar clipped every menu to its own height, so only the first item
+     peeked out. Fixed positioning escapes the bar entirely. */
+  const [menuPos, setMenuPos] = useState<{ top: number; left: number } | null>(null)
+  const menuRef = useRef<HTMLDivElement | null>(null)
+  const barRef = useRef<HTMLDivElement | null>(null)
+  const closeMenus = () => { setViewsOpen(false); setFiltersOpen(false); setMoreOpen(false); setSortOpen(false); setMenuPos(null) }
+  const toggleMenu = (which: 'views' | 'filters' | 'sort' | 'more', e: React.MouseEvent<HTMLButtonElement>) => {
+    const isOpen = which === 'views' ? viewsOpen : which === 'filters' ? filtersOpen : which === 'sort' ? sortOpen : moreOpen
+    if (isOpen) { closeMenus(); return }
+    const r = e.currentTarget.getBoundingClientRect()
+    setMenuPos({ top: Math.min(r.bottom + 4, window.innerHeight - 48), left: Math.max(8, Math.min(r.left, window.innerWidth - 248)) })
+    setViewsOpen(which === 'views'); setFiltersOpen(which === 'filters'); setSortOpen(which === 'sort'); setMoreOpen(which === 'more')
+  }
+  useEffect(() => {
+    if (!viewsOpen && !filtersOpen && !sortOpen && !moreOpen) return
+    const onDown = (e: MouseEvent) => {
+      const t = e.target as Node
+      if (menuRef.current?.contains(t) || barRef.current?.contains(t)) return
+      closeMenus()
+    }
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') closeMenus() }
+    const onResize = () => closeMenus()
+    document.addEventListener('mousedown', onDown)
+    document.addEventListener('keydown', onKey)
+    window.addEventListener('resize', onResize)
+    return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey); window.removeEventListener('resize', onResize) }
+  }, [viewsOpen, filtersOpen, sortOpen, moreOpen])
   const [creating, setCreating] = useState(false)
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
@@ -83,13 +114,13 @@ export function TicketViewsBar({ views, activeViewId, onApplyView, onClearView, 
   }
 
   return (
-    <div className="inc16-views-bar">
+    <div className="inc16-views-bar" ref={barRef}>
       <div className="inc16-views-menu">
-        <button type="button" className="desk-secondary" aria-expanded={viewsOpen} onClick={() => { setViewsOpen((v) => !v); setFiltersOpen(false); setMoreOpen(false) }}>
+        <button type="button" className="desk-secondary" aria-expanded={viewsOpen} onClick={(e) => toggleMenu('views', e)}>
           {activeViewId ? views.find((v) => v.id === activeViewId)?.name ?? 'Custom view' : 'All views'} <ChevronDown size={13} />
         </button>
         {viewsOpen && (
-          <div className="inc16-views-popover" role="menu">
+          <div className="inc16-views-popover" role="menu" ref={menuRef} style={menuPos ? { top: menuPos.top, left: menuPos.left } : undefined}>
             <button type="button" role="menuitem" onClick={() => { onClearView(); setViewsOpen(false) }}>All views (built-in)</button>
             {views.map((v) => (
               <div key={v.id} className="inc16-views-row">
@@ -110,11 +141,11 @@ export function TicketViewsBar({ views, activeViewId, onApplyView, onClearView, 
         )}
       </div>
       <div className="inc16-views-menu">
-        <button type="button" className="desk-secondary" aria-expanded={filtersOpen} onClick={() => { setFiltersOpen((v) => !v); setViewsOpen(false); setMoreOpen(false) }}>
+        <button type="button" className="desk-secondary" aria-expanded={filtersOpen} onClick={(e) => toggleMenu('filters', e)}>
           <Bookmark size={13} /> Saved filters <ChevronDown size={13} />
         </button>
         {filtersOpen && (
-          <div className="inc16-views-popover" role="menu">
+          <div className="inc16-views-popover" role="menu" ref={menuRef} style={menuPos ? { top: menuPos.top, left: menuPos.left } : undefined}>
             {savedFilters.length === 0 && <p className="composer-channel-note">No saved filters yet.</p>}
             {savedFilters.map((f) => (
               <div key={f.id} className="inc16-views-row">
@@ -125,21 +156,40 @@ export function TicketViewsBar({ views, activeViewId, onApplyView, onClearView, 
           </div>
         )}
       </div>
-      <label className="inc16-sort">Sort
-        <select aria-label="Sort tickets" value={sort} onChange={(e) => onSort(e.target.value as SortKey, sortDir)}>
-          {VIEW_SORTS.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
-        </select>
-        <select aria-label="Sort direction" value={sortDir} onChange={(e) => onSort(sort, e.target.value as SortDir)}>
-          <option value="desc">Latest first</option>
-          <option value="asc">Oldest first</option>
-        </select>
-      </label>
+      {/* Sort = one button + one direction icon button (UI redesign, spec §2).
+          The old two <select>s sized to their longest option plus the 32px
+          chevron gutter, so "Recently updated" truncated mid-word and the
+          direction control was pushed off the pane. The menu lists every
+          sort with the current value check-marked; direction is a separate
+          36px button with a visible pressed state. */}
+      <div className="inc16-sort">
+        <div className="inc16-views-menu">
+          <button type="button" className="desk-secondary inc16-sort-button" aria-haspopup="menu" aria-expanded={sortOpen} aria-label={`Sort tickets: ${VIEW_SORTS.find((s) => s.key === sort)?.label ?? sort}`} title={`Sort tickets: ${VIEW_SORTS.find((s) => s.key === sort)?.label ?? sort}`} onClick={(e) => toggleMenu('sort', e)}>
+            <span className="inc16-sort-value">{VIEW_SORTS.find((s) => s.key === sort)?.label ?? sort}</span>
+            <span className="inc16-sort-short">Sort</span>
+            <ChevronDown size={13} />
+          </button>
+          {sortOpen && (
+            <div className="inc16-views-popover" role="menu" aria-label="Sort tickets" ref={menuRef} style={menuPos ? { top: menuPos.top, left: menuPos.left } : undefined}>
+              {VIEW_SORTS.map((s) => (
+                <button key={s.key} type="button" role="menuitemradio" aria-checked={sort === s.key} onClick={() => { onSort(s.key, sortDir); setSortOpen(false) }}>
+                  {sort === s.key ? <Check size={13} /> : <span className="inc16-sort-check" />}
+                  {s.label}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+        <button type="button" className="desk-icon inc16-sort-direction" aria-label={sortDir === 'desc' ? 'Sort direction: descending, latest first' : 'Sort direction: ascending, oldest first'} title={sortDir === 'desc' ? 'Sort direction: descending' : 'Sort direction: ascending'} aria-pressed={sortDir === 'asc'} onClick={() => onSort(sort, sortDir === 'desc' ? 'asc' : 'desc')}>
+          {sortDir === 'desc' ? <ArrowDown size={16} /> : <ArrowUp size={16} />}
+        </button>
+      </div>
       <div className="inc16-views-menu">
-        <button type="button" className="desk-secondary" aria-expanded={moreOpen} onClick={() => { setMoreOpen((v) => !v); setViewsOpen(false); setFiltersOpen(false) }}>
+        <button type="button" className="desk-secondary" aria-expanded={moreOpen} onClick={(e) => toggleMenu('more', e)}>
           More <ChevronDown size={13} />
         </button>
         {moreOpen && (
-          <div className="inc16-views-popover" role="menu">
+          <div className="inc16-views-popover" role="menu" ref={menuRef} style={menuPos ? { top: menuPos.top, left: menuPos.left } : undefined}>
             <label className="inc16-sort">Work mode
               <select aria-label="Work mode" value={workMode} onChange={(e) => onWorkMode(e.target.value as WorkMode)}>
                 {WORK_MODES.map((m) => <option key={m.key} value={m.key} title={m.hint}>{m.label}</option>)}

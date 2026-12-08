@@ -460,7 +460,9 @@
 .desk-empty p{font-size:12px;line-height:1.7;margin:0}
 .desk-error button{display:block;background:transparent;border:0;color:var(--cx-color-error-text);text-decoration:underline;padding:3px 0}
 .desk-views .desk-views-close{display:none;align-self:flex-end;margin-top:-10px;margin-bottom:8px}
-@media(min-width:1101px){.desk-menu-open .desk-views{display:none}}
+/* UI redesign: desktop folder visibility is owned by the sidebar state
+   (.desk-sidebar-hidden in ui-redesign.css), not by .desk-menu-open,
+   which now only opens the narrow-width drawer. */
 
 /* Phase 8 (continued) — sign-in, customers, knowledge, reports. */
 .desk-signin{min-height:100dvh;background:var(--cx-canvas);display:flex;flex-direction:column;padding:28px 35px;align-items:flex-start}

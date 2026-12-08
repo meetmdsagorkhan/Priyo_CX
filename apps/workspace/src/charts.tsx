@@ -229,6 +229,23 @@ export function AreaChart({
           </span>
         ))}
       </div>
+      {/* Text equivalent of the chart (spec §6): same values as a table,
+          disclosed so screen-reader and keyboard users get the data
+          without reading the SVG. */}
+      <details className="chart-data">
+        <summary>Data table</summary>
+        <table>
+          <caption>{title} — values by point</caption>
+          <thead>
+            <tr><th scope="col">Point</th>{series.map((row) => <th scope="col" key={row.name}>{row.name}</th>)}</tr>
+          </thead>
+          <tbody>
+            {labels.map((label, i) => (
+              <tr key={label + i}><th scope="row">{label}</th>{series.map((row) => <td key={row.name}>{row.values[i] ?? 0}</td>)}</tr>
+            ))}
+          </tbody>
+        </table>
+      </details>
     </figure>
   )
 }

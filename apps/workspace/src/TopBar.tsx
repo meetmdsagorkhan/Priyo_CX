@@ -17,7 +17,7 @@
 // actions collapse behind a More menu instead of running past the
 // viewport edge.
 import {useEffect,useState} from 'react'
-import {Bell,LayoutGrid,MoreHorizontal,Plus,Search,Settings,SlidersHorizontal} from 'lucide-react'
+import {Bell,LayoutGrid,MoreHorizontal,Plus,Search,SlidersHorizontal} from 'lucide-react'
 import {api} from './types'
 import type {User} from './types'
 import GlobalSearch from './GlobalSearch'
@@ -78,7 +78,7 @@ export default function TopBar({user,preview}:{user:User;preview:boolean}){
   <div className="hq-topbar" role="region" aria-label="Workspace utilities">
   <button type="button" className="hq-search-trigger" onClick={()=>toggle('search')} aria-label="Search everything"><Search size={16}/><span>Search tickets, customers, articles…</span><kbd>/</kbd></button>
   <div className="hq-topbar-actions">
-   <div className="hq-menu-wrap hq-topbar-add"><button type="button" className="desk-primary" onClick={()=>toggle('quick')} aria-expanded={panel==='quick'} aria-haspopup="menu"><Plus size={16}/>Add</button>
+   <div className="hq-menu-wrap hq-topbar-add"><button type="button" className="desk-primary" onClick={()=>toggle('quick')} aria-expanded={panel==='quick'} aria-haspopup="menu" aria-label="Add"><Plus size={16}/><span className="hq-add-label">Add</span></button>
     {panel==='quick'&&<div className="hq-menu" role="menu" aria-label="Quick add">{QUICK_ADD_ACTIONS.map(action=><a key={action.key} role="menuitem" href={action.href} onClick={()=>setPanel(null)}><span><strong>{action.label}</strong><small>{action.hint}</small></span><kbd>{action.shortcut}</kbd></a>)}</div>}
    </div>
    <button type="button" className="hq-icon-button" onClick={()=>toggle('bell')} aria-label={unread>0?`Notifications (${unread} unread)`:'Notifications'} aria-expanded={panel==='bell'}><Bell size={18}/>{unread>0&&<span className="hq-badge">{unread>99?'99+':unread}</span>}</button>
@@ -88,7 +88,6 @@ export default function TopBar({user,preview}:{user:User;preview:boolean}){
    <div className="hq-menu-wrap"><button type="button" className="hq-icon-button hq-topbar-more" onClick={()=>toggle('more')} aria-label="More top bar actions" aria-expanded={panel==='more'} aria-haspopup="menu"><MoreHorizontal size={18}/></button>
     {panel==='more'&&<div className="hq-menu" role="menu" aria-label="More top bar actions"><button type="button" role="menuitem" onClick={()=>{setPanel(null);toggle('prefs')}}>Preferences</button><button type="button" role="menuitem" onClick={()=>{setPanel(null);toggle('apps')}}>All Priyo CX modules</button><button type="button" role="menuitem" onClick={hideTopBar}>Hide top bar</button></div>}
    </div>
-   <button type="button" className="hq-hide" onClick={hideTopBar} aria-label="Hide top bar"><Settings size={14}/></button>
   </div>
   </div>
   {panels}

@@ -336,3 +336,15 @@ Handover package created at `docs/handover/` for smooth project transfer to the 
 Vercel dev deployment failed to start (Settings validation: `BRIDGE_DATABASE_URL`, `BRIDGE_WEBHOOK_SECRET`, `BRIDGE_OPERATOR_TOKEN` missing; no env vars set) and the real bridge had no `/cx/preview/session` route and no reachable Zammad, so the sign-in gate could never open. Added preview mode to the real bridge: with `BRIDGE_PREVIEW=true` the lifespan migrates a SQLite DB in `/tmp`, seeds synthetic workspace records once, and serves the fake native service in-process via `httpx.MockTransport` (`priyo_bridge/preview.py`, shared with the local preview script, now a thin runner). Preview session routes return 404 unless preview is on; `mutation()` accepts same-origin Origin in preview mode only. Env vars set on Vercel (preview only): `BRIDGE_DATABASE_URL=sqlite:////tmp/priyo-preview.db`, `BRIDGE_WEBHOOK_SECRET`, `BRIDGE_OPERATOR_TOKEN` (random 64-hex), `BRIDGE_PREVIEW=true`, `BRIDGE_PUBLIC_ORIGIN` (dev preview domain). No production env vars touched. Checks: bridge pytest 744 passed / 11 skipped, workspace build passed, uvicorn simulation with the Vercel env vars verified `/priyo/cx/status` JSON `preview:true`, sample session as Nadia Rahman, 6 sample tickets. Live PR preview deployment verification still pending. See `docs/VERCEL_PREVIEW.md` for what works and what does not on Vercel.
 
 Update 8 December 2026 (evening): branch `vercel-preview-fix` pushed, PR #8 opened into `dev` (head `80e72f26`). All 5 preview-only Vercel env vars set. Live verification: redeploy `dpl_2GRCB3s17DtjLmMxwoChi5GmzHed` READY at https://priyo-gtmwrln2i-meetsagorkhans-projects.vercel.app; `/priyo/cx/status` returns HTTP 200 JSON `preview:true`; no runtime errors. Still open: CI on PR #8 not yet confirmed via available tooling (check the PR Checks tab before merging), PR not merged, live browser click-through of "Open sample workspace" still needs a human check, and the `BRIDGE_PUBLIC_ORIGIN` value is unverified (candidate dev-branch domain returned 404; same-origin rule covers mutations meanwhile).
+
+## 8 December 2026 — Apple-level UI/UX rebuild (branch `ui-redesign-apple`)
+
+Spec implementation + pixel-perfect (0 findings at 1920/1440/1280/768/
+390) + placement inventory (`docs/UI-REDESIGN-PLACEMENT.md`). 7 extra
+defects found by the pixel check and fixed: rail label selector,
+phone queue crush, toolbar shrink-overlap, Views button squeeze,
+inspector/drawer missing `position:fixed`, toolbar menus clipped.
+E2E UI contract updated for the in-app `#notices` route. Frontend
+302 passed, bridge pytest 765 passed (+1 contract failure fixed by
+the contract update; re-verify after commit), build + check:design
+clean. PR into `dev` opened, NOT merged — awaiting user approval.
