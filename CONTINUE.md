@@ -1,6 +1,6 @@
 # Resume Priyo CX from this checkpoint
 
-## 8 December 2026 — Vercel preview fix (in progress, branch `vercel-preview-fix`)
+## 8 December 2026 — Vercel preview fix (branch `vercel-preview-fix`, PR #8 open)
 
 The dev Vercel deployment failed to start (pydantic Settings validation:
 `BRIDGE_DATABASE_URL`, `BRIDGE_WEBHOOK_SECRET`, `BRIDGE_OPERATOR_TOKEN`
@@ -19,12 +19,24 @@ preview mode only). Verified: full bridge pytest **744 passed /
 11 skipped**, workspace `npm run build` passed, uvicorn simulation
 with the Vercel env vars returns `/priyo/cx/status` JSON
 `preview:true`, sample session signs in as Nadia Rahman (id 3), 6
-sample tickets listed. Still to do: push branch, open PR into `dev`,
-set the preview-only Vercel env vars, verify the PR preview
-deployment live. Do NOT set env vars on production
-(`priyocx-one.vercel.app` serves `main`); real Zammad sign-in, live
-chat backend and persistence do not work on the Vercel preview by
-design — see `docs/VERCEL_PREVIEW.md`.
+sample tickets listed. Branch `vercel-preview-fix` pushed, PR #8 open
+into `dev` (head `80e72f26`, after a docs follow-up). All 5 preview-only
+Vercel env vars set (`BRIDGE_DATABASE_URL`, `BRIDGE_WEBHOOK_SECRET`,
+`BRIDGE_OPERATOR_TOKEN`, `BRIDGE_PREVIEW=true`, `BRIDGE_PUBLIC_ORIGIN`).
+Live verified 8 Dec ~20:15 Dhaka: redeploy `dpl_2GRCB3s17DtjLmMxwoChi5GmzHed`
+READY at https://priyo-gtmwrln2i-meetsagorkhans-projects.vercel.app —
+`/priyo/cx/status` returns HTTP 200 JSON `preview:true`, no runtime
+errors. Do NOT set env vars on production (`priyocx-one.vercel.app`
+serves `main`; untouched). Still open: GitHub Actions CI on PR #8 was
+not yet confirmed via available tools (only the Vercel status showed
+success) — check the PR Checks tab before merging; PR #8 NOT merged
+(needs user approval, as with #6/#7); live click-through of "Open
+sample workspace" in a real browser still needs a human check (SSO
+protection still on — the team needs Vercel access); `BRIDGE_PUBLIC_ORIGIN`
+value is unverified (candidate dev-branch domain returned 404) and is
+only a fallback — see `docs/VERCEL_PREVIEW.md`. Real Zammad sign-in,
+live chat backend and persistence do not work on the Vercel preview by
+design.
 
 Checkpoint date: 30 November 2026, Asia/Dhaka (corrected — see Phase 0 note below; reconciled 4 December 2026). Development version: **0.3.0**. Database schema: **6 on `dev`** (Increment 1 merged, PR #1); **5 on `main`**. This is work in progress, not a completed catalogue or production release.
 
