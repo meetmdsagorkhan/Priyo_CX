@@ -1,5 +1,31 @@
 # Resume Priyo CX from this checkpoint
 
+## 8 December 2026 — Vercel preview fix (in progress, branch `vercel-preview-fix`)
+
+The dev Vercel deployment failed to start (pydantic Settings validation:
+`BRIDGE_DATABASE_URL`, `BRIDGE_WEBHOOK_SECRET`, `BRIDGE_OPERATOR_TOKEN`
+missing; zero env vars set) and, deeper, the real bridge had no
+`/cx/preview/session` route and no reachable Zammad, so the sign-in
+gate could never open on Vercel. Fix: preview mode in the real bridge
+(`BRIDGE_PREVIEW=true`) migrates a SQLite DB in `/tmp`, seeds it once
+with the synthetic sample data, and serves the fake native service
+in-process via `httpx.MockTransport` (`services/bridge/priyo_bridge/preview.py`;
+`scripts/preview_workspace.py` is now a thin runner over the same
+module, local preview behaviour unchanged). New files: `preview.py`,
+`tests/test_preview_vercel.py` (8 tests), `docs/VERCEL_PREVIEW.md`.
+Changed: `api.py` (lifespan migrate/seed/transport + preview session
+routes), `native.py` (`mutation()` accepts same-origin Origin in
+preview mode only). Verified: full bridge pytest **744 passed /
+11 skipped**, workspace `npm run build` passed, uvicorn simulation
+with the Vercel env vars returns `/priyo/cx/status` JSON
+`preview:true`, sample session signs in as Nadia Rahman (id 3), 6
+sample tickets listed. Still to do: push branch, open PR into `dev`,
+set the preview-only Vercel env vars, verify the PR preview
+deployment live. Do NOT set env vars on production
+(`priyocx-one.vercel.app` serves `main`); real Zammad sign-in, live
+chat backend and persistence do not work on the Vercel preview by
+design — see `docs/VERCEL_PREVIEW.md`.
+
 Checkpoint date: 30 November 2026, Asia/Dhaka (corrected — see Phase 0 note below; reconciled 4 December 2026). Development version: **0.3.0**. Database schema: **6 on `dev`** (Increment 1 merged, PR #1); **5 on `main`**. This is work in progress, not a completed catalogue or production release.
 
 ---

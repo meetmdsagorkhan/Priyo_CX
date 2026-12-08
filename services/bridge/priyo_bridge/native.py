@@ -175,7 +175,25 @@ def manager(user=Depends(identity)):
 
 
 def mutation(request: Request):
-    if request.headers.get('origin') != request.app.state.config.public_origin or request.headers.get('x-priyo-request') != '1':
+    config = request.app.state.config
+    origin = request.headers.get('origin', '')
+    if config.preview:
+        # Preview/review deployments (Vercel) get a fresh URL per
+        # deployment, so a fixed public_origin cannot be the CSRF
+        # check there. Accept an Origin that is the request's own
+        # host (same-origin), or the configured public_origin.
+        # Preview holds only synthetic data, no real Zammad and no
+        # customer data, so the risk of accepting a same-origin
+        # write is confined to the sample workspace.
+        from urllib.parse import urlsplit
+        host = request.headers.get('host', '')
+        parsed = urlsplit(origin) if origin else None
+        same_origin = bool(parsed and parsed.scheme in ('http', 'https') and parsed.netloc == host)
+        if origin != config.public_origin and not same_origin:
+            raise HTTPException(403, 'Refresh the workspace and try again from its configured address.')
+    elif origin != config.public_origin:
+        raise HTTPException(403, 'Refresh the workspace and try again from its configured address.')
+    if request.headers.get('x-priyo-request') != '1':
         raise HTTPException(403, 'Refresh the workspace and try again from its configured address.')
     if request.headers.get('content-type', '').split(';')[0] != 'application/json':
         raise HTTPException(415, 'Send application/json.')
