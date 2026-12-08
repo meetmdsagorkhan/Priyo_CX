@@ -45,6 +45,15 @@ environment: `priyocx-one.vercel.app` is the production domain of
 this project and serves the `main` branch; it is intentionally left
 without them.
 
+Note: `BRIDGE_PUBLIC_ORIGIN` is only a fallback. In preview mode
+`mutation()` accepts any same-origin Origin, which is what actually
+gates writes on Vercel (every deployment has its own URL). The value
+set on 8 Dec 2026 (`https://priyo-cx-git-dev-meetsagorkhans-projects.vercel.app`)
+is unverified: a fetch of that host returned 404 that day, so it may
+not be a live branch alias. If it matters, confirm the branch alias
+in the Vercel dashboard and update the var; nothing breaks while it
+is wrong.
+
 ## What works on the Vercel preview
 
 - Sign-in gate → "Open sample workspace" → seeded workspace as
