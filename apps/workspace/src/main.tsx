@@ -26,6 +26,9 @@ import './ui-fix-portal.css'
 // from the ticket, visible Resolve, one-row queue controls, waiting
 // sort. Imported last so its layout rules win over design-system.css.
 import './ui-fix-desk.css'
+// UI redesign — Apple-level rebuild (DESIGN-SPEC.md). Imported last so its
+// rules win over design-system.css, zoho-inc*.css and the ui-fix batches.
+import './ui-redesign.css'
 // zoho-inc28.css and zoho-inc29.css are imported by their own components (TicketPresence, PortalRegister, PortalRecovery, ChatOperatorConsole, …)
 class ErrorBoundary extends React.Component<{children:React.ReactNode},{failed:boolean}>{state={failed:false};static getDerivedStateFromError(){return{failed:true}};render(){return this.state.failed?<main className="fatal-error"><h1>The workspace could not render.</h1><p>Your saved records are still on the server. Reload the page to try again.</p><button className="primary" onClick={()=>location.reload()}>Reload workspace</button></main>:this.props.children}}
 ReactDOM.createRoot(document.getElementById('root')!).render(<React.StrictMode><ErrorBoundary><App/></ErrorBoundary></React.StrictMode>)

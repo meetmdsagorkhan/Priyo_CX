@@ -111,6 +111,8 @@ test('D6: the composer footer wraps and Suggest draft can collapse to icon-only'
 test('D7: Work mode and Layout live behind More, so the queue fits one row', () => {
   assert.match(ticketViews, /More <ChevronDown/)
   assert.match(ticketViews, /moreOpen/)
+  // UI redesign (spec §2) supersedes D7's horizontal-scroll toolbar: the
+  // bar now wraps and never scrolls; the override lives in ui-redesign.css.
   assert.match(deskCss, /\.inc16-views-bar\{flex-wrap:nowrap;overflow-x:auto/)
 })
 

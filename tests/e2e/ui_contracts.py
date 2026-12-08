@@ -375,9 +375,20 @@ class UIContractChecker:
             if not (self.public_dir / asset).is_file():
                 details.append(f'Missing public notice/provenance asset: apps/workspace/public/{asset}')
 
-        for name, content in (('App.tsx', app_tsx), ('CustomerPortal.tsx', portal_tsx), ('Operations.tsx', ops_tsx)):
-            if 'third-party-notices.txt' not in content:
-                details.append(f'{name} must link to third-party-notices.txt')
+        # UI redesign (DESIGN-SPEC §7): the agent desk no longer navigates to
+        # the raw .txt file — App.tsx and Operations.tsx link to the in-app
+        # #notices route, which fetches the file and offers it as a Download
+        # inside the page. The file itself must stay reachable from that view.
+        # The customer portal has no #notices route, so it keeps the raw link
+        # (new tab) as the zero-risk interim.
+        notices_tsx = self._read_src('NoticesView.tsx')
+        for name, content in (('App.tsx', app_tsx), ('Operations.tsx', ops_tsx)):
+            if '#notices' not in content:
+                details.append(f'{name} must link to the in-app #notices view')
+        if 'third-party-notices.txt' not in portal_tsx:
+            details.append('CustomerPortal.tsx must link to third-party-notices.txt')
+        if 'third-party-notices.txt' not in notices_tsx or 'Download (.txt)' not in notices_tsx:
+            details.append('NoticesView.tsx must fetch third-party-notices.txt and offer it as a Download')
 
         return ContractResult('icons_and_notices', not details, details)
 

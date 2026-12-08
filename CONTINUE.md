@@ -450,3 +450,51 @@ The earlier interrupted widget exploration also has three isolated concepts at `
 
 Final native result: fresh project`priyo-native-test-bc25ad5086` passed the complete --with-chat workflow, including the new macro metadata/private-note/exactly-one-article probe and the corrected stale-edit assertion, all preceding native ticket/customer/attachment/public-private/knowledge/widget checks, customer notifications/CSAT, local registration/verification/reset, signed events/worker and actual two-way Bengali websocket queue/accept/history/reconnect/close. Exact project containers and volumes were removed; unrelated Immich remains running. Fixture scanner, local SMTP and loopback email storage do not establish production scanning or live provider delivery.237 local/9skip,229 PostgreSQL,17 frontend/build passed. Image85186485b7ad smoke passed after runtime/UI corrections. A final source-package rebuild after these handoff updates is recorded in the commit message. New UI browser acceptance remains blocked pending restoration of the existing tab; this does not approve the unselected widget studies.
 Publication confirmed: review snapshot `a61757113e4387daad690ab5b34f88ff87a23379` is on private branch `codex/antigravity-review-20261130`; its tree `6aefe1ac72299723a77a38da2dc15379b4a5cd8d` exactly matched local repair commit `42f2b86b63c250b045e9b964277b11ff72550112`. Remote main remains b74865b; original seven Antigravity commits remain on local main. Fetch the review branch for office continuation. A following documentation-only commit records this confirmation. Final qualified image64e25ba3ac20 passed smoke before this publication bookkeeping; runtime code is unchanged. Browser restoration/visual acceptance remains pending.
+
+## 8 December 2026 — Apple-level UI/UX rebuild (branch `ui-redesign-apple`, PR into `dev` NOT merged)
+
+Implements DESIGN-SPEC.md (10 screens) + the user's pixel-perfect and
+placement bars. 3-state sidebar (Expanded 240px / 64px rail / Hidden,
+single toggle, Ctrl/Cmd+[ cycles Expanded↔Rail, persisted per user);
+`useModalPanel` inert bug fixed (inerts only true background, trigger
+excluded); three duplicate "Toggle ticket views" buttons merged to one;
+inverted aria-expanded above 1100px fixed; queue toolbar never scrolls
+horizontally (labels shorten → wrap → overflow menu; sort = one button +
+separate direction icon); detail header pills wrap with 8px gaps;
+inspector SLA rows gapped, Assign/Unassign/Auto-route are real buttons;
+TopBar collapse order per spec, avatar/bell never hidden; HQ chart
+containment; in-app `#notices` route with back + focus return;
+Operations reuses the App session with shell + per-pane skeletons;
+Cc/Bcc disclosure (inline desktop, full-width stacked fields at 390px).
+
+Pixel-level check (`pixel-check.py`, Playwright headless, production
+build on :5174 + fake preview API :8100) found and fixed 7 further
+defects: rail labels visible in rail mode (descendant selector bug);
+phone queue crushed to ~57px (ui-fix-desk `display:flex` beat the
+≤760px one-view rule); toolbar shrinking and painting its sort row over
+the preview banner; Views button squeezed to 44px so its label painted
+over the heading; inspector drawer never positioned (`position:fixed`
+missing, panel grew to ~1164px, conversation 0px); views drawer never
+positioned ≤760px (queue squeezed to ~123px); all four toolbar menus
+clipped by the bar's `overflow-x:hidden` (now fixed popovers anchored
+to the trigger rect). Final check: **0 findings at 1920/1440/1280/768/
+390** across queue, detail, rail, hidden, sort menu, inspector,
+notices, HQ, incidents, drawer open/close, composer + Cc/Bcc, focus.
+Placement inventory in `docs/UI-REDESIGN-PLACEMENT.md`: removed the
+duplicate Hide gear and the decorative Operations team-note; Support
+widget rail icon de-duplicated from Administration.
+
+Validation: bridge pytest 765 passed / 1 failed → the 1 failure was
+the e2e UI contract asserting the old raw `.txt` notices links; the
+contract is updated to the in-app `#notices` route (spec §7) and the
+remaining failure was only `design_files_clean` while uncommitted —
+re-check after commit. Frontend tests 302 passed, `tsc -b` clean,
+`npm run build` clean, `check:design` clean (36 tokens, no drift).
+
+Known deviations (in the PR): rail toggle label reads "Hide ticket
+views" in rail state (spec table says "Expand ticket views") so Hidden
+stays reachable from the toggle; 390px search stays the icon-only
+trigger (spec step 2 allows it) instead of a full-width second row;
+no command palette exists, so that sidebar-restore path is not built.
+PR must NOT be merged — presented for user approval. Do NOT merge
+dev to main.
