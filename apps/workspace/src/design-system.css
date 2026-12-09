@@ -44,7 +44,7 @@
 .desk-workspace-name small{display:block;font-size:10px;color:var(--cx-muted)}
 .views-heading{padding:0 9px;margin-bottom:7px;color:var(--cx-muted)}
 .views-heading strong{font-size:11px;font-weight:500}
-.desk-views nav{gap:3px;margin-bottom:26px}
+.desk-views nav{gap:3px;margin-bottom:16px}
 .desk-views nav button,.department-filter{padding:9px 10px;border:1px solid transparent;border-radius:6px;color:#526b5b;font-size:12px;gap:9px;line-height:1.5}
 .desk-views nav button.active{background:var(--cx-selected);border-color:#d2e5d8;color:#216747;font-weight:600}
 .desk-views nav button:hover,.department-filter:hover{background:#f1f6f1}
@@ -80,7 +80,7 @@
 .ticket-item-meta{gap:6px;margin-bottom:5px}
 .ticket-item-meta strong{font-size:12px;font-weight:600}
 .ticket-item-meta time{font-size:10px;color:var(--cx-muted)}
-.ticket-item-title{font-size:12px;line-height:1.5;color:#667c6c;-webkit-line-clamp:1;margin-bottom:9px}
+.ticket-item-title{font-size:12px;line-height:1.5;color:#667c6c;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:1;overflow:hidden;margin-bottom:9px}
 .ticket-item-bottom{font-size:10px;gap:8px;color:var(--cx-muted)}
 .ticket-item-bottom .desk-state{background:#f2f7f1;border-radius:4px;padding:1px 4px}
 .ticket-priority-dot{background:#b58652}
@@ -113,7 +113,7 @@
 .conversation-timeline{padding:22px 22px 10px;scroll-padding:20px}
 .conversation-created{font-size:10px;color:var(--cx-muted);padding-bottom:24px}
 .desk-message{gap:8px;margin-bottom:26px}
-.message-avatar{width:25px;height:25px;font-size:8px;background:#e5eee5;color:#5d7666}
+.message-avatar{width:25px;height:25px;font-size:9px;font-weight:700;background:#dcecdf;color:var(--cx-color-agent-text)}
 .message-main{flex:0 1 90%;min-width:0}
 .message-main>header{gap:6px;margin-bottom:7px;line-height:1.4}
 .message-main>header>strong{font-size:11px;font-weight:500;color:#4e6958}
@@ -122,7 +122,7 @@
 .message-main>p{background:white;border:1px solid #e1e9e2;border-radius:3px 12px 12px 12px;padding:12px 14px;font-size:13px;line-height:1.7;color:#415c49}
 .agent-message{flex-direction:row-reverse}
 .agent-message .message-main>p{background:var(--cx-agent);border-color:#d8e7dd;border-radius:12px 3px 12px 12px;color:var(--cx-color-agent-text)}
-.agent-message .message-avatar{background:#dcecdf;color:#457054}
+.agent-message .message-avatar{background:#dcecdf;color:var(--cx-color-agent-text)}
 .private-message .message-main{flex-basis:96%;background:var(--cx-note);border:1px solid #ebdfba;border-radius:10px;padding:11px 13px}
 .private-message .message-main>p{background:transparent;border:0;padding:0;color:var(--cx-note-ink);font-size:12px}
 .private-label{font-size:10px;color:#7c632f}
@@ -375,6 +375,8 @@
 .message-delivery>div{min-width:0;display:grid;gap:3px}
 .message-delivery strong{font-weight:600}
 .message-delivery.delivery-failed{color:var(--cx-danger)}
+.message-delivery-actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:6px}
+.message-delivery-actions small{color:var(--cx-color-muted);font-size:12px}
 
 /* Increment 1 — ticket conflict state. Uses only the approved error /
    warning token pairs; no new colours, no new visual language. */
@@ -399,6 +401,11 @@
 .desk-stage a{text-decoration:none;color:inherit}
 .desk-shell button{cursor:pointer}
 .desk-shell button:disabled{opacity:.48;cursor:not-allowed}
+/* Disabled primary/secondary/icon buttons must not look active: opacity
+   alone leaves a solid green button, so disabled ones get a subdued fill
+   with muted text instead (DESIGN.md: do not rely on opacity alone). */
+.desk-shell .desk-primary:disabled,.desk-shell .desk-secondary:disabled{opacity:1;background:var(--cx-color-subtle-surface);border-color:var(--cx-color-border);color:var(--cx-color-muted)!important}
+.desk-shell .desk-icon:disabled{opacity:1;color:var(--cx-color-muted);background:transparent}
 .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 .desk-stage{min-width:0;min-height:0;overflow:hidden}
 .desk-rail{display:flex;flex-direction:column;align-items:center;min-height:0;overflow-y:auto}
@@ -407,7 +414,11 @@
 .ticket-desk{display:flex;height:100%;min-width:0}
 .desk-main{display:flex;flex-direction:column;flex:1;min-width:0}
 .desk-ticket-columns{display:flex;flex:1;min-height:0;min-width:0}
-.desk-views{display:flex;flex-direction:column;overflow-y:auto}
+.desk-views{display:flex;flex-direction:column;overflow-y:auto;scrollbar-width:thin}
+/* The folder/channel list is taller than the pane, so the Channels list is
+   cut off mid-item on first load. A sticky bottom fade signals that more
+   list sits below the fold; it rests in place once scrolled to the end. */
+.desk-views::after{content:"";position:sticky;bottom:0;flex:none;height:28px;margin-top:-28px;background:linear-gradient(to bottom,rgba(255,255,255,0),var(--cx-color-surface));pointer-events:none}
 .desk-workspace-name{display:flex;align-items:center}
 .views-heading{display:flex;align-items:center;justify-content:space-between}
 .desk-views nav{display:grid}
@@ -788,6 +799,15 @@
 .queue-health-state-new,.queue-health-state-open{background:var(--cx-color-primary)}
 .queue-health-state-pending{background:var(--cx-color-warning-text)}
 .queue-health-state-closed,.queue-health-state-merged,.queue-health-state-removed{background:var(--cx-color-muted)}
+/* The state bar is not a health signal: a full-width green bar reads as
+   "healthy" even when the oldest ticket has waited 48 minutes. When the
+   longest wait passes 15 minutes the open/new segments turn amber, and
+   past 45 minutes they turn red, with a text label next to the wait. */
+.queue-health-state-wait-attention{background:var(--cx-color-warning-text)}
+.queue-health-state-wait-critical{background:var(--cx-color-error-text)}
+.queue-health-wait{font-weight:600}
+.queue-health-wait-attention{color:var(--cx-color-warning-text)}
+.queue-health-wait-critical{color:var(--cx-color-error-text)}
 
 /* Agent live-chat presence and waiting hero (LiveChatPanel). */
 .chat-presence{display:inline-flex;align-items:center;gap:7px;font-size:12px;font-weight:600;color:var(--cx-color-body)}

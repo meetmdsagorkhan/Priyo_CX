@@ -118,6 +118,17 @@ export function oldestWaitingMs(
   return Math.max(0, now - oldest)
 }
 
+/** Longest-wait level for the queue-health strip: a full-width green state
+ * bar reads as "healthy" even with a 48-minute wait, so the bar and its
+ * label follow the wait instead. 'attention' at 15 minutes, 'critical'
+ * past 45 minutes; null (no waiting ticket) is 'ok'. */
+export function waitLevel(oldestWaiting: number | null): 'ok' | 'attention' | 'critical' {
+  if (oldestWaiting === null || !Number.isFinite(oldestWaiting)) return 'ok'
+  if (oldestWaiting >= 45 * 60000) return 'critical'
+  if (oldestWaiting >= 15 * 60000) return 'attention'
+  return 'ok'
+}
+
 /** Count loaded tickets by native state type (open/pending/closed/...). */
 export function countByState(
   tickets: { state_type?: string; state: string }[],
