@@ -99,6 +99,19 @@ export default function SetupHome({user, groups}: {user: User; groups: Group[]})
       ))}
       {!query ? (
         <section className="cx-setup-index-group">
+          <h3>Admin shortcuts</h3>
+          <p className="cx-setup-subtitle">Team, access and automation live outside Setup — these go straight there.</p>
+          <ul className="cx-setup-index">
+            <li><a href="#setup/people" onClick={e => { e.preventDefault(); setPage('people'); window.location.hash = '#setup/people' }}><strong>Team &amp; access</strong><span>Agents, teams, roles, profiles and data sharing — Setup › People.</span></a></li>
+            <li><a href="#operations/sla"><strong>SLA policies</strong><span>First-response, update and resolution targets per department — Operations › SLA policies.</span></a></li>
+            <li><a href="#operations/routing"><strong>Routing rules</strong><span>Keyword, skill and capacity rules for Auto-route — Operations › Routing rules.</span></a></li>
+            <li><a href="#operations/macros"><strong>Macros</strong><span>One-click ticket actions — Operations › Macros.</span></a></li>
+            <li><a href="#operations/automation"><strong>Automation</strong><span>Workflows, assignment rules, Blueprint, supervisor rules and schedules — Operations › Automation.</span></a></li>
+          </ul>
+        </section>
+      ) : null}
+      {!query ? (
+        <section className="cx-setup-index-group">
           <h3>Lives elsewhere</h3>
           <ul className="cx-setup-index cx-setup-elsewhere">
             {ELSEWHERE.map(item => <li key={item.title}><strong>{item.title}</strong><span>{item.note}</span></li>)}

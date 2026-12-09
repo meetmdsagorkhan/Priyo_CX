@@ -25,36 +25,51 @@ const system = await read('../src/design-system.css')
 const kb21 = await read('../src/zoho-inc21.css')
 const main = await read('../src/main.tsx')
 const liveChat = await read('../src/LiveChatPanel.tsx')
+const launcher = await read('../src/AppLauncher.tsx')
+const topnavCss = await read('../src/ui-topnav.css')
 
-test('§1: one sidebar toggle with state-aware icon, label and aria-expanded', () => {
-  assert.ok(!app.includes('Toggle ticket views'), 'a "Toggle ticket views" button survives')
+/* Layout redesign round 2 (Dec 2026): the left vertical rail and its
+ * Expanded -> Rail -> Hidden toggle cycle are removed, superseded by
+ * the top navigation. These tests pin the removal — no rail element, no
+ * sidebar state, no toggle cycle anywhere in the shell — and the new
+ * wiring: TopBar carries labelled module links, the ticket-views
+ * sidebar is docked (always expanded) at desktop and a drawer below
+ * 1100px opened by one obvious button. */
+test('§1 (round 2): no product rail and no sidebar toggle cycle survive', () => {
+  assert.ok(!app.includes('desk-rail'), 'the product rail survives in App')
+  assert.ok(!app.includes('rail-sidebar-toggle'), 'the rail sidebar toggle survives')
+  assert.ok(!app.includes('SIDEBAR_STATE_KEY'), 'sidebar state persistence survives')
+  assert.ok(!app.includes('cycleSidebar'), 'sidebar cycle survives')
+  assert.ok(!app.includes('Collapse ticket views'), 'expanded-state toggle label survives')
+  assert.ok(!app.includes('Hide ticket views'), 'rail-state toggle label survives')
+  assert.ok(!app.includes('Show ticket views'), 'hidden-state toggle label survives')
+  assert.ok(!app.includes("e.key!=='['"), 'Ctrl/Cmd+[ sidebar shortcut survives')
   assert.ok(!desk.includes('Toggle ticket views'), 'a "Toggle ticket views" button survives in TicketDesk')
   assert.ok(!liveChat.includes('Toggle ticket views'), 'a "Toggle ticket views" button survives in LiveChatPanel')
-  assert.ok(app.includes('Collapse ticket views'), 'expanded-state label missing')
-  assert.ok(app.includes('Hide ticket views'), 'rail-state label missing')
-  assert.ok(app.includes('Show ticket views'), 'hidden-state label missing')
-  assert.ok(app.includes('PanelLeftClose'), 'expanded-state icon missing')
-  assert.ok(app.includes('PanelLeftOpen'), 'rail/hidden-state icon missing')
-  assert.ok(app.includes("aria-expanded={narrow?menu:sidebar==='expanded'}"), 'aria-expanded is not state-driven')
-  assert.ok(app.includes('desk-sidebar-'), 'shell does not carry the sidebar state class')
+  assert.ok(!desk.includes('sidebarState'), 'TicketDesk still takes a sidebar state')
+  assert.ok(!desk.includes('railToggleRef'), 'TicketDesk still takes a rail toggle ref')
 })
 
-test('§1: sidebar state cycles Expanded -> Rail -> Hidden and persists per user', () => {
-  assert.ok(app.includes('priyo-cx:sidebar-state:'), 'sidebar persistence key missing')
-  assert.ok(app.includes("sidebar==='expanded'?'rail':sidebar==='rail'?'hidden':'expanded'"), 'three-state cycle missing')
-  assert.ok(app.includes('localStorage.getItem(SIDEBAR_STATE_KEY'), 'sidebar state is not restored on load')
-  assert.ok(app.includes('localStorage.setItem(SIDEBAR_STATE_KEY'), 'sidebar state is not persisted')
-  assert.ok(nav.includes("mode?:'expanded'|'rail'|'hidden'"), 'InboxNavigation has no three-state mode')
-  assert.ok(nav.includes('desk-views-rail'), 'rail class missing')
-  assert.ok(nav.includes('desk-views-hidden'), 'hidden class missing')
-  assert.ok(nav.includes('hiddenPane'), 'hidden pane is not made inert')
-  assert.ok(css.includes('.desk-shell.desk-sidebar-rail .desk-views{width:64px'), 'rail is not 64px')
-  assert.ok(css.includes('.desk-shell.desk-sidebar-hidden .desk-views{display:none}'), 'hidden state does not remove the pane')
+test('§1 (round 2): the top bar is the product navigation, with labels', () => {
+  assert.ok(app.includes('<TopBar user={user} preview={preview} section={section}'), 'App does not pass the section to TopBar')
+  assert.ok(topBar.includes('topnav-nav'), 'top navigation row missing')
+  assert.ok(topBar.includes('topnav-brand'), 'Priyo brand missing from the top bar')
+  for (const label of ['Tickets', 'Customers', 'Knowledge', 'Reports', 'Headquarters', 'Team Feeds', 'Contracts', 'Social', 'Activities', 'Marketplace', 'Setup', 'Operations', 'Action items']) {
+    assert.ok(topBar.includes(`label:'${label}'`), `top nav has no labelled link for ${label}`)
+  }
+  assert.ok(topBar.includes('<span>{item.label}</span>'), 'nav links do not render their label in a span next to the icon')
+  assert.ok(topBar.includes("href:'#tickets'") || topBar.includes('href="#tickets"'), 'Tickets link missing')
+  assert.ok(topBar.includes("href:'#operations/notifications'") || topBar.includes('href="#operations/notifications"'), 'Action items link missing')
 })
 
-test('§1: Ctrl/Cmd+[ toggles Expanded <-> Rail only, never hides the pane', () => {
-  assert.ok(app.includes("e.key!=='['"), 'Ctrl/Cmd+[ shortcut missing')
-  assert.ok(app.includes("sidebar==='expanded'?'rail':sidebar==='rail'?'expanded':'rail'"), 'shortcut must never land on hidden')
+test('§1 (round 2): ticket views stay docked at desktop, drawer below 1100px', () => {
+  assert.ok(desk.includes('mode="expanded"'), 'ticket views are not always expanded')
+  assert.ok(desk.includes('hiddenPane={false}'), 'ticket views can still be hidden')
+  assert.ok(desk.includes('inbox-views-open'), 'drawer open control missing from the queue header')
+  assert.ok(desk.includes('aria-label="Open ticket views"'), 'drawer open control has no label')
+  assert.ok(liveChat.includes('inbox-views-open'), 'drawer open control missing from live chat')
+  assert.ok(!desk.includes('inbox-nav-toggle'), 'the old queue Views toggle class survives in TicketDesk')
+  assert.ok(!liveChat.includes('inbox-nav-toggle'), 'the old queue Views toggle class survives in LiveChatPanel')
 })
 
 test('§1.5: useModalPanel never inerts the owning trigger', () => {
@@ -64,15 +79,18 @@ test('§1.5: useModalPanel never inerts the owning trigger', () => {
     'old blanket-inert walk survives')
   assert.ok(desk.includes('useModalPanel(viewsPanel,navigationOpen,onCloseNavigation,viewsTriggers)'), 'views drawer does not pass its triggers')
   assert.ok(desk.includes('useModalPanel(panel,compact&&context&&!!conversation,()=>setContext(false),inspectorToggleRef)'), 'inspector does not pass its trigger')
-  assert.ok(desk.includes('aria-label="Ticket views"'), 'narrow drawer button is not the labelled Views button')
+  assert.ok(desk.includes('aria-label="Open ticket views"'), 'narrow drawer button is not the labelled Views button')
   assert.ok(desk.includes("⌘I"), 'inspector shortcut hint missing')
 })
 
 /* PR #9 follow-up F1/F2: the 768px drawer opened as an icon-only rail
  * and could not be closed with the same toggle (the fixed drawer
- * covered the queue toggle; the rail toggle was inerted). */
+ * covered the queue toggle; the rail toggle was inerted). Round 2: the
+ * rail is gone, so the drawer is always expanded — the guard rules in
+ * ui-redesign.css stay as a safety net, but nothing can put the pane
+ * into rail mode any more. */
 test('F1: the narrow views drawer renders expanded, never as an icon rail', () => {
-  assert.ok(desk.includes("mode={navigationOpen?'expanded':sidebarState}"), 'open narrow drawer still inherits the rail mode')
+  assert.ok(desk.includes('mode="expanded"'), 'open narrow drawer still inherits a sidebar mode')
   assert.ok(css.includes('.desk-menu-open .desk-views-rail .desk-workspace-name>div,'), 'drawer rail guard does not restore the workspace name')
   assert.ok(css.includes('.desk-menu-open .desk-views.desk-views-rail nav button span{position:static;'), 'drawer rail guard does not restore view label spans')
   assert.ok(css.includes('.desk-menu-open .desk-views-rail .inbox-folder-link{justify-content:flex-start;font-size:13px;'), 'drawer rail guard does not restore channel labels')
@@ -87,11 +105,14 @@ test('F2: the open drawer starts below the queue header so its toggle stays clic
   assert.ok(system.includes('top:var(--desk-drawer-top,0)'), 'drawer has no measured top at <=760px')
 })
 
-test('F2: every owning toggle stays usable while the drawer is open', () => {
-  assert.ok(app.includes('railToggleRef'), 'rail toggle has no ref to pass to the drawer')
-  assert.ok(app.includes('railToggleRef={railToggleRef}'), 'rail toggle ref is not passed to TicketDesk')
-  assert.ok(desk.includes('railToggleRef'), 'TicketDesk does not accept the rail toggle ref')
-  assert.ok(desk.includes('[viewsToggleRef,railToggleRef]'), 'views drawer does not list both owning toggles')
+test('F2: the owning drawer button stays usable while the drawer is open', () => {
+  // Round 2: the rail toggle is gone, so there is exactly one owning
+  // trigger — the queue-header "Views" button. It must still be passed
+  // to useModalPanel so the drawer never inerts it and focus returns
+  // to it on close.
+  assert.ok(!app.includes('railToggleRef'), 'rail toggle ref survives in App')
+  assert.ok(!desk.includes('railToggleRef'), 'TicketDesk still takes a rail toggle ref')
+  assert.ok(desk.includes('viewsTriggers=useMemo(()=>[viewsToggleRef]'), 'views drawer does not list its single owning trigger')
   assert.ok(modal.includes('RefObject<HTMLElement|null>[]'), 'useModalPanel does not accept a list of triggers')
   assert.ok(modal.includes('triggers.some'), 'trigger exclusion does not check every trigger')
   assert.ok(modal.includes('liveTriggers'), 'focus trap does not include the owning triggers')
@@ -163,10 +184,11 @@ test('§6: chart containment contract', () => {
 
 test('§7: notices open in-app with a way back', () => {
   assert.ok(app.includes("route.split('?')[0]==='#notices'?<NoticesView/>"), '#notices route missing')
-  assert.ok(app.includes('href="#notices"'), 'rail link still navigates to the raw file')
+  assert.ok(topBar.includes('href="#notices"'), 'account menu has no Source and notices link')
   assert.ok(notices.includes('Download (.txt)'), 'download is not offered inside the page')
   assert.ok(notices.includes('Back'), 'notices view has no Back button')
   assert.ok(notices.includes("fetch('/priyo/workspace/third-party-notices.txt')"), 'notices view does not fetch the file')
+  assert.ok(notices.includes("document.querySelector<HTMLElement>('.hq-user-chip')?.focus()"), 'focus does not return to the account entry on close')
 })
 
 test('§8: Operations receives the session and never shows a full-screen splash while booting', () => {
@@ -185,13 +207,18 @@ test('§9: Cc/Bcc is a disclosure that stacks full-width', () => {
 })
 
 test('placement: no duplicate Hide control, no decorative team-note, no duplicate rail gear', () => {
-  // The standalone Hide gear duplicated the More menu's "Hide top bar".
+  // Round 2: the top bar carries all navigation, so it can no longer be
+  // hidden — no Hide control anywhere, no hidden-strip persistence.
   assert.ok(!topBar.includes('hq-hide'), 'duplicate Hide gear survives in TopBar')
-  assert.ok(topBar.includes('>Hide top bar<'), 'Hide top bar must stay in the More menu')
+  assert.ok(!topBar.includes('Hide top bar'), 'Hide top bar survives in TopBar')
+  assert.ok(!topBar.includes('Show top bar'), 'Show top bar survives in TopBar')
+  assert.ok(!topBar.includes('TOPBAR_HIDDEN_KEY'), 'top-bar hidden persistence survives')
   // The Operations sidebar's motivational note earned no place.
   assert.ok(!operations.includes('team-note'), 'decorative team-note survives in Operations')
-  // Rail: Support widget and Administration shared one Settings gear.
-  assert.ok(app.includes('LayoutTemplate'), 'Support widget has no distinct rail icon')
+  // Round 2: Support widget and Administration live in the account
+  // menu and the module grid, not on a rail.
+  assert.ok(topBar.includes("href='#widget-admin'") || topBar.includes('href="#widget-admin"'), 'Support widget missing from the account menu')
+  assert.ok(launcher.includes("href='/#manage'") || launcher.includes('href="/#manage"'), 'Administration missing from the module grid')
 })
 
 test('redesign CSS is wired in last and uses approved tokens only', () => {
@@ -212,46 +239,17 @@ test('toolbar menus are fixed popovers anchored to their trigger (not clipped by
   assert.ok(css.includes('.desk-customer-panel[aria-modal=true]{position:fixed'), 'inspector drawer must be position:fixed')
 })
 
-/* PR #9 follow-up (desktop toggle cycle): the 3-state rail cycle is
- * correct — Expanded -> Rail -> Hidden -> Expanded — but at desktop
- * there were TWO visible toggles. The queue-header "Views" button was
- * meant to be narrow-only (design-system.css:63 display:none), yet the
- * later `.desk-icon{display:inline-grid}` (design-system.css:613, same
- * specificity) kept it visible at >=1101px, where it is a dead control:
- * it only flips `desk-menu-open`, which has no desktop effect, its
- * aria-expanded never changes, and it never touches the sidebar state.
- * A tester clicking it reasonably concludes the toggle is broken. The
- * fix hides it at desktop so the rail toggle is the one desktop toggle,
- * and this test pins both halves: the hide rule, the narrow rule that
- * must survive for the F2 drawer close paths, and the full cycle
- * simulated from the transition written in App.tsx. */
-test('§1: desktop has one sidebar toggle and the cycle returns to expanded in three clicks', () => {
-  assert.ok(css.includes('@media(min-width:1101px){\n .inbox-queue-header .inbox-nav-toggle{display:none}'),
-    'queue Views button is not hidden at desktop — a dead second toggle survives')
-  assert.ok(css.includes('.inbox-queue-header .inbox-nav-toggle{display:inline-flex'),
-    'narrow drawer toggle rule missing — the F2 close paths need it')
-  // Read the transition table out of App.tsx instead of restating it,
-  // so a future edit to the cycle fails this test rather than drifting.
-  const cycle = app.match(/sidebar==='expanded'\?'(\w+)':sidebar==='rail'\?'(\w+)':'(\w+)'/)
-  assert.ok(cycle, 'three-state cycle ternary missing from App.tsx')
-  const next = { expanded: cycle[1], rail: cycle[2], hidden: cycle[3] }
-  assert.deepEqual(next, { expanded: 'rail', rail: 'hidden', hidden: 'expanded' },
-    'cycle must be expanded -> rail -> hidden -> expanded')
-  const label = { expanded: 'Collapse ticket views', rail: 'Hide ticket views', hidden: 'Show ticket views' }
-  const expanded = { expanded: true, rail: false, hidden: false }
-  let state = 'expanded'
-  const seen = [state]
-  for (let click = 1; click <= 7; click++) {
-    state = next[state]
-    seen.push(state)
-    assert.ok(label[state], `no label for state ${state}`)
-    assert.equal(expanded[state], state === 'expanded', `aria-expanded wrong in ${state}`)
-  }
-  assert.deepEqual(seen,
-    ['expanded', 'rail', 'hidden', 'expanded', 'rail', 'hidden', 'expanded', 'rail'],
-    'seven clicks from expanded must pass through expanded at clicks 3 and 6')
-  assert.equal(seen[3], 'expanded', 'click 3 must return to exactly the starting layout')
-  assert.equal(seen[6], 'expanded', 'click 6 must return to exactly the starting layout')
-  assert.equal(label[seen[3]], label.expanded, 'label on return to expanded must match the start')
+/* Layout redesign round 2: the 3-state rail cycle is gone. There is no
+ * desktop toggle at all — the ticket-views sidebar is docked — and one
+ * drawer opener that exists only below 1100px, where the sidebar is a
+ * drawer. This test pins both halves in the new stylesheet. */
+test('§1 (round 2): the drawer opener is narrow-only and never a desktop toggle', () => {
+  assert.ok(topnavCss.includes('.inbox-views-open{display:none}'),
+    'drawer opener is not hidden at desktop — a dead toggle would survive')
+  assert.ok(topnavCss.includes('@media(max-width:1100px){\n .inbox-views-open{display:inline-flex'),
+    'drawer opener has no narrow-width rule — the drawer could not be opened')
+  assert.ok(!topnavCss.includes('inbox-nav-toggle'),
+    'the old queue Views toggle class survives in the new stylesheet')
+  assert.ok(desk.includes('aria-expanded={navigationOpen}'), 'drawer opener has no state-driven aria-expanded')
 })
 
