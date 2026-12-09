@@ -420,3 +420,69 @@ tsc/build/check:design clean. Bridge pytest full re-run after the
 fix: 766 passed / 13 skipped / 0 failed. Nothing merged; PR #9 still
 open, awaiting independent re-verification and the user's merge
 decision.
+
+## Green-dot fix (2026-12-09, branch green-dot-fix, PR open, NOT merged)
+
+What the dot means: the green dot beside a queue customer name marks an
+unread ticket (row also bold). It was 8px #196E4B with no gap to the name
+(measured 0-2px), so it read as part of the first letter. Fix: 8px gap
+(margin-right:8px) plus a brighter green (#16865B focus token) and an
+accessible name/tooltip ("Unread ticket"). Measured gap 8px for all 4
+queue names at 1920 (Nusrat, Farhan, Nabil, Amina); at 1440/1280/768/390
+the remaining unread rows also measure 8px (opening a ticket marks it
+read, so later widths in one probe run show fewer dots — fresh bridge
+state at 1920 shows all 4). No dot exists anywhere else (conversation
+header, messages, customer panel, top bar, Nadia Rahman footer all
+checked — none found, none added).
+
+Other defects fixed in the same branch:
+1. Queue rows: subject now clamps to one line (display:-webkit-box was
+   missing, so -webkit-line-clamp:1 did nothing and Amina's subject
+   wrapped to 2 lines / 3 at 768). Full subject in a title tooltip.
+   Row heights now 106px at 1920/1440/1280/768 and 108px at 390
+   (were 99/99/99/120, 120/141 at 768).
+2. Left nav: Channels list is taller than the pane (scrollHeight 1617
+   vs 884-1064 clientHeight); added a sticky bottom fade plus a thin
+   scrollbar and tightened the views nav margin so the cut-off reads
+   as "more below" instead of a dead end. Departments scroll with it
+   in the same single scroll region.
+3. Conversation message avatar initials: #5d7666 on #e5eee5 at 8px was
+   4.16:1 (below AA). Now agent-text #315b40 on #dcecdf at 9px bold
+   (~6.6:1); agent avatars use the same text colour.
+4. Disabled "Assign to me": opacity-only fading left a solid green
+   button. Disabled primary/secondary/icon buttons now get a subdued
+   fill (subtle-surface, muted text, border) per DESIGN.md, and when
+   the ticket is already yours the button reads "Assigned to you"
+   (title "Already assigned to you"). Verified on Nabil #10431 (owner
+   Nadia Rahman): grey, disabled, label "Assigned to you".
+5. Detail tabs: the collapsed dock repeated the tab names as plain
+   text ("Resolution · Time entry · Attachments") and a tab click
+   while collapsed showed no content. The generic summary is gone
+   (only a latest-resolution summary shows when one exists) and a
+   tab click now expands the dock and shows its panel.
+6. Private note labelled twice: channel "note" also resolves to
+   "Private note", so the header read "Rafi Ahmed — Private note —
+   Private note — …". The channel span is now omitted for private
+   messages; header reads once.
+7. "Delivery unconfirmed": no resend exists for an ambiguous send
+   (house rule: never auto-retry, never promise a resend), so the
+   notice now says not to send again and offers "Check delivery
+   status" (refreshes the conversation), with "Resend is not
+   available in the sample workspace" in preview. Verified clickable
+   on Amina #10430 with no page errors. Note: in the sample data the
+   unconfirmed delivery is on Amina's agent reply; Farhan's ticket
+   has no outbound message and shows no delivery block.
+8. "Open native ticket" hidden in preview instead of shown disabled.
+   Queue-health bar: full-width green read as healthy with a 48m
+   wait. New waitLevel() (ok <15m, attention 15-45m, critical >45m):
+   at 48m the bar is red with "Needs attention — longest wait over
+   45 minutes" in red beside "Oldest waiting 48m".
+
+Verification (own checks only — independent re-verification still
+pending): frontend 318 passed (308 baseline + 10 new
+green-dot-fix.test.mjs), tsc clean, npm run build clean,
+check:design clean (36 tokens), bridge pytest 744 passed / 11
+skipped. Pixel probe at 1920/1440/1280/768/390 against the local
+production build + sample bridge (probe.json + screenshots kept
+with the branch evidence, not in the repo). No backend, bridge,
+Zammad, Vercel or env changes. Nothing merged.

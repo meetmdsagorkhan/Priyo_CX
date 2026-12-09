@@ -106,7 +106,10 @@
 
 /* ---- Queue: unread, compact, work-mode groups, card chips ---- */
 .inc16-unread{font-weight:600}
-.inc16-unread-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--cx-primary);flex-shrink:0}
+/* Green dot = unread ticket (see PR description). It sits between the
+   avatar and the customer name, so it needs a real gap from the name text
+   plus a brighter green than the name, or it reads as part of the name. */
+.inc16-unread-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--cx-color-focus);flex-shrink:0;margin-right:8px}
 .inc16-compact-item{padding:8px 12px}
 .inc16-compact-item .ticket-item-title{font-size:13px}
 .inc16-workmode-group{padding:10px 12px 4px;font-size:12px;font-weight:600;color:var(--cx-muted);text-transform:none}

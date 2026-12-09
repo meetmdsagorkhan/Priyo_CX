@@ -172,13 +172,21 @@ export default function TicketDetailTabs({ ticketId, canWrite, onSaved, open, on
 }) {
   const [tab, setTab] = useState<'resolution' | 'time' | 'attachments'>('resolution')
   const [latestResolution, setLatestResolution] = useState<string | null>(null)
+  // A tab click while the dock is collapsed must show its content: selecting
+  // a tab that stays hidden reads as an empty tab. The collapsed bar shows
+  // only the latest resolution (never the tab names again — the tabs already
+  // say Resolution / Time entry / Attachments).
+  function chooseTab(next: 'resolution' | 'time' | 'attachments') {
+    setTab(next)
+    if (!open) onToggle(true)
+  }
   return (
     <section className={'inc16-detail-tabs' + (open ? '' : ' detail-dock-collapsed')} aria-label="Ticket detail">
       <div className="inc16-tab-bar" role="tablist" aria-label="Ticket detail sections">
-        <button role="tab" aria-selected={tab === 'resolution'} className={tab === 'resolution' ? 'active' : ''} onClick={() => setTab('resolution')}><FileText size={14} /> Resolution</button>
-        <button role="tab" aria-selected={tab === 'time'} className={tab === 'time' ? 'active' : ''} onClick={() => setTab('time')}><Clock size={14} /> Time entry</button>
-        <button role="tab" aria-selected={tab === 'attachments'} className={tab === 'attachments' ? 'active' : ''} onClick={() => setTab('attachments')}><Paperclip size={14} /> Attachments</button>
-        {!open && <span className="detail-dock-summary">{latestResolution ? `Resolution: ${latestResolution.slice(0, 80)}${latestResolution.length > 80 ? '…' : ''}` : 'Resolution · Time entry · Attachments'}</span>}
+        <button role="tab" aria-selected={tab === 'resolution'} className={tab === 'resolution' ? 'active' : ''} onClick={() => chooseTab('resolution')}><FileText size={14} /> Resolution</button>
+        <button role="tab" aria-selected={tab === 'time'} className={tab === 'time' ? 'active' : ''} onClick={() => chooseTab('time')}><Clock size={14} /> Time entry</button>
+        <button role="tab" aria-selected={tab === 'attachments'} className={tab === 'attachments' ? 'active' : ''} onClick={() => chooseTab('attachments')}><Paperclip size={14} /> Attachments</button>
+        {!open && latestResolution && <span className="detail-dock-summary">{`Resolution: ${latestResolution.slice(0, 80)}${latestResolution.length > 80 ? '…' : ''}`}</span>}
         <button type="button" className="desk-icon detail-dock-toggle" aria-label={open ? 'Collapse ticket details' : 'Expand ticket details'} aria-expanded={open} onClick={() => onToggle(!open)}>{open ? <ChevronDown size={16} /> : <ChevronUp size={16} />}</button>
       </div>
       <div className="inc16-detail-panel">
