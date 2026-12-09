@@ -330,3 +330,159 @@ Publication confirmed: private review branch `codex/antigravity-review-20261130`
 ## 1 December 2026 — Software team handover
 
 Handover package created at `docs/handover/` for smooth project transfer to the incoming software team. Contains: `README.md` (index), `HANDOVER_OVERVIEW.md` (executive summary + ground rules), `ARCHITECTURE_SUMMARY.md` (system diagram + data flow), `DEV_SETUP.md` (step-by-step local setup), `MODULE_REFERENCE.md` (all 45 backend modules + 34 frontend components), `KNOWN_ISSUES.md` (blockers + tech debt), `CONTINUATION_ROADMAP.md` (phased backlog). Root `README.md` updated to link to handover package. `CONTINUE.md` annotated with handover notice. No code changes; documentation only.
+
+## 8 December 2026 — Vercel preview fix (branch `vercel-preview-fix`, PR into `dev` pending)
+
+Vercel dev deployment failed to start (Settings validation: `BRIDGE_DATABASE_URL`, `BRIDGE_WEBHOOK_SECRET`, `BRIDGE_OPERATOR_TOKEN` missing; no env vars set) and the real bridge had no `/cx/preview/session` route and no reachable Zammad, so the sign-in gate could never open. Added preview mode to the real bridge: with `BRIDGE_PREVIEW=true` the lifespan migrates a SQLite DB in `/tmp`, seeds synthetic workspace records once, and serves the fake native service in-process via `httpx.MockTransport` (`priyo_bridge/preview.py`, shared with the local preview script, now a thin runner). Preview session routes return 404 unless preview is on; `mutation()` accepts same-origin Origin in preview mode only. Env vars set on Vercel (preview only): `BRIDGE_DATABASE_URL=sqlite:////tmp/priyo-preview.db`, `BRIDGE_WEBHOOK_SECRET`, `BRIDGE_OPERATOR_TOKEN` (random 64-hex), `BRIDGE_PREVIEW=true`, `BRIDGE_PUBLIC_ORIGIN` (dev preview domain). No production env vars touched. Checks: bridge pytest 744 passed / 11 skipped, workspace build passed, uvicorn simulation with the Vercel env vars verified `/priyo/cx/status` JSON `preview:true`, sample session as Nadia Rahman, 6 sample tickets. Live PR preview deployment verification still pending. See `docs/VERCEL_PREVIEW.md` for what works and what does not on Vercel.
+
+Update 8 December 2026 (evening): branch `vercel-preview-fix` pushed, PR #8 opened into `dev` (head `80e72f26`). All 5 preview-only Vercel env vars set. Live verification: redeploy `dpl_2GRCB3s17DtjLmMxwoChi5GmzHed` READY at https://priyo-gtmwrln2i-meetsagorkhans-projects.vercel.app; `/priyo/cx/status` returns HTTP 200 JSON `preview:true`; no runtime errors. Still open: CI on PR #8 not yet confirmed via available tooling (check the PR Checks tab before merging), PR not merged, live browser click-through of "Open sample workspace" still needs a human check, and the `BRIDGE_PUBLIC_ORIGIN` value is unverified (candidate dev-branch domain returned 404; same-origin rule covers mutations meanwhile).
+
+## 8 December 2026 — Apple-level UI/UX rebuild (branch `ui-redesign-apple`)
+
+Spec implementation + pixel-perfect (0 findings at 1920/1440/1280/768/
+390) + placement inventory (`docs/UI-REDESIGN-PLACEMENT.md`). 7 extra
+defects found by the pixel check and fixed: rail label selector,
+phone queue crush, toolbar shrink-overlap, Views button squeeze,
+inspector/drawer missing `position:fixed`, toolbar menus clipped.
+E2E UI contract updated for the in-app `#notices` route. Frontend
+302 passed, bridge pytest 765 passed (+1 contract failure fixed by
+the contract update; re-verify after commit), build + check:design
+clean. PR into `dev` opened, NOT merged — awaiting user approval.
+
+Follow-up 8 December 2026 (evening) — toggle defects F1–F4 fixed on
+`ui-redesign-apple` (local commit `6b7d3ed`, 7 files, +169/−23; PR #9
+head unchanged until this is pushed). F1: the 768px drawer opened as
+an icon-only rail (persisted rail default) with every label at 1px;
+the open narrow drawer now renders expanded (`mode` forced when
+`navigationOpen`), plus a `.desk-menu-open .desk-views-rail` CSS guard
+so a drawer never renders rail styling. F2: the fixed drawer covered
+the queue-header Views toggle and `useModalPanel` inerted the rail
+toggle, so the drawer could not be closed with the same toggle at
+768/390px. The drawer now starts below the measured queue-header
+bottom (`--desk-drawer-top`, set by `TicketDesk` with
+`useLayoutEffect`; full-height fallback when the header is hidden at
+390px with a ticket open), both owning toggles are excluded from
+inerting and join the focus-trap cycle, and focus returns to the
+trigger that opened it. X and Escape still close with focus return.
+F3: Knowledge Published/Drafts tabs at 390px no longer shrink below
+their text (row wraps, tabs `flex-shrink:0`, search takes its own
+row). F4: opening a ticket no longer auto-scrolls the timeline to
+the bottom at 390px (scrollTop 224 hid "Ticket opened" for ticket
+10430); the timeline starts at the top and only appended messages
+jump to the newest. Local pixel check (production build, Playwright):
+768/390 drawer opens with full labels, closes with the same toggle
+(mouse, Tab+Enter, rail toggle, X, Escape — focus returns to the
+trigger each time); 390 ticket 10430 opens at scrollTop 0 with
+"Ticket opened" visible; Knowledge Published reads in full with an
+8px gap to Drafts; desktop 3-state cycle Expanded → Rail (64px) →
+Hidden → Expanded intact; inspector drawer still opens with Ctrl+I
+and closes with Escape. Frontend 307 passed (302 + 5 new F1–F4
+tests), tsc/build/check:design clean. Bridge pytest full re-run
+after the fix: 766 passed / 13 skipped / 0 failed. One interim
+contract failure — `#10430` in a code comment tripping the
+hex-literal scan and uncommitted `design-system.css` — was fixed by
+rewording the comment and committing. Nothing merged; PR #9 still
+open, awaiting independent re-verification and the user's merge
+decision.
+Follow-up 9 December 2026 (early hours) — desktop toggle-cycle fix on
+`ui-redesign-apple` (local commit `63c1693`, 3 files, +95/−1; PR #9 head unchanged until
+this is pushed). Live-browser click-through on the fix deployment
+(00:22–00:25 Dhaka, 1920px) reported the rail toggle cycling
+Collapse → Hide → Show → Collapse without the original expanded
+navigation ever returning in 7 clicks. Root cause was NOT the 3-state
+cycle — reproduced locally with real clicks, it is correct
+(Expanded → Rail 64px → Hidden → Expanded, clicks 3 and 6 return to
+exactly the starting layout: views 210px at x=60, queue at x=270,
+label "Collapse ticket views", aria-expanded true) — but a SECOND,
+dead toggle: the queue-header "Views" button was meant to be
+narrow-only (`design-system.css:63` display:none), yet the later
+`.desk-icon{display:inline-grid}` (`design-system.css:613`, same
+specificity) kept it visible at desktop, where it only flips the
+`desk-menu-open` class (no desktop effect; `navigationOpen` is always
+false above 1100px), its aria-expanded never changes, and it never
+touches the sidebar state. Three clicks on it changed nothing visible
+in the local reproduction. Fix: one desktop-only rule in
+`ui-redesign.css` hides the queue toggle at >=1101px
+(`.inbox-queue-header .inbox-nav-toggle{display:none}`, specificity
+0,2,0 beats `.desk-icon` 0,1,0); the rail toggle is now the one
+desktop toggle. Narrow widths untouched — the button stays the drawer
+toggle there, and the F2 close paths were re-verified live at 768px
+(drawer opens/closes with the same queue toggle, opens/closes with
+the rail toggle, Escape closes, focus returns to the trigger each
+time) and 390px (opens/closes with the same queue toggle, focus
+returns). Post-fix 1920px probe: queue toggle display:none at every
+step; 7-click rail cycle returns to expanded at clicks 3 and 6 with
+identical layout; rail state persists across reload (per-user
+localStorage, as specified). New frontend test simulates the full
+cycle from the transition written in App.tsx and pins the desktop
+hide rule plus the narrow rule. Frontend 308 passed (307 + 1 new),
+tsc/build/check:design clean. Bridge pytest full re-run after the
+fix: 766 passed / 13 skipped / 0 failed. Nothing merged; PR #9 still
+open, awaiting independent re-verification and the user's merge
+decision.
+
+## Green-dot fix (2026-12-09, branch green-dot-fix, PR open, NOT merged)
+
+What the dot means: the green dot beside a queue customer name marks an
+unread ticket (row also bold). It was 8px #196E4B with no gap to the name
+(measured 0-2px), so it read as part of the first letter. Fix: 8px gap
+(margin-right:8px) plus a brighter green (#16865B focus token) and an
+accessible name/tooltip ("Unread ticket"). Measured gap 8px for all 4
+queue names at 1920 (Nusrat, Farhan, Nabil, Amina); at 1440/1280/768/390
+the remaining unread rows also measure 8px (opening a ticket marks it
+read, so later widths in one probe run show fewer dots — fresh bridge
+state at 1920 shows all 4). No dot exists anywhere else (conversation
+header, messages, customer panel, top bar, Nadia Rahman footer all
+checked — none found, none added).
+
+Other defects fixed in the same branch:
+1. Queue rows: subject now clamps to one line (display:-webkit-box was
+   missing, so -webkit-line-clamp:1 did nothing and Amina's subject
+   wrapped to 2 lines / 3 at 768). Full subject in a title tooltip.
+   Row heights now 106px at 1920/1440/1280/768 and 108px at 390
+   (were 99/99/99/120, 120/141 at 768).
+2. Left nav: Channels list is taller than the pane (scrollHeight 1617
+   vs 884-1064 clientHeight); added a sticky bottom fade plus a thin
+   scrollbar and tightened the views nav margin so the cut-off reads
+   as "more below" instead of a dead end. Departments scroll with it
+   in the same single scroll region.
+3. Conversation message avatar initials: #5d7666 on #e5eee5 at 8px was
+   4.16:1 (below AA). Now agent-text #315b40 on #dcecdf at 9px bold
+   (~6.6:1); agent avatars use the same text colour.
+4. Disabled "Assign to me": opacity-only fading left a solid green
+   button. Disabled primary/secondary/icon buttons now get a subdued
+   fill (subtle-surface, muted text, border) per DESIGN.md, and when
+   the ticket is already yours the button reads "Assigned to you"
+   (title "Already assigned to you"). Verified on Nabil #10431 (owner
+   Nadia Rahman): grey, disabled, label "Assigned to you".
+5. Detail tabs: the collapsed dock repeated the tab names as plain
+   text ("Resolution · Time entry · Attachments") and a tab click
+   while collapsed showed no content. The generic summary is gone
+   (only a latest-resolution summary shows when one exists) and a
+   tab click now expands the dock and shows its panel.
+6. Private note labelled twice: channel "note" also resolves to
+   "Private note", so the header read "Rafi Ahmed — Private note —
+   Private note — …". The channel span is now omitted for private
+   messages; header reads once.
+7. "Delivery unconfirmed": no resend exists for an ambiguous send
+   (house rule: never auto-retry, never promise a resend), so the
+   notice now says not to send again and offers "Check delivery
+   status" (refreshes the conversation), with "Resend is not
+   available in the sample workspace" in preview. Verified clickable
+   on Amina #10430 with no page errors. Note: in the sample data the
+   unconfirmed delivery is on Amina's agent reply; Farhan's ticket
+   has no outbound message and shows no delivery block.
+8. "Open native ticket" hidden in preview instead of shown disabled.
+   Queue-health bar: full-width green read as healthy with a 48m
+   wait. New waitLevel() (ok <15m, attention 15-45m, critical >45m):
+   at 48m the bar is red with "Needs attention — longest wait over
+   45 minutes" in red beside "Oldest waiting 48m".
+
+Verification (own checks only — independent re-verification still
+pending): frontend 318 passed (308 baseline + 10 new
+green-dot-fix.test.mjs), tsc clean, npm run build clean,
+check:design clean (36 tokens), bridge pytest 744 passed / 11
+skipped. Pixel probe at 1920/1440/1280/768/390 against the local
+production build + sample bridge (probe.json + screenshots kept
+with the branch evidence, not in the repo). No backend, bridge,
+Zammad, Vercel or env changes. Nothing merged.

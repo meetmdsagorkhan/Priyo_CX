@@ -1,0 +1,131 @@
+/* Tickets core (Zoho rebuild) — Priyo's own styles for the new ticket
+ * panels. Approved tokens ONLY: every colour is a var(--cx-*) or
+ * var(--cx-color-*) token. No new colours, no gradients, no shadows
+ * beyond the shared flat surfaces. Import wiring for main.tsx is a
+ * push-time step — see increment README.
+ */
+
+/* ---- Composer Cc / Bcc ---- */
+.inc16-composer-cc{display:grid;gap:6px;padding:8px 13px 0}
+.inc16-composer-cc label{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--cx-muted)}
+.inc16-composer-cc input{flex:1;min-width:0;padding:6px 8px;font-size:13px}
+.inc16-forward-to{padding:8px 13px 0}
+.inc16-forward-to label{display:block;font-size:12px;color:var(--cx-muted)}
+.inc16-forward-to input{width:100%;margin-top:4px;padding:8px;font-size:13px}
+
+/* ---- Detail sub-tabs (Resolution / Time / Attachments) ---- */
+.inc16-detail-tabs{border-top:1px solid var(--cx-divider);background:var(--cx-surface)}
+.inc16-tab-bar{display:flex;gap:4px;padding:8px 12px 0}
+.inc16-tab-bar button{display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border-radius:7px 7px 0 0;font-size:13px;color:var(--cx-muted)}
+.inc16-tab-bar button.active{background:var(--cx-selected);color:var(--cx-primary);font-weight:600}
+.inc16-subtab{padding:14px 16px;border-top:1px solid var(--cx-divider)}
+.inc16-subtab h4{margin:0 0 10px;font-size:14px;color:var(--cx-ink)}
+.inc16-subtab label{display:block;margin-bottom:10px;font-size:12px;color:var(--cx-muted)}
+.inc16-subtab textarea,.inc16-subtab input[type="text"],.inc16-subtab input:not([type]){width:100%;margin-top:4px;padding:8px;font-size:13px}
+.inc16-check{display:flex!important;align-items:center;gap:8px;font-size:13px!important;color:var(--cx-color-body)!important}
+.inc16-subtab-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.inc16-resolution-latest{background:var(--cx-color-subtle-surface);border:1px solid var(--cx-divider);border-radius:7px;padding:10px 12px;margin-bottom:12px}
+.inc16-resolution-latest p{white-space:pre-wrap;font-size:13px;line-height:1.7;color:var(--cx-color-body)}
+.inc16-resolution-latest small{display:block;margin-top:8px;color:var(--cx-muted);font-size:12px}
+.inc16-attachment-list{list-style:none;margin:0 0 12px;padding:0}
+.inc16-attachment-list li{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--cx-divider)}
+.inc16-attachment-list small{margin-left:auto;color:var(--cx-muted);font-size:12px;white-space:nowrap}
+
+/* ---- Inspector: ticket fields ---- */
+.inc16-ticket-fields label{display:block;margin-bottom:10px;font-size:12px;color:var(--cx-muted)}
+.inc16-ticket-fields input,.inc16-ticket-fields select,.inc16-ticket-fields textarea{width:100%;margin-top:4px;padding:7px 8px;font-size:13px}
+.inc16-field-read{display:grid;grid-template-columns:110px 1fr;gap:4px 10px;font-size:13px;margin-bottom:12px}
+.inc16-field-read dt{color:var(--cx-muted)}
+.inc16-field-read dd{margin:0;color:var(--cx-color-body);overflow-wrap:anywhere}
+.inc16-due-chip{font-size:12px;color:var(--cx-color-warning-text);background:var(--cx-color-warning-surface);border-radius:4px;padding:2px 6px;white-space:nowrap}
+.inc16-due-chip.overdue{color:var(--cx-color-error-text);background:var(--cx-color-error-surface)}
+.inc16-tag-chip{font-size:12px;color:var(--cx-color-primary);background:var(--cx-selected);border-radius:4px;padding:2px 6px;white-space:nowrap}
+
+/* ---- Tags / skills chips ---- */
+.inc16-tag-list{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.inc16-tag{display:inline-flex;align-items:center;gap:4px;font-size:12px;color:var(--cx-color-primary);background:var(--cx-selected);border:1px solid var(--cx-color-selected-border);border-radius:999px;padding:3px 8px}
+.inc16-tag button{color:var(--cx-muted);font-size:14px;line-height:1;padding:0 2px}
+.inc16-row-actions{display:inline-flex;gap:2px;margin-left:auto}
+.inc16-row-actions button{font-size:12px;color:var(--cx-muted);padding:4px 6px}
+
+/* ---- Side chats ---- */
+.inc16-side-chat{margin-bottom:10px}
+.inc16-side-chat-thread{border-left:2px solid var(--cx-divider);padding:8px 0 8px 10px;margin-top:6px}
+.inc16-side-chat-message{background:var(--cx-color-subtle-surface);border-radius:7px;padding:8px 10px;margin:6px 0;font-size:13px;line-height:1.6;white-space:pre-wrap}
+.inc16-side-chat-thread textarea{width:100%;margin-top:6px;padding:8px;font-size:13px}
+
+/* ---- Queue views (agent / team / tags / scheduled) ---- */
+.inc16-queue-view{padding:18px 20px;overflow:auto}
+.inc16-queue-view h2{display:flex;align-items:center;gap:8px;font-size:18px;color:var(--cx-ink);margin:0 0 8px}
+.inc16-view-controls{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:12px 0}
+.inc16-view-controls label{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--cx-muted)}
+.inc16-view-controls select,.inc16-view-controls input{padding:6px 8px;font-size:13px}
+.inc16-queue-buckets{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.inc16-queue-buckets section{border:1px solid var(--cx-divider);border-radius:7px;padding:12px;background:var(--cx-surface)}
+.inc16-queue-buckets h3{margin:0 0 8px;font-size:13px;color:var(--cx-ink)}
+.inc16-queue-buckets ul{list-style:none;margin:0;padding:0}
+.inc16-queue-buckets li a,.inc16-queue-list li a,.inc16-queue-list li button{display:block;padding:8px 4px;border-bottom:1px solid var(--cx-divider);font-size:13px;color:var(--cx-color-body);text-align:left;width:100%}
+.inc16-queue-buckets li a strong,.inc16-queue-list strong{color:var(--cx-ink)}
+.inc16-queue-buckets li a small,.inc16-queue-list small{display:block;color:var(--cx-muted);font-size:12px;margin-top:2px}
+.inc16-queue-list{list-style:none;margin:0;padding:0}
+.inc16-tag-cloud{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.inc16-tag-cloud button{font-size:13px;color:var(--cx-color-primary);background:var(--cx-selected);border:1px solid var(--cx-color-selected-border);border-radius:999px;padding:5px 12px}
+.inc16-tag-cloud button.active{background:var(--cx-primary);color:var(--cx-surface)}
+.inc16-tag-cloud button span{color:var(--cx-muted)}
+.inc16-tag-cloud button.active span{color:var(--cx-surface)}
+.inc16-tag-detail{border-top:1px solid var(--cx-divider);margin-top:12px;padding-top:12px}
+.inc16-tag-detail h3{font-size:14px;color:var(--cx-ink)}
+.inc16-scheduled-list{list-style:none;margin:0;padding:0}
+.inc16-scheduled-list li button{display:block;width:100%;text-align:left;padding:10px 4px;border-bottom:1px solid var(--cx-divider);font-size:13px;color:var(--cx-color-body)}
+.inc16-scheduled-list li button strong{color:var(--cx-ink)}
+.inc16-scheduled-list li button span{display:block;color:var(--cx-muted);font-size:12px;margin-top:2px}
+
+/* ---- Views bar (custom views / sort / work modes / layout) ---- */
+.inc16-views-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 12px;border-bottom:1px solid var(--cx-divider)}
+.inc16-views-menu{position:relative}
+.inc16-views-popover{position:absolute;top:calc(100% + 4px);left:0;z-index:12;min-width:240px;max-height:320px;overflow:auto;background:var(--cx-surface);border:1px solid var(--cx-divider);border-radius:7px;padding:6px}
+.inc16-views-popover button[role="menuitem"]{display:block;width:100%;text-align:left;padding:8px 10px;border-radius:5px;font-size:13px;color:var(--cx-color-body)}
+.inc16-views-popover button[role="menuitem"]:hover{background:var(--cx-selected)}
+.inc16-views-row{display:flex;align-items:center;gap:4px}
+.inc16-views-row button[role="menuitem"]{flex:1}
+.inc16-views-create{display:grid;gap:6px;padding:8px 4px}
+.inc16-views-create input{padding:7px 8px;font-size:13px}
+.inc16-sort{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--cx-muted)}
+.inc16-sort select{padding:6px 8px;font-size:13px}
+.inc16-layout-switch{display:inline-flex;border:1px solid var(--cx-divider);border-radius:7px;overflow:hidden}
+.inc16-layout-switch button{padding:6px 10px;font-size:12px;color:var(--cx-muted)}
+.inc16-layout-switch button.active{background:var(--cx-selected);color:var(--cx-primary);font-weight:600}
+
+/* ---- Ticket actions menu ---- */
+.inc16-actions-menu{min-width:230px}
+.inc16-actions-menu button[role="menuitem"]{display:flex;align-items:center;gap:8px;width:100%;text-align:left;padding:9px 12px;font-size:13px;color:var(--cx-color-body)}
+.inc16-actions-menu button[role="menuitem"]:hover{background:var(--cx-selected)}
+.inc16-confirm-delete{border-top:1px solid var(--cx-divider);padding:10px 12px}
+.inc16-confirm-delete p{font-size:13px;margin-bottom:8px}
+.inc16-confirm-delete .desk-primary{background:var(--cx-danger)}
+
+/* ---- Queue: unread, compact, work-mode groups, card chips ---- */
+.inc16-unread{font-weight:600}
+/* Green dot = unread ticket (see PR description). It sits between the
+   avatar and the customer name, so it needs a real gap from the name text
+   plus a brighter green than the name, or it reads as part of the name. */
+.inc16-unread-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--cx-color-focus);flex-shrink:0;margin-right:8px}
+.inc16-compact-item{padding:8px 12px}
+.inc16-compact-item .ticket-item-title{font-size:13px}
+.inc16-workmode-group{padding:10px 12px 4px;font-size:12px;font-weight:600;color:var(--cx-muted);text-transform:none}
+.inc16-card-chips{display:inline-flex;gap:4px;flex-wrap:wrap}
+
+/* ---- Merge / split (in the linked-cases section) ---- */
+.inc16-merge-split{border-top:1px solid var(--cx-divider);margin-top:12px;padding-top:12px}
+.inc16-merge-split h4{font-size:13px;color:var(--cx-ink);margin:0 0 8px}
+.inc16-merge-split p{font-size:12px;color:var(--cx-muted);line-height:1.6;margin-bottom:8px}
+
+@media (max-width:760px){
+  .inc16-queue-buckets{grid-template-columns:1fr}
+  .inc16-views-bar{padding:8px}
+  .inc16-queue-view{padding:14px}
+  .inc16-field-read{grid-template-columns:96px 1fr}
+}
+@media (prefers-reduced-motion:reduce){
+  .inc16-tag-cloud button,.inc16-layout-switch button{transition:none}
+}
