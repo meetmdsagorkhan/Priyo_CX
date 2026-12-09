@@ -7,6 +7,52 @@ from priyo_bridge.db import CustomerCreation, NativeAction, WorkspaceRecord, Sch
 from priyo_bridge.migrate import migrate
 
 
+# Role -> permission names, mirroring Zammad 7.3.0 db/seeds/permissions.rb.
+# The Admin role (1) is granted admin, user_preferences, report and
+# knowledge_base.editor — it does NOT grant ticket.agent. Only the Agent
+# role (2) grants ticket.agent; only the Customer role (3) grants
+# ticket.customer. Real Zammad's users/search enforces this server-side:
+# a permissions[] filter is converted to the roles granting it
+# (Role.with_permissions, expanding each key to its parents via
+# Permission.with_parents, e.g. ticket.agent -> ticket, ticket.agent).
+ROLE_PERMISSIONS = {
+    1: {'admin', 'user_preferences', 'report', 'knowledge_base.editor'},
+    2: {'ticket.agent', 'chat.agent', 'cti.agent', 'knowledge_base.reader', 'user_preferences'},
+    3: {'ticket.customer', 'user_preferences', 'user_preferences.password',
+        'user_preferences.two_factor_authentication', 'user_preferences.language',
+        'user_preferences.linked_accounts', 'user_preferences.avatar',
+        'user_preferences.appearance'},
+}
+
+
+def role_grants_permission(role_ids, permission):
+    """True when any of the given native roles grants ``permission``.
+
+    Mirrors Permission.with_parents: 'ticket.agent' matches a role holding
+    'ticket' or 'ticket.agent'; 'admin.role' matches 'admin' or 'admin.role'.
+    """
+    wanted = set()
+    parts = permission.split('.')
+    for index in range(len(parts)):
+        wanted.add('.'.join(parts[:index + 1]))
+    return any(wanted & ROLE_PERMISSIONS.get(role, set()) for role in (role_ids or []))
+
+
+def search_users(rows, params):
+    """Filter canned native users the way real Zammad 7.3.0 users/search does.
+
+    ``ids[]`` restricts to one id; ``permissions[]`` restricts to users whose
+    roles grant that permission. A row without role_ids grants nothing, so a
+    double that forgets to seed roles fails closed instead of silently
+    passing every agent check.
+    """
+    ids = params.get('ids[]')
+    required = params.get('permissions[]')
+    return [row for row in rows
+            if (not ids or str(row['id']) == ids)
+            and (not required or role_grants_permission(row.get('role_ids'), required))]
+
+
 @pytest.fixture
 def desk(system):
     client,config,engine,sessions=system
@@ -57,7 +103,13 @@ def desk(system):
                 if state['timeout']:raise httpx.ReadTimeout('Synthetic timeout',request=request)
                 if state['invalid_write']:return httpx.Response(201,json={'unexpected':'result'})
                 article={**data,'created_by_id':uid,'id':len(articles)+1};articles.append(article);return httpx.Response(201,json=article)
-            if path=='/api/v1/tickets/101':state['writes'].append(data);ticket.update(data);return httpx.Response(200,json=ticket)
+            if path=='/api/v1/tickets/101':
+                if state.get('corrupt_put'):return httpx.Response(200,json=ticket)
+                state['writes'].append(data);ticket.update(data)
+                if state.get('bump_updated_at'):
+                    state['write_count']=state.get('write_count',0)+1
+                    ticket['updated_at']=f"2026-11-25T14:00:{state['write_count']:02d}Z"
+                return httpx.Response(200,json=ticket)
             if path=='/api/v1/users/30':state.setdefault('customer_30',{'id':30,'firstname':'Synthetic','lastname':'Customer','email':'customer@example.invalid','phone':'','note':'','vip':False,'active':True}).update(data);return httpx.Response(200,json=state['customer_30'])
         if path=='/api/v1/tickets/search':
             state['searches'].append({**dict(request.url.params),'source_type_ids':request.url.params.get_list('condition[ticket.create_article_type_id][value][]'),'state_ids':request.url.params.get_list('condition[ticket.state_id][value][]')})
@@ -75,8 +127,9 @@ def desk(system):
             return httpx.Response(state.get('download_status',200),content=b'hello')
         if path=='/api/v1/users/30':return httpx.Response(200,json={'id':30,'firstname':'Synthetic','lastname':'Customer','email':state.get('customer_email','customer@example.invalid'),'phone':'','active':True})
         if path=='/api/v1/users/search':
-            if request.url.params.get('ids[]')=='30':return httpx.Response(200,json=[state.get('customer_30',{'id':30,'firstname':'Synthetic','lastname':'Customer','email':'customer@example.invalid','phone':'','note':'','vip':False,'active':True})])
-            return httpx.Response(200,json=[{'id':7,'active':True,'firstname':'Agent'}])
+            customer_30=dict(state.get('customer_30',{'id':30,'firstname':'Synthetic','lastname':'Customer','email':'customer@example.invalid','phone':'','note':'','vip':False,'active':True}))
+            customer_30.setdefault('role_ids',[3])
+            return httpx.Response(200,json=search_users([{'id':7,'active':True,'firstname':'Agent','role_ids':[2]},customer_30],request.url.params))
         if path=='/api/v1/groups':return httpx.Response(200,json=[{'id':1,'name':'Support','active':True},{'id':2,'name':'Other','active':True}])
         if path=='/api/v1/groups/1':return httpx.Response(200,json={'id':1,'email_address_id':1 if state['email'] else None})
         if path=='/api/v1/email_addresses/1':return httpx.Response(200,json=state.get('email_address',{'id':1,'email':'support@example.invalid','active':True}))
@@ -179,7 +232,7 @@ def test_revision_three_preserves_workspace_records(desk):
     NativeAction.__table__.drop(engine);migrate(engine)
     with sessions() as db:
         assert db.get(WorkspaceRecord,'preserved').data['title']=='Preserve me'
-        assert list(db.scalars(select(SchemaRevision.version)))==[5]
+        assert list(db.scalars(select(SchemaRevision.version)))==[6]
         assert db.get(NativeAction,'unused') is None
 
 
@@ -550,7 +603,7 @@ def test_revision_four_preserves_native_receipts_and_customer_migration(desk):
     CustomerCreation.__table__.drop(engine);migrate(engine);migrate(engine)
     with sessions() as db:
         assert db.get(NativeAction,'preserved-native').article_id==4
-        assert list(db.scalars(select(SchemaRevision.version)))==[5]
+        assert list(db.scalars(select(SchemaRevision.version)))==[6]
         assert db.get(CustomerCreation,'missing') is None
 
 
@@ -702,6 +755,17 @@ def test_source_filters_use_native_creation_channel_and_keep_other_filters(desk)
     state['filter_metadata']={}
     assert c.get('/cx/desk/tickets?source=email').status_code==503
     as_user(9);assert c.get('/cx/desk/tickets?source=email').status_code==403
+
+
+def test_chat_source_filter_maps_to_native_chat_article_type(desk):
+    c, h, state, as_user, *_ = desk
+    state['filter_metadata'] = {'config': {'chat': True}, 'assets': {'TicketArticleType': {str(i): {'id': i, 'name': name} for i, name in enumerate(['email', 'whatsapp message', 'facebook feed post', 'facebook feed comment', 'facebook direct-message', 'telegram personal-message', 'sms', 'phone', 'web', 'twitter status', 'twitter direct-message', 'note', 'chat'], 1)}, 'TicketStateType': {str(i): {'id': i, 'name': name} for i, name in enumerate(['new', 'open', 'pending reminder', 'closed', 'pending action'], 1)}, 'TicketState': {str(i): {'id': i, 'state_type_id': i} for i in range(1, 6)}}}
+    r = c.get('/cx/desk/tickets', params={'source': 'chat', 'view': 'all'})
+    assert r.status_code == 200
+    params = state['searches'][-1]
+    assert params['condition[ticket.create_article_type_id][operator]'] == 'is'
+    assert params['source_type_ids'] == ['13']
+    assert c.get('/cx/desk/tickets?source=unknown').status_code == 422
 
 
 def test_structured_case_lookup_and_plain_search_preserve_scope(desk):
@@ -1291,6 +1355,40 @@ def test_portal_notifications_are_customer_scoped_and_track_read_state(desk):
     assert c.get('/cx/portal/notifications').status_code == 403
 
 
+def test_portal_notification_agent_reply_after_close_is_reply_not_resolved(desk):
+    """An agent reply after the close is the newest event, not the resolution.
+
+    Real Zammad 7.3.0 stamps close_at on the first close and last_close_at
+    on every close (Ticket::SetsCloseTime); neither moves when an article is
+    added, while last_contact_agent_at does. The CI probe closes the ticket,
+    then the customer follows up and the agent replies publicly; the feed
+    must show that reply as kind 'reply', not 'resolved'.
+    """
+    c, h, state, as_user, *_ = desk
+    as_user(9)
+    state['ticket']['customer_id'] = 9
+    state['ticket']['created_at'] = '2026-11-29T10:00:00Z'
+    state['ticket']['updated_at'] = '2026-11-29T10:15:00Z'
+    state['ticket']['last_contact_agent_at'] = '2026-11-29T10:15:00Z'
+
+    assert c.get('/cx/portal/notifications').json()['items'][0]['kind'] == 'reply'
+
+    # Close: the resolution notifies as 'resolved' while the close is newest.
+    state['ticket']['state'] = 'closed'
+    state['ticket']['updated_at'] = '2026-11-29T10:20:00Z'
+    state['ticket']['close_at'] = '2026-11-29T10:20:00Z'
+    state['ticket']['last_close_at'] = '2026-11-29T10:20:00Z'
+    assert c.get('/cx/portal/notifications').json()['items'][0]['kind'] == 'resolved'
+
+    # Customer follow-up, then an agent public reply after the close.
+    state['ticket']['last_contact_customer_at'] = '2026-11-29T10:25:00Z'
+    state['ticket']['last_contact_agent_at'] = '2026-11-29T10:30:00Z'
+    state['ticket']['updated_at'] = '2026-11-29T10:30:00Z'
+    feed = c.get('/cx/portal/notifications').json()
+    assert feed['items'][0]['kind'] == 'reply'
+    assert feed['items'][0]['unread'] is True
+
+
 def test_portal_notification_preferences_filter_and_persist(desk):
     c, h, state, as_user, *_ = desk
     as_user(9)
@@ -1488,13 +1586,13 @@ def test_desk_customer_profile_read_and_update(desk):
     assert c.get('/cx/desk/customers/30').status_code == 403
 
 
-def test_desk_channel_reports_returns_all_eight_sources(desk):
+def test_desk_channel_reports_returns_all_nine_sources(desk):
     c, h, state, as_user, *_ = desk
     as_user(3)
     res = c.get('/cx/desk/reports/channels')
     assert res.status_code == 200
     channels = res.json()['channels']
-    assert set(channels) == {'email', 'whatsapp', 'facebook', 'telegram', 'sms', 'phone', 'web', 'x'}
+    assert set(channels) == {'email', 'whatsapp', 'facebook', 'telegram', 'sms', 'phone', 'web', 'x', 'chat'}
     as_user(9)
     assert c.get('/cx/desk/reports/channels').status_code == 403
 
@@ -1544,3 +1642,112 @@ def test_desk_macros_crud_and_apply(desk):
 
 
 
+
+
+# ---------------------------------------------------------------------------
+# Increment 1 — native ticket conflict handling.
+#
+# These tests run against the mock native transport in the desk fixture
+# above. They prove detection + structured 409 + audit, not atomicity:
+# Zammad 7.3.0 has no observed compare-and-swap, so a direct Zammad
+# write landing between the bridge's final re-read and its PUT can
+# still win. That residual race is recorded in AUDIT.md, not hidden.
+# ---------------------------------------------------------------------------
+
+
+def _conflict_rows(sessions):
+    from priyo_bridge.db import TicketConflictAudit
+    with sessions() as db:
+        return list(db.scalars(select(TicketConflictAudit)))
+
+
+def test_ticket_change_conflict_returns_structured_detail_and_audit(desk):
+    c, h, state, _, sessions, _ = desk
+    response = c.put('/cx/desk/tickets/101', headers=h, json={
+        'updated_at': 'old', 'priority_id': 3})
+    assert response.status_code == 409
+    detail = response.json()['detail']
+    assert detail['code'] == 'ticket_conflict'
+    assert detail['outcome'] == 'precheck_conflict'
+    assert detail['expected_updated_at'] == 'old'
+    assert detail['current']['id'] == 101
+    assert detail['current']['updated_at'] == '2026-11-25T14:00:00Z'
+    assert detail['attempted'] == {'priority_id': 3}
+    assert state['writes'] == []
+    rows = _conflict_rows(sessions)
+    assert len(rows) == 1
+    assert rows[0].ticket_id == 101 and rows[0].actor_id == 3
+    assert rows[0].outcome == 'precheck_conflict'
+    assert rows[0].attempted == {'priority_id': 3}
+
+
+def test_ticket_change_accepts_an_equivalent_timestamp_format(desk):
+    c, h, state, *_ = desk
+    # Same instant, different spelling: must not be a spurious conflict.
+    response = c.put('/cx/desk/tickets/101', headers=h, json={
+        'updated_at': '2026-11-25T14:00:00+00:00', 'priority_id': 3})
+    assert response.status_code == 200
+    assert state['writes'] == [{'priority_id': 3}]
+
+
+def test_ticket_change_detects_a_change_after_the_first_read(desk):
+    c, h, state, *_ = desk
+    state['bump_updated_at'] = True
+    assert c.put('/cx/desk/tickets/101', headers=h, json={
+        'updated_at': '2026-11-25T14:00:00Z', 'priority_id': 3}).status_code == 200
+    # Another agent's write has advanced updated_at; the old value now conflicts.
+    response = c.put('/cx/desk/tickets/101', headers=h, json={
+        'updated_at': '2026-11-25T14:00:00Z', 'priority_id': 2})
+    assert response.status_code == 409
+    assert response.json()['detail']['code'] == 'ticket_conflict'
+    assert response.json()['detail']['current']['priority_id'] == 3
+    assert state['writes'] == [{'priority_id': 3}]
+
+
+def test_concurrent_ticket_changes_only_one_wins(desk):
+    from concurrent.futures import ThreadPoolExecutor
+    c, h, state, *_ = desk
+    state['bump_updated_at'] = True
+    data = {'updated_at': '2026-11-25T14:00:00Z', 'priority_id': 3}
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        responses = list(pool.map(
+            lambda _: c.put('/cx/desk/tickets/101', headers=h, json=data),
+            range(3)))
+    assert sorted(r.status_code for r in responses) == [200, 409, 409]
+    assert len(state['writes']) == 1
+    conflicts = [r for r in responses if r.status_code == 409]
+    assert all(r.json()['detail']['code'] == 'ticket_conflict' for r in conflicts)
+
+
+def test_ticket_change_post_write_mismatch_is_a_conflict_not_a_success(desk):
+    c, h, state, _, sessions, _ = desk
+    state['corrupt_put'] = True
+    response = c.put('/cx/desk/tickets/101', headers=h, json={
+        'updated_at': '2026-11-25T14:00:00Z', 'priority_id': 3})
+    assert response.status_code == 409
+    detail = response.json()['detail']
+    assert detail['code'] == 'ticket_conflict'
+    assert detail['outcome'] == 'post_write_mismatch'
+    assert detail['current']['priority_id'] == 2
+    assert state['writes'] == []
+    rows = _conflict_rows(sessions)
+    assert len(rows) == 1 and rows[0].outcome == 'post_write_mismatch'
+
+
+def test_bulk_update_reports_conflict_and_skips_the_stale_ticket(desk):
+    c, h, state, *_ = desk
+    stale = c.post('/cx/desk/tickets/bulk', headers=h, json={
+        'ticket_ids': [101], 'priority_id': 3,
+        'expected_updated_at': {'101': 'old'}})
+    assert stale.status_code == 200
+    assert stale.json()['updated'] == []
+    assert len(stale.json()['failed']) == 1
+    assert stale.json()['failed'][0]['code'] == 'ticket_conflict'
+    assert stale.json()['failed'][0]['ticket_id'] == 101
+    assert state['writes'] == []
+    fresh = c.post('/cx/desk/tickets/bulk', headers=h, json={
+        'ticket_ids': [101], 'priority_id': 3,
+        'expected_updated_at': {'101': '2026-11-25T14:00:00Z'}})
+    assert fresh.status_code == 200
+    assert fresh.json()['updated'] == [101]
+    assert fresh.json()['failed'] == []

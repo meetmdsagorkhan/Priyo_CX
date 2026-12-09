@@ -7,7 +7,15 @@ from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 from fastapi.exceptions import RequestValidationError
 from fastapi.exception_handlers import request_validation_exception_handler
-from .attachments import ATTACHMENT_WRITE_PATH
+from .attachments import (
+    ATTACHMENT_WRITE_PATH,
+    get_quarantine,
+    list_quarantine,
+    purge_expired_quarantine,
+    scanner_database_fresh,
+    scanner_reply,
+)
+from .scanner_updater import latest_updater_run
 from pydantic import ValidationError
 from sqlalchemy import func, select, text
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
@@ -15,6 +23,7 @@ from . import __version__
 from .db import InboxEvent, Operation, SchemaRevision, connect, utcnow
 from .events import normalize
 from .migrate import REVISION
+from .native import mutation
 from .settings import settings
 
 
@@ -24,9 +33,38 @@ def create_app(config=None, engine=None, session_factory=None):
         app.state.config = config or settings()
         owned = engine is None
         app.state.engine, app.state.sessions = (engine, session_factory) if engine is not None else connect(app.state.config.database_url.get_secret_value())
-        yield
-        if owned:
-            app.state.engine.dispose()
+        if app.state.config.preview:
+            # Vercel / review preview only: there is no real Zammad and
+            # no managed database, so the bridge migrates a local
+            # SQLite database, seeds synthetic workspace records once,
+            # and serves the fake native service in-process (see
+            # priyo_bridge.preview). Production never takes this path:
+            # explicit migration is mandatory there and no preview
+            # transport is installed.
+            import logging
+            from .migrate import migrate
+            from .preview import preview_transport, seed
+            from .db import WorkspaceRecord
+            migrate(app.state.engine)
+            app.state.native_transport = preview_transport()
+            try:
+                with app.state.sessions() as db:
+                    empty = db.scalar(select(func.count()).select_from(WorkspaceRecord)) == 0
+                if empty:
+                    seed(app.state.sessions)
+            except Exception:
+                logging.getLogger('priyo.preview').exception('preview_seed_failed')
+        # M1: in-process SLA sweep loop. Off unless
+        # PRIYO_SLA_SWEEP_INTERVAL_SECONDS is set (dev/preview
+        # default); started here so it dies with the process.
+        from .sla_scheduler import start_sla_sweep_loop, stop_sla_sweep_loop
+        start_sla_sweep_loop(app)
+        try:
+            yield
+        finally:
+            await stop_sla_sweep_loop(app)
+            if owned:
+                app.state.engine.dispose()
 
     app = FastAPI(title='Priyo CX Bridge', version=__version__, lifespan=lifespan, docs_url=None, redoc_url=None)
 
@@ -84,6 +122,27 @@ def create_app(config=None, engine=None, session_factory=None):
             if revision != [REVISION]:
                 raise HTTPException(503, 'Database migration is required.')
         return {'status': 'ready', 'schema_revision': REVISION}
+
+    # Preview-only sample sessions (Vercel review deployments and the
+    # local preview app). The frontend's "Open sample workspace" button
+    # posts here; the cookie is what the fake native service in
+    # priyo_bridge.preview checks. These routes are 404 unless
+    # BRIDGE_PREVIEW=true, so production sign-in is never affected.
+    @app.post('/cx/preview/session', dependencies=[Depends(mutation)])
+    def preview_session(request: Request):
+        if not request.app.state.config.preview:
+            raise HTTPException(404, 'Preview is not enabled.')
+        response = JSONResponse({'sample_session': True})
+        response.set_cookie('priyo_preview', 'sample-supervisor', httponly=True, samesite='strict', path='/')
+        return response
+
+    @app.post('/cx/preview/customer-session', dependencies=[Depends(mutation)])
+    def preview_customer_session(request: Request):
+        if not request.app.state.config.preview:
+            raise HTTPException(404, 'Preview is not enabled.')
+        response = JSONResponse({'sample_session': True})
+        response.set_cookie('priyo_preview', 'sample-customer', httponly=True, samesite='strict', path='/')
+        return response
 
     @app.post('/webhooks/zammad', status_code=202)
     async def webhook(request: Request):
@@ -145,12 +204,97 @@ def create_app(config=None, engine=None, session_factory=None):
             db.commit()
         return {'event_id': event_id, 'status': 'pending'}
 
+    # --- Scanner + quarantine operator routes (Phase 3) -------------------
+    @app.get('/ops/scanner/status', dependencies=[Depends(operator)])
+    def scanner_status_route(request: Request):
+        """Operator-visible scanner health: freshness, database age, last update.
+
+        The freshness gate is always reported as enforced. ``PING`` or
+        an updater process running is never reported as freshness —
+        only the daemon's loaded VERSION timestamp counts, and a stale
+        or unconfirmed database still blocks every file release.
+        """
+        from datetime import datetime, timezone
+
+        import socket as _socket
+
+        config = request.app.state.config
+        version = None
+        if config.clamd_host:
+            try:
+                with _socket.create_connection((config.clamd_host, config.clamd_port), timeout=5) as connection:
+                    connection.sendall(b'zVERSION\0')
+                    version = scanner_reply(connection)
+            except OSError:
+                version = None
+        moment = datetime.now(timezone.utc)
+        with request.app.state.sessions() as db:
+            last_update = latest_updater_run(db)
+        from .scanner_updater import database_age_seconds
+
+        return {
+            'database_fresh': bool(version) and scanner_database_fresh(version, moment),
+            'database_age_seconds': database_age_seconds(version, moment),
+            'freshness_gate': 'enforced',
+            'clamd_configured': bool(config.clamd_host),
+            'last_update': last_update,
+            'checked_at': moment.isoformat(),
+        }
+
+    @app.get('/ops/quarantine', dependencies=[Depends(operator)])
+    def quarantine_list(request: Request, channel: str | None = None, status: str | None = 'quarantined', limit: int = 50):
+        """List quarantined-file metadata (never bytes) for operator retrieval."""
+        if limit < 1 or limit > 200 or (channel is not None and channel not in ('whatsapp', 'messenger', 'email', 'native', 'note', 'web', 'instagram', 'telegram', 'facebook', 'line', 'wechat', 'wecom', 'x', 'discord', 'sms', 'phone', 'webform')):
+            raise HTTPException(422, 'Use a valid channel and a limit between 1 and 200.')
+        with request.app.state.sessions() as db:
+            return {'items': list_quarantine(db, channel=channel, status=status, limit=limit)}
+
+    @app.get('/ops/quarantine/{record_id}', dependencies=[Depends(operator)])
+    def quarantine_get(record_id: str, request: Request):
+        """One quarantine record: metadata + storage_ref + retained_until.
+
+        The bytes live in the operator-held quarantine store at
+        ``storage_ref``; this route never returns file bytes.
+        """
+        with request.app.state.sessions() as db:
+            record = get_quarantine(db, record_id)
+        if record is None:
+            raise HTTPException(404, 'Quarantine record not found.')
+        return record
+
+    @app.post('/ops/quarantine/purge-expired', dependencies=[Depends(operator)])
+    def purge_expired(request: Request):
+        """Purge quarantine metadata past the 90-day retention rule.
+
+        Bridge bytes are never stored, so there are no bytes to delete
+        here; the operator-held quarantine store must be purged
+        alongside — see docs/OPERATIONS.md.
+        """
+        with request.app.state.sessions() as db:
+            purged = purge_expired_quarantine(db)
+            db.commit()
+        return {'purged': purged, 'retention_days': 90}
+
     from .workspace import router
     app.include_router(router)
     from .inbox import router as inbox_router
     app.include_router(inbox_router)
     from .customers import router as customer_router
     app.include_router(customer_router)
+    # Zoho rebuild consolidation — increment 19 (customer directory)
+    # and increment 22 (contracts + support plans; contracts is
+    # registered before any route that could shadow
+    # /desk/contracts/{contract_id}).
+    from .customer_directory import router as customer_directory_router
+    app.include_router(customer_directory_router)
+    from .contracts import router as contracts_router
+    app.include_router(contracts_router)
+    # Zoho rebuild consolidation — increment 20 (activities).
+    from .activities import router as activities_router
+    app.include_router(activities_router)
+    # Zoho rebuild consolidation — increment 24 (reports / analytics).
+    from .reports_analytics import router as reports_analytics_router
+    app.include_router(reports_analytics_router)
     from .saved_replies import router as saved_replies_router
     app.include_router(saved_replies_router)
     from .knowledge_insert import router as knowledge_insert_router
@@ -169,10 +313,40 @@ def create_app(config=None, engine=None, session_factory=None):
     app.include_router(case_links_router)
     from .bulk_actions import router as bulk_actions_router
     app.include_router(bulk_actions_router)
+    # Zoho rebuild consolidation — increment 16 (tickets core).
+    from .ticket_fields import router as ticket_fields_router
+    app.include_router(ticket_fields_router)
+    from .ticket_merge import router as ticket_merge_router
+    app.include_router(ticket_merge_router)
+    from .ticket_collaboration import router as ticket_collaboration_router
+    app.include_router(ticket_collaboration_router)
+    from .ticket_resolutions import router as ticket_resolutions_router
+    app.include_router(ticket_resolutions_router)
+    from .scheduled_replies import router as scheduled_replies_router
+    app.include_router(scheduled_replies_router)
+    from .ticket_queues import router as ticket_queues_router
+    app.include_router(ticket_queues_router)
+    from .ticket_views import router as ticket_views_router
+    app.include_router(ticket_views_router)
+    from .ticket_actions import router as ticket_actions_router
+    app.include_router(ticket_actions_router)
     from .macros import router as macros_router
     app.include_router(macros_router)
     from .sla_routing import router as sla_routing_router
     app.include_router(sla_routing_router)
+    # Zoho rebuild consolidation — increment 28 (SLA enforcement,
+    # auto-routing, presence, portal accounts), after sla_routing.
+    from .sla_enforcement import router as sla_enforcement_router
+    app.include_router(sla_enforcement_router)
+    from .auto_routing import router as auto_routing_router
+    app.include_router(auto_routing_router)
+    from .presence import router as presence_router
+    app.include_router(presence_router)
+    from .portal_account import router as portal_account_router
+    app.include_router(portal_account_router)
+    # Zoho rebuild consolidation — increment 25 (automation).
+    from .automation import router as automation_router
+    app.include_router(automation_router)
     from .gamification import router as gamification_router
     app.include_router(gamification_router)
     from .consent import router as consent_router
@@ -191,20 +365,76 @@ def create_app(config=None, engine=None, session_factory=None):
     app.include_router(migrations_router)
     from .ai_eval import router as ai_eval_router
     app.include_router(ai_eval_router)
+    from .ai_eval_programme import router as ai_eval_programme_router
+    app.include_router(ai_eval_programme_router)
+    from .qa_calibration import router as qa_calibration_router
+    app.include_router(qa_calibration_router)
     from .privacy import router as privacy_router
     app.include_router(privacy_router)
     from .staff_notifications import router as staff_notifications_router
     app.include_router(staff_notifications_router)
     from .knowledge_author import router as knowledge_author_router
     app.include_router(knowledge_author_router)
+    from .knowledge_manage import router as knowledge_manage_router
+    app.include_router(knowledge_manage_router)
+    from .knowledge_guided import router as knowledge_guided_router
+    app.include_router(knowledge_guided_router)
+    # Zoho rebuild consolidation — increment 29 (KB gallery, KB
+    # insights, chat operations), after the knowledge routers.
+    from .kb_gallery import router as kb_gallery_router
+    app.include_router(kb_gallery_router)
+    from .kb_insights import router as kb_insights_router
+    app.include_router(kb_insights_router)
+    from .chat_ops import router as chat_ops_router
+    app.include_router(chat_ops_router)
     from .time_tracking import router as time_tracking_router
     app.include_router(time_tracking_router)
     from .coaching import router as coaching_router
     app.include_router(coaching_router)
     from .channel_adapter import router as channel_adapter_router
     app.include_router(channel_adapter_router)
+    from .connections import router as connections_router
+    app.include_router(connections_router)
+    # Zoho rebuild consolidation — increment 23 (social + IM hub) and
+    # increment 27 (ecosystem / marketplace), next to connections.
+    from .social import router as social_router
+    app.include_router(social_router)
+    from .im_hub import router as im_hub_router
+    app.include_router(im_hub_router)
+    from .ecosystem import router as ecosystem_router
+    app.include_router(ecosystem_router)
+    from .webhooks import router as webhooks_router
+    app.include_router(webhooks_router)
+    # Zoho rebuild consolidation — increment 17 (HQ dashboard, Team
+    # Feeds, top bar).
+    from .hq import router as hq_router
+    app.include_router(hq_router)
+    # Zoho rebuild consolidation — increment 26 (Settings / admin):
+    # seven setup routers.
+    from .setup_org import router as setup_org_router
+    app.include_router(setup_org_router)
+    from .setup_people import router as setup_people_router
+    app.include_router(setup_people_router)
+    from .setup_custom import router as setup_custom_router
+    app.include_router(setup_custom_router)
+    from .setup_data import router as setup_data_router
+    app.include_router(setup_data_router)
+    from .setup_dev import router as setup_dev_router
+    app.include_router(setup_dev_router)
+    from .setup_privacy import router as setup_privacy_router
+    app.include_router(setup_privacy_router)
+    from .setup_personal import router as setup_personal_router
+    app.include_router(setup_personal_router)
+    from .live_chat import router as live_chat_router
+    app.include_router(live_chat_router)
     from .admin_governance import router as admin_governance_router
     app.include_router(admin_governance_router)
+    from .surveys import router as surveys_router
+    app.include_router(surveys_router)
+    from .workforce import router as workforce_router
+    app.include_router(workforce_router)
+    from .admin_security import router as admin_security_router
+    app.include_router(admin_security_router)
     from .reminders import router as reminders_router
     app.include_router(reminders_router)
     from .widget import router as widget_router

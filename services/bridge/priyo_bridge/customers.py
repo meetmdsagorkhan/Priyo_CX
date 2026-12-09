@@ -171,8 +171,15 @@ def customer_request(request_id: UUID, request: Request, user=Depends(identity))
 
 
 @router.get('/customers/{id}')
-def customer_detail(id: int, user=Depends(identity)):
-    return _customer_profile(_verified_customer(user, id))
+def customer_detail(id: int, request: Request, user=Depends(identity)):
+    profile = _customer_profile(_verified_customer(user, id))
+    # Phase 7 (ZD-042): field-level masking for non-manager viewers.
+    # Managers see the full profile; agents see the masked fields named
+    # by the masking policy (default: email + phone).
+    from .admin_security import mask_profile, read_masking_policy
+    with request.app.state.sessions() as db:
+        policy = read_masking_policy(db)
+    return mask_profile(profile, user, policy)
 
 
 @router.put('/customers/{id}', dependencies=[Depends(mutation)])

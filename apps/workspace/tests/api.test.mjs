@@ -5,7 +5,7 @@ import ts from 'typescript'
 
 const source=await readFile(new URL('../src/types.ts',import.meta.url),'utf8')
 const js=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText
-const {api,ApiError}=await import('data:text/javascript;base64,'+Buffer.from(js).toString('base64'))
+const {api,ApiError,isTicketConflict}=await import('data:text/javascript;base64,'+Buffer.from(js).toString('base64'))
 
 function environment(t,fetch){
  let fire;let cleared=false;let calls=0
@@ -42,5 +42,11 @@ test('truncated success cannot be mistaken for a saved native result',async t=>{
 test('pre-write validation preserves the status used to clear reservation state',async t=>{
  const state=environment(t,async()=>new Response('{"detail":"Scanner unavailable"}',{status:424}))
  await assert.rejects(api('/desk/tickets','POST',{}),e=>e instanceof ApiError&&e.status===424&&e.message==='Scanner unavailable')
+ assert.deepEqual(state(),{calls:1,cleared:true})
+})
+
+test('a structured ticket conflict keeps its detail for the workspace',async t=>{
+ const state=environment(t,async()=>new Response(JSON.stringify({detail:{code:'ticket_conflict',message:'This ticket changed while you were working. Refresh before saving your changes.',expected_updated_at:'old',current:{id:101,priority_id:3,updated_at:'2026-11-25T14:00:01Z'},attempted:{priority_id:2},outcome:'precheck_conflict'}}),{status:409}))
+ await assert.rejects(api('/desk/tickets/101','PUT',{updated_at:'old',priority_id:2}),e=>e instanceof ApiError&&e.status===409&&isTicketConflict(e.detail)&&e.detail.current.priority_id===3&&e.detail.outcome==='precheck_conflict')
  assert.deepEqual(state(),{calls:1,cleared:true})
 })

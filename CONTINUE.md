@@ -1,6 +1,44 @@
 # Resume Priyo CX from this checkpoint
 
-Checkpoint date: 29 November 2026, Asia/Dhaka. Development version: **0.3.0**. Database schema: **5**. This is work in progress, not a completed catalogue or production release.
+## 8 December 2026 — Vercel preview fix (branch `vercel-preview-fix`, PR #8 open)
+
+The dev Vercel deployment failed to start (pydantic Settings validation:
+`BRIDGE_DATABASE_URL`, `BRIDGE_WEBHOOK_SECRET`, `BRIDGE_OPERATOR_TOKEN`
+missing; zero env vars set) and, deeper, the real bridge had no
+`/cx/preview/session` route and no reachable Zammad, so the sign-in
+gate could never open on Vercel. Fix: preview mode in the real bridge
+(`BRIDGE_PREVIEW=true`) migrates a SQLite DB in `/tmp`, seeds it once
+with the synthetic sample data, and serves the fake native service
+in-process via `httpx.MockTransport` (`services/bridge/priyo_bridge/preview.py`;
+`scripts/preview_workspace.py` is now a thin runner over the same
+module, local preview behaviour unchanged). New files: `preview.py`,
+`tests/test_preview_vercel.py` (8 tests), `docs/VERCEL_PREVIEW.md`.
+Changed: `api.py` (lifespan migrate/seed/transport + preview session
+routes), `native.py` (`mutation()` accepts same-origin Origin in
+preview mode only). Verified: full bridge pytest **744 passed /
+11 skipped**, workspace `npm run build` passed, uvicorn simulation
+with the Vercel env vars returns `/priyo/cx/status` JSON
+`preview:true`, sample session signs in as Nadia Rahman (id 3), 6
+sample tickets listed. Branch `vercel-preview-fix` pushed, PR #8 open
+into `dev` (head `80e72f26`, after a docs follow-up). All 5 preview-only
+Vercel env vars set (`BRIDGE_DATABASE_URL`, `BRIDGE_WEBHOOK_SECRET`,
+`BRIDGE_OPERATOR_TOKEN`, `BRIDGE_PREVIEW=true`, `BRIDGE_PUBLIC_ORIGIN`).
+Live verified 8 Dec ~20:15 Dhaka: redeploy `dpl_2GRCB3s17DtjLmMxwoChi5GmzHed`
+READY at https://priyo-gtmwrln2i-meetsagorkhans-projects.vercel.app —
+`/priyo/cx/status` returns HTTP 200 JSON `preview:true`, no runtime
+errors. Do NOT set env vars on production (`priyocx-one.vercel.app`
+serves `main`; untouched). Still open: GitHub Actions CI on PR #8 was
+not yet confirmed via available tools (only the Vercel status showed
+success) — check the PR Checks tab before merging; PR #8 NOT merged
+(needs user approval, as with #6/#7); live click-through of "Open
+sample workspace" in a real browser still needs a human check (SSO
+protection still on — the team needs Vercel access); `BRIDGE_PUBLIC_ORIGIN`
+value is unverified (candidate dev-branch domain returned 404) and is
+only a fallback — see `docs/VERCEL_PREVIEW.md`. Real Zammad sign-in,
+live chat backend and persistence do not work on the Vercel preview by
+design.
+
+Checkpoint date: 30 November 2026, Asia/Dhaka (corrected — see Phase 0 note below; reconciled 4 December 2026). Development version: **0.3.0**. Database schema: **6 on `dev`** (Increment 1 merged, PR #1); **5 on `main`**. This is work in progress, not a completed catalogue or production release.
 
 ---
 
@@ -10,6 +48,49 @@ Checkpoint date: 29 November 2026, Asia/Dhaka. Development version: **0.3.0**. D
 ---
 
 Conversation decisions and a fresh-chat resume prompt are saved in [docs/CONVERSATION_CHECKPOINT.md](docs/CONVERSATION_CHECKPOINT.md).
+## Phase 0 reconciliation — 4 December 2026 (docs-only; no code change)
+
+This checkpoint was stale at 29 November. The corrected state below is the
+30 November / 1 December state from the repo's own records
+(`docs/WORK_LOG.md`, `docs/VERIFICATION.md`,
+`docs/IMPLEMENTATION_STATUS.md`), reconciled here on 4 December 2026.
+Counts are quoted as documented, not re-run in this phase.
+
+- **Corrected checkpoint: 30 November 2026.** Latest documented checks:
+  **237 local passed / 9 skipped, 229 pinned PostgreSQL passed,
+  17 frontend passed**, production build + 36-token drift check passed;
+  image **85186485b7ad** smoke passed. Schema **5** at that checkpoint.
+- **1 December 2026:** handover package created at `docs/handover/`
+  (documentation only, no code changes).
+- **Antigravity corrections (30 November):** knowledge publication,
+  erasure, migration execution and channel-adapter enablement are
+  explicit **501 / not implemented**, not successes. See
+  `docs/ANTIGRAVITY_REVIEW.md` and `docs/VERIFICATION.md`
+  §30 November — Antigravity safety review.
+- **Formal acceptance: 0 / 568 requirements.** `docs/REQUIREMENTS.json`
+  now records partial states (172 requirements `partial`, the rest
+  `unverified`, 0 `verified`) so the register can track work that
+  exists; a partial state means implemented behaviour with evidence in
+  `docs/VERIFICATION.md`, never acceptance. Modules: 0 full, 28 partial,
+  4 planned-only, 2 not started (audit verdicts, 3 December 2026).
+- **Architecture (confirmed by the user 4 December 2026): keep Zammad
+  7.3.0** as the foundation. Scope decisions D1–D12 and the phased
+  roadmap are in the team package (`AUDIT.md`,
+  `ARCHITECTURE_DECISION.md`, `ROADMAP.md`); modules 23, 27, 28, 30, 32
+  are removed as build targets (D1–D4/D6), module 8 deferred (D5)
+  — all remain in the record.
+- **Increment 1 — native conflict handling — merged into `dev`** (PR #1,
+  merge commit `8452cfd649e44c2faccd282c1454e78ce4bac69d`, 4 December 2026).
+  Schema is now **6 on `dev`**. CI passed on the merged head: both
+  verify.yml runs green (PR run 47174214453; branch-push run 47174200195),
+  Python 3.13 and 3.14 — pytest, PostgreSQL, Docker build + smoke, native
+  Zammad (`--with-chat`, 3.13), frontend build, Caddy validation. See
+  `docs/VERIFICATION.md` §4 December — Increment 1. `main` is still
+  `d67df1c1` and is not touched: all work goes to `dev` via increment
+  branches + PRs; `dev` merges to `main` only once, at project completion,
+  with the user's explicit approval.
+- **Commercial status: Not approved.** No production deployment, no live
+  channel, no domain or provider credentials supplied.
 
 ## Start here — instructions for the next coding session
 
@@ -90,7 +171,7 @@ Native conflict limitation remains: the bridge timestamp precheck is not atomic 
 1. Read the latest implementation status and verification record; inspect the private remote head before changing or publishing to avoid overwriting work from another computer.
 2. Continue channel qualification and agent workflow implementation from docs/DELIVERY_PLAN.md and docs/REQUIREMENTS.json. The new-ticket flow supports an existing customer with a private note and optional attachments, or an incoming-call record. Customer creation and synthetic inline browser recovery are qualified. Explicit outgoing-email creation now has isolated native queued/attachment evidence; live SMTP delivery and dialing remain open.
 3. Continue scanner deployment/updater and live-provider qualification; consult the current disposable Zammad result in docs/VERIFICATION.md. The desk supports scanned private-note and configured email attachments on existing tickets and on the private first note of a new ticket. Finish native and provider media qualification, delivery reconciliation and quarantine/retention. See docs/CHANNEL_MATRIX.md and docs/OPERATIONS.md.
-4. Finish native conflict handling, real multilingual knowledge and browser dispatch interruption/recovery. Native REST update in pinned Zammad 7.3.0 has no observed compare-and-swap check inside its ticket lock; the bridge timestamp precheck does not close the read/write race. Do not pass updated_at as a supposed CAS token or claim atomic conflict protection. Explicit-owner eligibility now uses native direct/role-group resolution; qualification is recorded below. Expand knowledge authoring and reporting as defined by the original catalogue.
+4. Native conflict handling is complete in `dev` (Increment 1, PR #1, schema 6 — see Phase 0 note above; detection, not atomicity). Remaining: real multilingual knowledge and browser dispatch interruption/recovery. Native REST update in pinned Zammad 7.3.0 has no observed compare-and-swap check inside its ticket lock; the bridge timestamp precheck does not close the read/write race. Do not pass updated_at as a supposed CAS token or claim atomic conflict protection. Explicit-owner eligibility now uses native direct/role-group resolution; qualification is recorded below. Expand knowledge authoring and reporting as defined by the original catalogue.
 5. Continue remaining automation, routing, AI, campaign/consent, surveys, coaching, workforce and admin features with individual acceptance evidence. Keep all original requirements; do not count navigation as implementation.
 6. Run appropriate checks, rebuild and smoke the exact image, update this handoff and publish coherent checkpoints. Provider accounts, the actual domain/server and production recovery/security qualification remain necessary before day-one internal deployment.
 
@@ -369,3 +450,51 @@ The earlier interrupted widget exploration also has three isolated concepts at `
 
 Final native result: fresh project`priyo-native-test-bc25ad5086` passed the complete --with-chat workflow, including the new macro metadata/private-note/exactly-one-article probe and the corrected stale-edit assertion, all preceding native ticket/customer/attachment/public-private/knowledge/widget checks, customer notifications/CSAT, local registration/verification/reset, signed events/worker and actual two-way Bengali websocket queue/accept/history/reconnect/close. Exact project containers and volumes were removed; unrelated Immich remains running. Fixture scanner, local SMTP and loopback email storage do not establish production scanning or live provider delivery.237 local/9skip,229 PostgreSQL,17 frontend/build passed. Image85186485b7ad smoke passed after runtime/UI corrections. A final source-package rebuild after these handoff updates is recorded in the commit message. New UI browser acceptance remains blocked pending restoration of the existing tab; this does not approve the unselected widget studies.
 Publication confirmed: review snapshot `a61757113e4387daad690ab5b34f88ff87a23379` is on private branch `codex/antigravity-review-20261130`; its tree `6aefe1ac72299723a77a38da2dc15379b4a5cd8d` exactly matched local repair commit `42f2b86b63c250b045e9b964277b11ff72550112`. Remote main remains b74865b; original seven Antigravity commits remain on local main. Fetch the review branch for office continuation. A following documentation-only commit records this confirmation. Final qualified image64e25ba3ac20 passed smoke before this publication bookkeeping; runtime code is unchanged. Browser restoration/visual acceptance remains pending.
+
+## 8 December 2026 — Apple-level UI/UX rebuild (branch `ui-redesign-apple`, PR into `dev` NOT merged)
+
+Implements DESIGN-SPEC.md (10 screens) + the user's pixel-perfect and
+placement bars. 3-state sidebar (Expanded 240px / 64px rail / Hidden,
+single toggle, Ctrl/Cmd+[ cycles Expanded↔Rail, persisted per user);
+`useModalPanel` inert bug fixed (inerts only true background, trigger
+excluded); three duplicate "Toggle ticket views" buttons merged to one;
+inverted aria-expanded above 1100px fixed; queue toolbar never scrolls
+horizontally (labels shorten → wrap → overflow menu; sort = one button +
+separate direction icon); detail header pills wrap with 8px gaps;
+inspector SLA rows gapped, Assign/Unassign/Auto-route are real buttons;
+TopBar collapse order per spec, avatar/bell never hidden; HQ chart
+containment; in-app `#notices` route with back + focus return;
+Operations reuses the App session with shell + per-pane skeletons;
+Cc/Bcc disclosure (inline desktop, full-width stacked fields at 390px).
+
+Pixel-level check (`pixel-check.py`, Playwright headless, production
+build on :5174 + fake preview API :8100) found and fixed 7 further
+defects: rail labels visible in rail mode (descendant selector bug);
+phone queue crushed to ~57px (ui-fix-desk `display:flex` beat the
+≤760px one-view rule); toolbar shrinking and painting its sort row over
+the preview banner; Views button squeezed to 44px so its label painted
+over the heading; inspector drawer never positioned (`position:fixed`
+missing, panel grew to ~1164px, conversation 0px); views drawer never
+positioned ≤760px (queue squeezed to ~123px); all four toolbar menus
+clipped by the bar's `overflow-x:hidden` (now fixed popovers anchored
+to the trigger rect). Final check: **0 findings at 1920/1440/1280/768/
+390** across queue, detail, rail, hidden, sort menu, inspector,
+notices, HQ, incidents, drawer open/close, composer + Cc/Bcc, focus.
+Placement inventory in `docs/UI-REDESIGN-PLACEMENT.md`: removed the
+duplicate Hide gear and the decorative Operations team-note; Support
+widget rail icon de-duplicated from Administration.
+
+Validation: bridge pytest 765 passed / 1 failed → the 1 failure was
+the e2e UI contract asserting the old raw `.txt` notices links; the
+contract is updated to the in-app `#notices` route (spec §7) and the
+remaining failure was only `design_files_clean` while uncommitted —
+re-check after commit. Frontend tests 302 passed, `tsc -b` clean,
+`npm run build` clean, `check:design` clean (36 tokens, no drift).
+
+Known deviations (in the PR): rail toggle label reads "Hide ticket
+views" in rail state (spec table says "Expand ticket views") so Hidden
+stays reachable from the toggle; 390px search stays the icon-only
+trigger (spec step 2 allows it) instead of a full-width second row;
+no command palette exists, so that sidebar-restore path is not built.
+PR must NOT be merged — presented for user approval. Do NOT merge
+dev to main.

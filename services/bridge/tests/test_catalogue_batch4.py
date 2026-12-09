@@ -57,6 +57,8 @@ def test_staff_notifications_and_knowledge_authoring(desk):
     # Ordinary agent (7) cannot publish; supervisor (3) can publish.
     assert c.post(f'/cx/desk/knowledge/drafts/{draft_id}/publish', headers=h, json={}).status_code == 403
     as_user(3)
-    assert c.post(f'/cx/desk/knowledge/drafts/{draft_id}/publish', headers=h, json={}).status_code == 501
+    # Phase 4: publication requires prior approval — an unapproved
+    # draft is refused with 409, not published and not a 501.
+    assert c.post(f'/cx/desk/knowledge/drafts/{draft_id}/publish', headers=h, json={}).status_code == 409
     pub = c.post(f'/cx/desk/knowledge/drafts/{draft_id}/approve', headers=h, json={})
     assert pub.status_code == 200 and pub.json()['status'] == 'approved'

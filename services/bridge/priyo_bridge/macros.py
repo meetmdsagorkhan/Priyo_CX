@@ -112,6 +112,16 @@ def apply_macro(id: int, macro_id: str, payload: ApplyMacro, request: Request, u
         updates['state_id'] = macro.data['state_id']
     if macro.data.get('priority_id') is not None:
         updates['priority_id'] = macro.data['priority_id']
+    # Phase 5: a macro that moves a ticket to an approval-gated state
+    # is refused server-side, like any other transition. The refusal
+    # is recorded by approval_gates; no native write happens.
+    approved_gate = None
+    if macro.data.get('state_id') is not None:
+        from .approval_gates import enforce_transition
+        with request.app.state.sessions() as gate_db:
+            approved_gate = enforce_transition(
+                gate_db, ticket_id=id,
+                state_id=macro.data['state_id'], actor_id=user.id)
     note_body = (macro.data.get('note_body') or '').strip()
     if note_body:
         # Zammad supports article creation inside the ticket update: one native
@@ -160,6 +170,13 @@ def apply_macro(id: int, macro_id: str, payload: ApplyMacro, request: Request, u
                 raise HTTPException(409, 'Macro application was not confirmed. Check its saved result; it will not be replayed.') from None
             action.status = 'posted'
             db.commit()
+            if approved_gate is not None:
+                # One approval authorises exactly one transition.
+                from .approval_gates import consume_approval
+                with request.app.state.sessions.begin() as gate_db:
+                    gate_row = gate_db.get(WorkspaceRecord, approved_gate.id)
+                    if gate_row is not None:
+                        consume_approval(gate_db, gate_row, user)
     return {
         'ticket_id': id, 'applied': macro.data.get('title', ''),
         'updated_ticket': any(k != 'article' for k in updates),

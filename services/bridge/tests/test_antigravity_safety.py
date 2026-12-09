@@ -62,7 +62,12 @@ def test_macro_uncertain_reservation_cannot_replay_or_cross_actor(desk):
     assert len(state['writes']) == before
 
 
-def test_erasure_never_claims_partial_redaction_is_complete(desk):
+def test_erasure_executes_bridge_scope_and_reports_native_pending(desk):
+    """Phase 7: erasure is implemented for bridge-held data and verified
+    by absence — but it must never claim the native side is done. The
+    CSAT row is actually gone after execution, the request is executed,
+    and the response still reports native erasure as pending a native
+    admin (it is not claimed complete)."""
     c, h, state, as_user, sessions, *_ = desk
     req = c.post('/cx/desk/privacy/erasure-requests', headers=h, json={
         'group_id': 1, 'customer_id': 30, 'reason': 'Verify erasure boundary',
@@ -71,10 +76,19 @@ def test_erasure_never_claims_partial_redaction_is_complete(desk):
         row = db.get(WorkspaceRecord, req['id'])
         row.author_id = 700  # Another supervisor requested it.
         db.add(CustomerSatisfaction(ticket_id=101, customer_id=30, group_id=1, rating=4, comment='Must remain unchanged'))
-    assert c.post(f"/cx/desk/privacy/erasure-requests/{req['id']}/execute", headers=h, json={}).status_code == 501
+    executed = c.post(f"/cx/desk/privacy/erasure-requests/{req['id']}/execute", headers=h, json={})
+    assert executed.status_code == 200, executed.text
+    body = executed.json()
+    assert body['status'] == 'executed'
+    assert body['bridge_erased']['csat_responses'] == 1
+    # Native scope is explicitly NOT claimed: it stays pending.
+    assert body['native_erasure_required'] is True
+    assert body['native_erasure'] == 'pending_native_admin'
+    assert 'native' not in str(body.get('bridge_erased', {}))
     with sessions() as db:
-        assert db.get(WorkspaceRecord, req['id']).data['status'] == 'pending'
-        assert db.get(CustomerSatisfaction, 101).comment == 'Must remain unchanged'
+        assert db.get(WorkspaceRecord, req['id']).data['status'] == 'executed'
+        # Verified by absence, not by the 200: the row is gone.
+        assert db.get(CustomerSatisfaction, 101) is None
 
 
 def test_migration_live_import_rejected_without_job(desk):

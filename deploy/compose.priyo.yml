@@ -79,6 +79,26 @@ services:
       CLAMD_CONF_EnableShutdownCommand: "no"
       CLAMD_CONF_FailIfCvdOlderThan: "7"
       FRESHCLAM_CHECKS: "12"
+      # Phase 3 — 27 November FreshClam fix. The updater timed out at
+      # 240 s downloading daily-28192.cdiff / daily.cvd and no update +
+      # reload was ever observed. The official entrypoint applies
+      # FRESHCLAM_CONF_* to freshclam.conf: raise the receive ceiling
+      # instead of disabling the freshness gate (the bridge still
+      # refuses files while the loaded database is stale), bound the
+      # work with retries, and keep the daemon reload after a
+      # successful update (freshclam's daemon mode reloads clamd;
+      # scripts/freshclam_update.py performs an explicit RELOAD and
+      # records the outcome for operators). All three are
+      # operator-configurable via .env; defaults are the values below.
+      FRESHCLAM_CONF_ConnectTimeout: "${FRESHCLAM_CONNECT_TIMEOUT:-60}"
+      FRESHCLAM_CONF_ReceiveTimeout: "${FRESHCLAM_RECEIVE_TIMEOUT:-600}"
+      FRESHCLAM_CONF_MaxAttempts: "${FRESHCLAM_MAX_ATTEMPTS:-5}"
+    healthcheck:
+      test: ["CMD-SHELL", "clamdcheck.sh"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 120s
     volumes:
       - priyo-clamav-data:/var/lib/clamav
     # Keep the unauthenticated scanner socket private: no host port is published.

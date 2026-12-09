@@ -1,0 +1,98 @@
+/* Increment 18 — Community (forums, topics, dashboard, moderation, recycle bin).
+ * Priyo's own layout for the Zoho Desk community capabilities; no Zoho
+ * wording, colours or layouts are copied. Every colour is a
+ * var(--cx-color-*) design token. Load via `import './zoho-inc18.css'`
+ * in main.tsx at push time (see increment README). */
+
+.cx-community-tabs{display:flex;flex-wrap:wrap;gap:var(--cx-space-2);margin:var(--cx-space-4) 0}
+.cx-community-tabs button{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:8px 12px;border:1px solid var(--cx-color-divider);border-radius:7px;background:var(--cx-color-surface);color:var(--cx-color-body);font-size:13px;font-weight:550}
+.cx-community-tabs button.selected{background:var(--cx-color-selected);border-color:var(--cx-color-selected-border);color:var(--cx-color-primary)}
+.cx-community-tabs button:focus-visible{outline:2px solid var(--cx-color-focus);outline-offset:2px}
+
+.cx-topic-controls{display:flex;flex-wrap:wrap;align-items:center;gap:var(--cx-space-2);margin:var(--cx-space-4) 0}
+.cx-topic-controls label{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--cx-color-muted)}
+.cx-topic-controls select{font-size:13px}
+.cx-prefs{position:relative}
+.cx-prefs summary{cursor:pointer;list-style:none;border:1px solid var(--cx-color-divider);border-radius:7px;background:var(--cx-color-surface);padding:8px 12px;font-size:13px;color:var(--cx-color-body)}
+.cx-prefs summary:focus-visible{outline:2px solid var(--cx-color-focus);outline-offset:2px}
+.cx-prefs label{display:block;padding:8px 4px}
+.cx-density{display:flex;gap:6px;padding:4px 0}
+.cx-density button{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:8px 12px;border:1px solid var(--cx-color-divider);border-radius:7px;background:var(--cx-color-surface);color:var(--cx-color-body);font-size:13px}
+.cx-density button.selected{background:var(--cx-color-selected);border-color:var(--cx-color-selected-border);color:var(--cx-color-primary)}
+
+.cx-stat-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:var(--cx-space-3);margin:var(--cx-space-4) 0}
+.cx-stat-card{border:1px solid var(--cx-color-divider);border-radius:12px;background:var(--cx-color-surface);padding:12px 14px}
+.cx-stat-card strong{display:block;font-size:24px;line-height:1.2;color:var(--cx-color-ink);font-variant-numeric:tabular-nums}
+.cx-stat-card span{font-size:12px;color:var(--cx-color-muted)}
+.cx-dashboard-columns{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:var(--cx-space-4)}
+.cx-dashboard-columns h2,.cx-moderation h2,.cx-recycle h2{font-size:14px;margin:16px 0 8px}
+.cx-ranked{list-style:none;margin:0;padding:0}
+.cx-ranked li{display:flex;flex-direction:column;gap:2px;padding:10px 0;border-bottom:1px solid var(--cx-color-divider)}
+.cx-ranked button{text-align:left;color:var(--cx-color-primary);font-weight:550;overflow-wrap:anywhere}
+.cx-ranked small{color:var(--cx-color-muted);font-size:12px}
+
+.cx-forum-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:var(--cx-space-3);margin:var(--cx-space-4) 0}
+.cx-forum-card{border:1px solid var(--cx-color-divider);border-radius:12px;background:var(--cx-color-surface);padding:16px}
+.cx-forum-card h2{margin:0 0 8px}
+.cx-forum-card p{color:var(--cx-color-body);font-size:14px;line-height:1.6}
+.cx-forum-card .cx-forum-meta{color:var(--cx-color-muted);font-size:12px;margin-top:8px}
+.cx-forum-card footer{display:flex;gap:8px;margin-top:12px}
+
+.cx-mod-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid var(--cx-color-divider);font-size:13px;color:var(--cx-color-body);overflow-wrap:anywhere}
+.cx-mod-row>span{margin-left:auto;display:inline-flex;gap:8px}
+.cx-mod-row .desk-secondary{display:inline-flex;align-items:center;gap:5px}
+
+.cx-topic-table{width:100%;border-collapse:collapse;font-size:13px}
+.cx-topic-table th,.cx-topic-table td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--cx-color-divider);vertical-align:top}
+.cx-topic-table th{color:var(--cx-color-muted);font-weight:550;font-size:12px}
+.cx-topic-table tbody tr{cursor:pointer}
+.cx-topic-table tbody tr:hover{background:var(--cx-color-subtle-surface)}
+.cx-topic-table tbody tr.selected{background:var(--cx-color-selected)}
+.cx-topic-table td strong{display:block;overflow-wrap:anywhere}
+.cx-topic-table td small{display:block;color:var(--cx-color-muted);font-size:12px;margin-top:2px}
+
+.cx-detail-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:12px 0}
+.cx-detail-actions label{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--cx-color-muted)}
+.cx-detail-tabs{display:flex;flex-wrap:wrap;gap:6px;border-bottom:1px solid var(--cx-color-divider);margin:16px 0}
+.cx-detail-tabs button{min-height:36px;padding:8px 12px;border:1px solid transparent;border-bottom:0;border-radius:7px 7px 0 0;background:transparent;color:var(--cx-color-body);font-size:13px;font-weight:550}
+.cx-detail-tabs button.selected{background:var(--cx-color-selected);color:var(--cx-color-primary)}
+.cx-detail-tabs button:focus-visible{outline:2px solid var(--cx-color-focus);outline-offset:2px}
+
+.cx-tags{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.cx-tags span{border:1px solid var(--cx-color-divider);border-radius:999px;background:var(--cx-color-subtle-surface);padding:3px 10px;font-size:12px;color:var(--cx-color-body)}
+.cx-featured-image{max-width:100%;border-radius:12px;border:1px solid var(--cx-color-divider);margin:8px 0}
+.cx-field-label{display:block;font-size:13px;font-weight:550;color:var(--cx-color-body);margin:12px 0 6px}
+.cx-check-row{display:flex;flex-wrap:wrap;gap:16px;margin:8px 0}
+.cx-file-row{display:inline-flex;align-items:center;gap:8px;margin-top:6px}
+.cx-file-row input[type=file]{border:0;padding:0}
+.cx-file-list{list-style:none;margin:8px 0;padding:0}
+.cx-file-list li{display:flex;align-items:center;gap:6px;padding:6px 0;border-bottom:1px solid var(--cx-color-divider);font-size:13px;color:var(--cx-color-body);overflow-wrap:anywhere}
+.cx-file-list a{color:var(--cx-color-primary)}
+.cx-file-list small{color:var(--cx-color-muted)}
+
+.cx-seo{border:1px solid var(--cx-color-divider);border-radius:12px;padding:12px 14px;margin:12px 0}
+.cx-seo summary{cursor:pointer;font-weight:550;font-size:13px;color:var(--cx-color-body)}
+.cx-seo summary:focus-visible{outline:2px solid var(--cx-color-focus);outline-offset:2px}
+.cx-seo label{display:block;margin-top:10px}
+
+.cx-richtext-preview{border:1px solid var(--cx-color-divider);border-radius:7px;padding:12px 14px;background:var(--cx-color-surface);font-size:14px;line-height:1.7;color:var(--cx-color-body);overflow-wrap:anywhere}
+.cx-richtext-preview p{margin:0 0 8px}
+.cx-richtext-preview ul,.cx-richtext-preview ol{margin:0 0 8px;padding-left:22px}
+.knowledge-reader .cx-richtext-preview{border:0;padding:0}
+.portal-intake .cx-richtext-preview{border:0;padding:0}
+
+.cx-insights dl{display:grid;gap:10px;margin:12px 0}
+.cx-insights dl>div{display:grid;grid-template-columns:160px 1fr;gap:12px;font-size:13px}
+.cx-insights dt{color:var(--cx-color-muted)}
+.cx-insights dd{margin:0;color:var(--cx-color-body);overflow-wrap:anywhere}
+
+.cx-portal-community .cx-topic-controls{margin:12px 0}
+
+@media (max-width: 640px) {
+ .cx-stat-grid{grid-template-columns:repeat(2,1fr)}
+ .cx-insights dl>div{grid-template-columns:1fr;gap:2px}
+ .cx-topic-table th:nth-child(2),.cx-topic-table td:nth-child(2){display:none}
+}
+@media (prefers-reduced-motion: reduce) {
+ .cx-community-tabs button,.cx-detail-tabs button,.cx-density button{transition:none}
+}

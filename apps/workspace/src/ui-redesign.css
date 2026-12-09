@@ -1,0 +1,198 @@
+/* Priyo_CX — Apple-level UI/UX rebuild (DESIGN-SPEC.md).
+ * Imported last in main.tsx so these rules win over design-system.css,
+ * zoho-inc*.css and the ui-fix batches. Tokens only: every colour is a
+ * var(--cx-*) token. No literal hex, rgb or hsl anywhere in this file.
+ * No new palette — the evergreen tokens in DESIGN.md are normative. */
+
+/* === §1 — Sidebar: three states (Expanded 240px / Rail 64px / Hidden) === */
+.desk-views{transition:width 200ms ease-out}
+.rail-sidebar-toggle[aria-expanded="true"]{background:var(--cx-color-surface);color:var(--cx-primary)}
+@media(min-width:1101px){
+ .desk-shell.desk-sidebar-rail .desk-views{width:64px;min-width:64px;padding:0 6px 14px}
+ .desk-shell.desk-sidebar-hidden .desk-views{display:none}
+}
+@media(max-width:1100px){
+ .rail-sidebar-toggle{display:none}
+}
+/* Icon rail: same destinations, same order, same aria-current — labels
+   become tooltips (title) and visually-hidden text, never display:none,
+   so accessible names and tab order survive the collapse. */
+.desk-views-rail .desk-workspace-name{justify-content:center;padding:0}
+.desk-views-rail .desk-workspace-name>div,
+.desk-views-rail .views-heading,
+.desk-views-rail .channel-filter-hint,
+.desk-views-rail .views-footer{display:none}
+.desk-views.desk-views-rail nav button,
+.desk-views-rail .department-filter{position:relative;justify-content:center;padding:9px 0}
+.desk-views.desk-views-rail nav button span{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+.desk-views-rail .inbox-folder-link{position:relative;justify-content:center;font-size:0;padding:9px 0}
+.desk-views-rail .department-filter{font-size:0}
+.desk-views.desk-views-rail nav button:focus-visible::after,
+.desk-views-rail .inbox-folder-link:focus-visible::after,
+.desk-views-rail .department-filter:focus-visible::after{content:attr(title);position:absolute;left:calc(100% + 10px);top:50%;transform:translateY(-50%);z-index:90;background:var(--cx-color-rail);color:var(--cx-color-surface);border-radius:6px;padding:5px 9px;font-size:12px;line-height:1.5;white-space:nowrap;pointer-events:none}
+
+/* F1 — a drawer is never a rail: if the pane carries the rail class
+   while rendered as an open drawer (e.g. the persisted 768px default
+   is the rail state), the drawer still shows full labels, headings
+   and footer instead of the icon-only rail. The docked rail at
+   desktop widths is untouched — these rules only apply under
+   .desk-menu-open. */
+.desk-menu-open .desk-views-rail .desk-workspace-name{justify-content:flex-start;padding:0 35px 0 12px}
+.desk-menu-open .desk-views-rail .desk-workspace-name>div,
+.desk-menu-open .desk-views-rail .views-heading,
+.desk-menu-open .desk-views-rail .channel-filter-hint{display:block}
+.desk-menu-open .desk-views-rail .views-footer{display:flex}
+.desk-menu-open .desk-views.desk-views-rail nav button,
+.desk-menu-open .desk-views-rail .department-filter{justify-content:flex-start;padding:9px 10px}
+.desk-menu-open .desk-views.desk-views-rail nav button span{position:static;width:auto;height:auto;padding:0;margin:0;overflow:visible;clip:auto;white-space:normal;border:0}
+.desk-menu-open .desk-views-rail .inbox-folder-link{justify-content:flex-start;font-size:13px;padding:9px 10px}
+.desk-menu-open .desk-views-rail .department-filter{font-size:13px}
+
+/* === §2 — Queue toolbar: wrapping, never scrolling === */
+.desk-ticket-list{overflow-y:auto;overflow-x:hidden}
+.inc16-views-bar{flex-wrap:wrap;overflow-x:hidden}
+.inc16-views-bar>*{min-width:0}
+.inc16-views-bar>.inc16-views-menu{flex-shrink:0}
+.inc16-views-bar .desk-secondary,.inc16-views-bar .inc16-sort{flex-shrink:1}
+.inc16-sort{flex:1 1 auto;display:flex;align-items:center;gap:6px;min-width:0}
+.inc16-sort .inc16-views-menu{flex:1;min-width:0;display:flex}
+.inc16-sort-button{flex:1;min-width:0;justify-content:space-between}
+.inc16-sort-value{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
+.inc16-sort-short{display:none}
+.inc16-sort-check{display:inline-block;width:13px;flex-shrink:0}
+.inc16-views-popover button[role="menuitemradio"]{display:flex;align-items:center;gap:8px;width:100%;text-align:left;padding:8px 10px;border-radius:5px;font-size:13px;color:var(--cx-color-body)}
+.inc16-views-popover button[role="menuitemradio"]:hover{background:var(--cx-selected)}
+.inc16-views-popover{min-width:min(240px,calc(100vw - 32px))}
+.inc16-views-popover{position:fixed;z-index:80}
+/* Views drawer at <=760px: the design-system rule sets left/top/bottom/
+   width but never position, so the drawer stayed in flow and squeezed the
+   queue to ~123px. (761-1100px already sets position:fixed.) */
+@media(max-width:760px){
+ .desk-menu-open .desk-views{position:fixed;z-index:60}
+}
+.inc16-sort-direction{width:36px;height:36px;min-height:36px;flex-shrink:0}
+.inc16-sort-direction[aria-pressed="true"]{background:var(--cx-selected);color:var(--cx-primary)}
+@media(max-width:1280px){
+ .inc16-sort-value{display:none}
+ .inc16-sort-short{display:inline}
+}
+
+/* The toolbar must never shrink: it is a flex child of the queue column,
+   and the column overflows at 768px — a shrunk bar lets its sort row paint
+   over the preview banner below it. */
+.inc16-views-bar{flex-shrink:0}
+
+/* Phone one-view rule, re-asserted after ui-fix-desk.css: with no ticket
+   open the queue is the only view (full width); with a ticket open the
+   conversation replaces it. Without this the conversation stays flex at
+   390px and squeezes the queue to ~57px. */
+@media(max-width:760px){
+ .desk-conversation{display:none}
+ .ticket-is-open .desk-conversation{display:flex}
+ .ticket-is-open .desk-ticket-list{display:none}
+}
+
+/* Inspector drawer positioning: the design-system modal rules set
+   top/right/bottom/width but never position, so the panel stayed in flow.
+   A fixed drawer restores the intended overlay at <=1100px (width 290px)
+   and at <=760px (left 52px, right 0). */
+.desk-customer-panel[aria-modal=true]{position:fixed;z-index:70}
+
+/* Queue-header "Views" drawer button (narrow widths only; the rail toggle
+   owns desktop). One labelled button — the old three-way "Toggle ticket
+   views" duplicates are gone.
+   PR #9 follow-up (desktop toggle cycle): the comment above was not true
+   at desktop. design-system.css:63 sets `.inbox-nav-toggle{display:none}`,
+   but the later `.desk-icon{display:inline-grid}` (design-system.css:613,
+   same specificity) wins the cascade, so the queue "Views" button stayed
+   visible at >=1101px — a second, dead toggle next to the working rail
+   toggle. At desktop it only flips the `desk-menu-open` class, which has
+   no desktop effect (`navigationOpen = narrow && menu` is always false),
+   its aria-expanded never changes, and it never touches the sidebar
+   state. The rule below restores one-toggle-only at desktop with a
+   selector (0,2,0) that beats `.desk-icon` (0,1,0). Narrow widths are
+   untouched: the button stays the drawer toggle there (F2). */
+.inbox-nav-toggle-label{display:none}
+@media(min-width:1101px){
+ .inbox-queue-header .inbox-nav-toggle{display:none}
+}
+@media(max-width:1100px){
+ .inbox-queue-header .inbox-nav-toggle{display:inline-flex;align-items:center;gap:6px;width:auto;min-width:44px;padding:0 10px}
+ .inbox-nav-toggle-label{display:inline;font-size:12px}
+ .inbox-queue-header>div{flex:1;min-width:0}
+ .inbox-queue-header h1{min-width:0}
+}
+
+/* === §3 — Detail header: status + SLA as separate wrapping pills === */
+.conversation-case-title{flex-wrap:wrap;row-gap:4px}
+.conversation-case-title h2{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.case-title-pills{display:flex;flex-wrap:wrap;gap:8px;align-items:center;flex-shrink:0;min-width:0}
+.case-title-pills>*{flex-shrink:0}
+.conversation-case-title .desk-state{background:var(--cx-color-subtle-surface);border-radius:4px;padding:1px 4px;font-size:12px}
+.conversation-case-title .badge{font-size:12px}
+
+/* === §4 — Right inspector: labelled rows, real buttons === */
+.property-owner{display:grid;gap:4px}
+.property-owner>span{margin-right:0}
+.sla-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.sla-row small{font-size:12px;color:var(--cx-muted)}
+.sla-row .badge{font-size:12px}
+.owner-actions button{font-size:12px;padding:6px 8px;border-radius:7px;min-height:36px}
+.owner-actions .desk-secondary{background:var(--cx-color-surface);border:1px solid var(--cx-color-control-border);color:var(--cx-primary)}
+.conversation-created{display:flex;align-items:center;gap:6px}
+.badge{font-size:12px}
+
+/* === §5 — Top header: search + Add + bell + avatar, collapse in order === */
+.hq-topbar{flex-wrap:wrap;min-width:0}
+.hq-topbar>*{min-width:0}
+.hq-topbar-actions{flex-shrink:0}
+.hq-user-chip{flex-shrink:0}
+.hq-menu{min-width:min(300px,calc(100vw - 32px))}
+@media(max-width:1100px){
+ .hq-add-label{display:none}
+}
+
+/* === §6 — Headquarters charts: containment contract === */
+.chart-card{overflow:hidden}
+.chart-area{width:100%;min-width:0}
+.chart-bars li>*{min-width:0}
+.chart-bar-value{white-space:normal;text-align:right;overflow-wrap:anywhere}
+.chart-legend-list li span{min-width:0;overflow-wrap:anywhere}
+.hq-widget{min-width:0}
+.hq-components{min-width:0}
+.chart-data{margin-top:12px;font-size:12px;color:var(--cx-color-body)}
+.chart-data summary{cursor:pointer;color:var(--cx-primary);padding:4px 0}
+.chart-data table{border-collapse:collapse;width:100%;margin-top:6px}
+.chart-data th,.chart-data td{padding:6px 8px;border-bottom:1px solid var(--cx-divider);text-align:left;font-variant-numeric:tabular-nums;min-width:0}
+.chart-data th{color:var(--cx-color-muted);font-weight:500}
+
+/* === §7 — "Source and notices" in-app view === */
+.notices-view{height:100%;overflow:auto;background:var(--cx-canvas);padding:26px 30px;min-width:0}
+.notices-header{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:20px}
+.notices-header h1{font-size:24px;line-height:1.3;margin:0;flex:1;min-width:0;display:flex;align-items:center;gap:8px}
+.notices-header h1:focus{outline:none}
+.notices-body{max-width:72ch;background:var(--cx-color-surface);border:1px solid var(--cx-divider);border-radius:12px;padding:20px 24px;font-size:14px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere;margin:0}
+@media(max-width:760px){
+ .notices-view{padding:22px 15px}
+ .notices-body{padding:16px}
+}
+
+/* === §8 — Operations: shell + skeleton while the session resolves === */
+.ops-booting .sidebar{display:flex}
+.ops-skeleton{display:grid;gap:14px;padding:20px 25px}
+.ops-skeleton-line{display:block;height:14px;border-radius:4px;background:var(--cx-color-subtle-surface)}
+.ops-skeleton-line--wide{width:60%}
+
+/* === §9 — Cc/Bcc disclosure + composer at phone widths === */
+.cc-toggle{display:none}
+@media(max-width:760px){
+ .cc-toggle{display:inline-flex;margin:8px 13px 0}
+ .inc16-composer-cc{display:none}
+ .inc16-composer-cc.cc-open{display:grid}
+ .inc16-composer-cc label{display:grid;gap:4px}
+ .inc16-composer-cc input{min-height:40px;font-size:16px}
+ .desk-composer>footer .queue-display-actions{flex:1 1 100%;display:flex;justify-content:flex-end}
+}
+@media(max-width:390px){
+ .desk-composer>footer .queue-display-actions .desk-primary{flex:1}
+}

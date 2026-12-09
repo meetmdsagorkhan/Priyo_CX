@@ -72,7 +72,7 @@ Every Python module in `services/bridge/priyo_bridge/` and its corresponding fro
 
 | Module | File | Frontend | Description |
 |---|---|---|---|
-| Live chat | (native WebSocket) | `LiveChat.tsx`, `LiveChatClient.ts` | Native WebSocket live chat. Agent availability, accept-next, Bengali two-way messaging, acknowledgement, history, reconnect, close. Qualified in disposable Zammad |
+| Live chat | (native WebSocket) | `LiveChatPanel.tsx`, `LiveChatClient.ts` | Native WebSocket live chat inside the unified TicketDesk (Live chat channel filter). Agent availability, accept-next, Bengali two-way messaging, acknowledgement, history, reconnect, close. Qualified in disposable Zammad |
 
 ---
 
@@ -154,7 +154,7 @@ apps/workspace/src/
 ├── Detail.tsx                 ← Ticket inspector panel (right)
 ├── Editor.tsx                 ← Rich composer (private note / email / web)
 ├── NewTicket.tsx              ← New ticket creation form
-├── LiveChat.tsx               ← Live chat workspace
+├── LiveChatPanel.tsx          ← Live chat panel inside TicketDesk
 ├── LiveChatClient.ts          ← Native WebSocket client
 ├── Customers.tsx              ← Customer directory
 ├── NewCustomer.tsx            ← Customer intake form

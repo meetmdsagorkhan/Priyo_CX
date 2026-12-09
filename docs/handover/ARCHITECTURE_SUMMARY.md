@@ -157,7 +157,7 @@ App.tsx
 │   ├── QuickMacros.tsx
 │   └── TicketReminders.tsx
 │
-├── LiveChat.tsx             (native WebSocket workspace)
+├── LiveChatPanel.tsx        (live chat panel inside TicketDesk)
 ├── Customers.tsx            (customer directory)
 ├── Knowledge.tsx            (KB search + authoring)
 ├── Operations.tsx           (6 workflow areas)

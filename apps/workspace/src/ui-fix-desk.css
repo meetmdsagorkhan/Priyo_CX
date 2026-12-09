@@ -1,0 +1,75 @@
+/* UI fix — ticket workspace batch (audit D1, D4 scroll source, D5, D6,
+ * D7, D16). Imported last so these rules win over design-system.css
+ * and zoho-inc16.css. Tokens only — no literal colours.
+ *
+ * Layout model (D1): the conversation timeline is the primary pane and
+ * keeps a real floor; the composer and the detail-tabs dock are
+ * collapsible, resizable, and scroll internally instead of starving
+ * the timeline. The old model let the composer (~430px) plus the
+ * Resolution section fill the column and squeeze the timeline to its
+ * 90px floor. */
+
+/* --- D1: the conversation is the primary pane --- */
+.desk-conversation{display:flex;flex-direction:column}
+.conversation-timeline{flex:1 1 auto;min-height:220px}
+.desk-composer{flex:0 0 auto;max-height:55%;overflow-y:auto}
+.inc16-detail-tabs{flex:0 0 auto;max-height:45%;overflow-y:auto}
+
+/* --- D1: composer dock — slim bar, drag handle, collapse --- */
+.composer-collapsed{overflow:hidden}
+.composer-collapsed-bar{display:flex;align-items:center;gap:8px;padding:8px 10px}
+.composer-collapsed-mode{display:inline-flex;align-items:center;gap:6px;color:var(--cx-muted);font-size:12px;white-space:nowrap;flex-shrink:0}
+.composer-collapsed-bar input{flex:1;min-width:0;border:1px solid var(--cx-divider);border-radius:7px;padding:8px 10px;font:inherit;font-size:13px;color:var(--cx-ink);background:var(--cx-color-surface)}
+.composer-collapsed-bar input::placeholder{color:var(--cx-muted)}
+.composer-collapsed-bar .desk-primary{flex-shrink:0}
+.composer-resize{display:flex;justify-content:center;align-items:center;height:14px;cursor:ns-resize;color:var(--cx-muted);border-bottom:1px solid var(--cx-divider);flex-shrink:0}
+.composer-resize:hover,.composer-resize:focus-visible{color:var(--cx-primary);background:var(--cx-selected)}
+
+/* --- D1: detail-tabs dock — tab bar always visible, panel collapses --- */
+.detail-dock-collapsed .inc16-detail-panel{display:none}
+.inc16-detail-panel{min-height:0}
+.detail-dock-summary{color:var(--cx-muted);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1;min-width:0;padding:0 6px}
+.detail-dock-toggle{margin-left:auto;flex-shrink:0}
+
+/* --- D4 scroll source: the views panel scrolls itself, so the active
+ * link's scrollIntoView({block:'nearest'}) can no longer scroll the
+ * .desk-stage and slide the top bar off-screen. --- */
+.desk-views{overflow-y:auto}
+
+/* --- D5: the Reply-all checkbox sits next to its label. The Cc/Bcc
+ * rule made every input in the row flex:1 — including the checkbox,
+ * which stretched across the row and pushed the text ~400px away. --- */
+.inc16-composer-cc input[type="checkbox"]{flex:none;width:auto;padding:0}
+.inc16-composer-cc .inc16-check{justify-content:flex-start}
+
+/* --- D6: the composer footer wraps cleanly at every width, and
+ * Suggest draft collapses to icon-only below 1400px so the Send
+ * button stays on the first line instead of wrapping awkwardly. --- */
+.desk-composer>footer{flex-wrap:wrap;row-gap:6px}
+@media(max-width:1400px){.desk-composer .composer-btn-label{display:none}}
+
+/* --- D7: one-row queue controls. Views / Saved filters / Sort stay
+ * on the main row (Work mode + Layout moved into the More popover in
+ * TicketViews.tsx); the row scrolls horizontally on narrow screens
+ * instead of stacking five rows above the first ticket. --- */
+.inc16-views-bar{flex-wrap:nowrap;overflow-x:auto;padding:8px 12px;gap:6px}
+.inc16-views-bar .desk-secondary,.inc16-views-bar .inc16-sort{flex-shrink:0}
+.inc16-views-bar .inc16-sort select{max-width:150px}
+
+/* --- D16: the Time entry tab (and its siblings) never wraps mid-word;
+ * the tab bar scrolls horizontally on narrow screens instead. --- */
+/* --- D14 (ticket header): on a phone the five head-action buttons
+ * squeeze the customer name to ~47px and wrap the channel line over
+ * three lines. The native-ticket link, refresh, and case-tools menu
+ * hide below 760px — the actions menu (which now carries Close /
+ * Reopen) and the customer-details toggle stay, and everything hidden
+ * here is reachable from the queue or the inspector. --- */
+@media(max-width:760px){
+  .conversation-head-actions a[aria-label="Open native ticket"],
+  .conversation-head-actions button[aria-label="Refresh conversation"],
+  .conversation-head-actions .thread-tools:has(button[aria-label="Case tools"]){display:none}
+  .conversation-person>div>span{white-space:nowrap}
+}
+
+.inc16-tab-bar{flex-wrap:nowrap;overflow-x:auto}
+.inc16-tab-bar>button{white-space:nowrap;flex-shrink:0}

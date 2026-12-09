@@ -55,7 +55,7 @@ class UIContractChecker:
     DEFAULT_STATEFUL_COMPONENTS: tuple[str, ...] = (
         'App.tsx',
         'TicketDesk.tsx',
-        'LiveChat.tsx',
+        'LiveChatPanel.tsx',
         'Operations.tsx',
         'Customers.tsx',
         'Knowledge.tsx',
@@ -185,12 +185,11 @@ class UIContractChecker:
             '#reports',
             '#operations',
             '#customers',
-            '#tickets/chat',
+            'legacyChatRedirect',
             '#tickets/new',
             '#tickets',
             '<CustomerPortal',
             '<TicketDesk',
-            '<LiveChat',
             '<NewTicket',
             '<Customers',
             '<Knowledge',
@@ -229,10 +228,13 @@ class UIContractChecker:
         if "@import './design-tokens.css';" not in design_system_css and '@import "./design-tokens.css";' not in design_system_css:
             details.append('design-system.css must import ./design-tokens.css')
 
-        desk_pos = app_tsx.find("'./desk.css'")
-        ds_pos = app_tsx.find("'./design-system.css'")
-        if desk_pos == -1 or ds_pos == -1 or ds_pos < desk_pos:
-            details.append('App.tsx must import ./design-system.css after ./desk.css')
+        # Phase 8 (decision U2): the legacy desk.css theme was deleted.
+        # The contract is now that nothing imports it and the evergreen
+        # shell renders from design-system.css alone.
+        if "'./desk.css'" in app_tsx or "'./desk.css'" in widget_entry:
+            details.append('desk.css was removed in Phase 8; App.tsx and widget-entry.tsx must not import it')
+        if "'./design-system.css'" not in app_tsx:
+            details.append('App.tsx must import ./design-system.css')
 
         if "'./design-system.css'" not in widget_entry:
             details.append('widget-entry.tsx must import ./design-system.css')
@@ -259,14 +261,13 @@ class UIContractChecker:
         details: list[str] = []
         nav_tsx = self._read_src('InboxNavigation.tsx')
         desk_tsx = self._read_src('TicketDesk.tsx')
-        chat_tsx = self._read_src('LiveChat.tsx')
+        panel_tsx = self._read_src('LiveChatPanel.tsx')
+        sources_ts = self._read_src('ticketSources.ts')
         ds_css = self._read_src('design-system.css')
 
         for token in (
             'inbox-channel-group',
-            'desk-live-chat-link',
-            '#tickets/chat',
-            "channel==='chat'",
+            '#tickets?view=all&source=',
             'aria-current',
             'ticketSources',
             'Ticket views',
@@ -276,14 +277,25 @@ class UIContractChecker:
             if token not in nav_tsx:
                 details.append(f'InboxNavigation.tsx missing expected token: {token}')
 
+        # Increment 10: live chat is a channel filter of the unified inbox,
+        # not a separate screen, so no separate #tickets/chat link may remain.
+        if '#tickets/chat' in nav_tsx:
+            details.append('InboxNavigation.tsx must not link the separate #tickets/chat route; Live chat is a ticketSources channel filter')
+
         if '<InboxNavigation' not in desk_tsx:
             details.append('TicketDesk.tsx must render <InboxNavigation .../>')
-        if '<InboxNavigation' not in chat_tsx:
-            details.append('LiveChat.tsx must render <InboxNavigation .../>')
-        if 'channel="chat"' not in chat_tsx and "channel='chat'" not in chat_tsx:
-            details.append('LiveChat.tsx must pass channel="chat" to InboxNavigation so Live chat stays selected')
-        if '.desk-live-chat-link.active' not in ds_css:
-            details.append('design-system.css missing .desk-live-chat-link.active styling')
+        if '<LiveChatPanel' not in desk_tsx:
+            details.append('TicketDesk.tsx must render <LiveChatPanel .../> when the Live chat channel filter is on')
+        if "source==='chat'" not in desk_tsx:
+            details.append('TicketDesk.tsx must switch to the live-chat panel when source is chat')
+        for token in ('live-chat-queue', 'Accept next conversation', 'Waiting conversations', 'live-chat-uncertain', 'Visitor details'):
+            if token not in panel_tsx:
+                details.append(f'LiveChatPanel.tsx missing expected token: {token}')
+        for token in ("'chat'", "'Live chat'", '#tickets?view=all&source=chat'):
+            if token not in sources_ts:
+                details.append(f'ticketSources.ts missing expected token: {token}')
+        if '.inbox-channel-group .inbox-folder-link.active' not in ds_css:
+            details.append('design-system.css missing .inbox-channel-group .inbox-folder-link.active styling for the selected channel')
 
         return ContractResult('inbox_navigation', not details, details)
 
@@ -363,9 +375,20 @@ class UIContractChecker:
             if not (self.public_dir / asset).is_file():
                 details.append(f'Missing public notice/provenance asset: apps/workspace/public/{asset}')
 
-        for name, content in (('App.tsx', app_tsx), ('CustomerPortal.tsx', portal_tsx), ('Operations.tsx', ops_tsx)):
-            if 'third-party-notices.txt' not in content:
-                details.append(f'{name} must link to third-party-notices.txt')
+        # UI redesign (DESIGN-SPEC §7): the agent desk no longer navigates to
+        # the raw .txt file — App.tsx and Operations.tsx link to the in-app
+        # #notices route, which fetches the file and offers it as a Download
+        # inside the page. The file itself must stay reachable from that view.
+        # The customer portal has no #notices route, so it keeps the raw link
+        # (new tab) as the zero-risk interim.
+        notices_tsx = self._read_src('NoticesView.tsx')
+        for name, content in (('App.tsx', app_tsx), ('Operations.tsx', ops_tsx)):
+            if '#notices' not in content:
+                details.append(f'{name} must link to the in-app #notices view')
+        if 'third-party-notices.txt' not in portal_tsx:
+            details.append('CustomerPortal.tsx must link to third-party-notices.txt')
+        if 'third-party-notices.txt' not in notices_tsx or 'Download (.txt)' not in notices_tsx:
+            details.append('NoticesView.tsx must fetch third-party-notices.txt and offer it as a Download')
 
         return ContractResult('icons_and_notices', not details, details)
 
@@ -427,7 +450,7 @@ class UIContractChecker:
             'NewCustomer.tsx': ('request_id', 'uncertain', '/desk/customer-requests/'),
             'CustomerPortal.tsx': ('request_id', 'uncertain', '/messages/'),
             'NewPortalRequest.tsx': ('request_id', 'receipt', '/portal/ticket-requests/', 'Check saved result'),
-            'LiveChat.tsx': ('pending', 'live-chat-uncertain'),
+            'LiveChatPanel.tsx': ('pending', 'live-chat-uncertain'),
             'VisitorChat.tsx': ('unconfirmed', 'Check history'),
         }
         for filename, tokens in mutators.items():

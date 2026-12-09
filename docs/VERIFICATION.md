@@ -243,3 +243,32 @@ Incoming baseline229 local/9skip and17 frontend/build passed, but review found g
 Image8ff1b6cc9a36 passed smoke. First native projectfeeae81b6b proved native macro metadata/private-note/replay/exactly-one-article behavior, then failed an older stale-edit assertion because the new probe had already set that assertion's target priority. Corrected the probe; fresh full project**bc25ad5086 passed --with-chat**, including the corrected stale assertion and all prior ticket/customer/attachment/knowledge/widget/notifications/CSAT/account/websocket/signed-event/worker checks. Cleanup confirmed no containers or volumes for either exact project; unrelated Immich remains running. Image85186485b7ad passed expanded packaged smoke after runtime/UI corrections; final source-package rebuild after documentation is recorded in the commit message.
 
 No browser finish is claimed: three inventory attempts timed out, then binding the existing preview was blocked by URL policy on its error page. Asked for manual tab restoration; no bypass attempted. No final widget concept was approved. Fixture scanner/local SMTP/loopback outbound storage do not qualify production malware updates, live channel media/delivery, staging or the complete catalogue.
+
+## 4 December — Increment 1 native conflict handling merged into dev (CI)
+
+- PR #1 (`increment-1-conflict-handling` → `dev`) merged 4 December 2026,
+  merge commit `8452cfd649e44c2faccd282c1454e78ce4bac69d`. Schema revision
+  is now **6 on `dev`** (`TicketConflictAudit` table, `migrate.py`
+  revision 6). `main` unchanged at `d67df1c1`.
+- The merged head (`41023c7f`, PyYAML added to
+  `services/bridge/requirements-dev.txt` so pytest collection passes)
+  passed CI on both verify.yml runs: PR run 47174214453 and branch-push
+  run 47174200195, Python 3.13 and 3.14, `tests` job `success` in both.
+  The `tests` job runs `npm ci` / `npm test` / `npm run build`,
+  `python -m pytest -q`, `scripts/test_postgres.py`, Docker build +
+  `scripts/smoke_bridge.py`, `scripts/test_native.py --with-chat`
+  (3.13 only), and Caddy validation — so PostgreSQL, Docker smoke and
+  native Zammad passed in CI for the first time.
+- What Increment 1 does: normalised timestamp comparison, fresh re-read
+  before PUT, post-write verification, structured 409 with current
+  values, append-only conflict audit, per-ticket serialisation of
+  bridge-originated writes, per-ticket bulk conflict reporting, and a
+  workspace conflict panel. What it does not do: it does not create
+  atomicity against direct Zammad writes or bridge replicas that do not
+  share the database; no automatic retry or revert; `updated_at` is
+  never forwarded as a CAS token.
+- Phase 0 (this reconciliation) is docs-only: no code change, no test
+  run. Counts above are quoted from the CI runs, not re-run here.
+- Commercial status remains **Not approved** (see §Commercial release
+  status above); no production deployment, no live channel, no domain
+  or provider credentials supplied.

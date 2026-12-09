@@ -72,10 +72,20 @@ def preview_audience(campaign_id: str, request: Request, user=Depends(identity))
         user.group(row.group_id)
         channel = row.data.get('channel', 'email')
         channel_key = {'email': 'email_updates', 'whatsapp': 'whatsapp_updates', 'sms': 'sms_updates'}[channel]
+        # Phase 7 (CX-10-014): the suppression list applies to campaign
+        # audiences too — a suppressed customer is never eligible,
+        # whatever their consent ledger says. Frequency caps are not
+        # enforced here: campaign delivery is not built (decision D8),
+        # so there is no send to cap; caps are enforced on survey
+        # invitations, the only send decision that exists.
+        from .surveys import is_suppressed
         eligible, suppressed = [], []
         for cid in row.data.get('customer_ids', []):
             consent = _read_consent(db, cid)
-            if consent.get('proactive_campaigns') and consent.get(channel_key) and not consent.get('suppression_reason'):
+            suppression = is_suppressed(db, cid, channel)
+            if suppression:
+                suppressed.append({'customer_id': cid, 'reason': suppression})
+            elif consent.get('proactive_campaigns') and consent.get(channel_key) and not consent.get('suppression_reason'):
                 eligible.append(cid)
             else:
                 suppressed.append({'customer_id': cid, 'reason': consent.get('suppression_reason') or 'missing_opt_in'})

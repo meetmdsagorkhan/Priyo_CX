@@ -32,6 +32,12 @@ class Approval(StrictModel):
     title: str = Field(min_length=3, max_length=240)
     reason: str = Field(min_length=3, max_length=8000)
     approver_ids: list[int] = Field(min_length=1, max_length=8)
+    # Phase 5: when set, this approval *gates* a native ticket
+    # transition — the ticket may only move to gated_state_id while
+    # an approved, unconsumed approval with this value exists.
+    # Enforced server-side by approval_gates.py, not by the UI.
+    gated_state_id: int | None = Field(default=None, gt=0, strict=True)
+    gated_state_name: str | None = Field(default=None, min_length=1, max_length=60)
     @field_validator('approver_ids')
     @classmethod
     def unique_approvers(cls, value):

@@ -1,0 +1,72 @@
+/* Activities (Zoho rebuild, inc 20) — approved DESIGN.md tokens only.
+ * No literal colours: every colour comes from var(--cx-color-*). */
+.cx-activities{padding:20px 24px;max-width:1180px}
+.cx-activities-head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap}
+.cx-activities-head h1{margin:0;font-size:20px}
+.cx-activities-head p{margin:4px 0 0;color:var(--cx-color-muted)}
+.cx-activities-actions{display:flex;gap:8px;flex-wrap:wrap}
+.cx-activities-actions button{display:inline-flex;align-items:center;gap:6px}
+.cx-activities-due{display:flex;align-items:center;gap:6px;margin:16px 0 0;padding:10px 12px;border:1px solid var(--cx-color-warning-surface);border-radius:8px;background:var(--cx-color-warning-surface);color:var(--cx-color-warning-text)}
+.cx-link-button{background:none;border:0;padding:0;color:var(--cx-color-primary);text-decoration:underline;cursor:pointer;font:inherit}
+.cx-tabs{display:flex;gap:4px;margin:16px 0 0;border-bottom:1px solid var(--cx-color-divider);flex-wrap:wrap}
+.cx-tabs button{border:0;background:none;padding:8px 12px;color:var(--cx-color-muted);cursor:pointer;border-bottom:2px solid transparent;font:inherit}
+.cx-tabs button.cx-tab-active{color:var(--cx-color-ink);border-bottom-color:var(--cx-color-primary);font-weight:600}
+.cx-activities-toolbar{display:flex;gap:16px;align-items:center;margin:16px 0;flex-wrap:wrap}
+.cx-activities-search{display:flex;align-items:center;gap:6px;border:1px solid var(--cx-color-control-border);border-radius:8px;padding:6px 10px;background:var(--cx-color-field-surface);min-width:240px}
+.cx-activities-search input{border:0;background:none;outline:none;width:100%;font:inherit;color:var(--cx-color-ink)}
+.cx-activities-toolbar label{color:var(--cx-color-muted);font-size:13px}
+.cx-activities-toolbar select{margin-left:6px}
+.cx-month-nav{display:flex;align-items:center;gap:8px}
+.cx-month-nav strong{min-width:130px;text-align:center}
+.cx-activity-list{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.cx-activity-row{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:12px;border:1px solid var(--cx-color-border);border-radius:10px;background:var(--cx-color-surface);color:var(--cx-color-ink);font:inherit;cursor:pointer}
+.cx-activity-row>svg{flex:none;color:var(--cx-color-muted)}
+.cx-activity-row>span:nth-child(2){flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.cx-activity-row strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cx-activity-row small{color:var(--cx-color-muted)}
+.cx-activity-row.cx-selected{border-color:var(--cx-color-selected-border);background:var(--cx-color-selected)}
+.cx-activity-time{flex:none;color:var(--cx-color-muted);font-size:12px}
+.cx-empty{color:var(--cx-color-muted);padding:16px 0}
+.cx-activities-split{display:grid;grid-template-columns:minmax(0,1fr) minmax(320px,460px);gap:16px;align-items:start}
+.cx-task-detail{border:1px solid var(--cx-color-border);border-radius:12px;background:var(--cx-color-surface);padding:16px;position:sticky;top:12px}
+.cx-task-detail-head{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
+.cx-task-detail-head h2{margin:0;font-size:16px}
+.cx-task-detail-head p{margin:4px 0 0;color:var(--cx-color-muted);font-size:13px}
+.cx-task-timer{display:flex;align-items:center;gap:8px;margin:14px 0;padding:10px 12px;border-radius:8px;background:var(--cx-color-subtle-surface)}
+.cx-task-timer strong{font-variant-numeric:tabular-nums;font-size:18px}
+.cx-task-actions{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 12px}
+.cx-task-actions button{display:inline-flex;align-items:center;gap:6px}
+.cx-task-description{white-space:pre-wrap;color:var(--cx-color-body)}
+.cx-task-properties{margin:12px 0;display:grid;gap:8px}
+.cx-task-properties div{display:grid;grid-template-columns:110px 1fr;gap:8px}
+.cx-task-properties dt{color:var(--cx-color-muted);font-size:13px}
+.cx-task-properties dd{margin:0}
+.cx-task-detail h3{font-size:14px;margin:20px 0 8px}
+.cx-attachment-list,.cx-comment-list,.cx-history-list{list-style:none;margin:0 0 8px;padding:0;display:grid;gap:8px}
+.cx-attachment-list li{display:flex;align-items:center;gap:8px}
+.cx-attachment-list li span{color:var(--cx-color-muted);font-size:12px}
+.cx-attachment-list li .desk-icon{margin-left:auto}
+.cx-attachment-picker label{display:inline-flex;align-items:center;gap:6px;cursor:pointer;color:var(--cx-color-primary)}
+.cx-attachment-picker input[type=file]{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}
+.cx-attachment-picker small{display:block;color:var(--cx-color-muted);margin-top:6px}
+.cx-comment-list li,.cx-history-list li{border:1px solid var(--cx-color-divider);border-radius:8px;padding:10px 12px;display:flex;flex-direction:column;gap:2px}
+.cx-comment-list li strong,.cx-history-list li strong{font-size:13px}
+.cx-comment-list li span,.cx-history-list li span{color:var(--cx-color-muted);font-size:12px}
+.cx-comment-list li p{margin:4px 0 0;white-space:pre-wrap}
+.cx-comment-form{display:grid;gap:8px;margin-top:8px}
+.cx-comment-form textarea{resize:vertical}
+.cx-activity-form{border:1px solid var(--cx-color-border);border-radius:12px;background:var(--cx-color-surface);padding:16px;margin:16px 0;display:grid;gap:12px;max-width:640px}
+.cx-activity-form h2{margin:0;font-size:16px}
+.cx-activity-form label{display:grid;gap:4px;color:var(--cx-color-body);font-size:13px}
+.cx-form-row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.cx-check-row{grid-template-columns:auto 1fr;align-items:center}
+.cx-form-actions{display:flex;gap:8px}
+.cx-form-note{color:var(--cx-color-muted);font-size:13px;margin:0}
+.cx-event-day{margin:8px 0 16px}
+.cx-event-day h2{font-size:15px;margin:0 0 8px}
+.cx-activities-foot{color:var(--cx-color-muted);font-size:12px;margin:24px 0 0}
+@media (max-width:900px){
+ .cx-activities-split{grid-template-columns:1fr}
+ .cx-task-detail{position:static}
+ .cx-form-row{grid-template-columns:1fr}
+}
