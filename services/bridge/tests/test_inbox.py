@@ -1269,6 +1269,13 @@ def test_widget_admin_versions_origins_and_public_search(desk):
     assert saved.json()['settings']['origins'] == ['https://dashboard.example.invalid', 'https://www.example.invalid']
     assert c.put('/cx/widget/settings', headers=headers, json={'version': 0, 'settings': settings}).status_code == 409
     assert c.put('/cx/widget/settings', headers=headers, json={'version': 1, 'settings': settings | {'position': 'left'}}).json()['version'] == 2
+    # Dark round: the widget theme setting defaults to following the
+    # visitor's system, round-trips on save, and rejects unknowns.
+    assert empty['settings']['theme'] == 'system'
+    saved_theme = c.put('/cx/widget/settings', headers=headers, json={'version': 2, 'settings': settings | {'theme': 'dark', 'position': 'left'}})
+    assert saved_theme.status_code == 200, saved_theme.text
+    assert saved_theme.json()['settings']['theme'] == 'dark'
+    assert c.put('/cx/widget/settings', headers=headers, json={'version': 3, 'settings': settings | {'theme': 'sepia'}}).status_code == 422
 
     as_user(9)
     assert c.get('/cx/widget/settings').status_code == 403

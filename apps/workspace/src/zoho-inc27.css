@@ -18,7 +18,11 @@
 .eco-card h3{font-size:14px}
 .eco-card p{color:var(--cx-muted);font-size:13px;line-height:1.6}
 .eco-card footer{display:flex;flex-direction:column;gap:2px;color:var(--cx-muted);font-size:12px}
-.eco-featured{background:var(--cx-color-warning-surface);color:var(--cx-color-warning-text);border-radius:999px;padding:2px 8px;font-size:11px;font-weight:600;white-space:nowrap}
+/* D14 — third-party provider attribution ("by Zoho") on marketplace
+   cards and in the detail view, so an integration reads as one. */
+.eco-provider{color:var(--cx-muted);font-size:12px;white-space:nowrap;flex-shrink:0}
+.eco-confirm{background:var(--cx-surface);border:1px solid var(--cx-color-selected-border);border-radius:var(--cx-radius-container);padding:var(--cx-space-3);display:grid;gap:var(--cx-space-2)}
+.eco-confirm p{font-size:13px;line-height:1.6}
 .eco-detail{background:var(--cx-surface);border:1px solid var(--cx-divider);border-radius:var(--cx-radius-container);padding:var(--cx-space-4);display:grid;gap:var(--cx-space-3);margin-top:var(--cx-space-4)}
 .eco-detail>header{display:flex;justify-content:space-between;gap:var(--cx-space-3);align-items:flex-start}
 .eco-detail h2{font-size:16px}

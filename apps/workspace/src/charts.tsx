@@ -91,8 +91,10 @@ export function LiveStatus({
  *  health) has no session history, so it passes `note` instead — a plain
  *  line such as when the count was taken — and renders the same card
  *  shape (label, value, note, link) as the live cards. The delta line
- *  always says what it measures: the change since this page was opened
- *  (D22 — "No change since opened" read as if nothing ever changes). */
+ *  only appears when the session actually recorded a comparison: a zero
+ *  change with no poll history shows no delta line at all, never an
+ *  invented comparison. A sparkline of all zeros is not a trend — it
+ *  reads "No activity yet". */
 export function StatCard({
   label,
   value,
@@ -103,7 +105,7 @@ export function StatCard({
 }: {
   label: string
   value: number
-  /** Change since the first poll of this session; 0 renders as "Same as when you opened this page". */
+  /** Change since the first poll of this session; 0 renders as "No change since you opened this page" — but only when the session recorded a comparison (see below). */
   delta?: number
   /** Per-poll values for this metric since the page opened. */
   spark?: number[]
@@ -111,14 +113,22 @@ export function StatCard({
   /** Plain line shown in place of a delta when there is no session history to compare against. */
   note?: string
 }) {
-  const deltaText = note ?? (delta === undefined ? '' : statDeltaText(delta))
+  // The delta line only appears when the session actually recorded a
+  // comparison: a non-zero change, or a zero change with more than one
+  // poll behind it. A zero delta with no history shows nothing — the
+  // card never invents a comparison.
+  const hasHistory = (spark?.length ?? 0) > 1
+  const deltaText = note ?? (delta === undefined || (delta === 0 && !hasHistory) ? '' : statDeltaText(delta))
   const points = linePoints(spark ?? [], 96, 28)
+  const noActivity = hasHistory && (spark ?? []).every((v) => v === 0)
   return (
     <div className="stat-card">
       <span className="stat-label">{label}</span>
-      <strong className="stat-value">{value.toLocaleString()}</strong>
+      <strong className="stat-value cx-display">{value.toLocaleString()}</strong>
       {deltaText && <span className="stat-delta">{deltaText}</span>}
-      {spark && spark.length > 1 && (
+      {noActivity ? (
+        <span className="stat-spark-empty" role="status">No activity yet</span>
+      ) : spark && spark.length > 1 && (
         <svg
           className="stat-spark"
           viewBox="0 0 96 28"
@@ -332,6 +342,7 @@ export function BarList({
   title: string
   subtitle?: string
   rows: {
+    id?: string
     label: string
     value: number
     detail?: string
@@ -353,8 +364,12 @@ export function BarList({
         role="img"
         aria-label={`${title}. ${summary}.`}
       >
-        {rows.map((row) => (
-          <li key={row.label}>
+        {/* D14 — rows are keyed by a stable id when the caller has one,
+            else label + position: labels are NOT unique (two agents with
+            unloaded names both render "Agent (name unavailable)"), and
+            keying by label alone made React drop a row. */}
+        {rows.map((row, index) => (
+          <li key={row.id ?? `${row.label}:${index}`}>
             <span className="chart-bar-label">
               {row.href ? (
                 <a href={row.href}>{row.label}</a>

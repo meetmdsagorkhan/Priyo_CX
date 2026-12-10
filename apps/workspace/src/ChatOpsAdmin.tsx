@@ -58,11 +58,11 @@ export default function ChatOpsAdmin({groupId}:{groupId:number}){
   try{await api(path,'POST',body);setNotice('Saved.');void load()}catch(e){setError((e as Error).message)}
  }
  return <div className="kb29-section">
-  <div className="kb29-section-head"><div><h2>Chat settings</h2><p>Departments, replies, routing, triggers, visitors, Answer Hub and bots — the operator-side setup for live chat.</p></div></div>
+  <div className="kb29-section-head"><div><h2>Chat settings</h2><p>Departments, replies, routing, triggers, visitors, Help centre and bots — the operator-side setup for live chat.</p></div></div>
   {error&&<p className="desk-error" role="alert">{error}</p>}
   {notice&&<p className="kb29-notice" role="status">{notice}</p>}
   <div className="kb29-tabs" role="tablist" aria-label="Chat settings">
-   {([['departments','Departments'],['canned','Canned replies'],['routing','Routing'],['triggers','Triggers'],['visitors','Visitors'],['answer','Answer Hub'],['bots','Bots']] as const).map(([id,label])=><button key={id} role="tab" aria-selected={tab===id} className={tab===id?'selected':''} onClick={()=>setTab(id)}>{label}</button>)}
+   {([['departments','Departments'],['canned','Canned replies'],['routing','Routing'],['triggers','Triggers'],['visitors','Visitors'],['answer','Help centre'],['bots','Bots']] as const).map(([id,label])=><button key={id} role="tab" aria-selected={tab===id} className={tab===id?'selected':''} onClick={()=>setTab(id)}>{label}</button>)}
   </div>
   {tab==='departments'&&<>
    <ul className="kb29-list">{departments.map(d=><li key={d.id}><strong>{d.name}</strong> — {d.public?'public':'private'} · operators: {d.operator_ids.join(', ')||'none'} · transcript {d.notify_transcript?'on':'off'} · feedback {d.notify_feedback?'on':'off'} · missed {d.notify_missed?'on':'off'}</li>)}</ul>

@@ -7,13 +7,13 @@ async function load(relative){
  const js=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText
  return import('data:text/javascript;base64,'+Buffer.from(js).toString('base64'))
 }
-const {extensionActionLabel,pricingLabel,installStatusLabel,canInstallHere,filterExtensions,featuredFirst,parseAnomalySeries,ziaCapabilityState}=await load('../src/ecosystemHelpers.ts')
+const {extensionActionLabel,pricingLabel,installStatusLabel,canInstallHere,filterExtensions,installedFirst,parseAnomalySeries,ziaCapabilityState}=await load('../src/ecosystemHelpers.ts')
 
 test('marketplace action and pricing labels never show a price',()=>{
  assert.equal(extensionActionLabel('install'),'Install')
- assert.equal(extensionActionLabel('buy'),'Buy Now')
+ assert.equal(extensionActionLabel('buy'),'Buy')
  assert.equal(extensionActionLabel('activate'),'Activate')
- assert.equal(extensionActionLabel('visit'),'Visit Website')
+ assert.equal(extensionActionLabel('visit'),'Visit site')
  assert.equal(pricingLabel('free'),'Free')
  assert.equal(pricingLabel('paid'),'Paid — price on the provider’s site')
  assert.equal(pricingLabel('included'),'Included with the product')
@@ -40,7 +40,7 @@ test('extension filtering by category and text',()=>{
  assert.deepEqual(filterExtensions(items,'Finance','').map(e=>e.id),['b'])
  assert.deepEqual(filterExtensions(items,'Finance','shopify'),[])
  assert.deepEqual(filterExtensions(items,'','  ').map(e=>e.id),['a','b','c'])
- assert.deepEqual(featuredFirst(items).map(e=>e.id),['a','b','c'])
+ assert.deepEqual(installedFirst(items).map(e=>e.id),['b','c','a'])
 })
 
 test('anomaly series parses label:count lines and drops bad ones',()=>{
@@ -55,4 +55,11 @@ test('zia capability states read plainly',()=>{
  assert.equal(ziaCapabilityState('available'),'Ready')
  assert.equal(ziaCapabilityState('deferred'),'Deferred')
  assert.equal(ziaCapabilityState('missing'),'Not ready')
+})
+
+test('D14 — marketplace cards carry third-party provider attribution', async () => {
+  const marketplace = await readFile(new URL('../src/Marketplace.tsx', import.meta.url), 'utf8')
+  assert.ok(marketplace.includes('by {e.provider}'), 'card shows "by <provider>" next to the name')
+  assert.ok(marketplace.includes('a third-party integration, not a Priyo product'), 'detail names the provider as third-party')
+  assert.ok(marketplace.includes('<dt>Provider</dt>'), 'detail has a Provider row when one is set')
 })

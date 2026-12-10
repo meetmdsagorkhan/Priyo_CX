@@ -18,6 +18,8 @@ const {
 	timeEntryCost,
 	formatMinutes,
 	dueBandMatch,
+	stateLabel,
+	priorityLabel,
 } = await import('data:text/javascript;base64,' + Buffer.from(js).toString('base64'))
 
 const css = await readFile(new URL('../src/zoho-inc16.css', import.meta.url), 'utf8')
@@ -169,4 +171,26 @@ test('queue views say teams are departments and scheduled sending is off by defa
 	assert.ok(scheduledReplies.includes('Scheduled sending is off by default'), 'scheduled replies must say sending is off')
 	assert.ok(scheduledReplies.includes('dispatch'), 'scheduled replies must surface the dispatch state')
 	assert.ok(ticketViews.includes('filtered on this page') || ticketViews.includes('due band') || ticketDesk.includes('filtered on this page'), 'due-band filtering must be labelled page-local')
+})
+
+test('redesign: native state/priority names render as Priyo labels, never raw', () => {
+	assert.equal(stateLabel('open'), 'Open')
+	assert.equal(stateLabel('pending'), 'Pending')
+	assert.equal(priorityLabel('2 normal'), 'Normal')
+	assert.equal(priorityLabel('3 high'), 'High')
+	assert.equal(priorityLabel('1 low'), 'Low')
+	assert.ok(ticketDesk.includes('stateLabel(s.name)'), 'inspector state options must use stateLabel')
+	assert.ok(ticketDesk.includes('priorityLabel(s.name)'), 'inspector priority options must use priorityLabel')
+	assert.ok(newTicket.includes('priorityLabel(p.name)'), 'new-ticket priority options must use priorityLabel')
+})
+
+test('redesign: ticket More menu surfaces Merge, Split and Link', () => {
+	for (const piece of ['Merge tickets', 'Split ticket', 'Link a ticket', 'onOpenLinkedCases']) {
+		assert.ok(ticketActions.includes(piece), 'TicketActions is missing: ' + piece)
+	}
+	assert.ok(ticketDesk.includes('onOpenLinkedCases={openLinkedCases}'), 'TicketDesk must wire the linked-cases opener')
+	assert.ok(caseLinks.includes('id="linked-cases"'), 'CaseLinks must carry the linked-cases anchor')
+	assert.ok(ticketDesk.includes('No SLA policy for this ticket'), 'unconfigured SLA must use the Priyo copy')
+	assert.ok(ticketDesk.includes("View SLA policies"), 'unconfigured SLA must link to SLA policies')
+	assert.ok(ticketDesk.includes("'Not set'"), 'empty ticket fields must read Not set, never a bare dash')
 })

@@ -28,6 +28,17 @@ export const emptyTicketFields = (): TicketFields => ({
   channel: null,
 })
 
+/* Native state/priority names arrive raw from Zammad ("open",
+ * "2 normal"). Display labels are Priyo's own: capitalised, and the
+ * priority's leading rank number is not shown — "Normal", not
+ * "2 normal". */
+export function stateLabel(name: string): string {
+  return name ? name[0].toUpperCase() + name.slice(1) : name
+}
+export function priorityLabel(name: string): string {
+  return stateLabel(name.replace(/^\d+\s*/, ''))
+}
+
 export const CLASSIFICATIONS: { key: Classification; label: string }[] = [
   { key: 'question', label: 'Question' },
   { key: 'problem', label: 'Problem' },

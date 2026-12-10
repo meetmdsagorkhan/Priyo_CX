@@ -153,7 +153,7 @@ export default function Pulse({ preview }: { preview: boolean }) {
               <BarList
                 title="Agent leaderboard"
                 subtitle="Agent XP and level, with QA averages where reviews exist"
-                rows={board.agents.slice(0, 5).map((a) => ({ label: agentDisplayName(a.agent_id, agentNames), value: a.xp, detail: `${a.xp} XP · Lv ${a.level}`, color: CHART_COLORS.primary }))}
+                rows={board.agents.slice(0, 5).map((a) => ({ id: `agent-${a.agent_id}`, label: agentDisplayName(a.agent_id, agentNames), value: a.xp, detail: `${a.xp} XP · Lv ${a.level}`, color: CHART_COLORS.primary }))}
                 footnote={board.policy}
               />
             )}

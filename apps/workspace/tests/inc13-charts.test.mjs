@@ -31,6 +31,8 @@ const {
 
 const charts = await read('../src/charts.tsx')
 const reports = await read('../src/Reports.tsx')
+const hqDashboard = await read('../src/HqDashboard.tsx')
+const pulse = await read('../src/Pulse.tsx')
 const desk = await read('../src/TicketDesk.tsx')
 const chatPanel = await read('../src/LiveChatPanel.tsx')
 const supportWidget = await read('../src/SupportWidget.tsx')
@@ -212,4 +214,32 @@ test('Knowledge and Operations strips are computed from loaded rows', () => {
 test('Customers is deliberately left without charts: no aggregate source exists', () => {
   assert.ok(!customers.includes('charts') && !customers.includes('chartMath'), 'no chart is forced onto Customers')
   assert.ok(!customers.includes('AreaChart') && !customers.includes('DonutChart'))
+})
+
+test('redesign S4: StatCard shows a delta only with session history, and an all-zero spark reads as no activity', async () => {
+  const charts = await read('../src/charts.tsx')
+  assert.ok(charts.includes('hasHistory'), 'StatCard must gate the delta on recorded history')
+  assert.ok(charts.includes('No activity yet'), 'an all-zero sparkline must read as no activity, not a flat trend')
+  assert.ok(charts.includes('cx-display'), 'KPI numerals must use the display type')
+})
+
+test('D14 — BarList keys rows by a stable id, never by label alone', () => {
+  // Two agents with unloaded names both render "Agent (name unavailable)";
+  // keying by label made React drop a row on every Reports load.
+  assert.ok(charts.includes('key={row.id ?? `${row.label}:${index}`}'), 'BarList must key by id with a label+index fallback')
+  const barList = charts.slice(charts.indexOf('export function BarList'))
+  assert.ok(!barList.includes('<li key={row.label}>'), 'no BarList row may be keyed by label alone')
+  for (const [name, src] of [['Reports', reports], ['HqDashboard', hqDashboard], ['Pulse', pulse]]) {
+    assert.ok(/id:\s*`agent-\$\{a\.agent_id\}`/.test(src), `${name} must pass a stable agent id to its Quality-recognition rows`)
+  }
+})
+
+test('D14 — inspector micro-headings keep a readable word gap', () => {
+  // The 12px section headings ("Conversation details") inherited -0.025em
+  // tracking, shrinking the word gap to ~2px so the words read joined.
+  // Dark round: the heading colour is the body token now (the old
+  // literal #355340 was swept — it would be unreadable on dark).
+  assert.ok(css.includes('.desk-shell h3{letter-spacing:0}'), 'h3 must not carry negative tracking')
+  assert.ok(css.includes('.desk-ticket-properties h3,.desk-related-tools h3{font-size:12px;color:var(--cx-color-body);margin-bottom:15px;word-spacing:.12em}'), 'inspector micro-headings widen the word gap')
+  assert.ok(css.includes('.customer-contact-details h3{font-size:12px;margin:0 0 1px;color:var(--cx-ink);word-spacing:.12em}'), 'contact-details heading widens the word gap too')
 })

@@ -515,7 +515,7 @@ export default function StaffCommunity({ user, groups, initialTopicId }: { user:
      <article key={f.id} className="cx-forum-card">
       <h2>{f.name}</h2>
       <p>{f.description || 'No description.'}</p>
-      <p className="cx-forum-meta">{f.category} · {f.topics} topics · {f.replies} replies · {f.views} views</p>
+      <p className="cx-forum-meta">{f.category || 'Not set'} · {f.topics} topics · {f.replies} replies · {f.views} views</p>
       <footer>
        <button type="button" className="desk-secondary" onClick={() => { setForumFilter(f.id); setTab('topics') }}>View topics</button>
        {user.manager && <button type="button" className="desk-secondary" disabled={modBusy} onClick={() => void deleteForum(f.id)}><Trash2 size={13} />Delete</button>}
@@ -632,11 +632,11 @@ export default function StaffCommunity({ user, groups, initialTopicId }: { user:
       <label>Meta keywords<input maxLength={255} value={form.seoKeywords} onChange={e => setForm(old => ({ ...old, seoKeywords: e.target.value }))} placeholder="billing, refund, help" /></label>
       <label>Meta description<textarea rows={2} maxLength={160} value={form.seoDescription} onChange={e => setForm(old => ({ ...old, seoDescription: e.target.value }))} placeholder="One or two sentences for search results." /></label>
      </details>
-     <label>Email this post to (up to 5, comma-separated)<input maxLength={500} value={form.emailTo} onChange={e => setForm(old => ({ ...old, emailTo: e.target.value }))} placeholder="colleague@priyo.com" /></label>
+     <label>Notify by email (up to 5, comma-separated)<input maxLength={500} value={form.emailTo} onChange={e => setForm(old => ({ ...old, emailTo: e.target.value }))} placeholder="colleague@priyo.com" /></label>
      <p className="composer-channel-note">Email addresses are stored with the topic. Delivery uses the workspace notification path when a post is published — no separate mail is sent from this form.</p>
      <div className="cx-check-row">
-      <label className="portal-question-check"><input type="checkbox" checked={form.follow} onChange={e => setForm(old => ({ ...old, follow: e.target.checked }))} />Follow this topic</label>
-      <label className="portal-question-check"><input type="checkbox" checked={form.sticky} onChange={e => setForm(old => ({ ...old, sticky: e.target.checked }))} />Make this topic sticky (pinned first)</label>
+      <label className="portal-question-check"><input type="checkbox" checked={form.follow} onChange={e => setForm(old => ({ ...old, follow: e.target.checked }))} />Follow</label>
+      <label className="portal-question-check"><input type="checkbox" checked={form.sticky} onChange={e => setForm(old => ({ ...old, sticky: e.target.checked }))} />Pin this topic (pinned first)</label>
      </div>
      <label>Attachments (up to 3 files, 20 MB each — scanned before saving)<span className="cx-file-row"><Paperclip size={14} /><input type="file" multiple aria-label="Attach files to topic" onChange={e => { pickFiles(formFiles, Array.from(e.target.files ?? []), setFormError, setFormFiles); e.target.value = '' }} /></span></label>
      {formFiles.length > 0 && <ul className="cx-file-list">{formFiles.map((file, i) => <li key={i}>{file.name} <button type="button" className="desk-icon" aria-label={'Remove ' + file.name} onClick={() => setFormFiles(files => files.filter((_, j) => i !== j))}><X size={14} /></button></li>)}</ul>}
@@ -665,7 +665,7 @@ export default function StaffCommunity({ user, groups, initialTopicId }: { user:
       : density === 'table' ? <table className="cx-topic-table">
        <thead><tr><th>Topic</th><th>Type</th><th>Status</th>{showCounts && <><th>Views</th><th>Comments</th><th>Likes</th></>}<th>Updated</th></tr></thead>
        <tbody>{visibleTopics.map(t => <tr key={t.id} className={selected?.id === t.id ? 'selected' : ''} onClick={() => setSelectedId(t.id)}>
-        <td><strong>{t.sticky && <Pin size={12} />} {t.title}</strong><small>{t.category} · {t.author_name}</small></td>
+        <td><strong>{t.sticky && <Pin size={12} />} {t.title}</strong><small>{t.category || 'Not set'} · {t.author_name}</small></td>
         <td>{t.type}</td><td>{t.status}</td>
         {showCounts && <><td>{t.views}</td><td>{t.comments}</td><td>{t.likes}</td></>}
         <td>{dateTime(t.updated_at)}</td>
@@ -674,7 +674,7 @@ export default function StaffCommunity({ user, groups, initialTopicId }: { user:
       : visibleTopics.map(t => <button type="button" key={t.id} className={selected?.id === t.id ? 'selected' : ''} onClick={() => setSelectedId(t.id)}>
        <MessageSquare size={17} />
        <span>
-        <small>{t.sticky && <><Pin size={11} /> Sticky · </>}{t.category} · {t.type} · {t.status} · {t.author_name}{showCounts && <> · <Eye size={11} /> {t.views} · {t.comments} {t.comments === 1 ? 'comment' : 'comments'} · {t.likes} {t.likes === 1 ? 'like' : 'likes'}</>}</small>
+        <small>{t.sticky && <><Pin size={11} /> Sticky · </>}{t.category || 'Not set'} · {t.type} · {t.status} · {t.author_name}{showCounts && <> · <Eye size={11} /> {t.views} · {t.comments} {t.comments === 1 ? 'comment' : 'comments'} · {t.likes} {t.likes === 1 ? 'like' : 'likes'}</>}</small>
         <strong>{t.title}</strong>
         {(t.accepted_reply_id || t.escalated_ticket_id || t.ticket_requested) && <small>{t.accepted_reply_id ? 'Accepted solution' : ''}{t.accepted_reply_id && (t.escalated_ticket_id || t.ticket_requested) ? ' · ' : ''}{t.escalated_ticket_id ? `Ticket #${t.escalated_ticket_id}` : t.ticket_requested ? 'Ticket requested' : ''}</small>}
        </span>
@@ -687,7 +687,7 @@ export default function StaffCommunity({ user, groups, initialTopicId }: { user:
       : detailLoading && !detail ? <div className="desk-empty" role="status"><LoaderCircle size={24} className="spin" /><h2>Loading topic…</h2></div>
       : <>
        <button type="button" className="knowledge-back" onClick={() => { setSelectedId(null); requestAnimationFrame(() => searchInputRef.current?.focus()) }}><ArrowLeft size={14} />Back to topics</button>
-       <div className="knowledge-meta">{selected.category} · {selected.type} · {selected.status} · {selected.author_name} · {forumName(selected.forum_id)} · <ThumbsUp size={12} /> {selected.votes} · {dateTime(selected.created_at)}</div>
+       <div className="knowledge-meta">{selected.category || 'Not set'} · {selected.type} · {selected.status} · {selected.author_name} · {forumName(selected.forum_id)} · <ThumbsUp size={12} /> {selected.votes} · {dateTime(selected.created_at)}</div>
        {selected.sticky && <p className="library-visibility"><Pin size={13} /> Sticky — pinned to the top of the topic list.</p>}
        {selected.moderation === 'suppressed' && <p className="desk-error" role="alert">Suppressed — hidden from the customer portal.</p>}
        {selected.featured_image?.data && <img className="cx-featured-image" alt="" src={`data:${selected.featured_image['mime-type']};base64,${selected.featured_image.data}`} />}
@@ -780,7 +780,7 @@ export default function StaffCommunity({ user, groups, initialTopicId }: { user:
          <div><dt>First support reply</dt><dd>{selected.insights?.first_staff_reply_at ? dateTime(selected.insights.first_staff_reply_at) : 'No support reply yet'}</dd></div>
          <div><dt>Contributors</dt><dd>{selected.insights?.contributors.length ? selected.insights.contributors.join(', ') : 'None yet'}</dd></div>
          <div><dt>Tags</dt><dd>{selected.tags.length ? selected.tags.join(', ') : 'None'}</dd></div>
-         <div><dt>Linked ticket</dt><dd>{selected.escalated_ticket_id ? `Ticket #${selected.escalated_ticket_id}` : selected.ticket_requested ? 'Ticket requested — escalate below' : 'None'}</dd></div>
+         <div><dt>Linked ticket</dt><dd>{selected.escalated_ticket_id ? <a className="cx-link-chip" href={'#tickets?ticket=' + selected.escalated_ticket_id}>Ticket #{selected.escalated_ticket_id}</a> : selected.ticket_requested ? 'Ticket requested — escalate below' : 'None'}</dd></div>
         </dl>
        </section>}
 

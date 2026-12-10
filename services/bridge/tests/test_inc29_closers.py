@@ -209,12 +209,11 @@ def test_departments_canned_replies_and_console(desk):
         'notify_transcript': True, 'notify_feedback': True, 'notify_missed': True})
     assert department.status_code == 201, department.text
     seeded = c.post('/cx/chat/canned-replies/seed-defaults', headers=h, json={}).json()
-    assert seeded == {'created': 9, 'total_defaults': 9}
+    assert seeded == {'created': 6, 'total_defaults': 6}
     again = c.post('/cx/chat/canned-replies/seed-defaults', headers=h, json={}).json()
     assert again['created'] == 0
     replies = c.get('/cx/chat/canned-replies?q=greeting', headers=h).json()
-    assert sorted(r['title'] for r in replies['items']) == [
-        'New visitor greeting', 'Repeated visitor greeting']
+    assert sorted(r['title'] for r in replies['items']) == ['Greeting']
     assert c.post('/cx/chat/presence', headers=h, json={'status': 'available'}).status_code == 200
     session_id = _chat(c, h, state, as_user)
     console = c.get('/cx/chat/console', headers=h).json()

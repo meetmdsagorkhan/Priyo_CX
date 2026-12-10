@@ -170,7 +170,7 @@ export const WIDGETS: WidgetDef[] = [
   { id: 'stat-cards', title: 'Queue headline', blurb: 'Open, unassigned, high-priority and closed tickets right now.', source: '/desk/reports' },
   { id: 'daily-volume', title: 'Daily volume', blurb: 'Tickets created and closed each day in the chosen window.', source: '/desk/reports/analytics' },
   { id: 'channel-donut', title: 'Workload by channel', blurb: 'Open tickets split by the channel they arrived on.', source: '/desk/reports/channels' },
-  { id: 'happiness-donut', title: 'Happiness rate', blurb: 'Good, Okay and Bad mapped from five-star satisfaction ratings.', source: '/desk/reports/csat' },
+  { id: 'happiness-donut', title: 'Customer satisfaction', blurb: 'Good, Okay and Bad mapped from five-star satisfaction ratings.', source: '/desk/reports/csat' },
   { id: 'csat-bars', title: 'Satisfaction breakdown', blurb: 'Five-star ratings and the latest comments.', source: '/desk/reports/csat' },
   { id: 'time-bars', title: 'Time & effort', blurb: 'Logged minutes, billable split, by category.', source: '/desk/reports/time' },
   { id: 'leaderboard', title: 'Quality recognition', blurb: 'Agent XP, level and QA averages.', source: '/desk/gamification/leaderboard' },
@@ -206,15 +206,15 @@ export type StaticReportDef = { id: string; title: string; blurb: string; source
 /** The nine static reports, in the audited order. Each one is a real
  *  view over a bridge endpoint — see StaticReports.tsx. */
 export const STATIC_REPORTS: StaticReportDef[] = [
-  { id: 'agent-availability', title: 'Agent Availability', blurb: 'Who can take work: capacity, leave and current open load per agent.', source: '/desk/capacity/workload' },
-  { id: 'agent-performance', title: 'Agent Performance', blurb: 'Recognition, QA averages and response speed per agent.', source: '/desk/gamification/leaderboard' },
-  { id: 'incoming-threads', title: 'Incoming Threads', blurb: 'New tickets per day and the channels they arrived on.', source: '/desk/reports/analytics' },
-  { id: 'lifecycle', title: 'Lifecycle Report', blurb: 'Created and closed per day, and the stages tickets sit in.', source: '/desk/reports/analytics' },
-  { id: 'reopened', title: 'Reopened Tickets', blurb: 'Tickets that were closed and came back, with their last close.', source: '/desk/reports/analytics' },
-  { id: 'resolution-time', title: 'Resolution Time', blurb: 'How long tickets take to close: median, slowest, buckets.', source: '/desk/reports/analytics' },
-  { id: 'response-time', title: 'Response Time', blurb: 'How long the first agent reply takes: median, slowest, buckets.', source: '/desk/reports/analytics' },
-  { id: 'sla-tickets', title: 'SLA Tickets', blurb: 'Every sampled ticket against its policy, met or breached.', source: '/desk/reports/analytics' },
-  { id: 'ticket-stages', title: 'Tickets Stages', blurb: 'The queue by stage, from the sampled window.', source: '/desk/reports/analytics' },
+  { id: 'agent-availability', title: 'Agent availability', blurb: 'Who can take work: capacity, leave and current open load per agent.', source: '/desk/capacity/workload' },
+  { id: 'agent-performance', title: 'Agent performance', blurb: 'Recognition, QA averages and response speed per agent.', source: '/desk/gamification/leaderboard' },
+  { id: 'incoming-threads', title: 'Incoming threads', blurb: 'New tickets per day and the channels they arrived on.', source: '/desk/reports/analytics' },
+  { id: 'lifecycle', title: 'Ticket lifecycle', blurb: 'Created and closed per day, and the stages tickets sit in.', source: '/desk/reports/analytics' },
+  { id: 'reopened', title: 'Reopened tickets', blurb: 'Tickets that were closed and came back, with their last close.', source: '/desk/reports/analytics' },
+  { id: 'resolution-time', title: 'Resolution time', blurb: 'How long tickets take to close: median, slowest, buckets.', source: '/desk/reports/analytics' },
+  { id: 'response-time', title: 'Response time', blurb: 'How long the first agent reply takes: median, slowest, buckets.', source: '/desk/reports/analytics' },
+  { id: 'sla-tickets', title: 'SLA tickets', blurb: 'Every sampled ticket against its policy, met or breached.', source: '/desk/reports/analytics' },
+  { id: 'ticket-stages', title: 'Ticket stages', blurb: 'The queue by stage, from the sampled window.', source: '/desk/reports/analytics' },
 ]
 
 export const REPORT_SCHEDULE_CADENCES = ['daily', 'weekly', 'monthly'] as const

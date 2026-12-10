@@ -89,7 +89,7 @@ export default function KbGallery({groupId}:{groupId:number}){
      <button className="desk-secondary" onClick={()=>void load()}>Search</button>
     </div>
     {uploading&&<p className="desk-empty" role="status">Uploading…</p>}
-    {!items.length?<div className="desk-empty"><Upload size={28}/><h2>No items here yet</h2><p>{query?'Nothing matches that search.':'Upload files from the New menu to fill this gallery.'}</p></div>
+    {!items.length?<div className="desk-empty"><Upload size={28}/><h2>No files yet</h2><p>{query?'Nothing matches that search.':'Upload files from the New menu to fill this gallery.'}</p></div>
     :<div className={view==='grid'?'kb29-grid':'kb29-list'}>
      {items.map(item=><div key={item.id} className="kb29-media">
       <span className="kb29-media-kind">{item.media_type}</span>

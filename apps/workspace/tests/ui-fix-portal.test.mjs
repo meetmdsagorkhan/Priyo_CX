@@ -92,8 +92,8 @@ test('D19 — Contracts search placeholder reads in full', async () => {
 test('D21 — Feeds composer label is not duplicated as a placeholder', async () => {
   const feeds = await src('TeamFeeds.tsx')
   // The visible label is the only place the text appears now.
-  assert.equal(count(feeds, 'Share with my team…'), 1, 'label text appears exactly once')
-  assert.doesNotMatch(feeds, /placeholder="Share with my team/)
-  assert.ok(feeds.includes('<label htmlFor="hq-feed-body">Share with my team…</label>'), 'accessible label kept')
+  assert.equal(count(feeds, 'Share an update with your team…'), 1, 'label text appears exactly once')
+  assert.doesNotMatch(feeds, /placeholder="Share an update with your team/)
+  assert.ok(feeds.includes('<label htmlFor="hq-feed-body">Share an update with your team…</label>'), 'accessible label kept')
   assert.ok(feeds.includes('id="hq-feed-body"'), 'textarea still labelled by that label')
 })

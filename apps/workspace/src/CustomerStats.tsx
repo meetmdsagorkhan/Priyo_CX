@@ -1,5 +1,5 @@
 import {useEffect,useState} from 'react'
-import {Smile,Meh,Frown,BarChart3,Clock,Mail,Phone,Globe,MessageCircle} from 'lucide-react'
+import {Smile,Meh,Frown,Clock,Mail,Phone,Globe,MessageCircle} from 'lucide-react'
 import {api} from './types'
 import {channelLabel,formatMinutes,happinessLabel,happinessTone} from './customerDirectory'
 
@@ -42,10 +42,10 @@ export default function CustomerStats({customerId}:{customerId:number}){
   <div className="cx-stat-card">
    <h3>Happiness</h3>
    <p className={'cx-stat-big cx-happiness-'+tone}><HappinessIcon size={18}/> {stats.happiness.average_rating===null?'—':`${stats.happiness.average_rating} / 5`}</p>
-   <p>{happinessLabel(stats.happiness.average_rating)}{stats.happiness.responses>0?` · ${stats.happiness.satisfied_percent}% satisfied · ${stats.happiness.responses} rating${stats.happiness.responses===1?'':'s'}`:' · no ratings left yet'}</p>
+   <p>{happinessLabel(stats.happiness.average_rating)}{stats.happiness.responses>0?` · ${stats.happiness.satisfied_percent}% satisfied · ${stats.happiness.responses} rating${stats.happiness.responses===1?'':'s'}`:''}</p>
   </div>
   <div className="cx-stat-card">
-   <h3><BarChart3 size={15}/> Where they reach us</h3>
+   <h3>How customers reach us</h3>
    {trafficTotal===0?<p>No messages measured yet.</p>:<ul className="cx-channel-bars">{Object.entries(stats.traffic.by_channel).sort((a,b)=>b[1]-a[1]).map(([channel,count])=>{
     const Icon=CHANNEL_ICONS[channel]||Globe
     return <li key={channel}><span><Icon size={14}/> {channelLabel(channel)}</span><span className="cx-channel-bar"><span style={{width:`${Math.round(100*count/Math.max(1,trafficTotal))}%`}}/></span><strong>{count}</strong></li>
@@ -56,7 +56,7 @@ export default function CustomerStats({customerId}:{customerId:number}){
    <h3><Clock size={15}/> Handling times</h3>
    <dl className="cx-handling">
     <div><dt>First response</dt><dd>{formatMinutes(handling.first_response_avg)}</dd><dd className="cx-measured">{handling.first_response_measured} measured</dd></div>
-    <div><dt>Reply between messages</dt><dd>{formatMinutes(handling.response_avg)}</dd><dd className="cx-measured">{handling.response_measured} measured</dd></div>
+    <div><dt>Response</dt><dd>{formatMinutes(handling.response_avg)}</dd><dd className="cx-measured">{handling.response_measured} measured</dd></div>
     <div><dt>Resolution</dt><dd>{formatMinutes(handling.resolution_avg)}</dd><dd className="cx-measured">{handling.resolution_measured} measured</dd></div>
    </dl>
    <p className="cx-stat-note">Averages from the newest {stats.tickets_analysed} tickets with readable messages. Tickets without a reply yet are not counted, not treated as zero.</p>

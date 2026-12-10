@@ -48,8 +48,8 @@ export default function CaseLinks({ticketId,canWrite,onSelectTicket,articles=[]}
   }catch(err){setError((err as Error).message)}
   finally{setBusy(false)}
  }
- return <section className="desk-ticket-properties" aria-label="Linked cases">
-  <h3><Link2 size={13}/> Linked cases</h3>
+ return <section className="desk-ticket-properties" id="linked-cases" aria-label="Linked cases">
+  <h3 tabIndex={-1}><Link2 size={13}/> Linked cases</h3>
   {data?.has_open_children&&<p className="composer-channel-note" role="status">This case has open child tickets.</p>}
   {error&&<p className="desk-error" role="alert">{error}</p>}
   {data&&data.items.length>0&&<div className="case-links-list">{data.items.map(item=><div key={item.id} className="case-link-row"><button type="button" className="text-button" onClick={()=>onSelectTicket(item.ticket_id)}>#{item.number||item.ticket_id} · {item.relation} · {item.state||'open'}</button>{canWrite&&<button type="button" className="desk-icon" aria-label={`Unlink ticket ${item.number||item.ticket_id}`} disabled={busy} onClick={()=>void removeLink(item.id)}><X size={13}/></button>}</div>)}</div>}

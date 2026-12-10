@@ -249,9 +249,12 @@ def test_notification_centre_read_state(desk):
 def test_preferences_round_trip_and_validation(desk):
     c, h, *_ = desk
     defaults = c.get('/cx/hq/preferences', headers=h).json()
-    assert defaults == {'appearance': 'light', 'font_size': 'm', 'left_panel_light': False, 'notify_approvals': True, 'notify_incidents': True, 'notify_reminders': True, 'default_scope': 'workspace'}
-    saved = c.put('/cx/hq/preferences', json={'appearance': 'night', 'font_size': 'l', 'left_panel_light': True, 'notify_approvals': True, 'notify_incidents': False, 'notify_reminders': True, 'default_scope': 'mine'}, headers=h)
+    assert defaults == {'appearance': 'light', 'font_size': 'm', 'notify_approvals': True, 'notify_incidents': True, 'notify_reminders': True, 'default_scope': 'workspace'}
+    saved = c.put('/cx/hq/preferences', json={'appearance': 'dark', 'font_size': 'l', 'notify_approvals': True, 'notify_incidents': False, 'notify_reminders': True, 'default_scope': 'mine'}, headers=h)
     assert saved.status_code == 200, saved.text
-    assert saved.json()['appearance'] == 'night' and saved.json()['default_scope'] == 'mine'
+    assert saved.json()['appearance'] == 'dark' and saved.json()['default_scope'] == 'mine'
     assert c.get('/cx/hq/preferences', headers=h).json()['font_size'] == 'l'
     assert c.put('/cx/hq/preferences', json={'appearance': 'sepia'}, headers=h).status_code == 422
+    # The old Night vocabulary is no longer accepted on write; the
+    # client maps a stored 'night' to 'dark' on read (DARK-SPEC §3.6).
+    assert c.put('/cx/hq/preferences', json={'appearance': 'night'}, headers=h).status_code == 422

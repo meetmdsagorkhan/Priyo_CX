@@ -110,12 +110,12 @@ test('increment-29 screens exist and wire the right endpoints', async () => {
   assert.match(gallery, /\/desk\/knowledge\/gallery\/items/)
   assert.match(gallery, /\/desk\/knowledge\/gallery\/folders/)
   const insights = await src('KbInsights.tsx')
-  for (const label of ['Last 24 hours', 'Last 7 days', 'Last 30 days', 'Last 365 days', 'Custom', 'Keyword search stats', 'Trending articles', 'Article effectiveness', 'Time to re-visit']) {
+  for (const label of ['Last 24 hours', 'Last 7 days', 'Last 30 days', 'Last 365 days', 'Custom', 'Keyword search stats', 'Trending articles', 'Article helpfulness', 'Articles to revisit']) {
     assert.ok(insights.includes(label), `KbInsights should show ${label}`)
   }
   assert.match(insights, /\/desk\/knowledge\/insights/)
   const consoleSrc = await src('ChatOperatorConsole.tsx')
-  for (const label of ['Active over 5 mins', 'Monitored', 'Reopened', 'Missed', 'Feedback', 'Operators']) {
+  for (const label of ['Active over 5 minutes', 'Monitored', 'Reopened', 'Missed', 'Feedback', 'Operators']) {
     assert.ok(consoleSrc.includes(label), `ChatOperatorConsole should show ${label}`)
   }
   assert.match(consoleSrc, /\/chat\/console/)

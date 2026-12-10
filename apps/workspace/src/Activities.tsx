@@ -17,7 +17,7 @@ type TaskComment={id:string;author_id:number;author_name:string|null;body:string
 type HistoryEntry={id:string;action:string;actor_id:number;detail:Record<string,unknown>;created_at:string}
 
 type Tab='all'|'tasks'|'calls'|'events'|'reminders'
-const TABS:[Tab,string][]=[['all','All activities'],['tasks','Tasks'],['calls','Calls'],['events','Events'],['reminders','Reminders']]
+const TABS:[Tab,string][]=[['all','All'],['tasks','Tasks'],['calls','Calls'],['events','Events'],['reminders','Reminders']]
 const TASK_VIEWS=[['all','All tasks'],['mine','Mine'],['overdue','Overdue'],['due_today','Due today'],['upcoming','Upcoming'],['completed','Completed']] as const
 type TaskView=typeof TASK_VIEWS[number][0]
 
@@ -284,7 +284,7 @@ export default function Activities({user,groups}:{user:User;groups:Group[]}){
   {loading?<p role="status">Loading activities…</p>:<>
   {tab==='all'&&(
    allItems.length===0
-    ?<p className="cx-empty">No activities yet. Log a call, create a task or plan an event to start the follow-up trail.</p>
+    ?<div className="desk-empty"><Clock size={28}/><h2>No activities yet</h2><p>Tasks, calls and events linked to tickets and customers.</p><button type="button" className="desk-primary" disabled={busy||!writableGroups.length} onClick={()=>{setTaskForm(emptyTaskInput());setEditingTaskId(null);setTab('tasks')}}><Plus size={15}/> Add your first task</button></div>
     :<ul className="cx-activity-list">{allItems.map(({kind,item})=>{
       if(kind==='Task'){const t=item as Task;return<li key={t.id}><button type="button" className="cx-activity-row" onClick={()=>{setTab('tasks');void openTask(t)}}><Clock size={15}/><span><strong>{t.subject}</strong><small>Task · {statusLabel(t.status)} · {priorityLabel(t.priority)} · {dueLabel(t.due_status,t.due_at)}</small></span><span className="cx-activity-time">{formatTimer(t.timer_elapsed_seconds)}</span></button></li>}
       if(kind==='Call'){const c=item as Call;return<li key={c.id}><span className="cx-activity-row"><Phone size={15}/><span><strong>{c.subject}</strong><small>{c.direction==='inbound'?'Incoming':'Outgoing'} call · {outcomeLabel(c.outcome)} · {formatDuration(c.duration_seconds)}</small></span><span className="cx-activity-time">{dateTime(c.called_at)}</span></span></li>}
@@ -419,7 +419,7 @@ export default function Activities({user,groups}:{user:User;groups:Group[]}){
     <h2>New reminder</h2>
     <label>Note<textarea rows={3} value={reminderForm.note} onChange={e=>setReminderForm({...reminderForm,note:e.target.value})} maxLength={500} required/></label>
     <label>Remind me at<input type="datetime-local" value={reminderForm.remindAt} onChange={e=>setReminderForm({...reminderForm,remindAt:e.target.value})} required/></label>
-    <div className="cx-form-actions"><button type="submit" className="desk-primary" disabled={busy}>{busy?'Saving…':'Set reminder'}</button><button type="button" className="desk-secondary" onClick={()=>setReminderForm(null)}>Cancel</button></div>
+    <div className="cx-form-actions"><button type="submit" className="desk-primary" disabled={busy}>{busy?'Saving…':'Set a reminder'}</button><button type="button" className="desk-secondary" onClick={()=>setReminderForm(null)}>Cancel</button></div>
    </form>}
   </>)}
   </>}

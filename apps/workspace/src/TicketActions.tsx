@@ -1,15 +1,17 @@
 import { useEffect, useRef, useState } from 'react'
-import { MoreHorizontal, Eye, EyeOff, Flag, Trash2, Copy, MessageSquareHeart, Zap, Check } from 'lucide-react'
+import { MoreHorizontal, Eye, EyeOff, Flag, Trash2, Copy, MessageSquareHeart, Zap, Check, GitMerge, Scissors, Link2 } from 'lucide-react'
 import { api } from './types'
 
 /* Ticket actions menu (conversation header): Follow, Mark as Unread,
- * Mark Spam, Delete, Clone, Send Feedback. Apply Macro stays in the
- * inspector's Quick Macros section — this menu does not duplicate it.
+ * Mark Spam, Delete, Clone, Send Feedback, Merge / Split / Link (which
+ * open the inspector's Linked cases section — the merge/split/link
+ * forms live there). Apply Macro stays in the inspector's Quick Macros
+ * section — this menu does not duplicate it.
  * Every action reports what it actually did; Delete asks first, and
  * Spam closes the ticket through the normal approval gate.
  */
 
-export default function TicketActions({ ticketId, ticketNumber, canWrite, isManager, isSpam, onRefresh, onNotice, onSelectTicket, isClosed, onCloseTicket, onReopenTicket }: {
+export default function TicketActions({ ticketId, ticketNumber, canWrite, isManager, isSpam, onRefresh, onNotice, onSelectTicket, isClosed, onCloseTicket, onReopenTicket, onOpenLinkedCases }: {
   ticketId: number
   ticketNumber: string
   canWrite: boolean
@@ -21,6 +23,8 @@ export default function TicketActions({ ticketId, ticketNumber, canWrite, isMana
   isClosed?: boolean
   onCloseTicket?: () => void
   onReopenTicket?: () => void
+  /** Opens the inspector at the Linked cases section (merge/split/link forms). */
+  onOpenLinkedCases?: () => void
 }) {
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -130,6 +134,19 @@ export default function TicketActions({ ticketId, ticketNumber, canWrite, isMana
           <button type="button" role="menuitem" disabled={busy} onClick={() => void clone()}>
             <Copy size={14} /> Clone ticket
           </button>
+          {onOpenLinkedCases && (
+            <>
+              <button type="button" role="menuitem" disabled={busy} onClick={() => { setOpen(false); onOpenLinkedCases() }}>
+                <GitMerge size={14} /> Merge tickets
+              </button>
+              <button type="button" role="menuitem" disabled={busy} onClick={() => { setOpen(false); onOpenLinkedCases() }}>
+                <Scissors size={14} /> Split ticket
+              </button>
+              <button type="button" role="menuitem" disabled={busy} onClick={() => { setOpen(false); onOpenLinkedCases() }}>
+                <Link2 size={14} /> Link a ticket
+              </button>
+            </>
+          )}
           <button type="button" role="menuitem" disabled={busy} onClick={() => void feedback()}>
             <MessageSquareHeart size={14} /> Send feedback
           </button>

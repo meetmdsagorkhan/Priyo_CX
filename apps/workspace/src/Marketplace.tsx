@@ -2,7 +2,7 @@ import {useEffect,useState} from 'react'
 import {Bot,Phone,Plug,Plus,Power,Puzzle,Search,Sparkles,Trash2,Workflow,X,Zap} from 'lucide-react'
 import {api} from './types'
 import type {User} from './types'
-import {canInstallHere,extensionActionLabel,featuredFirst,filterExtensions,installStatusLabel,parseAnomalySeries,pricingLabel,ziaCapabilityState} from './ecosystemHelpers'
+import {canInstallHere,extensionActionLabel,installedFirst,filterExtensions,installStatusLabel,parseAnomalySeries,pricingLabel,ziaCapabilityState} from './ecosystemHelpers'
 import type {CategoryEntry,ExtensionEntry} from './ecosystemHelpers'
 // Increment 27: Marketplace & integrations. Priyo's own ecosystem screens —
 // browse the extension catalogue, connect integrations on the test transport,
@@ -27,7 +27,7 @@ const tabs:{id:Tab;label:string;icon:typeof Puzzle}[]=[
  {id:'integrations',label:'Integrations',icon:Plug},
  {id:'telephony',label:'Telephony',icon:Phone},
  {id:'automation',label:'Automation',icon:Workflow},
- {id:'zia',label:'Zia',icon:Sparkles},
+ {id:'zia',label:'Assistant',icon:Sparkles},
 ]
 export default function Marketplace({user,preview}:{user:User;preview:boolean}){
  const [tab,setTab]=useState<Tab>('extensions')
@@ -67,7 +67,8 @@ export default function Marketplace({user,preview}:{user:User;preview:boolean}){
  const [ziaSourceTitle,setZiaSourceTitle]=useState('')
  const [ziaSourceExcerpt,setZiaSourceExcerpt]=useState('')
  const [busy,setBusy]=useState(false)
- const filteredExt=featuredFirst(filterExtensions(extensions,extCategory,extQuery))
+ const [confirmInstall,setConfirmInstall]=useState<{kind:'extension'|'telephony';id:string;name:string;pricing:string}|null>(null)
+ const filteredExt=installedFirst(filterExtensions(extensions,extCategory,extQuery))
  async function loadExtensions(){setExtLoading(true);setError('');try{
   const [cats,exts]=await Promise.all([api<{items:CategoryEntry[]}>('/ecosystem/extensions/categories'),api<{items:ExtensionEntry[];total:number}>('/ecosystem/extensions')])
   setCategories(cats.items);setExtensions(exts.items)
@@ -97,7 +98,7 @@ export default function Marketplace({user,preview}:{user:User;preview:boolean}){
   setBusy(true);setError('');try{
    await api(`/ecosystem/telephony/${provider.id}/uninstall`,'POST',{})
    setTelephony(all=>all.map(p=>p.id===provider.id?{...p,install_status:'not_installed'}:p))
-   setNotice(`${provider.name} uninstalled.`)
+   setNotice(`${provider.name} removed.`)
   }catch(e){setError((e as Error).message)}finally{setBusy(false)}
  }
  async function loadAutomation(){try{
@@ -110,6 +111,12 @@ export default function Marketplace({user,preview}:{user:User;preview:boolean}){
  useEffect(()=>{if(tab==='telephony')void loadTelephony(0)},[tab])
  useEffect(()=>{if(tab==='automation')void loadAutomation()},[tab])
  useEffect(()=>{if(tab==='zia')void loadZia()},[tab])
+ async function confirmInstallNow(){
+  if(!confirmInstall||busy)return
+  const target=confirmInstall;setConfirmInstall(null)
+  if(target.kind==='extension'){const entry=extensions.find(e=>e.id===target.id);if(entry)void installExtension(entry)}
+  else{const provider=telephony.find(p=>p.id===target.id);if(provider)void installTelephony(provider)}
+ }
  async function installExtension(entry:ExtensionEntry){
   if(!canInstallHere(entry.action)){setError(`${entry.name} is ${extensionActionLabel(entry.action)} in the catalogue. Purchase or sign-up happens on the provider's site — this registry never takes payment.`);return}
   setBusy(true);setError('');try{
@@ -131,7 +138,7 @@ export default function Marketplace({user,preview}:{user:User;preview:boolean}){
    await api(`/ecosystem/extensions/${entry.id}/uninstall`,'POST',{})
    setExtensions(all=>all.map(e=>e.id===entry.id?{...e,install_status:'not_installed'}:e))
    setSelectedExt({...entry,install_status:'not_installed'})
-   setNotice(`${entry.name} uninstalled.`)
+   setNotice(`${entry.name} removed.`)
   }catch(e){setError((e as Error).message)}finally{setBusy(false)}
  }
  async function connectIntegration(entry:Integration){
@@ -179,7 +186,7 @@ export default function Marketplace({user,preview}:{user:User;preview:boolean}){
  async function ziaEnable(enable:boolean){
   setBusy(true);setError('');try{
    const updated=await api<{enabled:boolean;provider:string}>(`/ecosystem/zia/${enable?'enable':'disable'}`,'POST',enable?{}:{})
-   setNotice(enable?`Zia enabled on the ${updated.provider} provider. No live model is involved.`:'Zia disabled.')
+   setNotice(enable?`Assistant enabled on the ${updated.provider} provider. No live model is involved.`:'Assistant disabled.')
    await loadZia()
   }catch(e){setError((e as Error).message)}finally{setBusy(false)}
  }
@@ -194,28 +201,29 @@ export default function Marketplace({user,preview}:{user:User;preview:boolean}){
   void ziaCall(path,{question:ziaQuestion.trim(),sources},data=>`Grounded: ${String(data.grounded)} — ${(data.problems as string[]).join('; ')||'every citation resolves to a supplied source.'}\n\n${String(data.draft||'')}`)
  }
  return <div className="eco-page">
-  <header className="desk-module-heading"><div><h1>Marketplace &amp; integrations</h1><p>Extensions, connectors, telephony, automation and Zia — everything Priyo connects to, in one place. Nothing here is live-connected. Signed in as {user.name}.</p></div>{preview&&<span className="desk-sample">Sample workspace</span>}</header>
+  <header className="desk-module-heading"><div><h1>Marketplace &amp; integrations</h1><p>Extensions, connectors, telephony, automation and Assistant — everything Priyo connects to, in one place. Nothing here is live-connected. Signed in as {user.name}.</p></div>{preview&&<span className="desk-sample">Sample workspace</span>}</header>
   {notice&&<p className="desk-toast" role="status">{notice} <button type="button" className="desk-icon" aria-label="Dismiss notice" onClick={()=>setNotice('')}><X size={13}/></button></p>}
   {error&&<p className="desk-error" role="alert">{error}</p>}
+  {confirmInstall&&<div className="eco-confirm" role="alert"><p><strong>Install {confirmInstall.name}?</strong> This records the choice in the registry only — nothing live is connected and no provider is contacted. {confirmInstall.pricing}.{confirmInstall.pricing.startsWith('Paid')?' Purchase happens on the provider’s site — this registry never takes payment.':''}</p><div className="eco-actions"><button type="button" className="desk-primary" disabled={busy} onClick={()=>void confirmInstallNow()}><Plus size={14}/>Confirm install</button><button type="button" className="desk-secondary" onClick={()=>setConfirmInstall(null)}>Cancel</button></div></div>}
   <nav className="eco-tabs" aria-label="Ecosystem sections">
    {tabs.map(t=>{const Icon=t.icon;return <button key={t.id} type="button" className={tab===t.id?'eco-tab selected':'eco-tab'} aria-current={tab===t.id?'page':undefined} onClick={()=>setTab(t.id)}><Icon size={15}/>{t.label}</button>})}
   </nav>
   {tab==='extensions'&&<section aria-label="Extensions">
-   <div className="eco-filters"><label>Category<select value={extCategory} onChange={e=>setExtCategory(e.target.value)}><option value="">All categories</option>{categories.map(c=><option key={c.name} value={c.name}>{c.name} ({c.registry_count} of {c.audit_count??'—'} in Zoho)</option>)}</select></label>
+   <div className="eco-filters"><label>Category<select value={extCategory} onChange={e=>setExtCategory(e.target.value)}><option value="">All categories</option>{categories.map(c=><option key={c.name} value={c.name}>{c.name} ({c.registry_count})</option>)}</select></label>
    <label className="eco-search"><Search size={14}/><input value={extQuery} onChange={e=>setExtQuery(e.target.value)} placeholder="Search extensions…" aria-label="Search extensions"/></label></div>
    <p className="eco-hint">Browse by category, then install, buy or activate. Prices are never listed here — Zoho's marketplace prices were not opened per extension, so this registry records the pricing model only. Paid and external extensions are never installed from here.</p>
    {extLoading?<p role="status">Loading extensions…</p>:filteredExt.length===0?<p className="eco-empty">No extensions match that search.</p>:<div className="eco-grid">
-    {filteredExt.map(e=><article key={e.id} className="eco-card"><header><h3>{e.name}</h3>{e.featured&&<span className="eco-featured">Featured</span>}</header><p>{e.summary}</p><footer><span>{e.category}</span><span>{extensionActionLabel(e.action)} · {pricingLabel(e.pricing_model)}</span><span>{installStatusLabel(e.install_status)}</span></footer><button type="button" className="desk-secondary" onClick={()=>setSelectedExt(e)}>Details</button></article>)}
+    {filteredExt.map(e=><article key={e.id} className="eco-card"><header><h3>{e.name}</h3>{e.provider?<span className="eco-provider">by {e.provider}</span>:null}</header><p>{e.summary}</p><footer><span>{e.category}</span><span>{extensionActionLabel(e.action)} · {pricingLabel(e.pricing_model)}</span><span>{installStatusLabel(e.install_status)}</span></footer><button type="button" className="desk-secondary" onClick={()=>setSelectedExt(e)}>Details</button></article>)}
    </div>}
-   {selectedExt&&<section className="eco-detail" aria-label="Extension details"><header><h2>{selectedExt.name}</h2><button type="button" className="desk-icon" aria-label="Close details" onClick={()=>setSelectedExt(null)}><X size={14}/></button></header>
+   {selectedExt&&<section className="eco-detail" aria-label="Extension details"><header><h2>{selectedExt.name}</h2>{selectedExt.provider?<span className="eco-provider">by {selectedExt.provider}</span>:null}<button type="button" className="desk-icon" aria-label="Close details" onClick={()=>setSelectedExt(null)}><X size={14}/></button></header>
     <p>{selectedExt.summary}</p>
-    <dl><dt>Category</dt><dd>{selectedExt.category}</dd><dt>Action</dt><dd>{extensionActionLabel(selectedExt.action)}</dd><dt>Pricing</dt><dd>{pricingLabel(selectedExt.pricing_model)}</dd><dt>Status</dt><dd>{installStatusLabel(selectedExt.install_status)}</dd></dl>
+    <dl><dt>Category</dt><dd>{selectedExt.category}</dd>{selectedExt.provider?<><dt>Provider</dt><dd>{selectedExt.provider} — a third-party integration, not a Priyo product.</dd></>:null}<dt>Action</dt><dd>{extensionActionLabel(selectedExt.action)}</dd><dt>Pricing</dt><dd>{pricingLabel(selectedExt.pricing_model)}</dd><dt>Status</dt><dd>{installStatusLabel(selectedExt.install_status)}</dd></dl>
     {selectedExt.integration&&<p className="eco-hint">Connected through the {selectedExt.integration} integration — see the Integrations tab for its connection and live-qualification needs.</p>}
     <div className="eco-actions">
      {selectedExt.install_status==='not_installed'
-      ?<button type="button" className="desk-primary" disabled={busy||!canInstallHere(selectedExt.action)} onClick={()=>void installExtension(selectedExt)}><Plus size={14}/>{extensionActionLabel(selectedExt.action)}</button>
+      ?<button type="button" className="desk-primary" disabled={busy||!canInstallHere(selectedExt.action)} onClick={()=>setConfirmInstall({kind:'extension',id:selectedExt.id,name:selectedExt.name,pricing:pricingLabel(selectedExt.pricing_model)})}><Plus size={14}/>{extensionActionLabel(selectedExt.action)}</button>
       :<><button type="button" className="desk-secondary" disabled={busy} onClick={()=>void setExtensionStatus(selectedExt,selectedExt.install_status==='installed'?'disabled':'installed')}><Power size={14}/>{selectedExt.install_status==='installed'?'Disable':'Enable'}</button>
-      <button type="button" className="desk-secondary" disabled={busy} onClick={()=>void uninstallExtension(selectedExt)}><Trash2 size={14}/>Uninstall</button></>}
+      {selectedExt.integration&&<button type="button" className="desk-secondary" onClick={()=>{setTab('integrations');setSelectedExt(null)}}>Configure</button>}<button type="button" className="desk-secondary" disabled={busy} onClick={()=>void uninstallExtension(selectedExt)}><Trash2 size={14}/>Remove</button></>}
      {!canInstallHere(selectedExt.action)&&<p className="eco-hint">Purchase or sign-up happens on the provider's site. This registry never takes payment.</p>}
     </div>
    </section>}
@@ -246,11 +254,11 @@ export default function Marketplace({user,preview}:{user:User;preview:boolean}){
    <div className="eco-filters"><label className="eco-search"><Search size={14}/><input value={telQuery} onChange={e=>{setTelQuery(e.target.value);void loadTelephony(0,e.target.value,telSource)}} placeholder="Search 180 voice providers…" aria-label="Search telephony providers"/></label>
    <label>Providers<select value={telSource} onChange={e=>{setTelSource(e.target.value);void loadTelephony(0,telQuery,e.target.value)}}><option value="">All providers</option><option value="audit">Named in the audit</option><option value="marketplace">Marketplace registry</option></select></label>
    <span className="eco-hint">{telTotal} providers in the registry</span></div>
-   <p className="eco-hint">Zoho Voice is featured — cloud PBX, call recording, IVR, voicemail — opened in the audit but not installed, because installing would create a real external telephony account. The same rule applies here: installing a provider records your choice; the account itself still needs live qualification, and no provider is contacted. Phone in Priyo is call-log-only today.</p>
-   <div className="eco-grid">{telephony.map(p=><article key={p.id} className="eco-card"><header><h3>{p.name}</h3>{p.id==='tel-zoho-voice'&&<span className="eco-featured">Featured</span>}</header><p>{p.summary}</p>{p.features.length>0&&<p>Features: {p.features.join(' · ')}</p>}<footer><span>{p.source==='audit'?'Named in the audit':'Marketplace registry'}</span><span>Visit Website · Provider pricing</span><span>{installStatusLabel(p.install_status)}</span></footer>
+   <p className="eco-hint">Zoho Voice — cloud PBX, call recording, IVR, voicemail — opened in the audit but not installed, because installing would create a real external telephony account. The same rule applies here: installing a provider records your choice; the account itself still needs live qualification, and no provider is contacted. Phone in Priyo is call-log-only today.</p>
+   <div className="eco-grid">{telephony.map(p=><article key={p.id} className="eco-card"><header><h3>{p.name}</h3></header><p>{p.summary}</p>{p.features.length>0&&<p>Features: {p.features.join(' · ')}</p>}<footer><span>{p.source==='audit'?'Named in the audit':'Marketplace registry'}</span><span>Visit site · Provider pricing</span><span>{installStatusLabel(p.install_status)}</span></footer>
     {p.install_status==='not_installed'
-     ?<button type="button" className="desk-primary" disabled={busy} onClick={()=>void installTelephony(p)}><Plus size={14}/>Install</button>
-     :<div className="eco-actions"><button type="button" className="desk-secondary" disabled={busy} onClick={()=>void setTelephonyStatus(p,p.install_status==='installed'?'disabled':'installed')}><Power size={14}/>{p.install_status==='installed'?'Disable':'Enable'}</button><button type="button" className="desk-secondary" disabled={busy} onClick={()=>void uninstallTelephony(p)}><Trash2 size={14}/>Uninstall</button></div>}
+     ?<button type="button" className="desk-primary" disabled={busy} onClick={()=>setConfirmInstall({kind:'telephony',id:p.id,name:p.name,pricing:'Provider pricing — see provider site'})}><Plus size={14}/>Install</button>
+     :<div className="eco-actions"><button type="button" className="desk-secondary" disabled={busy} onClick={()=>void setTelephonyStatus(p,p.install_status==='installed'?'disabled':'installed')}><Power size={14}/>{p.install_status==='installed'?'Disable':'Enable'}</button><a className="desk-secondary" href="#setup">Configure</a><button type="button" className="desk-secondary" disabled={busy} onClick={()=>void uninstallTelephony(p)}><Trash2 size={14}/>Remove</button></div>}
    </article>)}</div>
    <div className="eco-actions"><button type="button" className="desk-secondary" disabled={telPage===0} onClick={()=>void loadTelephony(telPage-1)}>Previous</button><span>Page {telPage+1} of {Math.max(1,Math.ceil(telTotal/50))}</span><button type="button" className="desk-secondary" disabled={(telPage+1)*50>=telTotal} onClick={()=>void loadTelephony(telPage+1)}>Next</button></div>
   </section>}
@@ -270,10 +278,10 @@ export default function Marketplace({user,preview}:{user:User;preview:boolean}){
    </section>
    <h3>Saved recipes</h3>{recipes.length===0?<p className="eco-empty">No recipes yet. Drafts are stored, never executed.</p>:<ul className="eco-recipes">{recipes.map(r=><li key={r.id}><strong>{r.name}</strong><span>{r.trigger_id} → {r.actions.map(a=>a.action_id).join(', ')}</span><span>{r.status} · execution: {r.execution}</span>{r.warnings.length>0&&<small>{r.warnings.join(' ')}</small>}<div className="eco-actions"><button type="button" className="desk-secondary" disabled={busy} onClick={()=>void toggleRecipe(r)}><Power size={13}/>{r.enabled?'Disable':'Enable'}</button><button type="button" className="desk-secondary" disabled={busy} onClick={()=>void testRecipe(r)}>Dry run</button></div></li>)}</ul>}
   </section>}
-  {tab==='zia'&&<section aria-label="Zia">
+  {tab==='zia'&&<section aria-label="Assistant">
    {!ziaStatus?<p role="status">Loading Zia status…</p>:<>
-    <div className="eco-zia-head"><div><h2>Zia — Priyo intelligence</h2><p>{ziaStatus.enabled?`Enabled on the ${ziaStatus.provider} provider. No live model is involved.`:'Zia services are off. Enable them to use intelligence, anomaly detection, field predictions, Answer Bot and generative drafts.'}</p></div>
-    <button type="button" className="desk-primary" disabled={busy} onClick={()=>void ziaEnable(!ziaStatus.enabled)}><Bot size={14}/>{ziaStatus.enabled?'Disable Zia':'Enable Zia'}</button></div>
+    <div className="eco-zia-head"><div><h2>Assistant — Priyo intelligence</h2><p>{ziaStatus.enabled?`Enabled on the ${ziaStatus.provider} provider. No live model is involved.`:'Assistant services are off. Enable them to use intelligence, anomaly detection, field predictions, Answer Bot and generative drafts.'}</p></div>
+    <button type="button" className="desk-primary" disabled={busy} onClick={()=>void ziaEnable(!ziaStatus.enabled)}><Bot size={14}/>{ziaStatus.enabled?'Disable Assistant':'Enable Assistant'}</button></div>
     <ul className="eco-catalogue">{ziaStatus.capabilities.map(c=><li key={c.id}><strong>{c.label}</strong><span>{ziaCapabilityState(c.status)}{c.provider?` · ${c.provider}`:''}</span><small>{c.detail}{c.note?` ${c.note}`:''}</small></li>)}</ul>
     <h3>What a live model still needs</h3><ul>{ziaStatus.live_qualification_needs.map((item,idx)=><li key={idx}>{item}</li>)}</ul>
     {ziaStatus.enabled&&<>

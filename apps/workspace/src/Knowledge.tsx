@@ -1,4 +1,4 @@
-import {useEffect,useRef,useState} from 'react'
+import {useEffect,useLayoutEffect,useRef,useState} from 'react'
 import {BookOpen,Search,ChevronRight,ArrowLeft,Copy,Check,Plus,ThumbsUp,ThumbsDown,Paperclip,MessageSquare,BarChart3,History,Star} from 'lucide-react'
 import {api,dateTime,type Group,type User} from './types'
 import {barPercent} from './chartMath'
@@ -14,6 +14,7 @@ import KbGallery from './KbGallery'
 import KbInsights from './KbInsights'
 import GuidedFlows from './GuidedFlows'
 import SelfServiceWidget from './SelfServiceWidget'
+import PanelSplitter,{usePanelWidth} from './PanelSplitter'
 import './zoho-inc21.css'
 
 type Article={id:number;title:string;category:string;visibility:string;updated_at:string;body?:string}
@@ -28,8 +29,16 @@ type HistoryEvent={at:string|null;actor_id:number|null;action:string;detail:Reco
 type ArticleAttachment={filename:string;size:number;'mime-type':string}
 type Section='articles'|'templates'|'moderation'|'recycle'|'dashboard'|'manage'|'flows'|'widget'|'gallery'|'insights'
 type ReaderTab='article'|'comments'|'attachments'|'insights'|'feedback'|'history'
+
+/* Article visibility, in plain words: a public article is published, never
+   a bare caps badge. The reader shows it as a dot + text badge. */
+function visibilityLabel(visibility: string): string {
+  return visibility === 'public' ? 'Published'
+    : visibility === 'internal' ? 'Internal'
+    : visibility ? visibility.charAt(0).toUpperCase() + visibility.slice(1) : 'Not set'
+}
 const SECTIONS:{id:Section;label:string}[]=[
- {id:'articles',label:'Articles'},{id:'templates',label:'Templates'},{id:'moderation',label:'Moderation'},{id:'recycle',label:'Recycle bin'},{id:'dashboard',label:'Dashboard'},{id:'manage',label:'Manage KB'},{id:'flows',label:'Guided flows'},{id:'widget',label:'Help widget'},{id:'gallery',label:'Gallery'},{id:'insights',label:'Insights'},
+ {id:'articles',label:'Articles'},{id:'templates',label:'Templates'},{id:'moderation',label:'Moderation'},{id:'recycle',label:'Recycle bin'},{id:'dashboard',label:'Dashboard'},{id:'manage',label:'Manage knowledge'},{id:'flows',label:'Guided flows'},{id:'widget',label:'Help widget'},{id:'gallery',label:'Gallery'},{id:'insights',label:'Insights'},
 ]
 const READER_TABS:{id:ReaderTab;label:string}[]=[
  {id:'article',label:'Article'},{id:'comments',label:'Comments'},{id:'attachments',label:'Attachments'},{id:'insights',label:'Insights'},{id:'feedback',label:'Feedback'},{id:'history',label:'History'},
@@ -52,6 +61,20 @@ export default function Knowledge({user,groups}:{user:User;groups:Group[]}){
  const [history,setHistory]=useState<HistoryEvent[]>([])
  const [articleAttachments,setArticleAttachments]=useState<ArticleAttachment[]>([]),[articleFile,setArticleFile]=useState<{filename:string;data:string}|null>(null)
  const [notice,setNotice]=useState('')
+ /* Dark-mode round — article list splitter (DARK-SPEC.md §7): list |
+    reader, default 340px (the CSS width), 260–520px, reader never
+    below 480px. No inline width until the first drag; desktop only
+    (≥1101px), where the two panes sit side-by-side. */
+ const [kbStored,setKbWidth,resetKbWidth]=usePanelWidth('priyo:panel-knowledge',260,520)
+ const [kbDesktop,setKbDesktop]=useState(()=>window.matchMedia('(min-width:1101px)').matches)
+ const kbColumnsRef=useRef<HTMLDivElement>(null);const kbListRef=useRef<HTMLElement>(null)
+ const [kbColumnsWidth,setKbColumnsWidth]=useState(0);const [kbMeasuredList,setKbMeasuredList]=useState(0)
+ useEffect(()=>{const media=window.matchMedia('(min-width:1101px)');const changed=()=>setKbDesktop(media.matches);media.addEventListener('change',changed);return()=>media.removeEventListener('change',changed)},[])
+ useLayoutEffect(()=>{const measure=()=>{const columns=kbColumnsRef.current;if(columns){setKbColumnsWidth(columns.clientWidth);if(kbListRef.current)setKbMeasuredList(kbListRef.current.clientWidth)}};measure();const observer=typeof ResizeObserver!=='undefined'?new ResizeObserver(measure):null;if(kbColumnsRef.current&&observer)observer.observe(kbColumnsRef.current);window.addEventListener('resize',measure);return()=>{observer?.disconnect();window.removeEventListener('resize',measure)}},[section,tab])
+ const kbCurrent=kbStored??(kbMeasuredList||340)
+ const kbCap=kbColumnsWidth>0?Math.max(260,kbColumnsWidth-480-9):520
+ const kbEffective=kbStored===null?kbCurrent:Math.min(kbStored,kbCap)
+ const kbMax=Math.max(kbEffective,Math.min(520,kbCap))
  // D17 — auto-select the first article on desktop, like the inbox
  // auto-selects its first ticket, so Knowledge does not open onto a
  // mostly empty "Select an article" pane. Phone keeps the list: below
@@ -263,7 +286,7 @@ export default function Knowledge({user,groups}:{user:User;groups:Group[]}){
   {d.status==='approved'&&user.manager&&writableGroups.some(g=>g.id===d.group_id)&&<button className="desk-primary" disabled={draftBusy} onClick={()=>void publishDraft(d.id)}>Publish to help center</button>}
   {d.status==='published'&&user.manager&&writableGroups.some(g=>g.id===d.group_id)&&<button className="desk-secondary" disabled={draftBusy} onClick={()=>void revokeDraft(d.id)}>Revoke article</button>}
   {user.manager&&writableGroups.some(g=>g.id===d.group_id)&&<button className="desk-secondary" disabled={draftBusy} onClick={()=>void recycleDraft(d.id)}>Move to recycle bin</button>}
- </div></div>)}</div>}</div>:<>{rows.length>0&&<div className="knowledge-strip" aria-label="Loaded articles by category">{(()=>{const counts:Record<string,number>={};for(const r of rows)counts[r.category]=(counts[r.category]??0)+1;const top=Object.entries(counts).sort((a,b)=>b[1]-a[1]).slice(0,6);const max=top[0]?.[1]??1;return <><span className="knowledge-strip-title">{rows.length} loaded article{rows.length===1?'':'s'} by category</span>{top.map(([cat,n])=><span key={cat} className="knowledge-strip-row"><span>{cat}</span><span className="chart-bar-track"><span className="chart-bar-fill" style={{width:barPercent(n,max)+'%'}}/></span><strong>{n}</strong></span>)}</>})()}</div>}<div className={'knowledge-columns '+(article||articleLoading?'article-open':'')}><section className="knowledge-list" aria-label="Knowledge articles">{loading&&!rows.length?<p className="desk-empty" role="status">Loading knowledge articles…</p>:!rows.length?<div className="desk-empty"><BookOpen size={28}/><h2>{error?'Knowledge is unavailable':query?'No matching articles':'No accessible articles yet'}</h2><p>Articles appear here when knowledge is enabled and shared with your native account.</p></div>:rows.map(r=><button className={article?.id===r.id?'selected':''} key={r.id} onClick={()=>void open(r.id)}><BookOpen size={17}/><span><small>{r.category} · {r.visibility}</small><strong>{r.title}</strong></span><ChevronRight size={15}/></button>)}{next!==null&&<button onClick={()=>setOffset(next)} disabled={loading}>Load more articles</button>}</section><article className="knowledge-reader" aria-busy={articleLoading}>{articleLoading?<div className="desk-empty" role="status">Loading article…</div>:!article?<div className="desk-empty"><BookOpen size={30}/><h2>Select an article</h2><p>Read the approved context before drafting a response.</p></div>:<><button className="knowledge-back" onClick={()=>{autoSelectDone.current=true;articleRequest.current++;setArticle(null);setArticleLoading(false)}}><ArrowLeft size={14}/>Back to articles</button><div className="knowledge-meta">{article.category} · {article.visibility}</div><h2>{article.title}</h2>{article.updated_at&&<p className="knowledge-date">Updated {dateTime(article.updated_at)}</p>}
+ </div></div>)}</div>}</div>:<>{rows.length>0&&<div className="knowledge-strip" aria-label="Loaded articles by category">{(()=>{const counts:Record<string,number>={};for(const r of rows)counts[r.category]=(counts[r.category]??0)+1;const top=Object.entries(counts).sort((a,b)=>b[1]-a[1]).slice(0,6);const max=top[0]?.[1]??1;return <><span className="knowledge-strip-title">{rows.length} loaded article{rows.length===1?'':'s'} by category</span>{top.map(([cat,n])=><span key={cat} className="knowledge-strip-row"><span>{cat}</span><span className="chart-bar-track"><span className="chart-bar-fill" style={{width:barPercent(n,max)+'%'}}/></span><strong>{n}</strong></span>)}</>})()}</div>}<div ref={kbColumnsRef} className={'knowledge-columns '+(article||articleLoading?'article-open':'')}><section ref={kbListRef} id="kb-list" className="knowledge-list" aria-label="Knowledge articles" style={kbDesktop&&kbStored!==null?{width:kbEffective,flex:'none'}:undefined}>{loading&&!rows.length?<p className="desk-empty" role="status">Loading knowledge articles…</p>:!rows.length?<div className="desk-empty"><BookOpen size={28}/><h2>{error?'Knowledge is unavailable':query?'No matching articles':'No accessible articles yet'}</h2><p>Articles appear here when knowledge is enabled and shared with your native account.</p></div>:rows.map(r=><button className={article?.id===r.id?'selected':''} key={r.id} onClick={()=>void open(r.id)}><BookOpen size={17}/><span><small>{r.category} · {visibilityLabel(r.visibility)}</small><strong>{r.title}</strong></span><ChevronRight size={15}/></button>)}{next!==null&&<button onClick={()=>setOffset(next)} disabled={loading}>Load more articles</button>}</section>{kbDesktop&&<PanelSplitter label="Resize article list" controlsId="kb-list" value={kbEffective} minWidth={260} maxWidth={kbMax} panelSide="left" onChange={setKbWidth} onReset={resetKbWidth} onDraggingChange={dragging=>kbColumnsRef.current?.classList.toggle('splitter-dragging',dragging)}/>}<article className="knowledge-reader" aria-busy={articleLoading}>{articleLoading?<div className="desk-empty" role="status">Loading article…</div>:!article?<div className="desk-empty"><BookOpen size={30}/><h2>Select an article</h2><p>Read the approved context before drafting a response.</p></div>:<><button className="knowledge-back" onClick={()=>{autoSelectDone.current=true;articleRequest.current++;setArticle(null);setArticleLoading(false)}}><ArrowLeft size={14}/>Back to articles</button><div className="knowledge-meta">{article.category} · <span className="cx-visibility-badge"><span className={'cx-visibility-dot' + (article.visibility === 'public' ? ' cx-visibility-dot-published' : '')} />{visibilityLabel(article.visibility)}</span></div><h2>{article.title}</h2>{article.updated_at&&<p className="knowledge-date">Updated {dateTime(article.updated_at)}</p>}
  <nav className="kb21-reader-tabs" aria-label="Article sections">{READER_TABS.map(t=><button key={t.id} className={readerTab===t.id?'selected':''} aria-current={readerTab===t.id?'page':undefined} onClick={()=>setReaderTab(t.id)}>{t.label}</button>)}</nav>
  {readerTab==='article'&&<>{articleBodyHtml?<div className="kb21-article-body" dangerouslySetInnerHTML={{__html:articleBodyHtml}}/>:<p className="knowledge-body">{article.body}</p>}
  <div className="kb21-helpful"><span>Was this article helpful?</span><button className="desk-secondary" aria-label="Yes, this article was helpful" onClick={()=>void vote('like')}><ThumbsUp size={14}/> Yes{insights!==null&&` (${insights.likes})`}</button><button className="desk-secondary" aria-label="No, this article was not helpful" onClick={()=>void vote('dislike')}><ThumbsDown size={14}/> No{insights!==null&&` (${insights.dislikes})`}</button></div>

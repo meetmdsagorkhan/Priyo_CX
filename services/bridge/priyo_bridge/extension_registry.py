@@ -284,10 +284,18 @@ EXTENSIONS = {}
 for _row in _EXTENSION_ROWS:
     _eid, _name, _cat, _action, _pricing, _integ, _summary, _featured = _row
     assert _cat in CATEGORIES, 'unknown category %r for %s' % (_cat, _eid)
+    # D14 — third-party provider attribution: entries whose name is a
+    # third-party product carry "by <provider>" in the Marketplace so the
+    # card reads as an integration, not a Priyo product. Only the
+    # Zoho-named entries need it — every other name already IS its
+    # provider's brand (Slack, Jira, Trustpilot, …), so provider is None
+    # there and nothing extra is shown. Derived from the name so the
+    # attribution can never drift from the product it names.
     EXTENSIONS[_eid] = {
         'id': _eid, 'name': _name, 'category': _cat, 'action': _action,
         'pricing_model': _pricing, 'integration': _integ, 'summary': _summary,
         'featured': _featured,
+        'provider': 'Zoho' if 'zoho' in _name.lower() else None,
     }
 
 # Marketplace actions, in the words the catalogue shows for them.

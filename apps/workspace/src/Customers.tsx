@@ -24,7 +24,7 @@ const PROFILE_TABS:{key:ProfileTab;label:string}[]=[
  {key:'overview',label:'Overview'},
  {key:'history',label:'History'},
  {key:'activities',label:'Activities'},
- {key:'interactions',label:'Ticket interaction'},
+ {key:'interactions',label:'Conversations'},
  {key:'tickets',label:'Tickets'},
 ]
 

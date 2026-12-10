@@ -16,6 +16,8 @@ type Post={id:string;brand_id:string;channel:string;author_handle:string;text:st
 type TicketPayload={title:string;body:string;group_id:number;priority_id:number;kind:'note';customer:null}
 type Conversion={already_converted:boolean;conversion:{id:string;ticket_title:string};ticket_payload:TicketPayload;note:string}
 const socialChannels=['facebook','x','instagram'] as const
+const brandStatusLabel=(status:string)=>status==='active'?'Connected':status?status[0].toUpperCase()+status.slice(1):'Not set'
+
 const channelType=(channel:string)=>channel==='facebook'?'facebook feed comment':channel==='x'?'twitter status':'instagram direct-message'
 const postLimits:Record<string,number>={facebook:5000,x:280,instagram:2200}
 export default function Social({user,groups,preview}:{user:User;groups:Group[];preview:boolean}){
@@ -52,14 +54,15 @@ export default function Social({user,groups,preview}:{user:User;groups:Group[];p
   {notice&&<p className="desk-toast" role="status">{notice} <button type="button" className="desk-icon" aria-label="Dismiss notice" onClick={()=>setNotice('')}><X size={13}/></button></p>}
   {error&&<p className="desk-error" role="alert">{error}</p>}
   {loading?<p role="status">Loading brands…</p>:!brands.length?<section className="desk-empty social-onboarding" aria-label="Set up Social">
-   <Megaphone size={32}/><h2>Bring your social pages into Priyo</h2>
-   <p>Connect the pages your customers already talk on, and answer them from the same workspace as everything else. Nothing here contacts a live account until you qualify one — every brand below runs on the test transport first.</p>
-   <ol><li><strong>Create a brand</strong><span>One brand per business or product line.</span></li><li><strong>Link a page or profile</strong><span>Facebook, X or Instagram — one account per channel.</span></li><li><strong>Watch for the words that matter</strong><span>Keywords flag the posts that need a human.</span></li><li><strong>Post, reply, convert</strong><span>Publish from Priyo, answer in place, and turn a post into a ticket when it needs follow-up.</span></li></ol>
-   <button type="button" className="desk-primary" onClick={()=>setShowCreate(true)}><Plus size={15}/> Create your first brand</button>
+   <Megaphone size={32}/><h2>Connect your social accounts</h2>
+   <p>Reply to Facebook, X and Instagram comments from the ticket queue.</p>
+   <details><summary>How it works</summary><ol><li><strong>Create a brand</strong><span>One brand per business or product line.</span></li><li><strong>Link a page or profile</strong><span>Facebook, X or Instagram — one account per channel.</span></li><li><strong>Reply and convert</strong><span>Answer in place, and turn a post into a ticket when it needs follow-up.</span></li></ol></details>
+   <button type="button" className="desk-primary" onClick={()=>setShowCreate(true)}><Plus size={15}/> Connect an account</button>
+   <p className="social-hint">Nothing here contacts a live account until you qualify one — brands run on the test transport first.</p>
   </section>:<div className="social-layout">
    <section className="social-brands" aria-label="Brands">
     <div className="social-brands-head"><h2>Brands</h2><button type="button" className="desk-secondary" onClick={()=>setShowCreate(true)}><Plus size={14}/> New brand</button></div>
-    {brands.map(b=><button key={b.id} type="button" className={'social-brand-row '+(b.id===selected?'selected':'')} onClick={()=>{setSelected(b.id);setNotice('')}} aria-current={b.id===selected?'true':undefined}><span><strong>{b.name}</strong><small>{b.channels.map(c=>c==='x'?'X':c[0].toUpperCase()+c.slice(1)).join(' · ')} · {b.post_count} posts</small></span><span className="desk-state state-open"><span/>{b.status}</span></button>)}
+    {brands.map(b=><button key={b.id} type="button" className={'social-brand-row '+(b.id===selected?'selected':'')} onClick={()=>{setSelected(b.id);setNotice('')}} aria-current={b.id===selected?'true':undefined}><span><strong>{b.name}</strong><small>{b.channels.map(c=>c==='x'?'X':c[0].toUpperCase()+c.slice(1)).join(' · ')} · {b.post_count} posts</small></span><span className="desk-state state-open"><span/>{brandStatusLabel(b.status)}</span></button>)}
     <p className="social-hint">Test transport only — no brand here is live-connected.</p>
    </section>
    {brand&&<section className="social-detail" aria-label={'Brand '+brand.name}>

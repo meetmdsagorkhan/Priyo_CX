@@ -2,17 +2,36 @@
  * increment-17): frontend tests. Pure helpers from hqTypes.ts plus
  * static wiring checks on the new CSS and TSX: no DOM, no network.
  * The HqDashboard chart imports (./charts, ./chartMath) come from
- * increment-15, which lands in the same final push. */
+ * increment-15, which lands in the same final push.
+ * hqTypes.ts imports the api helper from types.ts, so both files are
+ * transpiled into a temp dir and imported as real files (a data: URL
+ * import cannot resolve the relative './types' specifier). */
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
+import {mkdtempSync, writeFileSync} from 'node:fs'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
 import ts from 'typescript'
 
-const src = await readFile(new URL('../src/hqTypes.ts', import.meta.url), 'utf8')
-const js = ts.transpileModule(src, {compilerOptions: {module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022}}).outputText
+async function loadHqTypes() {
+	const dir = mkdtempSync(join(tmpdir(), 'priyo-hqtypes-'))
+	for (const name of ['types', 'hqTypes']) {
+		const src = await readFile(new URL(`../src/${name}.ts`, import.meta.url), 'utf8')
+		let js = ts.transpileModule(src, {compilerOptions: {module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022}}).outputText
+		// Node ESM needs the extension on a relative specifier; the
+		// source './types' would not resolve from the temp dir.
+		if (name === 'hqTypes') js = js.replaceAll(`from './types'`, `from './types.mjs'`).replaceAll(`from "./types"`, `from "./types.mjs"`)
+		writeFileSync(join(dir, name + '.mjs'), js)
+	}
+	return import(join(dir, 'hqTypes.mjs'))
+}
+
 const {
 	DEFAULT_PREFERENCES,
 	resolveAppearance,
+	normalizeAppearance,
+	normalizePreferences,
 	kpiValue,
 	happinessRate,
 	unreadCount,
@@ -21,7 +40,7 @@ const {
 	QUICK_ADD_ACTIONS,
 	LAUNCHER_MODULES,
 	isSectionError,
-} = await import('data:text/javascript;base64,' + Buffer.from(js).toString('base64'))
+} = await loadHqTypes()
 
 const css = await readFile(new URL('../src/zoho-inc17.css', import.meta.url), 'utf8')
 const tokens = await readFile(new URL('../src/design-tokens.css', import.meta.url), 'utf8')
@@ -33,11 +52,31 @@ const appLauncher = await readFile(new URL('../src/AppLauncher.tsx', import.meta
 const hqDashboard = await readFile(new URL('../src/HqDashboard.tsx', import.meta.url), 'utf8')
 const teamFeeds = await readFile(new URL('../src/TeamFeeds.tsx', import.meta.url), 'utf8')
 
-test('appearance resolves light, night and auto from the OS setting', () => {
+test('appearance resolves light, dark and auto from the OS setting', () => {
 	assert.equal(resolveAppearance({...DEFAULT_PREFERENCES, appearance: 'light'}, true), 'light')
-	assert.equal(resolveAppearance({...DEFAULT_PREFERENCES, appearance: 'night'}, false), 'night')
-	assert.equal(resolveAppearance({...DEFAULT_PREFERENCES, appearance: 'auto'}, true), 'night')
+	assert.equal(resolveAppearance({...DEFAULT_PREFERENCES, appearance: 'dark'}, false), 'dark')
+	assert.equal(resolveAppearance({...DEFAULT_PREFERENCES, appearance: 'auto'}, true), 'dark')
 	assert.equal(resolveAppearance({...DEFAULT_PREFERENCES, appearance: 'auto'}, false), 'light')
+})
+
+test('stored Night and System values migrate to the new vocabulary on read', () => {
+	assert.equal(normalizeAppearance('night'), 'dark')
+	assert.equal(normalizeAppearance('system'), 'auto')
+	assert.equal(normalizeAppearance('dark'), 'dark')
+	assert.equal(normalizeAppearance('auto'), 'auto')
+	assert.equal(normalizeAppearance('light'), 'light')
+	assert.equal(normalizeAppearance('sepia'), 'light')
+	assert.equal(normalizeAppearance(undefined), 'light')
+	// A legacy 'night' row resolves as dark through the same path.
+	assert.equal(resolveAppearance({...DEFAULT_PREFERENCES, appearance: 'night'}, false), 'dark')
+})
+
+test('normalizePreferences drops legacy and unknown keys', () => {
+	const prefs = normalizePreferences({appearance: 'night', font_size: 'l', left_panel_light: true, notify_incidents: false, stranger: 1})
+	assert.deepEqual(prefs, {appearance: 'dark', font_size: 'l', notify_approvals: true, notify_incidents: false, notify_reminders: true, default_scope: 'workspace'})
+	assert.ok(!('left_panel_light' in prefs), 'the deleted panel option is not carried')
+	assert.equal(DEFAULT_PREFERENCES.appearance, 'light')
+	assert.ok(!('left_panel_light' in DEFAULT_PREFERENCES), 'defaults carry no panel option')
 })
 
 test('KPI values are null — never zero — where a scope has no number', () => {
@@ -67,7 +106,7 @@ test('notification centre tabs filter by kind and never fake delivery failures',
 	assert.equal(centreTabItems(items, 'approval').length, 1)
 	assert.deepEqual(centreTabItems(items, 'delivery'), [])
 	const delivery = CENTRE_TABS.find(t => t.key === 'delivery')
-	assert.ok(delivery && delivery.disabled && delivery.disabled.includes('No delivery-failure feed'))
+	assert.ok(delivery && delivery.disabled && delivery.disabled.includes('No email-failure feed'))
 })
 
 test('quick-add actions are unique shortcuts on screens that exist', () => {
@@ -102,7 +141,8 @@ test('zoho-inc17.css uses DESIGN.md tokens only', () => {
 	const defined = new Set([...tokens.matchAll(/--([a-z0-9-]+):/g)].map(m => m[1]))
 	for (const name of new Set(used)) assert.ok(defined.has(name), `token --${name} is not in design-tokens.css`)
 	assert.ok(css.includes('color-mix('), 'scrims use color-mix over tokens')
-	assert.ok(css.includes('[data-hq-appearance="night"]'), 'night appearance is scoped')
+	assert.ok(!css.includes('data-hq-appearance'), 'no scoped Night selectors survive')
+	assert.ok(!css.includes('data-hq-light-panel'), 'no light-panel selectors survive')
 	assert.ok(css.includes('prefers-reduced-motion'), 'reduced motion is respected')
 })
 
@@ -133,6 +173,8 @@ test('dashboard and feed screens state their honest limits in the UI', () => {
 	assert.ok(hqDashboard.includes('session-only') || hqDashboard.includes('session only'), 'trend is labelled session-only')
 	assert.ok(hqDashboard.includes('Not available yet') || hqDashboard.includes('Not built yet'), 'unavailable widgets are labelled')
 	assert.ok(teamFeeds.includes('Only staff see this'), 'feed privacy is stated')
-	assert.ok(notificationsCentre.includes('No delivery-failure feed exists yet'), 'delivery tab honesty is stated')
-	assert.ok(preferencesPanel.includes('Night darkens the top bar'), 'night scope is stated')
+	assert.ok(notificationsCentre.includes('No email-failure feed exists yet'), 'delivery tab honesty is stated')
+	assert.ok(preferencesPanel.includes('Dark applies to the whole workspace'), 'dark scope is stated')
+	assert.ok(!preferencesPanel.includes('Light side panels'), 'the deleted panel option is gone')
+	assert.ok(!preferencesPanel.includes('Night darkens'), 'no Night copy survives')
 })

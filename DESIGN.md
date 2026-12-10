@@ -38,7 +38,53 @@ colors:
   email-text: "#785e9c"
   avatar-surface: "#e6e6f1"
   avatar-text: "#675782"
+  scrim: "rgba(9,28,20,.32)"
+colors_dark:
+  rail: "#04160e"
+  rail-text: "#b7d3c0"
+  primary: "#5cc394"
+  primary-hover: "#6fd0a2"
+  primary-active: "#46ab7e"
+  surface: "#132a1e"
+  canvas: "#0c1d14"
+  field-surface: "#0f241a"
+  subtle-surface: "#1b3a29"
+  selected: "#1e4030"
+  selected-border: "#2f5c44"
+  ink: "#e9f4ec"
+  body: "#c8dccd"
+  muted: "#9ab3a0"
+  border: "#2b4a39"
+  divider: "#213b2d"
+  control-border: "#63876f"
+  focus: "#7bd7a5"
+  agent-surface: "#1d3a2b"
+  agent-text: "#d3e8d8"
+  private-surface: "#33291a"
+  private-border: "#5d4a22"
+  private-text: "#ecd28a"
+  cover: "#1b3527"
+  success-surface: "#14301f"
+  success-text: "#7ed3a2"
+  warning-surface: "#382a13"
+  warning-text: "#eec27a"
+  error-surface: "#3d1f1b"
+  error-text: "#f6ada3"
+  info-surface: "#17293e"
+  info-text: "#a5c8ec"
+  email-surface: "#2b2342"
+  email-text: "#cdbcf2"
+  avatar-surface: "#262c40"
+  avatar-text: "#c6cbe8"
+  scrim: "rgba(0,0,0,.55)"
 typography:
+  display:
+    fontFamily: '"Manrope Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+    fontSize: "32px"
+    fontWeight: 700
+    lineHeight: 1.2
+    letterSpacing: "-0.02em"
+    fontFeatureSettings: '"tnum"'
   headline:
     fontFamily: '"Manrope Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
     fontSize: "24px"
@@ -233,9 +279,9 @@ Shared application patterns beyond Tickets:
 
 ## Elevation & Depth
 
-Resting panes, tables, cards and conversation surfaces are flat. Borders, spacing and tonal fills communicate hierarchy. The profile cover is a muted flat block. A subtle selected-tab shadow may be `0 1px 3px rgba(32,56,41,.07)`. Floating menus/tooltips use `0 4px 16px rgba(6,62,45,.12)`; dialogs/drawers use `0 16px 44px rgba(6,62,45,.16)` over a `rgba(9,28,20,.32)` scrim. Do not copy the concept viewer’s large outer shadow into the application.
+Resting panes, tables, cards and conversation surfaces are flat. Borders, spacing and tonal fills communicate hierarchy. The profile cover is a muted flat block. A subtle selected-tab shadow may be `0 1px 3px rgba(32,56,41,.07)`. Floating menus/tooltips use `0 4px 16px rgba(6,62,45,.12)`; dialogs/drawers use `0 16px 44px rgba(6,62,45,.16)` over a `rgba(9,28,20,.32)` scrim. Do not copy the concept viewer’s large outer shadow into the application. In dark (`html[data-theme="dark"]`, `colors_dark:`) the shadows are black, not green-tinted: selected-tab `0 1px 3px rgba(0,0,0,.35)`, menus/tooltips `0 4px 16px rgba(0,0,0,.45)`, dialogs/drawers `0 16px 44px rgba(0,0,0,.55)` over the dark scrim `rgba(0,0,0,.55)`.
 
-Use a 2px `primary` outline with 2px offset (the brighter `focus` token may be used only where its rendered contrast qualifies) on light surfaces; use a white outline on the rail. Focus must remain visible over selection, amber and errors. Color/border transitions may last 120ms ease-out; drawer opacity/transform may last 180ms `cubic-bezier(.2,.8,.2,1)`. Do not animate keyboard navigation, data values or every message arrival. Respect reduced motion, disable shimmer, and never move focus to announce background updates.
+Use a 2px `primary` outline with 2px offset (the brighter `focus` token may be used only where its rendered contrast qualifies) on light surfaces; use a white outline on the rail in light, and the `focus` token on the rail in dark (one focus colour everywhere; `focus` on the dark rail is ~10:1). Focus must remain visible over selection, amber and errors. Color/border transitions may last 120ms ease-out; drawer opacity/transform may last 180ms `cubic-bezier(.2,.8,.2,1)`. Do not animate keyboard navigation, data values or every message arrival. Respect reduced motion, disable shimmer, and never move focus to announce background updates.
 
 ## Shapes
 
@@ -253,7 +299,7 @@ Use authentic Lucide SVG utility icons, normally 18px with consistent 1.65–2px
 
 ### Buttons and menus
 
-Use one primary green action per action group. Primary/secondary controls are at least 36px high; icon buttons at least 36×36px, increasing to 44px for touch. Secondary controls are white with `control-border` and green text; ghost controls use transparent background and subtle hover fill. Destructive actions use the error pair, a concrete verb and a confirmation only where the loss requires it. Icons accompany concise labels where they clarify meaning.
+Use one primary green action per action group. Primary/secondary controls are at least 36px high; icon buttons at least 36×36px, increasing to 44px for touch. Secondary controls are white with `control-border` and green text; ghost controls use transparent background and subtle hover fill. Destructive actions use the error pair, a concrete verb and a confirmation only where the loss requires it. Icons accompany concise labels where they clarify meaning. Filled-button text is `surface`, never a literal white: in light `surface` is white, and in dark it is the dark surface, so a bright dark-theme fill gets dark text and keeps contrast (white text on the dark primary fails). Toasts are the one exception: toast text is `ink`, not `surface`.
 
 Hover changes fill, active darkens the primary, focus uses the shared ring. Disabled controls use `aria-disabled`/native disabled as appropriate, subdued fill and a nearby reason; do not rely on opacity alone. Loading preserves button width and its action label (“Saving…”), prevents duplicate submission and marks the relevant region busy. Menus use real menu keyboard semantics only when implemented, open toward available space, and return focus. Tooltips explain an icon; they never contain required instructions.
 

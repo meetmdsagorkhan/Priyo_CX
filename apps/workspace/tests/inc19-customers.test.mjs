@@ -190,3 +190,8 @@ test('no new CSS lands in the shared design files from this increment', async ()
   assert.ok(!designSystem.includes('cx-customer-stats'), 'inc-19 styles leaked into design-system.css')
   assert.ok(!designTokens.includes('cx-customer-stats'), 'inc-19 styles leaked into design-tokens.css')
 })
+
+test('D14 — Happiness copy says "No ratings yet" once, not twice', () => {
+  assert.ok(!stats.includes('no ratings left yet'), 'the redundant second phrase is gone from CustomerStats')
+  assert.ok(stats.includes("happinessLabel(stats.happiness.average_rating)"), 'the single phrase still comes from happinessLabel')
+})

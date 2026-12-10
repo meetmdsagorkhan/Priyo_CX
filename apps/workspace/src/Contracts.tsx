@@ -68,6 +68,26 @@ function AccountPicker({value,onChange}:{value:Account|null;onChange:(account:Ac
  </div>
 }
 
+/** Support-plan picker with real search over the loaded plans — typing
+ * "Standard" finds the Standard plan instead of scrolling a long select. */
+function PlanPicker({plans,value,onChange}:{plans:SupportPlan[];value:string;onChange:(id:string)=>void}){
+ const selected=plans.find(p=>p.id===value)||null
+ const [query,setQuery]=useState(selected?.name||'')
+ const [open,setOpen]=useState(false)
+ const hits=query.trim().length===0?plans:plans.filter(p=>p.name.toLowerCase().includes(query.trim().toLowerCase()))
+ function pick(plan:SupportPlan){onChange(plan.id);setQuery(plan.name);setOpen(false)}
+ return<div className="cx-account-picker">
+  <div className="cx-account-row">
+   <input aria-label="Support plan" autoComplete="off" placeholder="Type a plan name to search…" value={query} onFocus={()=>setOpen(true)} onChange={e=>{setQuery(e.target.value);if(value)onChange('');setOpen(true)}}/>
+   {selected&&<button type="button" className="desk-icon" aria-label="Clear support plan" onClick={()=>{onChange('');setQuery('');setOpen(false)}}><X size={16}/></button>}
+  </div>
+  {open&&hits.length>0&&<ul className="cx-picker-results" role="listbox" aria-label="Matching support plans">{hits.map(plan=><li key={plan.id}><button type="button" onClick={()=>pick(plan)}>{plan.name}<small>{plan.kind==='ticket_based'?`${plan.ticket_allowance} tickets`:'unlimited'} · {plan.sla_policy_name||'SLA'}</small></button></li>)}</ul>}
+  {open&&hits.length===0&&<p className="cx-no-match" role="status">No support plan matches “{query.trim()}”.</p>}
+  {selected&&<p className="library-visibility" role="status">Selected: {selected.name} — {selected.kind==='ticket_based'?`${selected.ticket_allowance} tickets`:'unlimited'} · {selected.sla_policy_name||'SLA'}</p>}
+ </div>
+}
+
+
 /** A date field that accepts typed dates.
  *
  * Zoho's picker rejected typed dates (audit §11). This field is a
@@ -418,9 +438,9 @@ export default function Contracts({user,groups}:{user:User;groups:Group[]}){
     <label>Account *<span>Search first — an existing account is matched, never duplicated</span><AccountPicker value={account} onChange={setAccount}/></label>
     <label>Product<span>Free text for now — there is no product catalogue yet</span><input maxLength={120} placeholder="e.g. Priyo Business" value={product} onChange={e=>setProduct(e.target.value)}/></label>
     <div className="new-ticket-pair"><DateField label="Contract start date" required value={startDate} onChange={setStartDate} hint="Type the date or pick it — typed dates are accepted."/><DateField label="Contract end date" value={endDate} onChange={setEndDate} hint="Leave blank for a contract with no end date."/></div>
-    <label>Support plan *<select required value={planId} onChange={e=>setPlanId(e.target.value)}><option value="">Choose a support plan…</option>{plans.map(plan=><option key={plan.id} value={plan.id}>{plan.name} — {plan.kind==='ticket_based'?`${plan.ticket_allowance} tickets`:'unlimited'} · {plan.sla_policy_name||'SLA'}</option>)}</select>{plans.length===0&&<small>No support plans yet — create one on the Support plans tab first.</small>}</label>
+    <label>Support plan *<PlanPicker plans={plans} value={planId} onChange={setPlanId}/>{plans.length===0&&<small>No support plans yet — create one on the Support plans tab first.</small>}</label>
     <label>Description<textarea rows={3} maxLength={8000} value={description} onChange={e=>setDescription(e.target.value)}/></label>
-    <label>Expiry notification — whom to notify<NotifyAgentsPicker value={notifyAgents} onChange={setNotifyAgents}/></label>
+    <label>Notify before expiry — choose agents<NotifyAgentsPicker value={notifyAgents} onChange={setNotifyAgents}/></label>
     <label>Link a ticket now<span>Optional — the ticket ID, e.g. the case this contract was sold on</span><input inputMode="numeric" placeholder="Ticket ID" value={ticketId} onChange={e=>setTicketId(e.target.value)}/></label>
     {formError&&<p className="desk-error" role="alert">{formError}</p>}
     {uncertain&&<div className="new-ticket-recovery" role="alert"><p>This contract save has no confirmed result. It will not be retried automatically.</p><button type="button" className="desk-secondary" disabled={loading} onClick={()=>void load()}>Reload contracts</button><button type="button" className="new-ticket-restart" onClick={()=>{setUncertain(false);setFormError('')}}>Dismiss and continue editing</button></div>}
@@ -448,8 +468,8 @@ export default function Contracts({user,groups}:{user:User;groups:Group[]}){
     <footer className="cx-detail-footer">{canCreate&&<><button type="button" className="desk-secondary" onClick={()=>openEdit(selected)}>Edit contract</button>{selected.status!=='cancelled'&&<button type="button" className="desk-secondary" onClick={()=>void cancelContract(selected)}>Cancel contract</button>}<button type="button" className="desk-secondary" onClick={()=>void removeContract(selected)}>{confirmDeleteId===selected.id?'Click again to confirm delete':'Delete contract'}</button></>}</footer>
    </article>}
 
-   {loading?<div className="desk-empty" role="status">Loading contracts…</div>:contracts.length===0?<div className="desk-empty"><FileText size={30}/><h2>No contracts {view==='all'?'yet':'in this view'}</h2><p>{view==='all'?'Create the first contract for an account — search the account first, and it will be matched, not duplicated.':'Try another view, or clear the search.'}</p>{canCreate&&view==='all'&&!showForm&&<button type="button" className="desk-secondary" onClick={openNew}>New contract</button>}</div>:layout==='table'?<table className="customer-table cx-contract-table"><thead><tr><th>Contract</th><th>Account</th><th>Support plan</th><th>End date</th><th>Expiry</th><th>Tickets</th></tr></thead><tbody>{contracts.map(contract=><tr key={contract.id}><td data-label="Contract"><button type="button" className="text-button customer-name" onClick={()=>void openDetail(contract)}>{contract.name}</button><br/><small>{contract.number}</small></td><td data-label="Account">{contract.account_name||'—'}</td><td data-label="Support plan">{contract.support_plan_name||'—'}</td><td data-label="End date">{contract.end_date||'—'}</td><td data-label="Expiry"><ExpiryBadge contract={contract}/></td><td data-label="Tickets">{contract.linked_ticket_count}</td></tr>)}</tbody></table>:<ul className="cx-contract-list">{contracts.map(contract=><li key={contract.id}><button type="button" className="cx-contract-card" onClick={()=>void openDetail(contract)}><span className="cx-contract-card-head"><strong>{contract.name}</strong><ExpiryBadge contract={contract}/></span><span className="cx-contract-card-meta">{contract.number} · {contract.account_name||'Account #'+contract.account_id} · {contract.support_plan_name||'No plan'}</span><span className="cx-contract-card-meta">{contract.product||'No product'} · {contract.linked_ticket_count} linked ticket{contract.linked_ticket_count===1?'':'s'} · {groupName(contract.group_id)}</span></button></li>)}</ul>}
-   {total>contracts.length&&<p className="cx-contract-total" role="status">Showing {contracts.length} of {total} contracts.</p>}
+   {loading?<div className="desk-empty" role="status">Loading contracts…</div>:contracts.length===0?<div className="desk-empty"><svg className="cx-empty-mark" width="64" height="64" viewBox="0 0 64 64" aria-hidden="true"><rect x="12" y="6" width="32" height="52" rx="4" fill="var(--cx-color-subtle-surface)" stroke="var(--cx-color-primary)" strokeWidth="2"/><path d="M44 6v10a2 2 0 0 0 2 2h10" fill="none" stroke="var(--cx-color-primary)" strokeWidth="2"/><rect x="20" y="22" width="16" height="4" rx="2" fill="var(--cx-color-primary)"/><rect x="20" y="32" width="16" height="4" rx="2" fill="var(--cx-color-primary)" opacity=".55"/><rect x="20" y="42" width="10" height="4" rx="2" fill="var(--cx-color-primary)" opacity=".55"/></svg><h2>No contracts {view==='all'?'yet':'in this view'}</h2><p>{view==='all'?'Contracts link an account to a support plan with dates and an SLA.':'Try another view, or clear the search.'}</p>{canCreate&&view==='all'&&!showForm&&<button type="button" className="desk-primary" onClick={openNew}>New contract</button>}</div>:layout==='table'?<table className="customer-table cx-contract-table"><thead><tr><th>Contract</th><th>Account</th><th>Support plan</th><th>End date</th><th>Expiry</th><th>Tickets</th></tr></thead><tbody>{contracts.map(contract=><tr key={contract.id}><td data-label="Contract"><button type="button" className="text-button customer-name" onClick={()=>void openDetail(contract)}>{contract.name}</button><br/><small>{contract.number}</small></td><td data-label="Account">{contract.account_name||'—'}</td><td data-label="Support plan">{contract.support_plan_name||'—'}</td><td data-label="End date">{contract.end_date||'—'}</td><td data-label="Expiry"><ExpiryBadge contract={contract}/></td><td data-label="Tickets">{contract.linked_ticket_count}</td></tr>)}</tbody></table>:<ul className="cx-contract-list">{contracts.map(contract=><li key={contract.id}><button type="button" className="cx-contract-card" onClick={()=>void openDetail(contract)}><span className="cx-contract-card-head"><strong>{contract.name}</strong><ExpiryBadge contract={contract}/></span><span className="cx-contract-card-meta">{contract.number} · {contract.account_name||'Account #'+contract.account_id} · {contract.support_plan_name||'No plan'}</span><span className="cx-contract-card-meta">{contract.product||'No product'} · {contract.linked_ticket_count} linked ticket{contract.linked_ticket_count===1?'':'s'} · {groupName(contract.group_id)}</span></button></li>)}</ul>}
+   {!loading&&<p className="cx-contract-total" role="status">{total} {total===1?'contract':'contracts'}{total>contracts.length?` — showing ${contracts.length}`:''}.</p>}
   </>}
 
   {tab==='plans'&&<>

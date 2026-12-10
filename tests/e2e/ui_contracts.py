@@ -47,9 +47,12 @@ class UIContractChecker:
     })
 
     # Narrow documented allowlist for existing brand mark SVG and luminance contrast math.
+    # widgetTypes.ts also carries the four dark widget token values
+    # (DARK-SPEC.md §5 S14): the widget's --widget-* variables are
+    # inline styles, so they cannot come from the CSS token sheet.
     HEX_FILE_ALLOWLIST: dict[str, set[str]] = {
         'Operations.tsx': {'#fff', '#b4dbbc'},
-        'widgetTypes.ts': {'#000000', '#ffffff'},
+        'widgetTypes.ts': {'#000000', '#ffffff', '#5cc394', '#132a1e', '#c8dccd', '#062015'},
     }
 
     DEFAULT_STATEFUL_COMPONENTS: tuple[str, ...] = (
@@ -103,8 +106,34 @@ class UIContractChecker:
 
     def parse_design_tokens_css(self) -> dict[str, str]:
         tokens_css = self._read_src('design-tokens.css')
+        # Light block only: the dark block below re-declares the same
+        # --cx-color-* names under html[data-theme="dark"], and a whole-
+        # file parse would let the dark values overwrite the light ones.
+        light_css = tokens_css.split('html[data-theme="dark"]', 1)[0]
         parsed: dict[str, str] = {}
-        for key, value in re.findall(r'--cx-color-([a-z0-9-]+)\s*:\s*(#[0-9a-fA-F]{3,8})\s*;', tokens_css):
+        for key, value in re.findall(r'--cx-color-([a-z0-9-]+)\s*:\s*(#[0-9a-fA-F]{3,8}|rgba?\([^)]*\))\s*;', light_css):
+            parsed[key] = value.lower()
+        return parsed
+
+    def parse_design_md_colors_dark(self) -> dict[str, str]:
+        design_md = self.repo_root / 'DESIGN.md'
+        text = design_md.read_text(encoding='utf-8')
+        match = re.match(r'^---\n([\s\S]*?)\n---', text)
+        if not match:
+            raise AssertionError('DESIGN.md does not contain YAML frontmatter.')
+        data = yaml.safe_load(match.group(1))
+        colors = data.get('colors_dark') if isinstance(data, dict) else None
+        if not isinstance(colors, dict) or not colors:
+            raise AssertionError('DESIGN.md frontmatter missing colors_dark mapping.')
+        return {str(k): str(v).lower() for k, v in colors.items()}
+
+    def parse_design_tokens_css_dark(self) -> dict[str, str]:
+        tokens_css = self._read_src('design-tokens.css')
+        parts = tokens_css.split('html[data-theme="dark"]', 1)
+        if len(parts) < 2:
+            return {}
+        parsed: dict[str, str] = {}
+        for key, value in re.findall(r'--cx-color-([a-z0-9-]+)\s*:\s*(#[0-9a-fA-F]{3,8}|rgba?\([^)]*\))\s*;', parts[1]):
             parsed[key] = value.lower()
         return parsed
 
@@ -116,8 +145,10 @@ class UIContractChecker:
         except Exception as exc:
             return ContractResult('design_tokens_sync', False, [str(exc)])
 
-        if len(expected) != 36:
-            details.append(f'Expected 36 tokens in DESIGN.md, found {len(expected)}.')
+        # 37 tokens since the redesign added colors.scrim (Batch 1) to the
+        # 36 the checker was written against.
+        if len(expected) != 37:
+            details.append(f'Expected 37 tokens in DESIGN.md, found {len(expected)}.')
         if expected != actual:
             missing = sorted(set(expected) - set(actual))
             extra = sorted(set(actual) - set(expected))
@@ -128,6 +159,24 @@ class UIContractChecker:
                 details.append(f'Extra in design-tokens.css: {extra}')
             if mismatched:
                 details.append(f'Mismatched values: {mismatched}')
+
+        # Dark block: same keys, DESIGN.md colors_dark: values.
+        expected_dark = self.parse_design_md_colors_dark()
+        actual_dark = self.parse_design_tokens_css_dark()
+        if len(expected_dark) != 37:
+            details.append(f'Expected 37 dark tokens in DESIGN.md, found {len(expected_dark)}.')
+        if set(expected_dark) != set(expected):
+            details.append('colors_dark: keys do not match colors: keys.')
+        if expected_dark != actual_dark:
+            missing = sorted(set(expected_dark) - set(actual_dark))
+            extra = sorted(set(actual_dark) - set(expected_dark))
+            mismatched = sorted(k for k in set(expected_dark) & set(actual_dark) if expected_dark[k] != actual_dark[k])
+            if missing:
+                details.append(f'Missing in dark block of design-tokens.css: {missing}')
+            if extra:
+                details.append(f'Extra in dark block of design-tokens.css: {extra}')
+            if mismatched:
+                details.append(f'Mismatched dark values: {mismatched}')
 
         if run_node_check:
             script = self.repo_root / 'scripts' / 'design-tokens.mjs'

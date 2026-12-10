@@ -3,13 +3,19 @@
 //
 // Seam with inc-17: appearance (theme/font) belongs to the top-bar
 // preferences surface. This page owns the agent's own contact
-// information and workstation LAYOUT defaults; the stored theme value
-// is the record inc-17's appearance page reads.
+// information and workstation LAYOUT defaults. The Theme field below
+// reads and writes the SAME /hq/preferences appearance value the
+// top-bar Preferences panel uses (shared getAppearance /
+// setAppearance in hqTypes.ts) — one value, no divergence — and
+// applies immediately on change. It is not part of the workstation
+// record; the client no longer sends `theme` with workstation saves.
 import {useCallback,useEffect,useState} from 'react'
 import {api} from './types'
 import type {Group,User} from './types'
 import {Empty,Field,GroupPicker,Section,useWritableGroups} from './SetupShared'
 import {TICKET_COLUMNS} from './setupValidation'
+import {getAppearance,setAppearance} from './hqTypes'
+import type {AppearancePreference} from './hqTypes'
 
 export default function SetupPersonal({user, groups}: {user: User; groups: Group[]}) {
   const {writable} = useWritableGroups(user, groups)
@@ -19,7 +25,15 @@ export default function SetupPersonal({user, groups}: {user: User; groups: Group
   const [error, setError] = useState('')
   const [profile, setProfile] = useState<{id: number; name: string; manager: boolean; timezone: string; display_name: string; job_title: string; phone: string; location: string; bio: string; avatar_url: string} | null>(null)
   const [info, setInfo] = useState({display_name: '', job_title: '', phone: '', location: '', bio: '', avatar_url: ''})
-  const [workstation, setWorkstation] = useState({default_queue: 'my_tickets', default_group_id: 0, list_density: 'comfortable', inspector_default_tab: 'details', ticket_columns: ['number', 'subject', 'customer', 'status', 'priority', 'owner'], theme: 'system'})
+  const [workstation, setWorkstation] = useState({default_queue: 'my_tickets', default_group_id: 0, list_density: 'comfortable', inspector_default_tab: 'details', ticket_columns: ['number', 'subject', 'customer', 'status', 'priority', 'owner']})
+  const [appearance, setAppearanceState] = useState<AppearancePreference>('light')
+  useEffect(() => { void getAppearance().then(setAppearanceState).catch(() => undefined) }, [])
+  async function changeAppearance(value: AppearancePreference) {
+    setAppearanceState(value)
+    setError('')
+    try { setAppearanceState(await setAppearance(value)) }
+    catch (e) { setError((e as Error).message); void getAppearance().then(setAppearanceState).catch(() => undefined) }
+  }
 
   const load = useCallback(async () => {
     try {
@@ -33,7 +47,7 @@ export default function SetupPersonal({user, groups}: {user: User; groups: Group
   useEffect(() => {
     if (!groupId) return
     api<Record<string, unknown>>(`/desk/setup/personal/workstation?group_id=${groupId}`)
-      .then(r => setWorkstation(prev => ({...prev, ...(r as typeof workstation), ticket_columns: (r.ticket_columns as string[]) || prev.ticket_columns})))
+      .then(r => { const {theme: _legacyTheme, ...record} = r; setWorkstation(prev => ({...prev, ...(record as typeof workstation), ticket_columns: (r.ticket_columns as string[]) || prev.ticket_columns})) })
       .catch(() => undefined)
   }, [groupId])
 
@@ -73,7 +87,7 @@ export default function SetupPersonal({user, groups}: {user: User; groups: Group
         </form>
       </Section>
 
-      <Section title="Workstation" blurb="Your own layout defaults: which queue opens first, how dense the list is, which inspector tab opens, and which ticket columns you see. Appearance (theme and font) lives in Preferences.">
+      <Section title="Workstation" blurb="Your own layout defaults: which queue opens first, how dense the list is, which inspector tab opens, and which ticket columns you see. Theme is shared with Preferences and applies immediately.">
         <form className="cx-setup-form" onSubmit={async e => {
           e.preventDefault(); setError(''); setNotice('')
           try { await api('/desk/setup/personal/workstation', 'PUT', {group_id: groupId, ...workstation}); setNotice('Workstation defaults saved.') }
@@ -84,7 +98,7 @@ export default function SetupPersonal({user, groups}: {user: User; groups: Group
           </select></Field>
           <Field label="List density"><select value={workstation.list_density} onChange={e => setWorkstation({...workstation, list_density: e.target.value})}><option value="comfortable">Comfortable</option><option value="compact">Compact</option></select></Field>
           <Field label="Inspector tab"><select value={workstation.inspector_default_tab} onChange={e => setWorkstation({...workstation, inspector_default_tab: e.target.value})}><option value="details">Details</option><option value="activity">Activity</option><option value="time">Time</option><option value="links">Links</option></select></Field>
-          <Field label="Theme preference" hint="Recorded here; the appearance page applies it"><select value={workstation.theme} onChange={e => setWorkstation({...workstation, theme: e.target.value})}><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></Field>
+          <Field label="Theme preference" hint="Applies immediately across the workspace. You can also change it in Preferences."><select value={appearance} onChange={e => void changeAppearance(e.target.value as AppearancePreference)}><option value="auto">Auto</option><option value="light">Light</option><option value="dark">Dark</option></select></Field>
           <fieldset className="cx-setup-columns"><legend>Ticket columns</legend>
             {TICKET_COLUMNS.map(col => (
               <label key={col.key}><input type="checkbox" checked={workstation.ticket_columns.includes(col.key)} onChange={e => setWorkstation({...workstation, ticket_columns: e.target.checked ? [...workstation.ticket_columns, col.key] : workstation.ticket_columns.filter(c => c !== col.key)})} /> {col.label}</label>

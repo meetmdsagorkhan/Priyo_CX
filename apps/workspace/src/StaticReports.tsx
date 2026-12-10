@@ -351,11 +351,11 @@ function Builder({ bundle }: { bundle: Bundle }) {
   )
 }
 
-function Schedules() {
+function Schedules({ initialReportId }: { initialReportId?: string }) {
   const [schedules, setSchedules] = useState<ReportSchedule[]>([])
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
-  const [reportId, setReportId] = useState('sla-tickets')
+  const [reportId, setReportId] = useState(initialReportId ?? 'sla-tickets')
   const [name, setName] = useState('')
   const [cadence, setCadence] = useState<'daily' | 'weekly' | 'monthly'>('weekly')
   const [dayOfWeek, setDayOfWeek] = useState(0)
@@ -479,6 +479,12 @@ export default function StaticReports({ preview }: { preview: boolean }) {
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [loading, setLoading] = useState(true)
   const [view, setView] = useState<string>('list')
+  /* Last run per report, recorded in this session when a report is
+     opened or run now. A report never opened here reads "Never run" —
+     never a dash, never a fabricated date. */
+  const [lastRun, setLastRun] = useState<Record<string, string>>({})
+  const [scheduleFor, setScheduleFor] = useState<string | null>(null)
+  function openReport(id: string) { setLastRun(old => ({ ...old, [id]: new Date().toISOString() })); setView(id) }
 
   useEffect(() => {
     let cancelled = false
@@ -541,7 +547,7 @@ export default function StaticReports({ preview }: { preview: boolean }) {
           {report && bundle.analytics && (
             <button className="desk-secondary" onClick={exportCurrent}><Download size={15} /> Export CSV</button>
           )}
-          <button className="desk-secondary" onClick={() => setView('builder')}><FileText size={15} /> Create new report</button>
+          <button className="desk-primary" onClick={() => setView('builder')}><FileText size={15} /> Create new report</button>
           <button className="desk-secondary" onClick={() => setView('schedules')}><CalendarClock size={15} /> Scheduled reports</button>
         </div>
       </header>
@@ -558,7 +564,7 @@ export default function StaticReports({ preview }: { preview: boolean }) {
         <section aria-label="Scheduled reports">
           <button className="desk-secondary" onClick={() => setView('list')}><ArrowLeft size={14} /> Back to reports</button>
           <h3 className="analytics-section-title">Scheduled reports</h3>
-          <Schedules />
+          <Schedules initialReportId={scheduleFor ?? undefined} />
         </section>
       ) : report ? (
         <section aria-label={report.title}>
@@ -573,17 +579,21 @@ export default function StaticReports({ preview }: { preview: boolean }) {
         </section>
       ) : (
         <section aria-label="All reports">
-          <h3 className="analytics-section-title">Static reports</h3>
-          <ul className="report-catalogue">
-            {STATIC_REPORTS.map((item) => (
-              <li key={item.id}>
-                <button onClick={() => setView(item.id)}>
-                  <FileText size={18} />
-                  <span><strong>{item.title}</strong><small>{item.blurb}</small></span>
-                </button>
-              </li>
-            ))}
-          </ul>
+          <h3 className="analytics-section-title">Report library</h3>
+          <table className="analytics-table">
+            <thead><tr><th>Report</th><th>Description</th><th>Last run</th><th>Updated</th><th><span className="sr-only">Actions</span></th></tr></thead>
+            <tbody>
+              {STATIC_REPORTS.map((item) => (
+                <tr key={item.id}>
+                  <td><button type="button" className="text-button" onClick={() => openReport(item.id)}>{item.title}</button></td>
+                  <td>{item.blurb}</td>
+                  <td>{lastRun[item.id] ? dateTime(lastRun[item.id]) : 'Never run'}</td>
+                  <td>{bundle.analytics ? dateTime(bundle.analytics.as_of) : 'Not loaded yet'}</td>
+                  <td><div className="queue-display-actions"><button type="button" className="desk-secondary" onClick={() => openReport(item.id)}>Run now</button><button type="button" className="desk-secondary" onClick={() => { setScheduleFor(item.id); setView('schedules') }}>Schedule…</button></div></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
           {errors['analytics'] && (
             <div className="report-unavailable" role="status"><strong>Ticket analytics — Unavailable</strong><p>{errors['analytics']}</p><p>Most of these reports need the analytics endpoint. The usual cause is the native search index being off.</p></div>
           )}

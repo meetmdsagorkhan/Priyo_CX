@@ -701,9 +701,8 @@ def mark_notifications_read(payload: ReadPayload, request: Request, user=Depends
 # ---------------------------------------------------------------------------
 
 class PreferencesPayload(StrictModel):
-    appearance: Literal['light', 'night', 'auto'] = 'light'
+    appearance: Literal['light', 'dark', 'auto'] = 'light'
     font_size: Literal['s', 'm', 'l'] = 'm'
-    left_panel_light: bool = False
     notify_approvals: bool = True
     notify_incidents: bool = True
     notify_reminders: bool = True
@@ -711,7 +710,7 @@ class PreferencesPayload(StrictModel):
 
 
 DEFAULT_PREFERENCES = {
-    'appearance': 'light', 'font_size': 'm', 'left_panel_light': False,
+    'appearance': 'light', 'font_size': 'm',
     'notify_approvals': True, 'notify_incidents': True, 'notify_reminders': True,
     'default_scope': 'workspace',
 }
