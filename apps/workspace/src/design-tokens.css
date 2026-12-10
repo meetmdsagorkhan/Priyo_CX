@@ -36,4 +36,45 @@
  --cx-color-email-text:#785e9c;
  --cx-color-avatar-surface:#e6e6f1;
  --cx-color-avatar-text:#675782;
+ --cx-color-scrim:rgba(9,28,20,.32);
+}
+/* Dark theme tokens from DESIGN.md colors_dark:. Applied when the theme module sets data-theme="dark". */
+html[data-theme="dark"] {
+ --cx-color-rail:#04160e;
+ --cx-color-rail-text:#b7d3c0;
+ --cx-color-primary:#5cc394;
+ --cx-color-primary-hover:#6fd0a2;
+ --cx-color-primary-active:#46ab7e;
+ --cx-color-surface:#132a1e;
+ --cx-color-canvas:#0c1d14;
+ --cx-color-field-surface:#0f241a;
+ --cx-color-subtle-surface:#1b3a29;
+ --cx-color-selected:#1e4030;
+ --cx-color-selected-border:#2f5c44;
+ --cx-color-ink:#e9f4ec;
+ --cx-color-body:#c8dccd;
+ --cx-color-muted:#9ab3a0;
+ --cx-color-border:#2b4a39;
+ --cx-color-divider:#213b2d;
+ --cx-color-control-border:#63876f;
+ --cx-color-focus:#7bd7a5;
+ --cx-color-agent-surface:#1d3a2b;
+ --cx-color-agent-text:#d3e8d8;
+ --cx-color-private-surface:#33291a;
+ --cx-color-private-border:#5d4a22;
+ --cx-color-private-text:#ecd28a;
+ --cx-color-cover:#1b3527;
+ --cx-color-success-surface:#14301f;
+ --cx-color-success-text:#7ed3a2;
+ --cx-color-warning-surface:#382a13;
+ --cx-color-warning-text:#eec27a;
+ --cx-color-error-surface:#3d1f1b;
+ --cx-color-error-text:#f6ada3;
+ --cx-color-info-surface:#17293e;
+ --cx-color-info-text:#a5c8ec;
+ --cx-color-email-surface:#2b2342;
+ --cx-color-email-text:#cdbcf2;
+ --cx-color-avatar-surface:#262c40;
+ --cx-color-avatar-text:#c6cbe8;
+ --cx-color-scrim:rgba(0,0,0,.55);
 }

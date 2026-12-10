@@ -60,7 +60,7 @@ export default function KbInsights(){
    <p>{data.registered_feedback.helpful} helpful · {data.registered_feedback.unhelpful} unhelpful in this range. <small>{data.registered_feedback.note}</small></p>
    <h3>Article usage</h3>
    <p>{data.article_usage_metrics.articles_viewed_in_range} of {data.article_usage_metrics.articles_total} articles read in this range{data.article_usage_metrics.viewed_pct===null?'':' ('+data.article_usage_metrics.viewed_pct+'%)'} · {data.article_usage_metrics.comments_total} comments ({data.article_usage_metrics.comments_pending} waiting). <small>{data.article_usage_metrics.sync_note}</small></p>
-   <h3>Time to re-visit articles</h3>
+   <h3>Articles to revisit</h3>
    <p>{data.time_to_revisit_days===null?'Not enough repeat visits yet — shown once an article has been read twice.':`Median ${data.time_to_revisit_days} days between repeat reads.`} <small>{data.time_to_revisit_note}</small></p>
    <h3>Most used articles</h3>
    {!data.most_used.length?<p className="kb29-hint">No article usage recorded yet.</p>
@@ -71,7 +71,7 @@ export default function KbInsights(){
    </div>
    {!data.trending[trending].length?<div className="desk-empty"><BarChart3 size={28}/><h2>No trending articles yet</h2><p>Trending appears once articles have reads, likes or dislikes.</p></div>
    :<ul className="kb29-list">{data.trending[trending].map(a=><li key={a.article_id}><strong>{a.title}</strong> — {a.views_in_window} reads in range · {a.likes} likes · {a.dislikes} dislikes</li>)}</ul>}
-   <h3>Article effectiveness</h3>
+   <h3>Article helpfulness</h3>
    <p>Helpfulness: {data.article_effectiveness.helpfulness_pct===null?'—':data.article_effectiveness.helpfulness_pct+'%'} ({data.article_effectiveness.helpful_yes} yes · {data.article_effectiveness.helpful_no} no · {data.article_effectiveness.feedback_total} feedback answers in total).</p>
    <p className="kb29-hint">{data.counting}</p>
    <p className="kb29-hint">Computed {new Date(data.computed_at).toLocaleString()} · range {data.from.slice(0,10)} to {data.to.slice(0,10)}.</p>

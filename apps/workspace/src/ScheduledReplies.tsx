@@ -139,7 +139,7 @@ export function ScheduledRepliesView({ onSelectTicket }: { onSelectTicket: (id: 
       </div>
       {error && <div className="desk-error" role="alert">{error}</div>}
       {loading ? <p role="status">Loading scheduled replies…</p> : items.length === 0 ? (
-        <div className="desk-empty"><Clock size={28} /><h2>No scheduled replies yet</h2><p>Schedule a reply from a ticket to see it here.</p></div>
+        <div className="desk-empty"><Clock size={28} /><h2>No scheduled replies yet</h2><p>Schedule a reply from a ticket to see it here.</p><a className="desk-primary" href="#tickets">Set up scheduled replies</a><p><a href="#knowledge">Learn how scheduled replies work</a></p></div>
       ) : (
         <ul className="inc16-scheduled-list">
           {items.map((r) => (

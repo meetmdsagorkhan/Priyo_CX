@@ -1,12 +1,12 @@
 import {useEffect,useRef,useState} from 'react'
-import type {FormEvent} from 'react'
+import type {FormEvent,RefObject} from 'react'
 import {X,ExternalLink,Pencil,Check,GitBranch,Clock,Link2,Send,ClipboardCheck} from 'lucide-react'
 import {api,dateTime,statusLabel} from './types'
 import type {CXRecord,Data,User} from './types'
 export function Badge({value}:{value:string}){const label=value==='continue'?'In progress':value==='escalate'?'Needs handoff':statusLabel(value);return<span className={'badge badge-'+value}>{label}</span>}
 function Person({id}:{id:number}){const [name,setName]=useState('Agent #'+id);useEffect(()=>{let current=true;api<{name:string}>('/people/'+id).then(p=>{if(current)setName(p.name)}).catch(()=>{});return()=>{current=false}},[id]);return<>{name}</>}
 function TicketInput({value,onChange}:{value:string;onChange:(value:string)=>void}){return<label className="field"><span>Support ticket ID</span><input required type="number" min={1} value={value} onChange={e=>onChange(e.target.value)} placeholder="Link the customer’s support case"/></label>}
-export default function Detail({row,user,onClose,onEdit,onUpdate,onMessage}:{row:CXRecord;user:User;onClose:()=>void;onEdit:()=>void;onUpdate:(row:CXRecord)=>void;onMessage:(value:string)=>void}){
+export default function Detail({row,user,onClose,onEdit,onUpdate,onMessage,width,inspectorRef}:{row:CXRecord;user:User;onClose:()=>void;onEdit:()=>void;onUpdate:(row:CXRecord)=>void;onMessage:(value:string)=>void;width?:number|null;inspectorRef?:RefObject<HTMLElement|null>}){
  const panel=useRef<HTMLElement>(null);const closeAction=useRef(onClose);closeAction.current=onClose
  const [overlay,setOverlay]=useState(()=>window.matchMedia('(max-width:900px)').matches)
  useEffect(()=>{const media=window.matchMedia('(max-width:900px)');const change=()=>setOverlay(media.matches);media.addEventListener('change',change);return()=>media.removeEventListener('change',change)},[])
@@ -25,7 +25,7 @@ export default function Detail({row,user,onClose,onEdit,onUpdate,onMessage}:{row
  const editable=user.manager&&['incidents','forms','guides','shifts'].includes(row.kind)||user.manager&&row.kind==='reviews'&&d.status==='draft'
  const nextApprover=row.kind==='approvals'&&d.status==='pending'?d.approver_ids[d.decisions.length]:null
  const currentStep=row.kind==='guide_sessions'?d.steps.find((s:Data)=>s.id===d.current_step):null
- return<aside ref={panel} tabIndex={-1} role={overlay?'dialog':undefined} aria-modal={overlay?true:undefined} className="inspector" aria-label="Record details">
+ return<aside ref={el=>{panel.current=el;if(inspectorRef)inspectorRef.current=el}} id="ops-inspector" tabIndex={-1} role={overlay?'dialog':undefined} aria-modal={overlay?true:undefined} className="inspector" aria-label="Record details" style={!overlay&&width!=null?{width,flex:'none'}:undefined}>
   <header className="inspector-top"><span className="record-reference">{row.kind==='guide_sessions'?'Guided session':row.kind==='submissions'?'Form response':'Record'} · {row.id.slice(0,8)}</span><div>{editable&&<button className="icon-button" onClick={onEdit} aria-label="Edit record"><Pencil size={17}/></button>}<button className="icon-button" onClick={onClose} aria-label="Close details"><X size={19}/></button></div></header>
   <div className="inspector-body"><div className="detail-heading"><div className="badge-row">{d.status&&<Badge value={d.status}/>} {d.severity&&<Badge value={d.severity}/>}</div><h2>{d.title}</h2><p className="metadata">Created {dateTime(row.created_at)}</p></div>
    <dl className="detail-facts"><div><dt>Created by</dt><dd><Person id={row.author_id}/></dd></div>{d.coordinator_id&&<div><dt>Coordinator</dt><dd><Person id={d.coordinator_id}/></dd></div>}{d.agent_id&&<div><dt>Agent</dt><dd><Person id={d.agent_id}/></dd></div>}{row.ticket_id&&<div><dt>Support case</dt><dd><a href={'#tickets?ticket='+row.ticket_id} className="inline-link">Ticket #{row.ticket_id}<ExternalLink size={13}/></a></dd></div>}<div><dt>Last updated</dt><dd>{dateTime(row.updated_at)}</dd></div></dl>

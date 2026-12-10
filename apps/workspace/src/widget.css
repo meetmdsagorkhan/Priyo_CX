@@ -8,7 +8,7 @@ html:has(body > #root > .support-widget), body:has(> #root > .support-widget), #
 .widget-primary:hover:not(:disabled) {filter:brightness(.94)}
 .widget-primary:disabled {opacity:.52;cursor:default}
 .widget-secondary {background:transparent;color:inherit;border:1px solid color-mix(in srgb,currentColor 35%,transparent)}
-.widget-launcher {border-radius:max(8px,var(--widget-radius));box-shadow:0 4px 14px #162b243b;max-width:100%;}
+.widget-launcher {border-radius:50%;box-shadow:0 4px 14px #162b243b;max-width:100%;}
 .widget-launcher svg {flex-shrink:0}
 .widget-panel {height:100%;background:var(--widget-background);border:1px solid color-mix(in srgb,var(--widget-text) 20%,transparent);border-radius:var(--widget-radius);overflow:hidden;display:flex;flex-direction:column}
 .widget-panel[hidden],.widget-content [hidden] {display:none}

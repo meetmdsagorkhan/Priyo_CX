@@ -90,9 +90,9 @@ function Widget({ id, bundle }: { id: string; bundle: Bundle }) {
     return <DonutChart title="Open workload by channel" totalLabel="open tickets" segments={Object.entries(channels.channels).map(([key, count]) => ({ label: channelNames[key] || key, value: count, color: channelColors[key] || CHART_COLORS.muted }))} />
   }
   if (id === 'happiness-donut') {
-    if (!csat) return <p className="analytics-empty">Happiness rate is unavailable right now.</p>
+    if (!csat) return <p className="analytics-empty">Customer satisfaction is unavailable right now.</p>
     if (csat.total_responses === 0) return <p className="analytics-empty">No satisfaction responses yet — the happiness rate appears once customers rate a resolved request.</p>
-    return <DonutChart title="Happiness rate" totalLabel="responses" segments={happinessSegments(csat)} />
+    return <DonutChart title="Customer satisfaction" totalLabel="responses" segments={happinessSegments(csat)} />
   }
   if (id === 'csat-bars') {
     if (!csat) return <p className="analytics-empty">Satisfaction breakdown is unavailable right now.</p>

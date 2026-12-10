@@ -59,21 +59,40 @@ test('Setup index covers every built sub-area', () => {
     'Data subject requests', 'Read receipts', 'Audit log',
     'Attachments control', 'Trusted domains', 'Email recipients',
     'PII anonymization', 'Allowlist & blocklist', 'My profile',
-    'My information', 'Workstation',
+    'My information', 'Workstation', 'Team & access', 'SLA policies',
+    'Routing rules', 'Macros', 'Automation',
   ]) assert.ok(titles.has(needed), `missing index entry: ${needed}`)
-  assert.equal(SETUP_INDEX.length, 43)
+  assert.equal(SETUP_INDEX.length, 48)
 })
 
 test('searchSetupIndex matches on title, blurb and keywords', () => {
   assert.ok(searchSetupIndex('holiday').some(e => e.id === 'holiday-lists'))
   assert.ok(searchSetupIndex('webhook').some(e => e.id === 'webhooks'))
   assert.ok(searchSetupIndex('erasure').some(e => e.id === 'dsr'))
-  assert.ok(searchSetupIndex('gamescope').some(e => e.id === 'gamescope'), 'the Zoho term still finds the Quality board entry')
+  assert.ok(!searchSetupIndex('gamescope').some(e => e.id === 'gamescope'), 'the Zoho term no longer surfaces the Quality board entry (redesign S11)')
   assert.ok(searchSetupIndex('quality board').some(e => e.id === 'gamescope'))
   assert.ok(searchSetupIndex('ticket template').some(e => e.id === 'ticket-templates'))
   assert.equal(searchSetupIndex('zzz-no-such-setting').length, 0)
   assert.equal(searchSetupIndex('').length, SETUP_INDEX.length)
   assert.ok(searchSetupIndex('business hours').every(e => e.page === 'organisation'))
+})
+
+test('searchSetupIndex surfaces Admin shortcuts, ranked by word boundary', () => {
+  // D14 — "SLA" must find SLA policies first: the title word-boundary
+  // match outranks the "sla" keyword in Notifications and the bare
+  // substring inside "translation" (Languages).
+  const sla = searchSetupIndex('SLA')
+  assert.equal(sla[0].id, 'shortcut-sla-policies')
+  assert.ok(sla.some(e => e.id === 'notifications'), 'SLA notifications still surface, below the real entry')
+  assert.ok(sla.findIndex(e => e.id === 'languages') > sla.findIndex(e => e.id === 'shortcut-sla-policies'), 'the "translation" substring match must not outrank SLA policies')
+  assert.ok(searchSetupIndex('routing').some(e => e.id === 'shortcut-routing-rules'))
+  assert.ok(searchSetupIndex('macros').some(e => e.id === 'shortcut-macros'))
+  assert.ok(searchSetupIndex('automation').some(e => e.id === 'shortcut-automation'))
+  const team = searchSetupIndex('team access')
+  assert.ok(team.some(e => e.id === 'shortcut-team-access'))
+  // Shortcut entries link out instead of opening a Setup page.
+  assert.equal(searchSetupIndex('SLA')[0].href, '#operations/sla')
+  assert.equal(searchSetupIndex('SLA')[0].page, undefined)
 })
 
 // ------------------------------------------------------------ validators
@@ -137,7 +156,7 @@ test('every Setup page calls its own bridge prefix', () => {
 // live feature that is only a record.
 
 test('pages state their honest limits in copy', () => {
-  assert.match(org, /Gamescope is deliberately not built/)
+  assert.match(org, /No badges, challenges or points/)
   assert.match(org, /no trial/i)
   assert.match(people, /native Zammad/)
   assert.match(custom, /still uses its .*fixed layout/)

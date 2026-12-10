@@ -144,7 +144,7 @@ export default function SlaPoliciesAdmin({user,groups}:{user:User;groups:Group[]
    <header><div><h2>New SLA policy</h2><p>Applies to matching department tickets; priority-specific policies override department defaults.</p></div></header>
    <fieldset disabled={saving||uncertain}>
     <div className="new-ticket-pair">
-     <label>Policy name<input required minLength={2} maxLength={120} placeholder="e.g. Standard Support SLA" value={name} onChange={e=>setName(e.target.value)}/></label>
+     <label>Policy name<input required minLength={2} maxLength={120} placeholder="e.g. Standard" value={name} onChange={e=>setName(e.target.value)}/></label>
      <label>Department<select required value={groupId} onChange={e=>setGroupId(Number(e.target.value))}>{writableGroups.map(g=><option key={g.id} value={g.id}>{g.name}</option>)}</select></label>
     </div>
     <div className="new-ticket-pair">

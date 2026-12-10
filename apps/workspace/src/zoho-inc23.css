@@ -49,7 +49,7 @@
 .social-uncertain{background:var(--cx-color-warning-surface);color:var(--cx-color-warning-text);border-radius:var(--cx-radius-control);padding:var(--cx-space-2);font-size:13px}
 .social-reply,.social-convert{display:grid;gap:var(--cx-space-2);padding-top:var(--cx-space-2);border-top:1px solid var(--cx-divider)}
 .social-reply p,.social-convert p{color:var(--cx-muted);font-size:13px}
-.social-modal{position:fixed;inset:0;display:grid;place-items:center;background:color-mix(in srgb,var(--cx-color-ink) 45%,transparent);z-index:30;padding:var(--cx-space-4)}
+.social-modal{position:fixed;inset:0;display:grid;place-items:center;background:var(--cx-color-scrim);z-index:30;padding:var(--cx-space-4)}
 .social-modal-card{background:var(--cx-surface);border-radius:var(--cx-radius-container);padding:var(--cx-space-4);display:grid;gap:var(--cx-space-3);width:min(520px,100%);max-height:90dvh;overflow:auto}
 .social-modal-card header{display:flex;justify-content:space-between;align-items:center}
 .social-modal-card label{display:grid;gap:6px;font-size:13px;font-weight:500}

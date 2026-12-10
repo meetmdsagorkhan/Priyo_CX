@@ -200,7 +200,7 @@ export default function SetupOrg({user, groups}: {user: User; groups: Group[]}) 
         </form>
       </Section>
 
-      <Section title="Quality board" blurb="Gamescope is deliberately not built — no badges, challenges or points. Only the quality leaderboard exists.">
+      <Section title="Quality board" blurb="No badges, challenges or points — only the quality leaderboard exists.">
         <SetupNote>The leaderboard ranks agents on quality-review scores, never on raw ticket volume.</SetupNote>
         <form className="cx-setup-form" onSubmit={e => { e.preventDefault(); void saveSingleton('/desk/setup/org/gamescope', gamescope as unknown as Record<string, unknown>, 'Quality board') }}>
           <Toggle checked={gamescope.show_leaderboard} disabled={!canManage} onChange={v => setGamescope({...gamescope, show_leaderboard: v})} label="Show the quality leaderboard" />

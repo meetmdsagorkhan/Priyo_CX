@@ -1,9 +1,9 @@
 /* Headquarters dashboard, Team Feeds and top bar (Zoho rebuild, increment 17).
  * DESIGN.md tokens only: every colour is a cx token variable or color-mix()
  * over a token. No hex, rgb or hsl literals anywhere in this file.
- * Night appearance is scoped to the top bar and the HQ/Feeds screens
- * (html[data-hq-appearance="night"]); the rest of the workspace keeps its
- * approved light tokens. Font size follows html[data-hq-font]. */
+ * The theme is whole-workspace (html[data-theme]); the old scoped Night
+ * treatment was deleted with it (DARK-SPEC.md §3.3). Font size follows
+ * html[data-hq-font]. */
 
 .hq-topbar{display:flex;align-items:center;gap:12px;padding:8px 16px;background:var(--cx-color-surface);border-bottom:1px solid var(--cx-color-divider);position:relative;z-index:30}
 .hq-topbar-hidden{padding:8px 16px;background:var(--cx-color-canvas)}
@@ -25,7 +25,7 @@
 .hq-menu a small{display:block;color:var(--cx-color-muted);font-size:12px}
 
 /* Search palette */
-.hq-palette-backdrop{position:fixed;inset:0;background:color-mix(in srgb,var(--cx-color-ink) 45%,transparent);z-index:60;display:flex;justify-content:center;align-items:flex-start;padding:12vh 16px 16px}
+.hq-palette-backdrop{position:fixed;inset:0;background:var(--cx-color-scrim);z-index:60;display:flex;justify-content:center;align-items:flex-start;padding:12vh 16px 16px}
 .hq-palette{width:100%;max-width:680px;max-height:72vh;overflow:auto;background:var(--cx-color-surface);border:1px solid var(--cx-color-border);border-radius:12px;box-shadow:0 16px 48px color-mix(in srgb,var(--cx-color-ink) 24%,transparent);padding:12px 16px 16px}
 .hq-palette-input{display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--cx-color-divider);padding-bottom:10px}
 .hq-palette-input input{flex:1;border:0;outline:0;background:transparent;color:var(--cx-color-ink);font:inherit}
@@ -115,18 +115,13 @@
 .hq-feed-head time{display:block;color:var(--cx-color-muted);font-size:12px}
 .hq-feed-avatar{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:50%;background:var(--cx-color-avatar-surface);color:var(--cx-color-avatar-text);font-weight:600;flex:none}
 
-/* Preferences-driven appearance: night is scoped to the new screens;
- * font size scales the new screens. Light panels stay light at night
- * when the preference is on. */
+/* Preferences-driven appearance: font size scales the new screens.
+ * The theme itself is whole-workspace (dataset.theme, DARK-SPEC.md
+ * §3); the old scoped Night rules were deleted with the Night
+ * treatment — a surviving rule would paint the top bar rail-green in
+ * dark and contradict the theme. */
 html[data-hq-font="s"] .hq-topbar,html[data-hq-font="s"] .hq-panel-pop,html[data-hq-font="s"] .hq-palette,html[data-hq-font="s"] .hq-dashboard,html[data-hq-font="s"] .hq-feeds{font-size:13px}
 html[data-hq-font="l"] .hq-topbar,html[data-hq-font="l"] .hq-panel-pop,html[data-hq-font="l"] .hq-palette,html[data-hq-font="l"] .hq-dashboard,html[data-hq-font="l"] .hq-feeds{font-size:16px}
-html[data-hq-appearance="night"] .hq-topbar,html[data-hq-appearance="night"] .hq-dashboard,html[data-hq-appearance="night"] .hq-feeds{background:var(--cx-color-rail);color:var(--cx-color-rail-text)}
-html[data-hq-appearance="night"] .hq-topbar .hq-search-trigger{background:color-mix(in srgb,var(--cx-color-rail-text) 12%,transparent);border-color:color-mix(in srgb,var(--cx-color-rail-text) 25%,transparent);color:var(--cx-color-rail-text)}
-html[data-hq-appearance="night"] .hq-topbar .hq-icon-button,html[data-hq-appearance="night"] .hq-topbar .hq-user-chip{background:color-mix(in srgb,var(--cx-color-rail-text) 12%,transparent);border-color:color-mix(in srgb,var(--cx-color-rail-text) 25%,transparent);color:var(--cx-color-rail-text)}
-html[data-hq-appearance="night"] .hq-dashboard h1,html[data-hq-appearance="night"] .hq-feeds h1{color:var(--cx-color-rail-text)}
-html[data-hq-appearance="night"] .hq-dashboard p,html[data-hq-appearance="night"] .hq-feeds p{color:var(--cx-color-rail-text)}
-html[data-hq-appearance="night"]:not([data-hq-light-panel="on"]) .hq-panel-pop,html[data-hq-appearance="night"]:not([data-hq-light-panel="on"]) .hq-palette,html[data-hq-appearance="night"]:not([data-hq-light-panel="on"]) .hq-menu{background:var(--cx-color-rail);color:var(--cx-color-rail-text)}
-html[data-hq-appearance="night"]:not([data-hq-light-panel="on"]) .hq-panel-pop header strong,html[data-hq-appearance="night"]:not([data-hq-light-panel="on"]) .hq-palette strong{color:var(--cx-color-rail-text)}
 
 @media (prefers-reduced-motion: reduce){
  .hq-topbar *,.hq-panel-pop *,.hq-palette *{animation:none!important;transition:none!important}

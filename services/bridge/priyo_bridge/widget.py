@@ -46,6 +46,7 @@ class WidgetSettings(StrictModel):
     accent: str = Field(default='#196e4b', pattern=r'^#[0-9a-fA-F]{6}$')
     background: str = Field(default='#ffffff', pattern=r'^#[0-9a-fA-F]{6}$')
     text: str = Field(default='#263d2d', pattern=r'^#[0-9a-fA-F]{6}$')
+    theme: Literal['light', 'dark', 'system'] = 'system'
     font: Literal['manrope', 'system', 'serif', 'mono'] = 'manrope'
     font_size: int = Field(default=14, ge=12, le=20)
     radius: int = Field(default=16, ge=0, le=28)

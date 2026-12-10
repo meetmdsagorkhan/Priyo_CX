@@ -486,3 +486,259 @@ skipped. Pixel probe at 1920/1440/1280/768/390 against the local
 production build + sample bridge (probe.json + screenshots kept
 with the branch evidence, not in the repo). No backend, bridge,
 Zammad, Vercel or env changes. Nothing merged.
+
+## 10 December 2026 — Zoho-structure / Priyo-expression redesign (in progress, local only, no push)
+
+Base: dev @ bd201c3e (PR #12 top bar, PR #11 green-dot, PR #7 fixes, SLA delete fix).
+Spec: REDESIGN-SPEC.md (S0–S19) + ZOHO-VISUAL-AUDIT.md + ZOHO-VISUAL-REFERENCE.md.
+Baseline (before any redesign code): bridge pytest 769 passed / 13 skipped;
+frontend npm test 332 passed; tsc, build, check:design clean (36 tokens).
+Before-screenshots: screenshots/before/ at 1920/1440/1280/768/390 (75 shots;
+ticket-detail re-captured with a working row click).
+
+Batch 1 — tokens (commit 907ce80): DESIGN.md gains typography.display
+(Manrope 32px/700, tnum) and colors.scrim rgba(9,28,20,.32);
+scripts/design-tokens.mjs now accepts rgba() values; generated CSS has 37
+tokens; .cx-display utility added; .stat-value uses the display spec; palette
+and social-modal backdrops use var(--cx-color-scrim).
+
+Batch 2 — tickets S1/S2 (commit 54c8927): Merge / Split / Link visible in the
+ticket More menu (open the inspector's new #linked-cases anchor + focus);
+stateLabel/priorityLabel ('open'->'Open', '2 normal'->'Normal') used by the
+inspector selects and the new-ticket priority select; unconfigured SLA reads
+'No SLA policy for this ticket' with a link to SLA policies; empty ticket
+fields read 'Not set'. The 'handshake' work-mode key is unchanged (API +
+stored views): its UI label is already Priyo's 'Awaiting pick-up'. No
+suggested-articles panel exists in the build, so S2's card styling has
+nothing to restyle.
+
+Batch 3 — dashboards S4/S5 (commit c22493d): HQ heading is the dashboard's
+own name; Happiness KPI renamed 'Happiness'; delta reworded to 'No change
+since you opened this page' and shown only when the session recorded a
+comparison; all-zero sparklines read 'No activity yet'; reports list is a
+ruled table (Report / Description / Last run / Updated) with 'Never run'
+and per-row Run now + Schedule... (preselects the schedule form); 'Create
+new report' is primary; static report titles in sentence case; happiness
+donut is 'Customer satisfaction'. Frontend 335 passed after this batch;
+tsc/build clean. Full bridge pytest re-run pending at the next checkpoint.
+
+Batch 4-6 — knowledge S6, customers S7, community S8 (commit fe78a17):
+'Manage knowledge' rail label; article visibility as dot+text badge
+(Published/Internal/Not set, green dot for Published); gallery empty
+'No files yet'; moderation empty 'No comments waiting for review';
+Insights 'Articles to revisit' / 'Article helpfulness'. Customers:
+'Conversations' tab (was 'Ticket interaction'); stats 'How customers
+reach us' / 'Response'; ticket Status uses stateLabel. Community:
+sort 'Recent topics'; 'Notify by email (up to 5, comma-separated)',
+'Follow', 'Pin this topic (pinned first)'; categories fall back to
+'Not set'; linked ticket is a Priyo link chip (.cx-link-chip in
+zoho-inc18.css — class ownership test requires it there). The link
+chip has no state dot: no ticket state exists in the topic payload.
+
+Batch 7-8 — activities S9, contracts S10 (commit 90f2310): Activities
+tab 'All'; empty All is a designed state ('No activities yet' +
+'Add your first task'); reminder submit 'Set a reminder'. Scheduled
+replies empty gains 'Set up scheduled replies' (links to #tickets) +
+'Learn how scheduled replies work' (links to #knowledge; no dedicated
+help article exists). Contracts empty is Priyo's own geometric
+document mark + 'New contract'; header count always real; form label
+'Notify before expiry — choose agents'; support plan is a searchable
+PlanPicker (filters loaded plans by name).
+
+Batch 9-10 — setup S11, marketplace S12 (commit dc8610b): Setup groups
+are Priyo's ('People & access', 'Data', 'Developer', 'Personal');
+'Assistant' (was 'Zia / AI'); Automation 'Process' (was 'Blueprint',
+user-facing labels only); chat settings 'Help centre' (was 'Answer
+Hub'); Gamescope removed from setup search + quality-board blurb;
+'What's new in Priyo CX' card on Setup home (dated, verifiable lines);
+no Videos link (no video library exists). SLA seed tiers renamed
+Standard / Priority / Premium (group-scoped; Premium is group 2
+default). Marketplace: Featured badges + featured-first ordering
+removed (installed-first, then alphabetical); category counts are
+registry counts only; 'Buy' / 'Visit site'; installs ask first via a
+confirmation banner (registry-only, no live connection, payment on
+the provider's site); installed cards show Configure + Remove.
+Buy/Visit buttons stay disabled in the detail dialog: no provider
+URL exists in the registry data.
+
+E2E token-check fix (commit 2e2908a): tests/e2e/ui_contracts.py now
+accepts rgba() token values and expects 37 tokens (the authorised
+scrim token from Batch 1); the single e2e test passes.
+
+Batch 11 — social S13, live chat S14, portal S15, feeds S17, shared
+S19 (commit 08e64a3): Social onboarding is 'Connect your social
+accounts' + 'Reply to Facebook, X and Instagram comments from the
+ticket queue.' + 'How it works' 3-step explainer + 'Connect an
+account'; brand status reads 'Connected' (dot+text). IM hub needs no
+splash: its channels always list with real states. Live chat:
+not-enabled 'Live chat is not enabled' + 'Enable live chat'
+(managers; opens Chat settings, with the owner note); empty 'No
+chats right now' + 'Chats appear here when visitors write in.' +
+'Open the widget settings'; 'Create ticket' (ChatConvertButton) is
+now in the conversation header; closed chats get a neutral
+subtle-surface strip, never a green banner; console queue 'Active
+over 5 minutes'. Canned replies are Priyo's own 6 (Acknowledge,
+Apology, Issue fixed, Pricing question, Transfer, Greeting), replacing
+Zoho's 9 defaults (chat_ops.py + test updated). Widget: 'Powered by'
+footer removed (coordinator decision 4); offline copy "We're not
+available right now. / Leave a message and we'll get back to you.";
+launcher round; ticket CTAs now say 'request'. Portal request rows
+carry the PR #11 green unread dot; new-request flow already said
+'Submit request'. Feeds: composer 'Share an update with your
+team…', filter 'All posts'; publish feedback was already working.
+Shared: notifications tab 'Email failures'; preferences 'Dashboard
+scope'; quick-add hint 'Build a dashboard'. S15 public hero/tiles/
+escalation band/footer: no such page exists in this codebase (the
+public help centre is native Zammad / the widget) — flagged, not
+built. Top-bar 'Headquarters' label stays per coordinator decision.
+
+Seed enrichment (commit bdced7a): community topics 2 -> 4, approvals
+3 -> 5, forms 3 -> 4, submissions 1 -> 2, reviews 2 -> 3, shifts
+4 -> 6, routing rules 2 -> 3, macros 2 -> 3, consents 2 -> 3, time
+entries 3 -> 5. Deliberately NOT enlarged (pinned by tests): tickets
+stay 101-106, incidents stay 5, guides stay 1, KB answers stay 3, no
+seeded social brands (onboarding is a designed screen) and no seeded
+chat sessions ('No chats right now' is a designed empty state).
+
+Final verification (2026-12-10): bridge pytest 769 passed / 13
+skipped / 15 warnings (matches baseline exactly — seed enrichment
+broke nothing); frontend npm test 335 passed; tsc clean; build
+clean; check:design 37 tokens clean. After-screenshots:
+screenshots/after/ at 1920/1440/1280/1024/768/390 (96 shots;
+screenshots.py WIDTHS updated to include 1024 per the skills
+briefing). Before set has no 1024px shots: the baseline code is no
+longer checked out, so a 1024 'before' taken now would show the
+redesigned UI — flagged as a coverage gap, not faked.
+
+Dark-mode + draggable-panels round — checkpoint 1: theme plumbing +
+splitter infrastructure (engineer, 2026-12-10, pre-spec).
+DARK-SPEC.md had not landed yet, so this checkpoint builds only what
+does not depend on the final palette and invents no colours: theme.ts
+(resolve/apply/init, System live-updates via one matchMedia listener,
+localStorage priyo:theme, shared by workspace + portal + widget
+entries), PanelSplitter.tsx + panelWidths.ts (composer-pattern drag,
+arrow keys, persisted widths), TicketDesk queue|conversation and
+conversation|inspector splitters (280/230–420, 260/220–400 — CSS
+defaults, spec may adjust), design-tokens.mjs now also accepts an
+optional colors-dark: section (emits :root[data-theme="dark"], dark
+keys must exist in light). SetupPersonal Theme now applies
+immediately; PreferencesPanel Night still drives the scoped treatment
+until the spec unifies it. Verified: npm test 353 passed (335
+baseline + 18 new), tsc clean, build clean, check:design 37 tokens
+clean; bridge pytest 769 passed / 13 skipped, 1 e2e failure that is
+only the uncommitted-design-files contract (design-system.css was
+uncommitted) — fixed by committing this checkpoint. Dark token values,
+Night deletion, per-screen dark work and the leak sweep are NOT in
+this checkpoint; they follow DARK-SPEC.md.
+
+Dark-mode + draggable-panels round — complete (engineer, 2026-12-10).
+Implemented DARK-SPEC.md exactly; all 20 screens S0–S19 + widget +
+portal + sign-in gate render dark, verified by screenshot (see below).
+No push / PR / merge; dev workflow untouched.
+
+Theme plumbing (spec §3 — supersedes checkpoint-1 theme.ts, deleted).
+Server /hq/preferences `appearance` ('light'|'dark'|'auto') is the
+source of truth; localStorage `priyo:appearance` caches only the
+resolved mode for pre-paint; server wins on reconciliation. hqTypes.ts
+owns normalizeAppearance ('night'→'dark', 'system'→'auto'),
+normalizePreferences (drops legacy/unknown keys — the bridge
+StrictModel has extra='forbid', so the spec's "server ignores unknown
+fields" does not hold here), resolveAppearance, get/setAppearance,
+applyPreferences (sets dataset.theme, deletes stale hqAppearance /
+hqLightPanel), one matchMedia listener live-updating Auto. Night is
+deleted everywhere: PreferencesPanel (Dark, new hint, "Light side
+panels" section gone), all seven html[data-hq-appearance="night"]
+rules in zoho-inc17.css, SetupPersonal's Theme field now reads/writes
+the SAME /hq/preferences value via the shared getter/setter (Auto /
+Light / Dark, applies immediately). Bridge change was required despite
+the spec saying none: hq.py Literal had to become
+'literal light/dark/auto' (it would 422 a 'dark' PUT) and
+left_panel_light was removed from the payload model and defaults.
+Portal / sign-in gates / widget resolve from the visitor's OS
+(applyOsTheme), never the agent preference.
+
+Splitters (spec §6–§7). One shared PanelSplitter (pointer capture,
+arrows ±20 / Shift ±100 / Home / End, double-click reset clears the
+key, role="separator" + aria-valuenow/min/max/controls, three-dot
+grip, 1px divider / 9px hit area, splitter-dragging class kills the
+desk-views transition and selection). Sites: TicketDesk queue
+(priyo:panel-queue, 230–420) and inspector (priyo:panel-inspector,
+230–420) with a hard 360px conversation floor computed sequentially
+from measured widths; Knowledge list|reader (priyo:panel-knowledge,
+260–520, reader floor 480); Operations inspector
+(priyo:panel-ops-inspector, 300–560, queue floor 480); portal
+request list (priyo:panel-portal, 240–480, detail floor 480). Chat
+console and IM hub inherit S2's splitters/keys. Gates: >=1101px
+(ticket/knowledge/portal), >=901px Operations; below, no splitter in
+the DOM and stored widths re-apply on return to desktop. Composer
+dock resize untouched. No inline width until the first drag; stored
+values are clamped, not discarded.
+
+Tokens + leak sweep (spec §9). 37 dark values in DESIGN.md
+colors_dark: (commit 668a0e0); generator enforces identical key sets
+and emits html[data-theme="dark"]. design-system.css swept to tokens
+(the only remaining literals are the intended dark overrides:
+scrollbar, selection, workspace square, tab/menu/toast/drawer
+shadows, desk-views::after fade). dark-theme.css (imported last in
+main.tsx and widget-entry.tsx) holds the dark overrides: color-scheme
+dark, selection/scrollbar, shadows, toast #1e4a32 + ink text, brand
+marks (primary square + #062015 glyph; the desk-rail brand is a bare
+glyph, so it takes primary with no square — deliberate), Operations
+overrides (150 rules + 2 media queries, generated from the §9.3 table
+from styles.css; :root vars --green/--ink/--muted/--line/--surface/
+--nav flip to the dark tokens, so var() usages need no override).
+Deviations from the §9.3 table, for designer review: Operations
+.nav-section a:hover bg #224d3f → subtle-surface, not rail (rail
+would erase the hover state); inputs #fff → field-surface, not
+surface. Light-side shifts from the sweep: desk-primary text
+color:white → var(--cx-color-surface); secondary border/text →
+control-border/primary; rail tooltip/hover → rail/rail-text and
+primary; #cbdccc → control-border; meters bar/optimum →
+subtle-surface/primary; private-note colours → private-* tokens.
+
+Widget (spec §5 S14, §3.7). The widget's --widget-* variables are
+inline styles, so their dark mapping lives in widgetTypes.ts, not in
+CSS: dark → accent #5cc394, background #132a1e, text #c8dccd,
+on-accent #062015; light keeps the configured colours. New config
+setting theme ('light'|'dark'|'system', default system) in the bridge
+schema and WidgetAdmin (Light / Dark / Follow visitor's system);
+SupportWidget resolves it against the visitor's OS (own matchMedia
+listener for live updates) and applies an explicit choice via
+applyFixedTheme — which deliberately does NOT write the
+priyo:appearance cache, since the widget page shares the console's
+origin localStorage. Launcher contrast validation at save:
+widgetLauncherCheck refuses an accent/background pair under 4.5:1
+with the reason shown. Dark sheet adds the launcher-shadow override
+(#162b243b → menu shadow). Note for the record: the spec's 7.91:1 is
+#062015 on #5cc394; primary #5cc394 on surface #132a1e is 7.03:1
+(still passes 4.5:1) — the first widget test asserted the wrong pair
+and was corrected, the implementation was right.
+
+Tests. Frontend npm test 381 passed / 0 fail (372 + 9 new
+widget-theme tests). tsc clean, build clean, check:design 37 tokens
++ 37 dark clean. Bridge pytest 769 passed / 13 skipped / 0 failed
+after commit (the e2e design_files_clean contract fails only while
+design files are uncommitted). One test updated for the sweep:
+inc13-charts D14 pins the tokenised heading colour
+(var(--cx-color-body)) instead of the swept literal #355340. One
+e2e checker update: ui_contracts.py token-sync now parses the dark
+block, and the hex allowlist gains the four dark widget token values
+(they must live in widgetTypes.ts — see above).
+
+Screenshots (screenshots.py extended: `python3 screenshots.py
+light|dark <light|dark>`). Light and dark passes at 1440 and 390:
+38 shots each (16 screens + sign-in gate + widget collapsed/open).
+Dark forcing is three-way because the app has three theme sources:
+route interception rewrites the /hq/preferences GET to appearance
+'dark' (the preview server defaults to light and TopBar
+reconciliation would flip a localStorage-only setting back), an init
+script sets the priyo:appearance pre-paint cache (sign-in gate),
+and color_scheme='dark' covers the portal/widget OS resolution.
+The portal shot now opens the sample customer session first, so it
+captures the request list, not the gate. Every dark shot at both
+widths was inspected: no white cards/menus/flash, no unreadable
+text; Operations, Setup, search, sign-in gate, portal and widget all
+render dark. Light pass re-captured at the same widths confirms
+light rendering is unchanged by the sweep. Note: the widget page
+opens its panel by default standalone, so "widget-open" is the open
+panel with no launcher present, not a click failure.

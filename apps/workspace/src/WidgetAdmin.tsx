@@ -1,7 +1,7 @@
 import {useEffect,useState} from 'react'
 import {Code2,MessageCircle,Save} from 'lucide-react'
 import {api} from './types'
-import {widgetStyle} from './widgetTypes'
+import {resolveWidgetTheme,widgetLauncherCheck,widgetStyle} from './widgetTypes'
 import type {WidgetSettings} from './widgetTypes'
 import {widgetModes} from './SupportWidget'
 import './widget.css'
@@ -30,12 +30,20 @@ export default function WidgetAdmin(){
  }
  async function save(){
   if(!settings||busy)return
+  /* Launcher visibility (DARK-SPEC.md §5 S14): refuse a launcher
+     colour that fails 4.5:1 against the panel background, with the
+     reason shown — never save a button visitors cannot see. */
+  const check=widgetLauncherCheck(settings)
+  if(!check.ok){setError(check.reason);return}
   setBusy(true);setError('');setNotice('')
   try{
    const value=await api<Config>('/widget/settings','PUT',{version,settings:{...settings,origins:origins.split(/\s+/).filter(Boolean)}})
    setSettings(value.settings);setVersion(value.version);setOrigins(value.settings.origins.join('\n'));setNotice('Widget settings saved.')
   }catch(e){setError((e as Error).message)}finally{setBusy(false)}
  }
+ /* Preview theme: the admin's OS stands in for the visitor's when the
+    setting is 'Follow visitor's system' (DARK-SPEC.md §3.7). */
+ const previewTheme=settings?resolveWidgetTheme(settings.theme,typeof window!=='undefined'&&typeof window.matchMedia==='function'&&window.matchMedia('(prefers-color-scheme: dark)').matches):'light'
  return <section className="widget-config">
   <header><h1>Support widget</h1><p>Manage the support panel installed on Priyo websites and the dashboard.</p></header>
   {error&&<div className="desk-error" role="alert">{error}<button type="button" disabled={busy} onClick={()=>void load()}>Reload saved settings</button></div>}
@@ -47,6 +55,8 @@ export default function WidgetAdmin(){
     <small id="widget-origins-hint">Enter each website’s exact HTTPS origin, one per line.</small>
     {labels.map(([key,label,maxLength])=><label key={key}>{label}<input required maxLength={maxLength} value={settings[key]} onChange={e=>change(key,e.target.value)}/></label>)}
     <div className="widget-config-pair">{colors.map(([key,label])=><label key={key}>{label}<input type="color" value={settings[key]} onChange={e=>change(key,e.target.value)}/></label>)}</div>
+    <label>Widget theme<select value={settings.theme??'system'} onChange={e=>change('theme',e.target.value as WidgetSettings['theme'])}><option value="system">Follow visitor's system</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+    <small>How the widget looks to visitors. It never follows the agent workspace theme. The launcher must stay visible against the panel background (contrast 4.5:1); a pair that fails is refused when you save.</small>
     <div className="widget-config-pair">
      <label>Font family<select value={settings.font} onChange={e=>change('font',e.target.value as WidgetSettings['font'])}><option value="manrope">Manrope</option><option value="system">System sans-serif</option><option value="serif">Georgia</option><option value="mono">Monospace</option></select></label>
      <label>Text size<input required type="number" min={12} max={20} value={settings.font_size} onChange={e=>change('font_size',e.target.valueAsNumber)}/></label>
@@ -62,7 +72,7 @@ export default function WidgetAdmin(){
     <button className="desk-primary" disabled={busy}><Save size={16}/>{busy?'Saving…':'Save widget'}</button>
    </form>
    <aside>
-    <div className="support-widget widget-config-preview" style={widgetStyle(settings)}>
+    <div className="support-widget widget-config-preview" style={widgetStyle(settings,previewTheme)}>
      <section className="widget-panel" aria-label="Widget appearance preview">
       <header><div><h1>{settings.title}</h1><p>{settings.greeting}</p></div><MessageCircle size={22}/></header>
       <nav aria-label="Enabled widget actions">{widgetModes(settings).map(({mode,label,icon:Icon})=><button disabled type="button" key={mode}><Icon size={17}/>{label}</button>)}</nav>

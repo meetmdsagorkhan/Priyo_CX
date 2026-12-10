@@ -3,7 +3,8 @@ import {BookOpen,MessageCircle,TicketPlus,X} from 'lucide-react'
 import {api,ApiError} from './types'
 import NewPortalRequest from './NewPortalRequest'
 import VisitorChat from './VisitorChat'
-import {widgetStyle} from './widgetTypes'
+import {applyFixedTheme} from './hqTypes'
+import {resolveWidgetTheme,widgetStyle} from './widgetTypes'
 import type {PublicWidget} from './widgetTypes'
 
 type Mode='chat'|'ticket'|'knowledge'
@@ -34,6 +35,24 @@ export default function SupportWidget(){
  const inviteFired=useRef(false)
  const launcher=useRef<HTMLButtonElement>(null),heading=useRef<HTMLHeadingElement>(null)
  const openRef=useRef(open)
+ // The widget's own theme (DARK-SPEC.md §3.7): the config setting
+ // Light / Dark / Follow visitor's system — never the agent's
+ // preference. For 'system' the OS theme (applied at entry by
+ // applyOsTheme, live-updating) governs; an explicit choice is
+ // applied as a fixed theme once the config loads.
+ const [osDark,setOsDark]=useState(()=>typeof window!=='undefined'&&typeof window.matchMedia==='function'&&window.matchMedia('(prefers-color-scheme: dark)').matches)
+ useEffect(()=>{
+  if(typeof window==='undefined'||typeof window.matchMedia!=='function')return
+  const query=window.matchMedia('(prefers-color-scheme: dark)')
+  const onChange=(event:MediaQueryListEvent)=>setOsDark(event.matches)
+  query.addEventListener('change',onChange)
+  return ()=>query.removeEventListener('change',onChange)
+ },[])
+ const theme=settings?resolveWidgetTheme(settings.theme,osDark):'light'
+ useEffect(()=>{
+  if(!settings)return
+  if((settings.theme??'system')!=='system')applyFixedTheme(theme)
+ },[settings,theme])
 
  useEffect(()=>{
   const loadedAt=performance.now()
@@ -72,7 +91,7 @@ export default function SupportWidget(){
   if(!started.includes(mode))setStarted([...started,mode])
  }
  if(!settings||!selected)return null
- return <div className={'support-widget '+(open?'widget-expanded':'widget-collapsed')} style={widgetStyle(settings)} onKeyDown={e=>{if(e.key==='Escape'&&open)toggle(false)}}>
+ return <div className={'support-widget '+(open?'widget-expanded':'widget-collapsed')} style={widgetStyle(settings,theme)} onKeyDown={e=>{if(e.key==='Escape'&&open)toggle(false)}}>
   {!open&&<div className="widget-launcher-wrap" data-position={settings.position}>
    {!greetingDismissed&&<div className="widget-greeting" role="status"><span>{invite||settings.greeting}</span><button type="button" aria-label="Dismiss greeting" onClick={()=>setGreetingDismissed(true)}><X size={13}/></button></div>}
    <button ref={launcher} className="widget-launcher widget-primary" data-position={settings.position} onClick={()=>toggle(true)} aria-label={settings.launcher}><MessageCircle size={22}/>{unread>0&&<span className="widget-unread" aria-label={unread+' unread message'+(unread===1?'':'s')}>{unread>9?'9+':unread}</span>}</button>

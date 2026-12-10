@@ -51,7 +51,7 @@ test('helpfulness is a whole percent, or null with no answers', () => {
 test('knowledge screen has every increment-21 section and reader tab', async () => {
   const source = await src('Knowledge.tsx')
   assert.doesNotMatch(source, /not yet implemented/i)
-  for (const label of ['Templates', 'Moderation', 'Recycle bin', 'Dashboard', 'Manage KB', 'Guided flows', 'Help widget']) {
+  for (const label of ['Templates', 'Moderation', 'Recycle bin', 'Dashboard', 'Manage knowledge', 'Guided flows', 'Help widget']) {
     assert.match(source, new RegExp(label.replace(' ', ' ')))
   }
   // Knowledge.tsx renders the section components; the section endpoints live

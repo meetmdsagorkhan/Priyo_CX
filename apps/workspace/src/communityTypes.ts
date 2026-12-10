@@ -19,7 +19,7 @@ export const TOPIC_STATUSES: { value: TopicStatus; label: string }[] = [
  { value: 'closed', label: 'Closed' },
 ]
 export const TOPIC_SORTS: { value: TopicSort; label: string }[] = [
- { value: 'recent', label: 'Recently active' },
+ { value: 'recent', label: 'Recent topics' },
  { value: 'newest', label: 'Newest first' },
  { value: 'most_viewed', label: 'Most viewed' },
  { value: 'most_liked', label: 'Most liked' },

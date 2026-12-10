@@ -26,6 +26,7 @@ import SetupHome from './SetupHome'
 import Marketplace from './Marketplace'
 import Automation from './Automation'
 import {parseOperationHash} from './operationsRouting'
+import {initTheme} from './hqTypes'
 import './design-system.css'
 
 // Layout redesign round 2 (Dec 2026): the left vertical product rail is
@@ -57,6 +58,11 @@ function AgentApp(){
 export default function App(){
  const [portal,setPortal]=useState(()=>location.hash.startsWith('#portal'))
  useEffect(()=>{document.title=portal?'Priyo CX · Your requests':'Priyo CX · Support desk'},[portal])
+ /* Dark-mode round (DARK-SPEC.md §3.7): the portal resolves its theme
+    from the visitor's OS, the agent console from the stored preference
+    — switching routes switches the theme source. (TopBar reconciles
+    the agent side with the server when it mounts.) */
+ useEffect(()=>{initTheme()},[portal])
  useEffect(()=>{const changed=()=>setPortal(location.hash.startsWith('#portal'));window.addEventListener('hashchange',changed);return()=>window.removeEventListener('hashchange',changed)},[])
  return portal?<CustomerPortal/>:<AgentApp/>
 }

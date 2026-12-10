@@ -4,12 +4,28 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
+import { mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import ts from 'typescript'
 
-const src = await readFile(new URL('../src/hqTypes.ts', import.meta.url), 'utf8')
-const js = ts.transpileModule(src, {
-  compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
-}).outputText
+// hqTypes.ts imports the api helper from types.ts, so both files are
+// transpiled into a temp dir and imported as real files (a data: URL
+// import cannot resolve the relative './types' specifier).
+async function loadHqTypes() {
+  const dir = mkdtempSync(join(tmpdir(), 'priyo-hqtypes-'))
+  for (const name of ['types', 'hqTypes']) {
+    const src = await readFile(new URL(`../src/${name}.ts`, import.meta.url), 'utf8')
+    let js = ts.transpileModule(src, {
+      compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+    }).outputText
+    // Node ESM needs the extension on a relative specifier.
+    if (name === 'hqTypes') js = js.replaceAll(`from './types'`, `from './types.mjs'`).replaceAll(`from "./types"`, `from "./types.mjs"`)
+    writeFileSync(join(dir, name + '.mjs'), js)
+  }
+  return import(join(dir, 'hqTypes.mjs'))
+}
+
 const {
   statDeltaText,
   agentDisplayName,
@@ -17,7 +33,7 @@ const {
   teamLoadRows,
   dailyVolumeSeries,
   splitBuckets,
-} = await import('data:text/javascript;base64,' + Buffer.from(js).toString('base64'))
+} = await loadHqTypes()
 
 const charts = await readFile(new URL('../src/charts.tsx', import.meta.url), 'utf8')
 const reports = await readFile(new URL('../src/Reports.tsx', import.meta.url), 'utf8')
@@ -26,13 +42,13 @@ const queues = await readFile(new URL('../src/TicketQueues.tsx', import.meta.url
 const pulse = await readFile(new URL('../src/Pulse.tsx', import.meta.url), 'utf8')
 const css = await readFile(new URL('../src/ui-fix-supervisor.css', import.meta.url), 'utf8')
 
-// D22 — the delta line says what it measures: the change since this
-// page was opened, in plain language.
-test('statDeltaText says "same as when you opened this page" instead of "no change since opened"', () => {
-  assert.equal(statDeltaText(0), 'Same as when you opened this page')
+// D22 (redesign spec S4) — the delta line says what it measures: the
+// change since this page was opened, in plain language.
+test('statDeltaText says "no change since you opened this page" for a zero change', () => {
+  assert.equal(statDeltaText(0), 'No change since you opened this page')
   assert.equal(statDeltaText(3), '+3 since you opened this page')
   assert.equal(statDeltaText(-2), '-2 since you opened this page')
-  assert.equal(statDeltaText(0).includes('No change'), false)
+  assert.equal(statDeltaText(0).includes('No change'), true)
 })
 
 // D11 — agent ids resolve to real names, never a raw "Agent #N".
@@ -109,14 +125,14 @@ test('splitBuckets keeps non-empty buckets in order and lists the empty ones', (
   assert.deepEqual(empty, ['overdue', 'due_within_1h', 'due_within_6h', 'due_later'])
 })
 
-test('D22: no supervisor screen still renders "No change since opened" as a card line', () => {
-  // The old wording is quoted in code comments that explain the change;
+test('D22: no supervisor screen still renders the old truncated "No change since opened" as a card line', () => {
+  // The old truncated wording is quoted in code comments that explain the change;
   // what matters is that no rendered delta line still says it.
   assert.equal(charts.includes("'No change since opened'"), false)
   for (const [name, text] of [['reports', reports], ['hq', hq]]) {
     assert.equal(text.includes('No change since opened'), false, name)
   }
-  assert.equal(charts.includes('Same as when you opened this page'), true)
+  assert.equal(charts.includes('No change since you opened this page'), true)
 })
 
 test('D9: HQ and Reports draw the trend from 30-day history, never an empty live chart', () => {

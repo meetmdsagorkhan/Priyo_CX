@@ -1,13 +1,13 @@
 // Increment 27: Ecosystem helpers — pure functions for the Marketplace page.
 // No network, no side effects; covered by apps/workspace/tests/inc27-ecosystem.test.mjs.
-export type ExtensionEntry={id:string;name:string;category:string;action:string;pricing_model:string;integration:string|null;summary:string;featured:boolean;install_status:string}
+export type ExtensionEntry={id:string;name:string;category:string;action:string;pricing_model:string;integration:string|null;summary:string;featured:boolean;install_status:string;provider:string|null}
 export type CategoryEntry={name:string;audit_count:number|null;registry_count:number;blurb:string}
 export function extensionActionLabel(action:string):string{
  switch(action){
   case 'install':return 'Install'
-  case 'buy':return 'Buy Now'
+  case 'buy':return 'Buy'
   case 'activate':return 'Activate'
-  case 'visit':return 'Visit Website'
+  case 'visit':return 'Visit site'
   default:return action
  }
 }
@@ -37,8 +37,11 @@ export function filterExtensions(items:ExtensionEntry[],category:string,query:st
  const needle=query.trim().toLowerCase()
  return items.filter(e=>(!category||e.category===category)&&(!needle||e.name.toLowerCase().includes(needle)||e.summary.toLowerCase().includes(needle)))
 }
-export function featuredFirst(items:ExtensionEntry[]):ExtensionEntry[]{
- return [...items].sort((a,b)=>(b.featured?1:0)-(a.featured?1:0))
+/* Redesign S12 — no merchandising: installed first, then alphabetical by
+   name. The registry still carries a `featured` flag from the audit, but
+   nothing in Priyo sorts or badges by it. */
+export function installedFirst(items:ExtensionEntry[]):ExtensionEntry[]{
+ return [...items].sort((a,b)=>((b.install_status==='installed'?1:0)-(a.install_status==='installed'?1:0))||a.name.localeCompare(b.name))
 }
 export function parseAnomalySeries(text:string):{label:string;count:number}[]{
  // One "label:count" per line, e.g. "2026-12-01:12".

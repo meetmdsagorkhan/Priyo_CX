@@ -1,5 +1,5 @@
 import {useEffect,useState} from 'react'
-import {BookOpen,TicketPlus,Users,Route,Bot,MessageCircle,Search} from 'lucide-react'
+import {BookOpen,TicketPlus,Users,Route,Bot,MessageCircle} from 'lucide-react'
 import {api} from './types'
 import type {GuidedFlow} from './GuidedFlows'
 
@@ -90,7 +90,7 @@ export default function SelfServiceWidget({preview}:{preview?:boolean}){
    {results&&results.length>0&&<ul className="widget-results">{results.map(item=><li key={item.url}><button type="button" className="widget-result-title" onClick={()=>void read(item)}>{item.title}</button><p>{item.excerpt}</p></li>)}</ul>}
    <a href="/help" target="_blank" rel="noopener">Browse the Help Center</a></>}
   </div>}
-  {card==='tickets'&&<div><p>Raise a request and track it from the help center — the same place your replies arrive.</p><a className="widget-primary" href="#portal">Raise a ticket in the help center</a></div>}
+  {card==='tickets'&&<div><p>Raise a request and track it from the help center — the same place your replies arrive.</p><a className="widget-primary" href="#portal">Submit a request in the help center</a></div>}
   {card==='community'&&<div><p>Ask a question in the community, or see how other customers solved the same problem.</p><a className="widget-primary" href="#portal">Visit the community in the help center</a></div>}
   {card==='guided'&&<div>
    {run?<><h3>{run.flow_title}</h3>
@@ -109,10 +109,9 @@ export default function SelfServiceWidget({preview}:{preview?:boolean}){
   {card==='bot'&&<div className="widget-knowledge">
    <p>Ask in plain words — the bot shows the best-matching help article. It matches keywords, it does not write its own answers.</p>
    <form onSubmit={e=>{e.preventDefault();setArticle(null);void search(query,true)}}><label>Ask a question<input type="search" value={query} maxLength={160} onChange={e=>setQuery(e.target.value)} placeholder="e.g. How do I reset my password?"/></label><button className="widget-primary" disabled={busy||!query.trim()}>{busy?'Thinking…':'Ask'}</button></form>
-   {article&&<><h3>Suggested answer: {article.title}</h3>{reading?<p role="status">Opening article…</p>:<p className="widget-article-body">{articleBody||article.excerpt}</p>}<div className="kb21-row"><button className="desk-secondary" onClick={()=>void read(article)}>Read the full article</button><button className="desk-secondary" onClick={()=>choose('tickets')}>That did not help — raise a ticket</button></div></>}
+   {article&&<><h3>Suggested answer: {article.title}</h3>{reading?<p role="status">Opening article…</p>:<p className="widget-article-body">{articleBody||article.excerpt}</p>}<div className="kb21-row"><button className="desk-secondary" onClick={()=>void read(article)}>Read the full article</button><button className="desk-secondary" onClick={()=>choose('tickets')}>That did not help — submit a request</button></div></>}
    {results&&results.length===0&&<p role="status">The bot found no matching article. Try different words, or raise a ticket.</p>}
   </div>}
   {card==='messaging'&&<div><p>When agents are online, chat starts here. Outside those hours, leave a message and we will reply to your request.</p><div className="kb21-row"><button className="desk-secondary" onClick={()=>choose('knowledge')}>Search articles first</button><a className="widget-primary" href="#portal">Leave a message</a></div><p className="kb21-hint">Live chat plugs into the existing chat provider; this card falls back to a ticket when chat is not configured.</p></div>}
-  <p className="kb21-hint"><Search size={13}/> Powered by Priyo — answers come from the Priyo knowledge base.</p>
  </div>
 }

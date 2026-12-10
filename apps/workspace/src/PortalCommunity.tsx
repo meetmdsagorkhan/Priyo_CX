@@ -277,8 +277,8 @@ export default function PortalCommunity({ userId }: { userId: number }) {
      <label>Meta keywords<input maxLength={255} value={form.seoKeywords} onChange={e => setForm(old => ({ ...old, seoKeywords: e.target.value }))} /></label>
      <label>Meta description<textarea rows={2} maxLength={160} value={form.seoDescription} onChange={e => setForm(old => ({ ...old, seoDescription: e.target.value }))} /></label>
     </details>
-    <label>Email this post to (up to 5, comma-separated)<input maxLength={500} value={form.emailTo} onChange={e => setForm(old => ({ ...old, emailTo: e.target.value }))} placeholder="colleague@example.com" /></label>
-    <label className="portal-question-check"><input type="checkbox" checked={form.follow} onChange={e => setForm(old => ({ ...old, follow: e.target.checked }))} />Follow this topic — notify me about replies</label>
+    <label>Notify by email (up to 5, comma-separated)<input maxLength={500} value={form.emailTo} onChange={e => setForm(old => ({ ...old, emailTo: e.target.value }))} placeholder="colleague@example.com" /></label>
+    <label className="portal-question-check"><input type="checkbox" checked={form.follow} onChange={e => setForm(old => ({ ...old, follow: e.target.checked }))} />Follow — notify me about replies</label>
     <label className="portal-question-check"><input type="checkbox" checked={form.wantsTicket} onChange={e => setForm(old => ({ ...old, wantsTicket: e.target.checked }))} />Also raise a support ticket for this question</label>
     <label>Attachments (up to 3 files, 20 MB each — scanned before saving)<span className="cx-file-row"><Paperclip size={14} /><input type="file" multiple aria-label="Attach files to question" onChange={e => { const picked = Array.from(e.target.files ?? []); const combined = [...formFiles, ...picked]; const problem = validateTopicFiles(combined); if (problem) setFormError(problem); else { setFormFiles(combined); setFormError('') } e.target.value = '' }} /></span></label>
     {formFiles.length > 0 && <ul className="cx-file-list">{formFiles.map((file, i) => <li key={i}>{file.name} <button type="button" className="desk-icon" aria-label={'Remove ' + file.name} onClick={() => setFormFiles(files => files.filter((_, j) => i !== j))}><X size={14} /></button></li>)}</ul>}
@@ -301,7 +301,7 @@ export default function PortalCommunity({ userId }: { userId: number }) {
   {loading ? <p role="status">Loading community topics…</p> : !topics.length ? <p>No community questions yet.</p> : topics.map(t => (
    <article key={t.id} className="new-customer-intake">
     <header>
-     <div><h3>{t.sticky && <><Pin size={13} /> </>}{t.title}</h3><p>{t.category} · {t.type} · {t.status} · {t.author_name} · {forumName(t.forum_id)} · <Eye size={12} /> {t.views} · {t.comments} {t.comments === 1 ? 'comment' : 'comments'} · {t.likes} {t.likes === 1 ? 'like' : 'likes'} · {dateTime(t.created_at)}</p></div>
+     <div><h3>{t.sticky && <><Pin size={13} /> </>}{t.title}</h3><p>{t.category || 'Not set'} · {t.type} · {t.status} · {t.author_name} · {forumName(t.forum_id)} · <Eye size={12} /> {t.views} · {t.comments} {t.comments === 1 ? 'comment' : 'comments'} · {t.likes} {t.likes === 1 ? 'like' : 'likes'} · {dateTime(t.created_at)}</p></div>
      <button type="button" className="desk-secondary" onClick={() => void vote(t.id)}><ThumbsUp size={13} /> {t.votes}</button>
     </header>
     {selected?.id === t.id ? <>

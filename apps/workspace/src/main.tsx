@@ -1,6 +1,11 @@
 import React from 'react'
 import ReactDOM from 'react-dom/client'
 import App from './App'
+import {initTheme} from './hqTypes'
+// Dark-mode round: apply the cached theme (agent console) or the
+// visitor's OS theme (portal) before the first paint, so dark-mode
+// users never get a white flash on load.
+initTheme()
 import '@fontsource-variable/manrope'
 import './styles.css'
 import './zoho-inc16.css'
@@ -33,6 +38,7 @@ import './ui-redesign.css'
 // TopBar is the product navigation. Imported after ui-redesign.css so
 // its shell / top-bar / queue rules win.
 import './ui-topnav.css'
+import './dark-theme.css' // Dark round: last, so its html[data-theme="dark"] overrides win
 // zoho-inc28.css and zoho-inc29.css are imported by their own components (TicketPresence, PortalRegister, PortalRecovery, ChatOperatorConsole, …)
 class ErrorBoundary extends React.Component<{children:React.ReactNode},{failed:boolean}>{state={failed:false};static getDerivedStateFromError(){return{failed:true}};render(){return this.state.failed?<main className="fatal-error"><h1>The workspace could not render.</h1><p>Your saved records are still on the server. Reload the page to try again.</p><button className="primary" onClick={()=>location.reload()}>Reload workspace</button></main>:this.props.children}}
 ReactDOM.createRoot(document.getElementById('root')!).render(<React.StrictMode><ErrorBoundary><App/></ErrorBoundary></React.StrictMode>)

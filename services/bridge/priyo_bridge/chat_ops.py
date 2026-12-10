@@ -89,19 +89,15 @@ AUDIENCE_FIELDS = ('page_title', 'referrer', 'page_url', 'country')
 AUDIENCE_OPERATORS = ('is', 'is_not', 'contains', 'starts_with')
 RATINGS = ('bad', 'okay', 'good')
 
-# The 9 default canned replies Zoho ships (supplement). Titles are the
-# Zoho reply names (the capability inventory); every body is Priyo's
-# own wording.
+# Priyo's own default canned replies (redesign S14). Six replies with
+# Priyo wording — not Zoho's nine default titles.
 DEFAULT_CANNED_REPLIES = [
-    ('Feedback', 'Thank you for sharing that — I have passed your feedback to the team.'),
-    ('Issue reported', 'Thank you for letting us know. I have noted the issue and will look into it now.'),
-    ('Issue fixed', 'Good news — this should be fixed now. Please try again and let me know if it still happens.'),
-    ('Apologies', 'I am sorry for the trouble. Thank you for your patience while we sort this out.'),
-    ('Pricing enquiry', 'Thank you for asking. Our current pricing is listed on the Priyo website — can you tell me which plan you are asking about so I can confirm the details?'),
-    ('Forward / Internal transfer', 'Thank you — I am passing this to a colleague who can help further. You will not need to repeat anything.'),
     ('Acknowledge', 'Thank you — I have received your message and I am looking into it.'),
-    ('Repeated visitor greeting', 'Welcome back — good to see you again. How can I help today?'),
-    ('New visitor greeting', 'Hello, and welcome to Priyo. How can I help you today?'),
+    ('Apology', 'I am sorry for the trouble. Thank you for your patience while we sort this out.'),
+    ('Issue fixed', 'Good news — this should be fixed now. Please try again and let me know if it still happens.'),
+    ('Pricing question', 'Thank you for asking. Our current pricing is listed on the Priyo website — can you tell me which plan you are asking about so I can confirm the details?'),
+    ('Transfer', 'Thank you — I am passing this to a colleague who can help further. You will not need to repeat anything.'),
+    ('Greeting', 'Hello, and welcome to Priyo. How can I help you today?'),
 ]
 
 

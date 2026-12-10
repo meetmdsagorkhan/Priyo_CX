@@ -96,3 +96,6 @@
 @media (prefers-reduced-motion: reduce) {
  .cx-community-tabs button,.cx-detail-tabs button,.cx-density button{transition:none}
 }
+/* Redesign S8 — linked-ticket chip in the topic detail. */
+.cx-link-chip{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border:1px solid var(--cx-color-divider);border-radius:999px;color:var(--cx-color-primary);font-size:12px;font-weight:550;text-decoration:none;background:var(--cx-color-surface)}
+.cx-link-chip:hover{border-color:var(--cx-color-primary)}

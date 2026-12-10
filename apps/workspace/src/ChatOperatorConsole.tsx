@@ -6,12 +6,12 @@ import ChatConvertButton from './ChatConvertButton'
 import ChatCannedPicker from './ChatCannedPicker'
 import './zoho-inc29.css'
 
-// SalesIQ-style operator console (increment 29), built on Priyo's
+// Priyo operator console (increment 29), built on Priyo's
 // own chat sessions and the unified presence record. Department
-// queues (Active / Missed / Reopened / Closed / Monitored / Active >
-// 5 mins), Feedback tab, Operators panel and the Available / Busy /
-// Break status all read the same presence rows the router uses —
-// so the panel can never say "No Operators Available" while an
+// queues (Active / Missed / Reopened / Closed / Monitored / Active
+// over 5 minutes), Feedback tab, Operators panel and the Available /
+// Busy / Break status all read the same presence rows the router
+// uses — so the panel can never say "No Operators Available" while an
 // operator is available and handling chats (Zoho's bug).
 //
 // This console is a standalone component: push-time wiring adds it
@@ -61,7 +61,7 @@ export default function ChatOperatorConsole({groupId, userId}: {groupId:number; 
   </div>
   {tab==='queues'&&data&&<>
    <div className="kb29-stats">
-    {([['Active',data.queues.active],['Missed',data.queues.missed],['Reopened',data.queues.reopened],['Closed',data.queues.closed],['Monitored',data.queues.monitored],['Active over 5 mins',data.queues.active_over_5_mins],['Waiting',data.queues.waiting]] as const).map(([label,value])=><div key={label} className="kb29-stat"><strong>{value}</strong><span>{label}</span></div>)}
+    {([['Active',data.queues.active],['Missed',data.queues.missed],['Reopened',data.queues.reopened],['Closed',data.queues.closed],['Monitored',data.queues.monitored],['Active over 5 minutes',data.queues.active_over_5_mins],['Waiting',data.queues.waiting]] as const).map(([label,value])=><div key={label} className="kb29-stat"><strong>{value}</strong><span>{label}</span></div>)}
    </div>
    <p className="kb29-hint">{data.queue_note}</p>
    <h3>Waiting chats</h3>

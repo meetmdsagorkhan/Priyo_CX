@@ -2,12 +2,13 @@ import {useEffect,useState} from 'react'
 import {ArrowUpRight,Clock,CalendarDays} from 'lucide-react'
 import {api,dateTime} from './types'
 import {channelLabel,formatMinutes} from './customerDirectory'
+import {stateLabel} from './ticketCore'
 
 type Tab='history'|'activities'|'interactions'|'tickets'
 const TABS:{key:Tab;label:string}[]=[
  {key:'history',label:'History'},
  {key:'activities',label:'Activities'},
- {key:'interactions',label:'Ticket interaction'},
+ {key:'interactions',label:'Conversations'},
  {key:'tickets',label:'Tickets'},
 ]
 
@@ -83,7 +84,7 @@ export default function CustomerProfileTabs({customerId, initialTab = 'history'}
   </>}
   {!loading&&!error&&tab==='tickets'&&tickets&&<>
    {tickets.items.length===0?<p className="cx-empty">This customer has no tickets yet.</p>
-   :<table className="customer-table"><thead><tr><th>Ticket</th><th>Status</th><th>Opened</th><th>Last update</th></tr></thead><tbody>{tickets.items.map(ticket=><tr key={ticket.id}><td><a href={`#tickets?ticket=${ticket.id}`}>#{ticket.number} — {ticket.title}<ArrowUpRight size={13}/></a></td><td>{ticket.state||ticket.state_type||'—'}</td><td>{ticket.created_at?dateTime(ticket.created_at):'—'}</td><td>{ticket.updated_at?dateTime(ticket.updated_at):'—'}</td></tr>)}</tbody></table>}
+   :<table className="customer-table"><thead><tr><th>Ticket</th><th>Status</th><th>Opened</th><th>Last update</th></tr></thead><tbody>{tickets.items.map(ticket=><tr key={ticket.id}><td><a href={`#tickets?ticket=${ticket.id}`}>#{ticket.number} — {ticket.title}<ArrowUpRight size={13}/></a></td><td>{ticket.state?stateLabel(ticket.state):ticket.state_type?stateLabel(ticket.state_type):'—'}</td><td>{ticket.created_at?dateTime(ticket.created_at):'—'}</td><td>{ticket.updated_at?dateTime(ticket.updated_at):'—'}</td></tr>)}</tbody></table>}
    <p><a className="desk-secondary" href={`#tickets?customer=${customerId}&view=all`}>Open full support history<ArrowUpRight size={14}/></a></p>
   </>}
  </section>

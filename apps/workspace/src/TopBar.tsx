@@ -27,8 +27,7 @@ import GlobalSearch from './GlobalSearch'
 import NotificationsCentre from './NotificationsCentre'
 import PreferencesPanel from './PreferencesPanel'
 import AppLauncher from './AppLauncher'
-import {QUICK_ADD_ACTIONS,applyPreferences,DEFAULT_PREFERENCES} from './hqTypes'
-import type {HqPreferences} from './hqTypes'
+import {QUICK_ADD_ACTIONS,getAppearance} from './hqTypes'
 
 type Panel='search'|'quick'|'bell'|'prefs'|'apps'|'more'|'account'|'navmore'|null
 
@@ -69,7 +68,11 @@ function isActive(item:NavItem,section:string,actionItems:boolean){
 
 export default function TopBar({user,preview,section,actionItems,notifCount}:{user:User;preview:boolean;section:string;actionItems:boolean;notifCount:number}){
  const [panel,setPanel]=useState<Panel>(null);const [unread,setUnread]=useState(0)
- useEffect(()=>{void api<HqPreferences>('/hq/preferences').then(data=>applyPreferences({...DEFAULT_PREFERENCES,...data})).catch(()=>{})},[])
+ /* Dark-mode round (DARK-SPEC.md §3.5): the server preference is the
+    source of truth; loading it applies the real theme and reconciles
+    (overwrites) the first-paint cache. The OS-change listener is owned
+    by the theme module and installed by applyPreferences. */
+ useEffect(()=>{void getAppearance().catch(()=>{})},[])
  useEffect(()=>{let cancelled=false;async function count(){try{const data=await api<{unread_count:number}>('/hq/notifications/centre');if(!cancelled)setUnread(data.unread_count)}catch{}}void count();const timer=setInterval(()=>void count(),60000);const onHash=()=>void count();window.addEventListener('hashchange',onHash);return()=>{cancelled=true;clearInterval(timer);window.removeEventListener('hashchange',onHash)}},[])
  useEffect(()=>{
   const onKey=(e:KeyboardEvent)=>{

@@ -19,20 +19,20 @@ import SetupPersonal from './SetupPersonal'
 
 const PAGES: {id: SetupPageId; title: string; blurb: string}[] = [
   {id: 'organisation', title: 'Organisation', blurb: 'Company, branding, business hours, holidays, products, happiness and the quality board.'},
-  {id: 'people', title: 'People', blurb: 'Agents, teams, roles, profiles and data sharing.'},
+  {id: 'people', title: 'People & access', blurb: 'Agents, teams, roles, profiles and data sharing.'},
   {id: 'custom', title: 'Customisation', blurb: 'Modules, layouts & fields, general settings, notifications, languages, skills, time tracking and templates.'},
-  {id: 'data', title: 'Data administration', blurb: 'Sandbox, backups, migration, bulk action log, exports and the recycle bin.'},
-  {id: 'dev', title: 'Developer space', blurb: 'Connections, functions, webhooks, mobile and extensions.'},
+  {id: 'data', title: 'Data', blurb: 'Sandbox, backups, migration, bulk action log, exports and the recycle bin.'},
+  {id: 'dev', title: 'Developer', blurb: 'Connections, functions, webhooks, mobile and extensions.'},
   {id: 'privacy', title: 'Privacy & security', blurb: 'Data subject requests, read receipts, audit log, attachments, trusted domains, recipients, anonymization and allow/block lists.'},
-  {id: 'personal', title: 'Personalisation', blurb: 'Your profile, your information and your workstation defaults.'},
+  {id: 'personal', title: 'Personal', blurb: 'Your profile, your information and your workstation defaults.'},
 ]
 
 const ELSEWHERE = [
-  {title: 'Automation', note: 'Workflows, assignment rules, Blueprint, SLA, supervisor rules, support plans and schedules live in the Automation build (inc-25).'},
+  {title: 'Automation', note: 'Workflows, assignment rules, processes, SLA, supervisor rules, support plans and schedules live in the Automation build (inc-25).'},
   {title: 'Channels', note: 'Email, phone, chat, help centre, instant messaging, social, web forms and community setup live with their channel owners — email is native Zammad, chat and widget settings already exist.'},
   {title: 'Integrations', note: 'The marketplace and third-party integrations live in the Ecosystem build (inc-27).'},
   {title: 'Security admin', note: 'SSO, MFA, session policy and masking already have admin pages (admin_security) — Priyo is ahead of Zoho here, so they are not rebuilt.'},
-  {title: 'Zia / AI', note: 'AI features live behind the provider interface with no live provider chosen yet — see the AI evaluation programme, not a Setup page.'},
+  {title: 'Assistant', note: 'AI features live behind the provider interface with no live provider chosen yet — see the AI evaluation programme, not a Setup page.'},
 ]
 
 export default function SetupHome({user, groups}: {user: User; groups: Group[]}) {
@@ -87,35 +87,49 @@ export default function SetupHome({user, groups}: {user: User; groups: Group[]})
       {grouped.map(group => (
         <section key={group.section} className="cx-setup-index-group">
           <h3>{group.section}</h3>
+          {group.section === 'Admin shortcuts' ? <p className="cx-setup-subtitle">Team, access and automation live outside Setup — these go straight there.</p> : null}
           <ul className="cx-setup-index">
             {group.entries.map(entry => (
               <li key={entry.id}>
-                <button type="button" onClick={() => { setPage(entry.page); window.location.hash = `#setup/${entry.page}` }}>
-                  <strong>{entry.title}</strong><span>{entry.blurb}</span>
-                </button>
+                {entry.href ? (
+                  <a href={entry.href} onClick={e => {
+                    // A shortcut back into Setup (Team & access) opens the
+                    // page in place, as the old hardcoded shortcut did —
+                    // SetupHome only reads the hash on mount, so a plain
+                    // hash navigation would leave the home view showing.
+                    const setupPage = entry.href!.replace(/^#setup\//, '')
+                    if (entry.href!.startsWith('#setup/') && PAGES.some(p => p.id === setupPage)) {
+                      e.preventDefault()
+                      setPage(setupPage as SetupPageId)
+                      window.location.hash = entry.href!
+                    }
+                  }}><strong>{entry.title}</strong><span>{entry.blurb}</span></a>
+                ) : (
+                  <button type="button" onClick={() => { setPage(entry.page!); window.location.hash = `#setup/${entry.page}` }}>
+                    <strong>{entry.title}</strong><span>{entry.blurb}</span>
+                  </button>
+                )}
               </li>))}
           </ul>
         </section>
       ))}
       {!query ? (
         <section className="cx-setup-index-group">
-          <h3>Admin shortcuts</h3>
-          <p className="cx-setup-subtitle">Team, access and automation live outside Setup — these go straight there.</p>
-          <ul className="cx-setup-index">
-            <li><a href="#setup/people" onClick={e => { e.preventDefault(); setPage('people'); window.location.hash = '#setup/people' }}><strong>Team &amp; access</strong><span>Agents, teams, roles, profiles and data sharing — Setup › People.</span></a></li>
-            <li><a href="#operations/sla"><strong>SLA policies</strong><span>First-response, update and resolution targets per department — Operations › SLA policies.</span></a></li>
-            <li><a href="#operations/routing"><strong>Routing rules</strong><span>Keyword, skill and capacity rules for Auto-route — Operations › Routing rules.</span></a></li>
-            <li><a href="#operations/macros"><strong>Macros</strong><span>One-click ticket actions — Operations › Macros.</span></a></li>
-            <li><a href="#operations/automation"><strong>Automation</strong><span>Workflows, assignment rules, Blueprint, supervisor rules and schedules — Operations › Automation.</span></a></li>
-          </ul>
-        </section>
-      ) : null}
-      {!query ? (
-        <section className="cx-setup-index-group">
           <h3>Lives elsewhere</h3>
           <ul className="cx-setup-index cx-setup-elsewhere">
             {ELSEWHERE.map(item => <li key={item.title}><strong>{item.title}</strong><span>{item.note}</span></li>)}
           </ul>
+        </section>
+      ) : null}
+      {!query ? (
+        <section className="cx-setup-index-group" aria-label="What's new in Priyo CX">
+          <h3>What&apos;s new in Priyo CX</h3>
+          <ul className="cx-setup-index">
+            <li><strong>10 Dec 2026</strong><span>Top navigation with labels, replacing the icon-only rail.</span></li>
+            <li><strong>10 Dec 2026</strong><span>Unread tickets now show a green dot in the queue.</span></li>
+            <li><strong>10 Dec 2026</strong><span>SLA policies can be deleted from Operations › SLA policies.</span></li>
+          </ul>
+          <p className="cx-setup-subtitle"><a href="#knowledge">Documentation</a></p>
         </section>
       ) : null}
     </div>

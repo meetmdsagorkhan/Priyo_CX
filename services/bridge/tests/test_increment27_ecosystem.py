@@ -330,3 +330,16 @@ def test_zia_capabilities_list_the_deferred_autonomous_agent():
     agents = [c for c in zia.ZIA_CAPABILITIES if c['id'] == 'zia_agents']
     assert agents and agents[0]['status'] == 'deferred'
     assert zia.LIVE_QUALIFICATION_NEEDS
+
+
+def test_zoho_named_extensions_carry_provider_attribution():
+    # D14 (Flag 7): Zoho-named catalogue entries are factual third-party
+    # integration names — they stay, but each must carry "by Zoho" in the
+    # Marketplace so it reads as an integration, not a Priyo product.
+    zoho_named = [e for e in EXTENSIONS.values() if 'zoho' in e['name'].lower()]
+    assert len(zoho_named) == 15
+    assert all(e['provider'] == 'Zoho' for e in zoho_named)
+    # Every other name already IS its provider's brand (Slack, Jira, …),
+    # so no extra attribution is set there.
+    assert all(e['provider'] is None
+               for e in EXTENSIONS.values() if 'zoho' not in e['name'].lower())

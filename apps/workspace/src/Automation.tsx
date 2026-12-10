@@ -39,7 +39,7 @@ const TABS:{key:Tab;label:string}[]=[
   {key:'studio',label:'Studio'},
   {key:'workflows',label:'Workflows'},
   {key:'assignment',label:'Assignment'},
-  {key:'blueprint',label:'Blueprint'},
+  {key:'blueprint',label:'Process'},
   {key:'schedules',label:'Schedules'},
   {key:'supervisor',label:'Supervisor'},
   {key:'log',label:'Run log'},
@@ -153,7 +153,7 @@ function StudioTab({overview,onRunDue,canManage}:{overview:Overview|null;onRunDu
       {[
         {icon:<Workflow size={18}/>,label:'Workflow rules',count:counts.workflow_rules},
         {icon:<UserPlus size={18}/>,label:'Assignment rules',count:counts.assignment_rules},
-        {icon:<GitBranch size={18}/>,label:'Blueprints',count:counts.blueprints},
+        {icon:<GitBranch size={18}/>,label:'Processes',count:counts.blueprints},
         {icon:<CalendarClock size={18}/>,label:'Schedules',count:counts.schedules},
         {icon:<ShieldAlert size={18}/>,label:'Supervisor rules',count:counts.supervisor_rules},
       ].map(card=><div className="automation-card" role="listitem" key={card.label}>
@@ -412,7 +412,7 @@ function BlueprintTab({writableGroups,canManage,blueprints,states,onSaved,uncert
     try{
       await api('/desk/blueprints','POST',{...input,name:name.trim()})
       setName('');setStateIds([]);setTransitions([]);setActive(true);setShowForm(false)
-      setNotice('Blueprint created.')
+      setNotice('Process created.')
       await onSaved()
     }catch(err){
       if(isUncertainWriteError(err)){setUncertain(true);setFormError((err as Error).message+' Reload saved processes before submitting again.')}
@@ -421,8 +421,8 @@ function BlueprintTab({writableGroups,canManage,blueprints,states,onSaved,uncert
   }
 
   return <div>
-    <p className="automation-note">A Blueprint is the process an agent follows for a ticket: which steps exist, which moves are allowed, and what must be filled in before each move. A move that is not in the process is refused — and a move with a missing mandatory field is refused before anything is saved.</p>
-    {canManage&&<button type="button" onClick={()=>setShowForm(v=>!v)}><Plus size={15}/>{showForm?'Close the builder':'New Blueprint'}</button>}
+    <p className="automation-note">A process is the path an agent follows for a ticket: which steps exist, which moves are allowed, and what must be filled in before each move. A move that is not in the process is refused — and a move with a missing mandatory field is refused before anything is saved.</p>
+    {canManage&&<button type="button" onClick={()=>setShowForm(v=>!v)}><Plus size={15}/>{showForm?'Close the builder':'New process'}</button>}
     {showForm&&<form className="automation-form" onSubmit={submit}>
       <label>Process name<input value={name} onChange={e=>setName(e.target.value)} maxLength={120} placeholder="e.g. Refund process" required/></label>
       <label>Department
@@ -457,9 +457,9 @@ function BlueprintTab({writableGroups,canManage,blueprints,states,onSaved,uncert
       </fieldset>
       <label className="automation-check"><input type="checkbox" checked={active} onChange={e=>setActive(e.target.checked)}/> Switched on</label>
       {formError&&<p className="automation-error" role="alert">{formError}</p>}
-      <div className="automation-form-actions"><button type="submit" disabled={saving}>{saving?'Saving…':'Save Blueprint'}</button></div>
+      <div className="automation-form-actions"><button type="submit" disabled={saving}>{saving?'Saving…':'Save process'}</button></div>
     </form>}
-    {blueprints.length===0?<p className="automation-empty">No Blueprints yet. Without one, agents move tickets between statuses freely — a Blueprint adds the guardrails.</p>:
+    {blueprints.length===0?<p className="automation-empty">No processes yet. Without one, agents move tickets between statuses freely — a process adds the guardrails.</p>:
     <ul className="automation-list automation-list-rows">{blueprints.map(b=><li key={b.id}>
       <div><strong>{b.name}</strong><span>{groupName(b.group_id)} · {b.active?'Switched on':'Switched off'}</span></div>
       <p>Steps: {b.states.map(s=>s.label).join(' · ')}</p>

@@ -18,6 +18,7 @@ const desk = await read('../src/TicketDesk.tsx')
 const views = await read('../src/TicketViews.tsx')
 const topBar = await read('../src/TopBar.tsx')
 const setup = await read('../src/SetupHome.tsx')
+const setupIndex = await read('../src/setupValidation.ts')
 const main = await read('../src/main.tsx')
 const css = await read('../src/ui-topnav.css')
 const liveChat = await read('../src/LiveChatPanel.tsx')
@@ -133,10 +134,14 @@ test('6: admin entry points are visible from the top nav and from Setup home', (
   ]) {
     assert.ok(topBar.includes(`label:'${label}'`), `top nav More menu has no ${label} shortcut`)
     assert.ok(topBar.includes(`href:'${href}'`), `top nav More menu has no ${href} link`)
-    assert.ok(setup.includes(href), `Setup home has no ${label} shortcut`)
+    // D14 — the shortcuts live in the searchable Setup index now, not as
+    // hardcoded links in SetupHome; SetupHome renders index entries that
+    // carry an href as links, grouped under "Admin shortcuts".
+    assert.ok(setupIndex.includes(`href: '${href}'`), `Setup index has no ${label} shortcut`)
+    assert.ok(setupIndex.includes(`title: '${label}'`), `Setup index has no ${label} title`)
   }
-  assert.ok(setup.includes('Admin shortcuts'), 'Setup home has no Admin shortcuts section')
-  assert.ok(setup.includes('Team &amp; access'), 'Setup home Team & access entry missing')
+  assert.ok(setup.includes('entry.href'), 'Setup home does not render index entries with an href as links')
+  assert.ok(setup.includes("group.section === 'Admin shortcuts'"), 'Setup home has no Admin shortcuts section')
   // Operations still lists the same subviews, so the links land somewhere.
   assert.ok(app.includes("['sla','SLA policies']"), 'Operations nav has no SLA policies')
   assert.ok(app.includes("['routing','Routing rules']"), 'Operations nav has no Routing rules')

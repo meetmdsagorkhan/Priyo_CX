@@ -26,7 +26,7 @@ export default function KbModeration(){
   <div className="kb21-section-head"><div><h2>Moderation</h2><p>Comments on help articles wait for approval here before readers can see them.</p></div></div>
   {error&&<p className="desk-error" role="alert">{error}</p>}
   <h3>Waiting approval ({waiting.length})</h3>
-  {!waiting.length?<div className="desk-empty"><ShieldCheck size={28}/><h2>No comments waiting</h2><p>New article comments will appear here for review.</p></div>
+  {!waiting.length?<div className="desk-empty"><ShieldCheck size={28}/><h2>No comments waiting for review</h2><p>New article comments will appear here for review.</p></div>
   :<div className="knowledge-list kb21-cards">{waiting.map(c=><div key={c.id} className="new-customer-intake"><strong>Article {c.article_id}</strong><p>{c.body}</p><p>{c.author_name||'Agent '+c.author_id} · {dateTime(c.created_at)}</p><div className="kb21-row">
    <button className="desk-primary" disabled={busyId===c.id} onClick={()=>void decide(c.id,'approve')}>Approve</button>
    <button className="desk-secondary" disabled={busyId===c.id} onClick={()=>void decide(c.id,'reject')}>Reject</button>

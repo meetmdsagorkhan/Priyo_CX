@@ -9,7 +9,7 @@ def test_sla_policy_evaluation_and_routing_rules(desk):
     # Create an SLA policy for group 1.
     sla = c.post('/cx/desk/sla-policies', headers=h, json={
         'group_id': 1,
-        'name': 'Standard Support SLA',
+        'name': 'Standard',
         'first_response_minutes': 30,
         'resolution_minutes': 240,
         'warn_percent': 80,
@@ -19,7 +19,7 @@ def test_sla_policy_evaluation_and_routing_rules(desk):
     state['ticket']['updated_at'] = '2026-11-29T01:00:00Z'
     sla_status = c.get('/cx/desk/tickets/101/sla')
     assert sla_status.status_code == 200
-    assert sla_status.json()['policy']['name'] == 'Standard Support SLA'
+    assert sla_status.json()['policy']['name'] == 'Standard'
     assert sla_status.json()['policy']['resolution']['status'] in ('on_track', 'near_breach', 'breached')
 
     # Create a routing rule matching keyword 'Synthetic' and apply auto-route.
