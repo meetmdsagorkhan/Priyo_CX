@@ -224,6 +224,8 @@ class UIContractChecker:
         portal_tsx = self._read_src('CustomerPortal.tsx')
         design_system_css = self._read_src('design-system.css')
         widget_entry = self._read_src('widget-entry.tsx')
+        topbar_tsx = self._read_src('TopBar.tsx')
+        topnav_css = self._read_src('ui-topnav.css')
 
         if "@import './design-tokens.css';" not in design_system_css and '@import "./design-tokens.css";' not in design_system_css:
             details.append('design-system.css must import ./design-tokens.css')
@@ -239,9 +241,20 @@ class UIContractChecker:
         if "'./design-system.css'" not in widget_entry:
             details.append('widget-entry.tsx must import ./design-system.css')
 
-        for cls in ('desk-shell', 'desk-rail', 'desk-stage', 'skip-workspace'):
+        # Layout redesign round 2 (Dec 2026): the agent shell lost its
+        # left vertical product rail. TopBar is now the product
+        # navigation, so the agent App renders desk-shell / desk-stage /
+        # skip-workspace with no desk-rail; the customer portal keeps
+        # its own rail and is checked separately below.
+        for cls in ('desk-shell', 'desk-stage', 'skip-workspace'):
             if cls not in app_tsx:
                 details.append(f'App.tsx missing evergreen shell class: {cls}')
+        if 'desk-rail' in app_tsx:
+            details.append('App.tsx still renders the removed product rail (desk-rail)')
+        if 'topnav-nav' not in topbar_tsx:
+            details.append('TopBar.tsx missing the top navigation row (topnav-nav)')
+        if '.desk-shell:not(.customer-portal){grid-template:minmax(0,1fr)/minmax(0,1fr)' not in topnav_css:
+            details.append('ui-topnav.css missing the single-column shell override')
 
         for cls in ('desk-shell', 'desk-rail', 'desk-stage', 'skip-workspace'):
             if cls not in portal_tsx:

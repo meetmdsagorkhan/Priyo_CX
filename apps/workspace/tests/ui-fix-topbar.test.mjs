@@ -1,54 +1,58 @@
 /* UI fix — top bar (audit D4, D14): static wiring checks, no DOM, no
- * network. The live behaviour (sticky pinning, Hide/Show round-trip,
- * persistence across reload, 390px fit) is verified against the running
- * preview with Playwright; these tests pin the wiring so a later edit
- * cannot silently drop it. */
+ * network. The live behaviour (sticky pinning, 390px fit) is verified
+ * against the running preview with Playwright; these tests pin the
+ * wiring so a later edit cannot silently drop it.
+ *
+ * Layout redesign round 2 (Dec 2026): the top bar is now the product
+ * navigation, so it can no longer be hidden — the Hide/Show round-trip
+ * and its persistence are deleted, not merely moved. The Preferences
+ * gear is deleted too: the avatar is the single account/preferences
+ * entry. The D4/D14 tests below pin the new wiring instead. */
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 
 const topBar = await readFile(new URL('../src/TopBar.tsx', import.meta.url), 'utf8')
 const css = await readFile(new URL('../src/ui-fix-topbar.css', import.meta.url), 'utf8')
+const topnavCss = await readFile(new URL('../src/ui-topnav.css', import.meta.url), 'utf8')
 const main = await readFile(new URL('../src/main.tsx', import.meta.url), 'utf8')
 
-test('D4: top bar and hidden strip are sticky at the top of the stage', () => {
+test('D4: top bar is sticky at the top of the stage and can never be hidden', () => {
 	assert.match(css, /\.hq-topbar\s*\{[^}]*position:\s*sticky;[^}]*top:\s*0;/)
-	assert.match(css, /\.hq-topbar-hidden\s*\{[^}]*position:\s*sticky;[^}]*top:\s*0;/)
+	assert.ok(!topBar.includes('TOPBAR_HIDDEN_KEY'), 'top-bar hidden persistence survives')
+	assert.ok(!topBar.includes('hq-topbar-hidden'), 'hidden strip survives')
+	assert.ok(!topBar.includes('Show top bar'), 'Show top bar control survives')
+	assert.ok(!topBar.includes('Hide top bar'), 'Hide top bar control survives')
+	assert.ok(!topBar.includes('readHiddenPreference'), 'hidden-preference reader survives')
 })
 
-test('D4: Show top bar control renders when hidden, with search and notifications kept reachable', () => {
-	// The hidden branch renders the Show control plus a search trigger
-	// and a notifications button (with the unread badge), so hiding the
-	// bar never strands global search or notifications.
-	assert.ok(topBar.includes('Show top bar'), 'Show top bar button missing')
-	assert.ok(topBar.includes('hq-topbar-hidden'), 'hidden strip missing')
-	const hiddenBranch = topBar.slice(topBar.indexOf('if(hidden)return'), topBar.indexOf('return <>\n  <div className="hq-topbar"'))
-	assert.ok(hiddenBranch.includes("aria-label=\"Search everything\""), 'hidden strip has no search control')
-	assert.ok(hiddenBranch.includes("aria-label={unread>0?`Notifications"), 'hidden strip has no notifications control')
-	assert.ok(hiddenBranch.includes('hq-topbar-hidden-note'), 'hidden strip does not explain where search/notifications went')
-	assert.ok(hiddenBranch.includes('Show top bar'), 'Show control is not in the hidden branch')
-})
-
-test('D4: hidden/shown preference is read on mount and written on every toggle', () => {
-	assert.ok(topBar.includes('priyo-cx:topbar-hidden'), 'localStorage key missing')
-	assert.match(topBar, /useState<boolean>\(readHiddenPreference\)/)
-	assert.match(topBar, /localStorage\.getItem\(TOPBAR_HIDDEN_KEY\)/)
-	assert.match(topBar, /localStorage\.setItem\(TOPBAR_HIDDEN_KEY/)
-	// Both directions go through the persisting setter, not raw setState.
-	assert.ok(!/setHiddenState\(true\)|setHiddenState\(false\)/.test(topBar), 'a hide/show path bypasses persistence')
+test('D4: search, Add, notifications and the avatar stay reachable in the bar', () => {
+	assert.ok(topBar.includes('hq-search-trigger'), 'search trigger missing')
+	assert.ok(topBar.includes("aria-label=\"Search everything\""), 'search trigger has no label')
+	assert.ok(topBar.includes("aria-label={unread>0?`Notifications"), 'notifications button missing')
+	assert.ok(topBar.includes('hq-user-chip'), 'avatar missing')
+	assert.ok(topBar.includes('hq-topbar-add'), 'Add control missing')
 })
 
 test('D14: below 640px the search collapses to an icon and lower-priority actions move behind a More menu', () => {
 	assert.match(css, /@media\s*\(max-width:\s*640px\)/)
-	assert.ok(css.includes('.hq-topbar-prefs'), 'preferences control not marked for collapsing')
 	assert.ok(css.includes('.hq-topbar-apps'), 'modules control not marked for collapsing')
 	assert.ok(css.includes('.hq-topbar-more'), 'More menu control missing')
-	assert.match(css, /\.hq-topbar-prefs,\.hq-topbar-apps,[^}]*display:\s*none/)
 	assert.ok(topBar.includes("aria-label=\"More top bar actions\""), 'More menu button missing')
-	assert.ok(topBar.includes('Hide top bar</button>') || topBar.includes('>Hide top bar<'), 'Hide top bar missing from the More menu')
+	assert.ok(topBar.includes('All Priyo CX modules'), 'All modules missing from the More menu')
 	// Search, Add, notifications and the avatar stay visible at phone width.
 	assert.ok(topBar.includes('hq-search-trigger'), 'search trigger missing')
 	assert.ok(topBar.includes('hq-user-chip'), 'avatar missing')
+})
+
+test('D14 (round 2): the Preferences gear is gone — the avatar is the one account entry', () => {
+	assert.ok(!topBar.includes('<SlidersHorizontal'), 'Preferences gear survives in TopBar')
+	assert.ok(!topBar.includes('hq-topbar-prefs'), 'preferences control survives in TopBar')
+	assert.ok(topBar.includes('hq-account-menu'), 'account menu missing')
+	assert.ok(topBar.includes('aria-label="Account and preferences"'), 'avatar is not labelled as the account entry')
+	assert.ok(topBar.includes("onClick={()=>setPanel('prefs')}"), 'account menu has no Preferences entry')
+	assert.ok(topBar.includes('>Preferences<'), 'Preferences label missing from the account menu')
+	assert.ok(topnavCss.includes('.hq-topbar .hq-search-trigger{flex:0 1 168px'), 'global search is not a compact trigger')
 })
 
 test('top bar fix CSS is wired into main.tsx and uses approved tokens only', () => {

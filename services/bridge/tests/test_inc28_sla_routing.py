@@ -27,6 +27,7 @@ import httpx
 import pytest
 from sqlalchemy import select
 
+from priyo_bridge.audit_chain import verify_chain
 from priyo_bridge.db import WorkspaceAudit, WorkspaceRecord
 from priyo_bridge.sla_enforcement import _decide_actions
 from priyo_bridge.sla_routing import compute_ticket_sla
@@ -606,3 +607,78 @@ def test_portal_test_mail_is_manager_only(inc28):
     assert listed.json()['items'][0]['kind'] == 'registration_verification'
     as_user(7)
     assert client.get('/cx/portal/test-mail', headers=headers).status_code == 403
+
+
+def test_sla_policy_delete_removes_row_and_leaves_tombstone(inc28):
+    """PR #12 fix-first: deleting an SLA policy used to 500 with a
+    ``_tombstone`` NameError; the delete must now succeed, the row
+    must be gone, and a ``policy_deletions`` tombstone carrying the
+    snapshot must remain (audit rows re-pointed at it)."""
+    client, headers, state, as_user, sessions, engine = inc28
+    policy = _sla_policy(client, headers)
+    deleted = client.post(f"/cx/desk/sla-policies/{policy['id']}/delete",
+                          headers=headers, json={})
+    assert deleted.status_code == 200, deleted.text
+    assert deleted.json() == {'status': 'deleted'}
+    assert client.post(f"/cx/desk/sla-policies/{policy['id']}/delete",
+                       headers=headers, json={}).status_code == 404
+    listed = client.get('/cx/desk/sla-policies', headers=headers).json()['items']
+    assert all(item['id'] != policy['id'] for item in listed)
+    with sessions() as db:
+        assert db.scalar(select(WorkspaceRecord).where(
+            WorkspaceRecord.id == policy['id'])) is None
+        tombstones = [row for row in db.scalars(select(WorkspaceRecord))
+                      if row.kind == 'policy_deletions'
+                      and row.data.get('deleted_kind') == 'sla_policy']
+        assert len(tombstones) == 1
+        assert tombstones[0].data['snapshot']['id'] == policy['id']
+        assert tombstones[0].data['snapshot']['name'] == 'Inc28 SLA'
+        # The creation audit row was re-pointed at the tombstone (the
+        # audit FK would otherwise block the delete) and the chain
+        # still verifies.
+        created_rows = [row for row in db.scalars(select(WorkspaceAudit))
+                        if row.action == 'sla_policy.created']
+        assert len(created_rows) == 1
+        assert created_rows[0].record_id == tombstones[0].id
+        chain = verify_chain(db)
+    assert chain['status'] == 'valid', chain
+
+
+def test_routing_rule_delete_removes_row_and_leaves_tombstone(inc28):
+    """PR #12 fix-first: same ``_tombstone`` NameError on the routing
+    delete path; the rule must be deleted and tombstoned."""
+    client, headers, state, as_user, sessions, engine = inc28
+    rule = _routing_rule(client, headers)
+    deleted = client.post(f"/cx/desk/routing-rules/{rule['id']}/delete",
+                          headers=headers, json={})
+    assert deleted.status_code == 200, deleted.text
+    assert deleted.json() == {'status': 'deleted'}
+    assert client.post(f"/cx/desk/routing-rules/{rule['id']}/delete",
+                       headers=headers, json={}).status_code == 404
+    listed = client.get('/cx/desk/routing-rules', headers=headers).json()['items']
+    assert all(item['id'] != rule['id'] for item in listed)
+    with sessions() as db:
+        assert db.scalar(select(WorkspaceRecord).where(
+            WorkspaceRecord.id == rule['id'])) is None
+        tombstones = [row for row in db.scalars(select(WorkspaceRecord))
+                      if row.kind == 'policy_deletions'
+                      and row.data.get('deleted_kind') == 'routing_rule']
+        assert len(tombstones) == 1
+        assert tombstones[0].data['snapshot']['id'] == rule['id']
+        chain = verify_chain(db)
+    assert chain['status'] == 'valid', chain
+
+
+def test_sla_holiday_delete_removes_row(inc28):
+    """The holiday delete shares the same ``_tombstone`` call site."""
+    client, headers, state, as_user, sessions, engine = inc28
+    created = client.post('/cx/desk/sla-holidays', headers=headers,
+                          json={'group_id': 1, 'date': '2026-12-25',
+                                'name': 'Christmas'})
+    assert created.status_code == 201, created.text
+    holiday = created.json()
+    deleted = client.post(f"/cx/desk/sla-holidays/{holiday['id']}/delete",
+                          headers=headers, json={})
+    assert deleted.status_code == 200, deleted.text
+    listed = client.get('/cx/desk/sla-holidays', headers=headers).json()['items']
+    assert all(item['id'] != holiday['id'] for item in listed)

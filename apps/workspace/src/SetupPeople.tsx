@@ -6,7 +6,17 @@ import {api} from './types'
 import type {Group,User} from './types'
 import {Empty,Field,GroupPicker,Section,Toggle,useSetupList,useWritableGroups,setupDelete} from './SetupShared'
 
-type Named = {id: string; data: Record<string, unknown>}
+type Named = {id: string; data?: Record<string, unknown>; name?: string; description?: string; rule?: string; active?: boolean}
+
+/* Stored records arrive as {id, data: {name, ...}}; the seeded roles
+   arrive flat as {id, name, ...} with no data object. Reading
+   item.data.name straight crashed the whole workspace on Setup ›
+   People (the seeded CEO/Manager/Agent roles have no data). These
+   helpers read either shape. */
+const itemName = (item: Named) => String(item.data?.name ?? item.name ?? '')
+const itemDesc = (item: Named) => String(item.data?.description ?? item.description ?? '')
+const itemRule = (item: Named) => String(item.data?.rule ?? item.rule ?? '')
+const itemActive = (item: Named) => Boolean(item.data?.active ?? item.active ?? false)
 type Agent = {id: number; name: string; email: string; active: boolean; roles: string[]}
 
 export default function SetupPeople({user, groups}: {user: User; groups: Group[]}) {
@@ -90,8 +100,8 @@ export default function SetupPeople({user, groups}: {user: User; groups: Group[]
         }} label="Team assignment" />
         {teams.loading ? <p className="cx-setup-empty">Loading…</p> : teams.items.length === 0 ? <Empty message="No teams yet." /> : (
           <ul className="cx-setup-list">{teams.items.map(item => (
-            <li key={item.id}><strong>{String(item.data.name)}</strong><span>{String(item.data.description || '')}</span>
-              <span className="cx-setup-row-actions"><button type="button" disabled={!canManage} onClick={() => void remove('teams', item.id, teams.load, 'Team')} aria-label={`Delete ${String(item.data.name)}`}><Trash2 size={14} /></button></span></li>))}
+            <li key={item.id}><strong>{itemName(item)}</strong><span>{itemDesc(item)}</span>
+              <span className="cx-setup-row-actions"><button type="button" disabled={!canManage} onClick={() => void remove('teams', item.id, teams.load, 'Team')} aria-label={`Delete ${itemName(item)}`}><Trash2 size={14} /></button></span></li>))}
           </ul>)}
         <form className="cx-setup-form" onSubmit={e => { e.preventDefault(); void create('teams', {name: teamName.trim(), description: teamDesc.trim(), sources: [], member_ids: []}, teams.load, 'Team', () => { setTeamName(''); setTeamDesc('') }) }}>
           <Field label="Team name"><input value={teamName} disabled={!canManage} onChange={e => setTeamName(e.target.value)} /></Field>
@@ -103,8 +113,8 @@ export default function SetupPeople({user, groups}: {user: User; groups: Group[]
       <Section title="Roles" blurb="Role catalogue for display and assignment. Enforcement stays in native Zammad; seeded roles (CEO, Manager, Agent) cannot be deleted.">
         {roles.loading ? <p className="cx-setup-empty">Loading…</p> : (
           <ul className="cx-setup-list">{roles.items.map(item => (
-            <li key={item.id}><strong>{String(item.data.name)}</strong><span>{String(item.data.description || '')}</span>
-              <span className="cx-setup-row-actions"><button type="button" disabled={!canManage} onClick={() => void remove('roles', item.id, roles.load, 'Role')} aria-label={`Delete ${String(item.data.name)}`}><Trash2 size={14} /></button></span></li>))}
+            <li key={item.id}><strong>{itemName(item)}</strong><span>{itemDesc(item)}</span>
+              <span className="cx-setup-row-actions"><button type="button" disabled={!canManage} onClick={() => void remove('roles', item.id, roles.load, 'Role')} aria-label={`Delete ${itemName(item)}`}><Trash2 size={14} /></button></span></li>))}
           </ul>)}
         <form className="cx-setup-inline" onSubmit={e => { e.preventDefault(); void create('roles', {name: roleName.trim(), parent_id: '', description: ''}, roles.load, 'Role', () => setRoleName('')) }}>
           <input value={roleName} disabled={!canManage} onChange={e => setRoleName(e.target.value)} placeholder="Role name" aria-label="Role name" />
@@ -115,8 +125,8 @@ export default function SetupPeople({user, groups}: {user: User; groups: Group[]
       <Section title="Profiles" blurb="Permission profiles map modules to none, read or write. Native Zammad roles still gate the underlying access.">
         {profiles.loading ? <p className="cx-setup-empty">Loading…</p> : profiles.items.length === 0 ? <Empty message="No profiles yet." /> : (
           <ul className="cx-setup-list">{profiles.items.map(item => (
-            <li key={item.id}><strong>{String(item.data.name)}</strong><span>{String(item.data.description || '')}</span>
-              <span className="cx-setup-row-actions"><button type="button" disabled={!canManage} onClick={() => void remove('profiles', item.id, profiles.load, 'Profile')} aria-label={`Delete ${String(item.data.name)}`}><Trash2 size={14} /></button></span></li>))}
+            <li key={item.id}><strong>{itemName(item)}</strong><span>{itemDesc(item)}</span>
+              <span className="cx-setup-row-actions"><button type="button" disabled={!canManage} onClick={() => void remove('profiles', item.id, profiles.load, 'Profile')} aria-label={`Delete ${itemName(item)}`}><Trash2 size={14} /></button></span></li>))}
           </ul>)}
         <form className="cx-setup-inline" onSubmit={e => { e.preventDefault(); void create('profiles', {name: profileName.trim(), description: '', based_on_role: '', permissions: {}}, profiles.load, 'Profile', () => setProfileName('')) }}>
           <input value={profileName} disabled={!canManage} onChange={e => setProfileName(e.target.value)} placeholder="Profile name" aria-label="Profile name" />
@@ -127,8 +137,8 @@ export default function SetupPeople({user, groups}: {user: User; groups: Group[]
       <Section title="Data sharing" blurb="Who can see which group’s tickets. Group-scoped reads are already enforced in the inbox; these rules record the intended sharing.">
         {sharing.loading ? <p className="cx-setup-empty">Loading…</p> : sharing.items.length === 0 ? <Empty message="No data-sharing rules yet — each group sees only its own tickets." /> : (
           <ul className="cx-setup-list">{sharing.items.map(item => (
-            <li key={item.id}><strong>{String(item.data.name)}</strong><span>{String(item.data.rule)} · {item.data.active ? 'active' : 'inactive'}</span>
-              <span className="cx-setup-row-actions"><button type="button" disabled={!canManage} onClick={() => void remove('data-sharing', item.id, sharing.load, 'Rule')} aria-label={`Delete ${String(item.data.name)}`}><Trash2 size={14} /></button></span></li>))}
+            <li key={item.id}><strong>{itemName(item)}</strong><span>{itemRule(item)} · {itemActive(item) ? 'active' : 'inactive'}</span>
+              <span className="cx-setup-row-actions"><button type="button" disabled={!canManage} onClick={() => void remove('data-sharing', item.id, sharing.load, 'Rule')} aria-label={`Delete ${itemName(item)}`}><Trash2 size={14} /></button></span></li>))}
           </ul>)}
         <form className="cx-setup-inline" onSubmit={e => { e.preventDefault(); void create('data-sharing', {name: shareName.trim(), rule: shareRule, applies_to: [], active: true}, sharing.load, 'Data-sharing rule', () => setShareName('')) }}>
           <input value={shareName} disabled={!canManage} onChange={e => setShareName(e.target.value)} placeholder="Rule name" aria-label="Rule name" />

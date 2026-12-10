@@ -68,7 +68,7 @@ from pydantic import Field, model_validator
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 
-from .db import WorkspaceRecord, utcnow
+from .db import WorkspaceAudit, WorkspaceRecord, utcnow
 from .domain import StrictModel
 from .inbox import checked, queue_parameters, result, ticket_articles
 from .native import identity, manager, mutation
@@ -421,6 +421,36 @@ def create_sla_policy(payload: SlaPolicyPayload, request: Request, user=Depends(
         db.flush()
         record_audit(db, row, user, 'sla_policy.created', {'name': payload.name})
     return {'id': row.id, 'group_id': row.group_id, **row.data, 'created_at': timestamp(row.created_at)}
+
+
+def _tombstone(db, user, kind, snapshot):
+    """Audit trail for a deleted SLA policy, holiday or routing rule.
+
+    Mirrors the ``_tombstone`` helpers in ``automation.py`` and
+    ``contracts.py`` (inc-22 pattern). The audit log's ``record_id``
+    is a foreign key to ``workspace_records``: audit rows written for
+    the deleted record would block its deletion, so they are
+    re-pointed at the tombstone, which carries the deleted record's
+    snapshot. The chain hash lives inside each row's ``detail`` and
+    is untouched, and verification only follows the stored ``prev``
+    linkage, so the chain still verifies.
+
+    This function was missing entirely, so every delete in this
+    module raised ``NameError`` (500). Defining it with the re-point
+    also fixes the latent FK failure the sibling modules note
+    (deleting an audited policy returning 503).
+    """
+    row = WorkspaceRecord(
+        id=secrets.token_hex(16), kind='policy_deletions',
+        group_id=snapshot.get('group_id') or 0, ticket_id=None,
+        author_id=user.id,
+        data={'deleted_kind': kind, 'snapshot': snapshot})
+    db.add(row)
+    db.flush()
+    db.execute(update(WorkspaceAudit).where(
+        WorkspaceAudit.record_id == snapshot.get('id')).values(record_id=row.id))
+    record_audit(db, row, user, kind + '.deleted', {'name': snapshot.get('name')})
+    return row
 
 
 @router.post('/sla-policies/{policy_id}/delete', dependencies=[Depends(mutation)])

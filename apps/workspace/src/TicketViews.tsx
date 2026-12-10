@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowDown, ArrowUp, Bookmark, Check, ChevronDown, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, Check, ChevronDown, Trash2 } from 'lucide-react'
 import { api } from './types'
 import { WORK_MODES } from './ticketCore'
 import type { SortDir, SortKey, WorkMode } from './ticketCore'
@@ -32,7 +32,7 @@ export const VIEW_SORTS: { key: SortKey; label: string }[] = [
   { key: 'waiting', label: 'Longest waiting' },
 ]
 
-export function TicketViewsBar({ views, activeViewId, onApplyView, onClearView, sort, sortDir, onSort, workMode, onWorkMode, layout, onLayout, savedFilters, onApplyFilter, onRefreshViews }: {
+export function TicketViewsBar({ views, activeViewId, onApplyView, onClearView, sort, sortDir, onSort, workMode, onWorkMode, layout, onLayout, savedFilters, onApplyFilter, onRefreshViews, searchControl }: {
   views: CustomView[]
   activeViewId: string | null
   onApplyView: (view: CustomView) => void
@@ -47,9 +47,12 @@ export function TicketViewsBar({ views, activeViewId, onApplyView, onClearView, 
   savedFilters: SavedFilter[]
   onApplyFilter: (filter: SavedFilter) => void
   onRefreshViews: () => void
+  // Queue-local search control, rendered at the end of the row by the
+  // caller (TicketDesk owns the search state). Kept as a slot so this
+  // bar stays the single compact view/sort row.
+  searchControl?: React.ReactNode
 }) {
   const [viewsOpen, setViewsOpen] = useState(false)
-  const [filtersOpen, setFiltersOpen] = useState(false)
   const [moreOpen, setMoreOpen] = useState(false)
   const [sortOpen, setSortOpen] = useState(false)
   /* Toolbar menus are position:fixed popovers anchored to their trigger
@@ -60,16 +63,21 @@ export function TicketViewsBar({ views, activeViewId, onApplyView, onClearView, 
   const [menuPos, setMenuPos] = useState<{ top: number; left: number } | null>(null)
   const menuRef = useRef<HTMLDivElement | null>(null)
   const barRef = useRef<HTMLDivElement | null>(null)
-  const closeMenus = () => { setViewsOpen(false); setFiltersOpen(false); setMoreOpen(false); setSortOpen(false); setMenuPos(null) }
-  const toggleMenu = (which: 'views' | 'filters' | 'sort' | 'more', e: React.MouseEvent<HTMLButtonElement>) => {
-    const isOpen = which === 'views' ? viewsOpen : which === 'filters' ? filtersOpen : which === 'sort' ? sortOpen : moreOpen
+  // Top-nav redesign round 2: "All views" and "Saved filters" were two
+  // separate menus doing one job (pick a saved queue definition), so
+  // they are now one "Views & filters" menu with two sections. The sort
+  // button + direction and the More menu (work mode, layout) are
+  // unchanged — every function stays reachable, in fewer controls.
+  const closeMenus = () => { setViewsOpen(false); setMoreOpen(false); setSortOpen(false); setMenuPos(null) }
+  const toggleMenu = (which: 'views' | 'sort' | 'more', e: React.MouseEvent<HTMLButtonElement>) => {
+    const isOpen = which === 'views' ? viewsOpen : which === 'sort' ? sortOpen : moreOpen
     if (isOpen) { closeMenus(); return }
     const r = e.currentTarget.getBoundingClientRect()
     setMenuPos({ top: Math.min(r.bottom + 4, window.innerHeight - 48), left: Math.max(8, Math.min(r.left, window.innerWidth - 248)) })
-    setViewsOpen(which === 'views'); setFiltersOpen(which === 'filters'); setSortOpen(which === 'sort'); setMoreOpen(which === 'more')
+    setViewsOpen(which === 'views'); setSortOpen(which === 'sort'); setMoreOpen(which === 'more')
   }
   useEffect(() => {
-    if (!viewsOpen && !filtersOpen && !sortOpen && !moreOpen) return
+    if (!viewsOpen && !sortOpen && !moreOpen) return
     const onDown = (e: MouseEvent) => {
       const t = e.target as Node
       if (menuRef.current?.contains(t) || barRef.current?.contains(t)) return
@@ -81,7 +89,7 @@ export function TicketViewsBar({ views, activeViewId, onApplyView, onClearView, 
     document.addEventListener('keydown', onKey)
     window.addEventListener('resize', onResize)
     return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey); window.removeEventListener('resize', onResize) }
-  }, [viewsOpen, filtersOpen, sortOpen, moreOpen])
+  }, [viewsOpen, sortOpen, moreOpen])
   const [creating, setCreating] = useState(false)
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
@@ -116,11 +124,12 @@ export function TicketViewsBar({ views, activeViewId, onApplyView, onClearView, 
   return (
     <div className="inc16-views-bar" ref={barRef}>
       <div className="inc16-views-menu">
-        <button type="button" className="desk-secondary" aria-expanded={viewsOpen} onClick={(e) => toggleMenu('views', e)}>
+        <button type="button" className="desk-secondary" aria-expanded={viewsOpen} aria-label="Views and saved filters" onClick={(e) => toggleMenu('views', e)}>
           {activeViewId ? views.find((v) => v.id === activeViewId)?.name ?? 'Custom view' : 'All views'} <ChevronDown size={13} />
         </button>
         {viewsOpen && (
           <div className="inc16-views-popover" role="menu" ref={menuRef} style={menuPos ? { top: menuPos.top, left: menuPos.left } : undefined}>
+            <p className="inc16-views-section">Views</p>
             <button type="button" role="menuitem" onClick={() => { onClearView(); setViewsOpen(false) }}>All views (built-in)</button>
             {views.map((v) => (
               <div key={v.id} className="inc16-views-row">
@@ -137,19 +146,11 @@ export function TicketViewsBar({ views, activeViewId, onApplyView, onClearView, 
               <button type="button" role="menuitem" onClick={() => setCreating(true)}>Create a new view</button>
             )}
             <button type="button" role="menuitem" onClick={() => { setViewsOpen(false); onRefreshViews() }}>Manage views (reload list)</button>
-          </div>
-        )}
-      </div>
-      <div className="inc16-views-menu">
-        <button type="button" className="desk-secondary" aria-expanded={filtersOpen} onClick={(e) => toggleMenu('filters', e)}>
-          <Bookmark size={13} /> Saved filters <ChevronDown size={13} />
-        </button>
-        {filtersOpen && (
-          <div className="inc16-views-popover" role="menu" ref={menuRef} style={menuPos ? { top: menuPos.top, left: menuPos.left } : undefined}>
+            <p className="inc16-views-section">Saved filters</p>
             {savedFilters.length === 0 && <p className="composer-channel-note">No saved filters yet.</p>}
             {savedFilters.map((f) => (
               <div key={f.id} className="inc16-views-row">
-                <button type="button" role="menuitem" onClick={() => { onApplyFilter(f); setFiltersOpen(false) }}>{f.name}</button>
+                <button type="button" role="menuitem" onClick={() => { onApplyFilter(f); setViewsOpen(false) }}>{f.name}</button>
                 <button type="button" className="desk-icon" aria-label={`Delete filter ${f.name}`} disabled={busy} onClick={() => void deleteFilter(f.id)}><Trash2 size={13} /></button>
               </div>
             ))}
@@ -205,6 +206,7 @@ export function TicketViewsBar({ views, activeViewId, onApplyView, onClearView, 
           </div>
         )}
       </div>
+      {searchControl}
       {error && <p className="desk-error" role="alert">{error}</p>}
     </div>
   )

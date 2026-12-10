@@ -45,7 +45,10 @@ export default function NoticesView() {
     document.addEventListener('keydown', onKey)
     return () => {
       document.removeEventListener('keydown', onKey)
-      document.querySelector<HTMLElement>('.desk-rail a[aria-label="Source and notices"]')?.focus()
+      // Top-nav redesign round 2: the rail trigger is gone — "Source and
+      // notices" lives in the account (avatar) menu, so focus returns
+      // to the avatar, the entry point that opens that menu.
+      document.querySelector<HTMLElement>('.hq-user-chip')?.focus()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])

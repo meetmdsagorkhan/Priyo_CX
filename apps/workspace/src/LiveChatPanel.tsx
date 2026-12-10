@@ -34,6 +34,10 @@ export default function LiveChatPanel({user,groups,preview,heading,onToggleNavig
  const [chatTickets,setChatTickets]=useState<Ticket[]>([]);const [ticketsLoading,setTicketsLoading]=useState(true);const [ticketsError,setTicketsError]=useState('')
  const [context,setContext]=useState(()=>window.matchMedia('(min-width:1101px)').matches);const [compact,setCompact]=useState(()=>window.matchMedia('(max-width:1100px)').matches);const panel=useRef<HTMLElement>(null)
  useEffect(()=>{const media=window.matchMedia('(max-width:1100px)');const changed=()=>setCompact(media.matches);media.addEventListener('change',changed);return()=>media.removeEventListener('change',changed)},[])
+ /* Round 2: same crossing fix as TicketDesk — when the viewport crosses
+    into compact widths, close the visitor-details panel instead of
+    leaving it open as a fixed modal that inerts the workspace. */
+ useEffect(()=>{const media=window.matchMedia('(max-width:1100px)');const changed=()=>{if(media.matches)setContext(false)};media.addEventListener('change',changed);return()=>media.removeEventListener('change',changed)},[])
  const chosen=state.sessions.find(s=>s.session_id===selection)||state.sessions[0]
  useModalPanel(panel,compact&&context&&!!chosen,()=>setContext(false),viewsToggleRef)
  useEffect(()=>{sessionStorage.setItem(key,JSON.stringify(drafts))},[key,drafts])
@@ -69,7 +73,7 @@ export default function LiveChatPanel({user,groups,preview,heading,onToggleNavig
  }
  return<div className={'desk-ticket-columns chat-panel '+(chosen?'chat-selected':'')}>
   <section className="desk-ticket-list" aria-label="Live chat queue">
-   <header className="inbox-queue-header"><div><button ref={viewsToggleRef} type="button" className="desk-icon inbox-nav-toggle" aria-label="Ticket views" aria-controls="ticket-views" aria-expanded={navigationOpen} onClick={onToggleNavigation}><PanelLeft size={17}/><span className="inbox-nav-toggle-label">Views</span></button><h1 title={heading}>{heading}</h1></div><button className="desk-icon" aria-label="Refresh live chat" title="Refresh live chat" onClick={()=>{client.current?.refresh();void loadChatTickets()}}><RefreshCw size={13}/></button></header>
+   <header className="inbox-queue-header"><div><button ref={viewsToggleRef} type="button" className="desk-icon inbox-views-open" aria-label="Open ticket views" aria-controls="ticket-views" aria-expanded={navigationOpen} onClick={onToggleNavigation}><PanelLeft size={17}/><span className="inbox-views-open-label">Views</span></button><h1 title={heading}>{heading}</h1></div><button className="desk-icon" aria-label="Refresh live chat" title="Refresh live chat" onClick={()=>{client.current?.refresh();void loadChatTickets()}}><RefreshCw size={13}/></button></header>
    {(error||state.error)&&<p className="desk-error" role="alert">{error||state.error}</p>}
    {preview&&<div className="inbox-preview">Sample workspace · synthetic data</div>}
    <div className="live-chat-controls" role="status"><span className={'chat-presence chat-'+state.connection}>{enabled===null?'Checking chat access…':!enabled?'Chat unavailable':ready?'Connected':state.connection==='connecting'?'Connecting…':'Disconnected'}</span>{ready&&chatUpdated&&<span className="chat-updated">Updated {timeOfDay(chatUpdated)}</span>}{enabled&&<><button className="desk-secondary" onClick={()=>client.current?.connect()}>Reconnect</button><button className={state.active?'desk-secondary':'desk-primary'} disabled={!ready} onClick={()=>{const next=!state.active;client.current?.availability(next);void api('/chat/presence','POST',{status:next?'available':'offline',note:''}).catch(()=>{})}}>{state.active?'Stop accepting chats':'Accept new chats'}</button></>}</div>
