@@ -102,6 +102,8 @@ export function StatCard({
   spark,
   href,
   note,
+  suffix,
+  empty,
 }: {
   label: string
   value: number
@@ -112,23 +114,32 @@ export function StatCard({
   href?: string
   /** Plain line shown in place of a delta when there is no session history to compare against. */
   note?: string
+  /** Shown after the number, e.g. "%". */
+  suffix?: string
+  /** Shown instead of the number when there is nothing to count yet, e.g. "—". */
+  empty?: string
 }) {
   // The delta line only appears when the session actually recorded a
   // comparison: a non-zero change, or a zero change with more than one
   // poll behind it. A zero delta with no history shows nothing — the
   // card never invents a comparison.
   const hasHistory = (spark?.length ?? 0) > 1
-  const deltaText = note ?? (delta === undefined || (delta === 0 && !hasHistory) ? '' : statDeltaText(delta))
+  const deltaText = note ?? (delta === undefined || delta === 0 ? '' : statDeltaText(delta))
   const points = linePoints(spark ?? [], 96, 28)
   const noActivity = hasHistory && (spark ?? []).every((v) => v === 0)
+  // UI polish round: a flat line is not a trend. When every poll had the
+  // same (non-zero) value the card shows only the number — no grey band
+  // and no "No change" line repeated on every card. The sparkline and
+  // delta appear as soon as the value actually moves.
+  const flat = hasHistory && !noActivity && (spark ?? []).every((v) => v === spark![0])
   return (
     <div className="stat-card">
       <span className="stat-label">{label}</span>
-      <strong className="stat-value cx-display">{value.toLocaleString()}</strong>
+      <strong className="stat-value cx-display">{empty ?? <>{value.toLocaleString()}{suffix && <small className="stat-suffix">{suffix}</small>}</>}</strong>
       {deltaText && <span className="stat-delta">{deltaText}</span>}
       {noActivity ? (
         <span className="stat-spark-empty" role="status">No activity yet</span>
-      ) : spark && spark.length > 1 && (
+      ) : spark && spark.length > 1 && !flat && (
         <svg
           className="stat-spark"
           viewBox="0 0 96 28"
@@ -185,7 +196,7 @@ export function AreaChart({
         <strong>{title}</strong>
         <span>
           {labels.length > 1
-            ? `${labels[0]} – ${labels[labels.length - 1]}`
+            ? dayRange(labels[0], labels[labels.length - 1])
             : 'Collecting live points…'}
         </span>
       </figcaption>
@@ -282,7 +293,7 @@ export function DonutChart({
       <figcaption>
         <strong>{title}</strong>
         <span>
-          {total} {totalLabel}
+          {total} {total===1?totalLabel.replace(/tickets$/,'ticket'):totalLabel}
         </span>
       </figcaption>
       <div className="chart-donut-wrap">
@@ -392,4 +403,16 @@ export function BarList({
       {footnote && <p className="chart-footnote">{footnote}</p>}
     </figure>
   )
+}
+
+/** "23 Nov – 22 Dec 2026" for ISO day labels; other labels are shown as given. */
+export function dayRange(first: string, last: string): string {
+  const iso = /^\d{4}-\d{2}-\d{2}$/
+  if (!iso.test(first) || !iso.test(last)) return `${first} – ${last}`
+  const day = (v: string) => new Date(v + 'T00:00:00')
+  const a = day(first), b = day(last)
+  const short = (d: Date) => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
+  return a.getFullYear() === b.getFullYear()
+    ? `${short(a)} – ${short(b)} ${b.getFullYear()}`
+    : `${short(a)} ${a.getFullYear()} – ${short(b)} ${b.getFullYear()}`
 }

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Clock, Plus } from 'lucide-react'
 import { api, dateTime } from './types'
+import TicketNo from './TicketNo'
 
 /* Scheduled replies.
  *
@@ -145,7 +146,7 @@ export function ScheduledRepliesView({ onSelectTicket }: { onSelectTicket: (id: 
           {items.map((r) => (
             <li key={r.id}>
               <button type="button" onClick={() => onSelectTicket(r.ticket_id)}>
-                <strong>Ticket #{r.ticket_id}</strong>
+                <strong>Ticket #<TicketNo id={r.ticket_id}/></strong>
                 <span>{r.mode === 'email' ? 'Email' : 'Web'} · {dateTime(r.send_at)} · {r.enabled ? 'Enabled' : 'Disabled'} · {r.status}</span>
                 <span>{r.body.slice(0, 120)}{r.body.length > 120 ? '…' : ''}</span>
               </button>

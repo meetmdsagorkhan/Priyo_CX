@@ -14,6 +14,9 @@ import {api} from './types'
 import type {Group,User} from './types'
 import {Empty,Field,GroupPicker,Section,useWritableGroups} from './SetupShared'
 import {TICKET_COLUMNS} from './setupValidation'
+import MySignature from './MySignature'
+import NotificationSettings from './NotificationSettings'
+import ApiTokens from './ApiTokens'
 import {getAppearance,setAppearance} from './hqTypes'
 import type {AppearancePreference} from './hqTypes'
 
@@ -58,7 +61,7 @@ export default function SetupPersonal({user, groups}: {user: User; groups: Group
       {error ? <p className="cx-setup-error" role="alert">{error}</p> : null}
       {notice ? <p className="cx-setup-notice" role="status">{notice}</p> : null}
 
-      <Section title="My profile" blurb="Your profile as the workspace sees it, from your native Zammad session.">
+      <Section title="My profile" blurb="Your profile as the workspace sees it, from your Priyo Helpdesk session.">
         {profile ? (
           <dl className="cx-setup-fields">
             <div><dt>Name</dt><dd>{profile.name}</dd></div>
@@ -86,6 +89,12 @@ export default function SetupPersonal({user, groups}: {user: User; groups: Group
           <button className="cx-setup-primary" type="submit">Save my information</button>
         </form>
       </Section>
+
+      <MySignature name={profile?.name || user.name || ''} />
+
+      <NotificationSettings />
+
+      <ApiTokens />
 
       <Section title="Workstation" blurb="Your own layout defaults: which queue opens first, how dense the list is, which inspector tab opens, and which ticket columns you see. Theme is shared with Preferences and applies immediately.">
         <form className="cx-setup-form" onSubmit={async e => {

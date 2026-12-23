@@ -886,3 +886,19 @@
  .stat-grid{grid-template-columns:minmax(0,1fr)}
  .chart-card{padding:14px}
 }
+
+/* Outbound reply safety guard (OutboundGuardNotice.tsx). */
+.outbound-guard{padding:10px 12px;display:grid;gap:8px;font-size:13px;line-height:1.5}
+.outbound-guard-title{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:0}
+.outbound-guard ul{margin:0;padding-left:18px;display:grid;gap:4px}
+.outbound-guard li span:last-child{display:block;color:var(--cx-color-body)}
+.outbound-guard-excerpt{font-variant-numeric:tabular-nums}
+.outbound-guard-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.outbound-guard .outbound-guard-actions button{display:inline-flex;align-items:center;text-decoration:none;color:var(--cx-color-body);background:var(--cx-color-surface);border:1px solid var(--cx-color-control-border);border-radius:6px;padding:4px 10px}
+.outbound-guard .outbound-guard-actions button:focus-visible{outline:2px solid var(--cx-color-focus);outline-offset:2px}
+.outbound-guard .outbound-guard-actions button:disabled{opacity:.6;cursor:not-allowed}
+.outbound-guard-note{color:var(--cx-color-body);font-size:12px}
+
+/* Lazy-loaded section placeholder (performance round, Dec 2026). */
+.desk-section-loading{display:flex;align-items:center;gap:8px;margin:24px;color:var(--cx-color-muted);font-size:.875rem}
+@media (prefers-reduced-motion:reduce){.desk-section-loading .spin{animation:none}}

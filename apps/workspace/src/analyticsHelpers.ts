@@ -206,7 +206,7 @@ export type StaticReportDef = { id: string; title: string; blurb: string; source
 /** The nine static reports, in the audited order. Each one is a real
  *  view over a bridge endpoint — see StaticReports.tsx. */
 export const STATIC_REPORTS: StaticReportDef[] = [
-  { id: 'agent-availability', title: 'Agent availability', blurb: 'Who can take work: capacity, leave and current open load per agent.', source: '/desk/capacity/workload' },
+  { id: 'agent-availability', title: 'Agent availability', blurb: 'Who can take work: capacity, leave and current open load per agent.', source: '/desk/workforce/workload' },
   { id: 'agent-performance', title: 'Agent performance', blurb: 'Recognition, QA averages and response speed per agent.', source: '/desk/gamification/leaderboard' },
   { id: 'incoming-threads', title: 'Incoming threads', blurb: 'New tickets per day and the channels they arrived on.', source: '/desk/reports/analytics' },
   { id: 'lifecycle', title: 'Ticket lifecycle', blurb: 'Created and closed per day, and the stages tickets sit in.', source: '/desk/reports/analytics' },

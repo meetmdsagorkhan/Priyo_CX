@@ -18,6 +18,7 @@ const {
 	timeEntryCost,
 	formatMinutes,
 	dueBandMatch,
+	calendarDay,
 	stateLabel,
 	priorityLabel,
 } = await import('data:text/javascript;base64,' + Buffer.from(js).toString('base64'))
@@ -96,14 +97,51 @@ test('time-entry cost mirrors the bridge: hourly, fixed, none', () => {
 })
 
 test('due bands filter a loaded page without inventing dates', () => {
-	const now = new Date('2026-12-05T12:00:00Z')
-	assert.equal(dueBandMatch('2026-12-05T11:00:00Z', 'overdue', now), true)
-	assert.equal(dueBandMatch('2026-12-05T13:00:00Z', 'overdue', now), false)
-	assert.equal(dueBandMatch('2026-12-05T18:00:00Z', 'due_today', now), true)
-	assert.equal(dueBandMatch('2026-12-06T18:00:00Z', 'due_today', now), false)
-	assert.equal(dueBandMatch('2026-12-07T12:00:00Z', 'due_in_2_days', now), true)
-	assert.equal(dueBandMatch('2026-12-08T12:00:00Z', 'due_in_2_days', now), false)
+	// No profile zone given: "today" falls back to the browser's local
+	// day, so the dates are built in local time and the test passes in
+	// UTC (CI) and Asia/Dhaka alike. Profile-zone cases follow below.
+	const local = (day, hour, minute = 0) => new Date(2026, 11, day, hour, minute).toISOString()
+	const now = new Date(2026, 11, 5, 12)
+	assert.equal(dueBandMatch(local(5, 11), 'overdue', now), true)
+	assert.equal(dueBandMatch(local(5, 13), 'overdue', now), false)
+	assert.equal(dueBandMatch(local(5, 18), 'due_today', now), true)
+	assert.equal(dueBandMatch(local(5, 23, 59), 'due_today', now), true)
+	assert.equal(dueBandMatch(local(6, 0), 'due_today', now), false)
+	assert.equal(dueBandMatch(local(6, 18), 'due_today', now), false)
+	assert.equal(dueBandMatch(local(7, 12), 'due_in_2_days', now), true)
+	assert.equal(dueBandMatch(local(8, 12), 'due_in_2_days', now), false)
 	assert.equal(dueBandMatch(null, 'overdue', now), false)
+})
+
+test('due today follows the agent profile timezone, not the browser', () => {
+	// Fixed UTC instants, so the answer must be identical on any machine.
+	// 2026-12-05 12:00Z is 18:00 on 5 Dec in Asia/Dhaka (UTC+6).
+	const now = new Date('2026-12-05T12:00:00Z')
+	const dhaka = 'Asia/Dhaka'
+	assert.equal(dueBandMatch('2026-12-05T17:59:00Z', 'due_today', now, dhaka), true, '23:59 Dhaka is still today')
+	assert.equal(dueBandMatch('2026-12-05T18:00:00Z', 'due_today', now, dhaka), false, '00:00 Dhaka on 6 Dec is tomorrow')
+	// The same moment in a profile set to UTC is still 5 Dec.
+	assert.equal(dueBandMatch('2026-12-05T18:00:00Z', 'due_today', now, 'UTC'), true)
+	// Los Angeles (UTC-8): now is 04:00 on 5 Dec; 08:30Z on 6 Dec is 00:30 on 6 Dec there.
+	assert.equal(dueBandMatch('2026-12-06T07:59:00Z', 'due_today', now, 'America/Los_Angeles'), true)
+	assert.equal(dueBandMatch('2026-12-06T08:30:00Z', 'due_today', now, 'America/Los_Angeles'), false)
+	// Other bands are durations and do not depend on the zone.
+	assert.equal(dueBandMatch('2026-12-05T11:00:00Z', 'overdue', now, dhaka), true)
+	assert.equal(dueBandMatch('2026-12-07T12:00:00Z', 'due_in_2_days', now, dhaka), true)
+	assert.equal(calendarDay(new Date('2026-12-05T18:00:00Z'), dhaka), '2026-12-06')
+	assert.equal(calendarDay(new Date('2026-12-05T18:00:00Z'), 'UTC'), '2026-12-05')
+})
+
+test('an unknown profile timezone falls back to the browser day instead of throwing', () => {
+	const now = new Date(2026, 11, 5, 12)
+	const local = (h, m = 0) => new Date(2026, 11, 5, h, m).toISOString()
+	assert.equal(dueBandMatch(local(23, 59), 'due_today', now, 'Not/AZone'), true)
+	assert.equal(calendarDay(now, 'Not/AZone'), calendarDay(now))
+})
+
+test('the desk passes the signed-in agent profile timezone to the due filter', async () => {
+	const desk = await readFile(new URL('../src/TicketDesk.tsx', import.meta.url), 'utf8')
+	assert.ok(desk.includes('dueBandMatch(t.fields?.due_date,dueBand,new Date(),user.timezone)'))
 })
 
 test('new tickets-core CSS uses approved tokens only, no colour literals', () => {

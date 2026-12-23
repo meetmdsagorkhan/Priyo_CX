@@ -9,7 +9,8 @@ import {useEffect,useState} from 'react'
 import {LoaderCircle,Plus, Trash2} from 'lucide-react'
 import {api} from './types'
 import type {Group,User} from './types'
-import {Empty,Field,GroupPicker,Section,SetupNote,Toggle,useSetupList,useWritableGroups,setupDelete} from './SetupShared'
+import OutboundGuardTerms from './OutboundGuardTerms'
+import {Empty,Field,GroupPicker,Section,SetupNote,Toggle,useSetupList,useWritableGroups,setupDelete,ListError} from './SetupShared'
 
 type Named = {id: string; data: Record<string, unknown>}
 
@@ -80,7 +81,7 @@ export default function SetupPrivacy({user, groups}: {user: User; groups: Group[
       <SetupNote>Masking &amp; redaction, SSO, MFA and session policy already have admin pages (admin_security) and are not duplicated here. Erasure executes through the privacy module — a DSR of type erasure links to that request.</SetupNote>
 
       <Section title="Data subject requests" blurb="Access, correction, portability and erasure requests. Due 30 days after receipt. Erasure needs a linked privacy-module erasure request before it can be marked executed.">
-        {dsr.loading ? <p className="cx-setup-empty">Loading…</p> : dsr.items.length === 0 ? <Empty message="No data subject requests yet." /> : (
+        {dsr.loading ? <p className="cx-setup-empty">Loading…</p> : dsr.error ? <ListError error={dsr.error} onRetry={() => void dsr.load()} /> : dsr.items.length === 0 ? <Empty message="No data subject requests yet." /> : (
           <ul className="cx-setup-list">{dsr.items.map(item => (
             <li key={item.id}><strong>{String(item.data.type)} · customer {Number(item.data.customer_id)}</strong><span>{String(item.data.status)}{item.data.days_left !== undefined && item.data.days_left !== null ? ` · ${Number(item.data.days_left)} day(s) left` : ''}</span>
               <span className="cx-setup-row-actions">
@@ -100,6 +101,8 @@ export default function SetupPrivacy({user, groups}: {user: User; groups: Group[
           <button className="cx-setup-primary" type="submit" disabled={!canManage}><Plus size={14} /> New request</button>
         </form>
       </Section>
+
+      <OutboundGuardTerms canManage={user.manager} />
 
       <Section title="Read receipts" blurb="Which channels report delivery and reads. Status is reconciled per message and shown in the ticket timeline.">
         <form className="cx-setup-form" onSubmit={async e => {
@@ -138,7 +141,7 @@ export default function SetupPrivacy({user, groups}: {user: User; groups: Group[
       </Section>
 
       <Section title="Trusted domains" blurb="Domains the widget, portal and API may be embedded on.">
-        {trusted.loading ? <p className="cx-setup-empty">Loading…</p> : trusted.items.length === 0 ? <Empty message="No trusted domains yet." /> : (
+        {trusted.loading ? <p className="cx-setup-empty">Loading…</p> : trusted.error ? <ListError error={trusted.error} onRetry={() => void trusted.load()} /> : trusted.items.length === 0 ? <Empty message="No trusted domains yet." /> : (
           <ul className="cx-setup-list">{trusted.items.map(item => (
             <li key={item.id}><strong>{String(item.data.domain)}</strong><span>{String(item.data.purpose)}</span>
               <span className="cx-setup-row-actions"><button type="button" disabled={!canManage} onClick={() => void remove('trusted-domains', item.id, trusted.load, 'Domain')} aria-label={`Delete ${String(item.data.domain)}`}><Trash2 size={14} /></button></span></li>))}
@@ -150,7 +153,7 @@ export default function SetupPrivacy({user, groups}: {user: User; groups: Group[
       </Section>
 
       <Section title="Email recipients" blurb="Which addresses and domains outbound mail may go to. Use an address, an @domain, or a bare domain.">
-        {recipients.loading ? <p className="cx-setup-empty">Loading…</p> : recipients.items.length === 0 ? <Empty message="No email recipient rules yet." /> : (
+        {recipients.loading ? <p className="cx-setup-empty">Loading…</p> : recipients.error ? <ListError error={recipients.error} onRetry={() => void recipients.load()} /> : recipients.items.length === 0 ? <Empty message="No email recipient rules yet." /> : (
           <ul className="cx-setup-list">{recipients.items.map(item => (
             <li key={item.id}><strong>{String(item.data.pattern)}</strong><span>{String(item.data.list)} · {String(item.data.scope)}</span>
               <span className="cx-setup-row-actions"><button type="button" disabled={!canManage} onClick={() => void remove('email-recipients', item.id, recipients.load, 'Recipient rule')} aria-label={`Delete ${String(item.data.pattern)}`}><Trash2 size={14} /></button></span></li>))}
@@ -162,7 +165,7 @@ export default function SetupPrivacy({user, groups}: {user: User; groups: Group[
         </form>
       </Section>
 
-      <Section title="PII anonymization" blurb="Anonymization policy and bulk jobs for bridge-held data. Native Zammad records still need a native admin. Jobs are work lists — each customer is anonymized through the erasure flow.">
+      <Section title="PII anonymization" blurb="Anonymization policy and bulk jobs for bridge-held data. Jobs are work lists — each customer is anonymized through the erasure flow.">
         {anonJobs.length === 0 ? <Empty message="No anonymization jobs yet." /> : (
           <ul className="cx-setup-list">{anonJobs.map(item => (
             <li key={item.id}><strong>Anonymize {((item.data.customer_ids as number[]) || []).length} customer(s)</strong><span>{String(item.data.status)}</span></li>))}
@@ -170,7 +173,7 @@ export default function SetupPrivacy({user, groups}: {user: User; groups: Group[
         <form className="cx-setup-inline" onSubmit={async e => {
           e.preventDefault(); setError(''); setNotice('')
           const ids = anonCustomerIds.split(',').map(s => Number(s.trim())).filter(n => Number.isInteger(n) && n > 0)
-          if (!ids.length) { setError('Give comma-separated native customer ids.'); return }
+          if (!ids.length) { setError('Give customer ids, separated by commas.'); return }
           try { await api('/desk/setup/privacy/anonymization/jobs', 'POST', {group_id: groupId, customer_ids: ids}); setAnonCustomerIds(''); setNotice('Anonymization job recorded.'); } catch (err) { setError((err as Error).message) }
         }}>
           <input value={anonCustomerIds} disabled={!canManage} onChange={e => setAnonCustomerIds(e.target.value)} placeholder="Customer ids, e.g. 12, 34" aria-label="Customer ids" />
@@ -179,7 +182,7 @@ export default function SetupPrivacy({user, groups}: {user: User; groups: Group[
       </Section>
 
       <Section title="Allowlist & blocklist" blurb="Global allow and block entries for email addresses, domains, IPs and users.">
-        {allowBlock.loading ? <p className="cx-setup-empty">Loading…</p> : allowBlock.items.length === 0 ? <Empty message="No allowlist or blocklist entries yet." /> : (
+        {allowBlock.loading ? <p className="cx-setup-empty">Loading…</p> : allowBlock.error ? <ListError error={allowBlock.error} onRetry={() => void allowBlock.load()} /> : allowBlock.items.length === 0 ? <Empty message="No allowlist or blocklist entries yet." /> : (
           <ul className="cx-setup-list">{allowBlock.items.map(item => (
             <li key={item.id}><strong>{String(item.data.value)}</strong><span>{String(item.data.type)} · {String(item.data.kind)}</span>
               <span className="cx-setup-row-actions"><button type="button" disabled={!canManage} onClick={() => void remove('allow-block', item.id, allowBlock.load, 'Entry')} aria-label={`Delete ${String(item.data.value)}`}><Trash2 size={14} /></button></span></li>))}

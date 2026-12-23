@@ -74,8 +74,9 @@ test('delivery unconfirmed: no resend promise, a check-status action instead', (
   assert.match(desk, /onCheckStatus=\{\(\)=>void refreshConversation\(\)\}/)
 })
 
-test('native ticket link is hidden in preview instead of shown disabled', () => {
-  assert.match(desk, /\{!preview&&<a className="desk-icon" href=\{'\/\#ticket\/zoom\/'\+ticket!\.id\}/)
+test('the ticket link is hidden in preview instead of shown disabled, and opens the ticket in this workspace', () => {
+  assert.match(desk, /\{!preview&&<a className="desk-icon" href=\{'#tickets\?ticket='\+ticket!\.id\}/)
+  assert.doesNotMatch(desk, /#ticket\/zoom\//)
   assert.doesNotMatch(desk, /Native ticket unavailable in sample workspace/)
 })
 

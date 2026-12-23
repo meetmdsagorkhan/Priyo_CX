@@ -2,7 +2,7 @@
 // Pure functions only, so the node test suite can exercise them without React.
 
 export type SetupPageId =
-  | 'organisation' | 'people' | 'custom' | 'data' | 'dev' | 'privacy' | 'personal'
+  | 'organisation' | 'people' | 'custom' | 'data' | 'dev' | 'privacy' | 'personal' | 'helpdesk' | 'channels' | 'import'
 
 export type SetupIndexEntry = {
   id: string
@@ -19,16 +19,26 @@ export type SetupIndexEntry = {
 )
 
 export const SETUP_INDEX: SetupIndexEntry[] = [
+  {id: 'staff', page: 'helpdesk', section: 'Helpdesk', title: 'Staff and departments', blurb: 'Invite agents and administrators, department access, switch people off.', keywords: 'agent invite staff department group access administrator deactivate unlock'},
+  {id: 'email-mailboxes', page: 'channels', section: 'Channels', title: 'Email', blurb: 'Mailboxes the helpdesk reads (IMAP) and sends from (SMTP).', keywords: 'email mailbox imap smtp relay gmail outlook zoho app password'},
+  {id: 'messengers', page: 'channels', section: 'Channels', title: 'Messengers', blurb: 'WhatsApp, Facebook Messenger, Instagram and Telegram connections and webhooks.', keywords: 'whatsapp messenger facebook instagram telegram bot token webhook meta channel'},
+  {id: 'website-chat', page: 'channels', section: 'Channels', title: 'Website chat', blurb: 'Live chat in the support widget: switch it on, limits, install script.', keywords: 'live chat website widget visitor chat queue agents available'},
+  {id: 'zendesk-import', page: 'import', section: 'Data', title: 'Import from Zendesk', blurb: 'Copy customers, tickets, conversations and files in from Zendesk, read-only; keep catching up until the cut-over.', keywords: 'zendesk import migrate migration history tickets customers api token move'},
+  {id: 'send-log', page: 'channels', section: 'Channels', title: 'Send log', blurb: 'Every email and messenger message sent, with decisions for uncertain sends.', keywords: 'send log outbox delivery uncertain failed resend bounce'},
+  {id: 'channel-advanced', page: 'channels', section: 'Channels', title: 'Advanced settings', blurb: 'Tries, time-outs, attachment size, mail checking interval, automatic email texts, provider addresses.', keywords: 'retry backoff timeout attachment size acknowledgement template graph api version'},
+  {id: 'saved-replies', page: 'helpdesk', section: 'Helpdesk', title: 'Saved replies', blurb: 'Ready-made answers agents insert into replies.', keywords: 'saved reply canned response text module template'},
+  {id: 'helpdesk-switches', page: 'helpdesk', section: 'Helpdesk', title: 'Helpdesk switches', blurb: 'Acknowledgements, notifications, portal sign-up and password reset.', keywords: 'settings acknowledgement auto reply notification signup registration password reset'},
+  {id: 'two-step', page: 'helpdesk', section: 'Helpdesk', title: 'Two-step sign-in', blurb: 'Protect your account with a code from your phone.', keywords: 'two-step 2fa mfa totp authenticator security code'},
   {id: 'company', page: 'organisation', section: 'Organisation', title: 'Company', blurb: 'Name, contact, currency and locale for this workspace.', keywords: 'company organisation name currency BDT locale phone address'},
-  {id: 'rebranding', page: 'organisation', section: 'Organisation', title: 'Rebranding', blurb: 'Portal name, colours and footer — Priyo branding, not Zoho’s.', keywords: 'brand logo colours portal theme rebrand'},
+  {id: 'rebranding', page: 'organisation', section: 'Organisation', title: 'Rebranding', blurb: 'Customer portal name, colours and footer.', keywords: 'brand logo colours portal theme rebrand'},
   {id: 'business-hours', page: 'organisation', section: 'Organisation', title: 'Business hours', blurb: 'Named opening calendars with timezone and holiday lists.', keywords: 'hours calendar timezone opening working schedule'},
   {id: 'holiday-lists', page: 'organisation', section: 'Organisation', title: 'Holiday lists', blurb: 'Shared holiday dates used by every business-hours calendar.', keywords: 'holiday public holiday dates list'},
   {id: 'products', page: 'organisation', section: 'Organisation', title: 'Products', blurb: 'The product catalogue tickets and contracts can point at.', keywords: 'product catalogue sku category'},
   {id: 'happiness', page: 'organisation', section: 'Organisation', title: 'Customer happiness', blurb: 'Satisfaction ratings, Good / Okay / Bad, and what a bad rating does.', keywords: 'csat satisfaction rating survey happy good bad reopen'},
-  {id: 'gamescope', page: 'organisation', section: 'Organisation', title: 'Quality board', blurb: 'The quality leaderboard. No badges or challenges — that is the agreed trim.', keywords: 'leaderboard gamification quality board'},
-  {id: 'agents', page: 'people', section: 'People & access', title: 'Agents', blurb: 'Agent directory, read from Zammad. Agent administration stays native.', keywords: 'agent user directory admin role'},
+  {id: 'gamescope', page: 'organisation', section: 'Organisation', title: 'Quality board', blurb: 'Team quality leaderboard.', keywords: 'leaderboard gamification quality board'},
+  {id: 'agents', page: 'people', section: 'People & access', title: 'Agents', blurb: 'Agent directory. Add or deactivate agents in Priyo Helpdesk.', keywords: 'agent user directory admin role'},
   {id: 'teams', page: 'people', section: 'People & access', title: 'Teams', blurb: 'Teams, their members and which channels they take.', keywords: 'team group members assignment channels'},
-  {id: 'roles', page: 'people', section: 'People & access', title: 'Roles', blurb: 'Role catalogue. Enforcement stays in native Zammad.', keywords: 'role hierarchy CEO manager permissions'},
+  {id: 'roles', page: 'people', section: 'People & access', title: 'Roles', blurb: 'Roles and who holds them.', keywords: 'role hierarchy CEO manager permissions'},
   {id: 'profiles', page: 'people', section: 'People & access', title: 'Profiles', blurb: 'Permission profiles: which modules each profile can read or change.', keywords: 'profile permissions access read write'},
   {id: 'data-sharing', page: 'people', section: 'People & access', title: 'Data sharing', blurb: 'Who can see which group’s tickets.', keywords: 'sharing visibility data access group'},
   {id: 'modules-tabs', page: 'custom', section: 'Customisation', title: 'Modules & tabs', blurb: 'Show or hide modules, and add custom tabs.', keywords: 'module tab hide show customise navigation'},

@@ -301,17 +301,28 @@ export function unreadCount(items: CentreItem[]): number {
 /** Centre tabs. The delivery-failures tab has no feed in the bridge yet,
  *  so it is rendered disabled with the reason — never as an empty list
  *  that looks like "no failures". */
-export type CentreTab = 'all' | 'approval' | 'incident' | 'reminder' | 'delivery'
+export type CentreTab = 'all' | 'approval' | 'incident' | 'reminder' | 'delivery' | 'mention' | 'tickets'
 export const CENTRE_TABS: {key: CentreTab; label: string; disabled?: string}[] = [
   {key: 'all', label: 'All'},
+  {key: 'mention', label: 'Mentions'},
+  {key: 'tickets', label: 'My tickets'},
   {key: 'approval', label: 'Approvals'},
   {key: 'incident', label: 'Incidents'},
   {key: 'reminder', label: 'Reminders'},
   {key: 'delivery', label: 'Email failures', disabled: 'No email-failure feed exists yet — failed sends are shown on each ticket.'},
 ]
+/** The short line under a notification's title. */
+export const CENTRE_KIND_LABELS: Record<string, string> = {
+  approval: 'Approval needed', incident: 'Incident coordination', reminder: 'Follow-up reminder',
+  assigned: 'Assigned to you', mention: 'Mention', customer_reply: 'Customer message', snooze_ended: 'Snooze ended',
+  new_ticket: 'New ticket', contract_expiry: 'Contract', automation_alert: 'Automation', activity_reminder: 'Activity',
+}
+export function centreKindLabel(kind: string): string { return CENTRE_KIND_LABELS[kind] || 'Notification' }
+
 export function centreTabItems(items: CentreItem[], tab: CentreTab): CentreItem[] {
   if (tab === 'all') return items
   if (tab === 'delivery') return []
+  if (tab === 'tickets') return items.filter(item => ['assigned', 'customer_reply', 'snooze_ended', 'new_ticket'].includes(item.kind))
   return items.filter(item => item.kind === tab)
 }
 

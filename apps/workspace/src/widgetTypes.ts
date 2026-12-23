@@ -73,3 +73,14 @@ export function widgetLauncherCheck(settings: Pick<PublicWidget, 'accent' | 'bac
  if (ratio>=4.5) return {ok:true, ratio, reason:''}
  return {ok:false, ratio, reason:`The launcher colour ${settings.accent} is too close to the panel background ${settings.background} (contrast ${ratio.toFixed(2)}:1, needs 4.5:1). Choose a brighter launcher colour so the button stays visible.`}
 }
+
+/** The visitor details a website sent with postMessage (round 2.5): an identity, null to forget it, or undefined (not ours). */
+export function identityFromMessage(data:unknown):{identifier:string;hash:string;name?:string;email?:string}|null|undefined{
+ if(!data||typeof data!=='object'||(data as {type?:unknown}).type!=='priyo-support:identify')return undefined
+ const user=(data as {user?:unknown}).user
+ if(user===null)return null
+ if(!user||typeof user!=='object')return undefined
+ const {identifier,hash,name,email}=user as Record<string,unknown>
+ if(typeof identifier!=='string'||!identifier.trim()||identifier.length>200||typeof hash!=='string'||!/^[0-9a-f]{64}$/i.test(hash))return undefined
+ return {identifier:identifier.trim(),hash:hash.toLowerCase(),...(typeof name==='string'&&name.trim()?{name:name.trim().slice(0,120)}:{}),...(typeof email==='string'&&email.trim()?{email:email.trim().slice(0,200)}:{})}
+}

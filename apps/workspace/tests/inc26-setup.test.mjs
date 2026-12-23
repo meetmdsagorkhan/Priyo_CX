@@ -33,6 +33,7 @@ const people = await read('../src/SetupPeople.tsx')
 const custom = await read('../src/SetupCustom.tsx')
 const data = await read('../src/SetupData.tsx')
 const dev = await read('../src/SetupDev.tsx')
+const webhooksAdmin = await read('../src/WebhooksAdmin.tsx')
 const privacy = await read('../src/SetupPrivacy.tsx')
 const personal = await read('../src/SetupPersonal.tsx')
 const shared = await read('../src/SetupShared.tsx')
@@ -61,8 +62,10 @@ test('Setup index covers every built sub-area', () => {
     'PII anonymization', 'Allowlist & blocklist', 'My profile',
     'My information', 'Workstation', 'Team & access', 'SLA policies',
     'Routing rules', 'Macros', 'Automation',
+    // Helpdesk page (only shown when Priyo Helpdesk runs on its own core)
+    'Staff and departments', 'Email', 'Saved replies', 'Helpdesk switches', 'Two-step sign-in',
   ]) assert.ok(titles.has(needed), `missing index entry: ${needed}`)
-  assert.equal(SETUP_INDEX.length, 48)
+  assert.equal(SETUP_INDEX.length, 58)
 })
 
 test('searchSetupIndex matches on title, blurb and keywords', () => {
@@ -158,12 +161,13 @@ test('every Setup page calls its own bridge prefix', () => {
 test('pages state their honest limits in copy', () => {
   assert.match(org, /No badges, challenges or points/)
   assert.match(org, /no trial/i)
-  assert.match(people, /native Zammad/)
+  assert.match(people, /Priyo Helpdesk/)
   assert.match(custom, /still uses its .*fixed layout/)
   assert.match(data, /preview-only/)
   assert.match(data, /not built/)
   assert.match(dev, /never executed/)
-  assert.match(dev, /dry-run/)
+  // round 2.9: webhooks are really sent now; the page says when they are not (switched off, Zammad, no secret key)
+  assert.match(webhooksAdmin, /switched off for the helpdesk: nothing is queued or sent/)
   assert.match(privacy, /not duplicated here/)
   assert.match(home, /Lives elsewhere/)
 })
@@ -256,6 +260,14 @@ test('SetupHome renders every section page and the elsewhere list', () => {
   }
   assert.match(home, /Search in Setup/)
   assert.match(home, /Automation/)
-  assert.match(home, /inc-25/)
-  assert.match(home, /inc-27/)
+  assert.match(home, /Operations › Automation/)
+  assert.match(home, /under Marketplace/)
+  // Setup copy is for agents: no build numbers in the elsewhere notes (ui-polish.test.mjs checks all copy).
+  assert.doesNotMatch(home.slice(home.indexOf('const ELSEWHERE')), /inc-\d/)
+})
+
+test('Setup, Operations and an open ticket can be scrolled inside the clipped frame', () => {
+  // .desk-stage hides overflow, so each page must be its own scroll area.
+  assert.match(css, /\.desk-stage>:is\(\.desk-operations,\.cx-setup-home\)\{flex:1 1 auto;min-height:0;overflow-y:auto\}/)
+  assert.match(css, /@media \(max-height:640px\)\{\.desk-stage \.desk-conversation\{overflow-y:auto\}\}/)
 })

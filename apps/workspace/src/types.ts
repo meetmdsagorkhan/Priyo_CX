@@ -31,7 +31,7 @@ export async function api<T>(path:string,method='GET',body?:unknown):Promise<T>{
  const controller=new AbortController()
  const timer=setTimeout(()=>controller.abort(),60000)
  try{
-  const response=await fetch('/priyo/cx'+path,{method,credentials:'same-origin',signal:controller.signal,headers:body===undefined?{}:{'Content-Type':'application/json','X-Priyo-Request':'1'},body:body===undefined?undefined:JSON.stringify(body)})
+  const response=await fetch('/priyo/cx'+path,{method,credentials:'same-origin',signal:controller.signal,headers:method==='GET'?{}:{'Content-Type':'application/json','X-Priyo-Request':'1'},body:method==='GET'?undefined:JSON.stringify(body??{})})
   let data
   try{data=await response.json()}catch(e){
    if(controller.signal.aborted)throw e

@@ -97,6 +97,7 @@ export function directoryQuery(params: {
   view?: DirectoryView
   sort?: DirectorySort
   page?: number
+  label?: string
 }): string {
   const search = new URLSearchParams()
   if (params.q?.trim()) search.set('q', params.q.trim())
@@ -104,6 +105,7 @@ export function directoryQuery(params: {
   if (params.view && params.view !== 'all') search.set('view', params.view)
   if (params.sort && params.sort !== 'name') search.set('sort', params.sort)
   if (params.page && params.page > 1) search.set('page', String(params.page))
+  if (params.label?.trim()) search.set('label', params.label.trim())
   const text = search.toString()
   return text ? `?${text}` : ''
 }

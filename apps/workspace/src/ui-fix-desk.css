@@ -65,7 +65,7 @@
  * Reopen) and the customer-details toggle stay, and everything hidden
  * here is reachable from the queue or the inspector. --- */
 @media(max-width:760px){
-  .conversation-head-actions a[aria-label="Open native ticket"],
+  .conversation-head-actions a[aria-label="Open this ticket in a new tab"],
   .conversation-head-actions button[aria-label="Refresh conversation"],
   .conversation-head-actions .thread-tools:has(button[aria-label="Case tools"]){display:none}
   .conversation-person>div>span{white-space:nowrap}

@@ -45,7 +45,7 @@ export default function TimeEntries({ticketId,canWrite}:{ticketId:number;canWrit
    {chargeType!=='none'&&<label>Cost per hour ({currency})<input type="number" min={0} max={100000} step="0.01" value={costPerHour} disabled={busy} onChange={e=>setCostPerHour(e.target.value)} placeholder="0"/></label>}
    {chargeType!=='none'&&costPerHour&&<p className="composer-channel-note" role="status">This entry will cost {previewCost.toLocaleString()} {currency}.</p>}
    <label>Mode<select value={mode} disabled={busy} onChange={e=>setMode(e.target.value as typeof mode)}><option value="manual">Manual</option><option value="automatic">Automatic</option></select></label>
-   <input type="text" maxLength={500} placeholder="Optional note…" value={note} disabled={busy} onChange={e=>setNote(e.target.value)}/>
+   <input type="text" maxLength={500} placeholder="Optional note…" aria-label="Time entry note" value={note} disabled={busy} onChange={e=>setNote(e.target.value)}/>
    <button type="submit" className="desk-secondary" disabled={busy}>{busy?'Logging…':'Log time'}</button>
   </form>}
  </section>

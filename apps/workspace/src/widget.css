@@ -111,7 +111,7 @@ html:has(body > #root > .support-widget), body:has(> #root > .support-widget), #
 .widget-messages{display:flex;flex-direction:column;gap:8px}
 .widget-messages li{max-width:88%;padding:9px 12px;border-radius:12px}
 .widget-messages li p{margin:2px 0}
-.widget-message-visitor{align-self:flex-end;background:var(--widget-accent);color:var(--widget-on-accent);border-bottom-right-radius:4px}
+.widget-messages .widget-message-visitor{align-self:flex-end;background:var(--widget-accent);color:var(--widget-on-accent);border-bottom-right-radius:4px}
 .widget-message-agent{align-self:flex-start;background:color-mix(in srgb,var(--widget-text) 7%,var(--widget-background));border-bottom-left-radius:4px}
 .widget-message-author{display:block;font-size:.78em;font-weight:700;opacity:.75}
 .widget-messages li time{display:block;font-size:.75em;opacity:.7;margin-top:4px}
@@ -130,3 +130,27 @@ html:has(body > #root > .support-widget), body:has(> #root > .support-widget), #
 @media(prefers-reduced-motion:reduce){
  .widget-typing i{animation:none}
 }
+
+/* Local core live chat: optional name/email before starting, and ending a chat from the visitor side. */
+.widget-chat-details{display:grid;gap:8px;width:100%;text-align:left}
+.widget-chat-details label{display:grid;gap:4px;font-size:.9em}
+.widget-chat-details input{width:100%;min-width:0;padding:9px 10px;min-height:44px;font:inherit;font-size:max(16px,1em);border:1px solid color-mix(in srgb,currentColor 50%,transparent);border-radius:7px;color:inherit;background:var(--widget-background)}
+.widget-end{justify-self:start}
+.widget-end-confirm{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.widget-end-confirm p{flex-basis:100%;margin:0}
+/* Round 2.5: files in chat (widget and agent panel), typing, transcript */
+.chat-file{display:inline-flex;align-items:center;gap:8px;max-width:100%;padding:6px 8px;border:1px solid color-mix(in srgb,currentColor 22%,transparent);border-radius:8px;color:inherit;text-decoration:none;background:color-mix(in srgb,currentColor 4%,transparent)}
+.chat-file:hover,.chat-file:focus-visible{border-color:color-mix(in srgb,currentColor 45%,transparent)}
+.chat-file img{display:block;max-width:180px;max-height:140px;border-radius:6px;object-fit:cover}
+.chat-file span{display:grid;min-width:0}
+.chat-file strong{font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chat-file small{font-size:11px;opacity:.75}
+.widget-peer-typing{display:flex;align-items:center;gap:8px;margin:4px 0;font-size:13px;opacity:.8}
+.widget-attach{display:inline-grid;place-items:center;width:34px;height:34px;border:1px solid color-mix(in srgb,var(--widget-text) 25%,transparent);border-radius:8px;background:var(--widget-background);color:var(--widget-text);cursor:pointer}
+.widget-attach:disabled{opacity:.5;cursor:progress}
+.widget-transcript{margin-top:10px}
+.widget-transcript form{display:grid;gap:8px}
+.widget-transcript p{display:flex;align-items:center;gap:6px}
+.widget-transcript input{width:100%;min-height:40px;padding:8px 10px;font:inherit;border:1px solid color-mix(in srgb,currentColor 50%,transparent);border-radius:7px;color:inherit;background:var(--widget-background)}
+.widget-known{margin:0 0 8px;font-weight:600}
+@media (prefers-reduced-motion:reduce){.widget-peer-typing .widget-typing i{animation:none}}

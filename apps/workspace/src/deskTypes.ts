@@ -1,8 +1,8 @@
-export type Ticket={id:number;number:string;title:string;group_id:number;owner_id:number;customer_id:number;state_id:number;priority_id:number;state:string;state_type?:string;priority:string;group:string;owner:string;customer:string;updated_at:string;created_at:string;escalation_at:string|null}
+export type Ticket={id:number;number:string;title:string;group_id:number;owner_id:number;customer_id:number;state_id:number;priority_id:number;state:string;state_type?:string;priority:string;group:string;owner:string;customer:string;updated_at:string;created_at:string;escalation_at:string|null;pending_time?:string|null;create_article_type?:string|null;last_contact_customer_at?:string|null;last_contact_agent_at?:string|null}
 export type Customer={id:number;name:string;email:string;phone:string;organization_id:number|null;created_at?:string}
 export type EmailDelivery={status:'queued'|'transport_accepted'|'delivered'|'read'|'failed'|'attempt_failed'|'unconfirmed'|'unknown';attempts:number|null;updated_at:string|null;provider_message_id?:string|null}
 export type Message={id:number;created_at:string;from:string;to:string;body:string;type:string;sender:string;internal:boolean;channel:string;visibility:'public'|'private';delivery:EmailDelivery|null;attachments:{id:number;filename:string;size:number}[]}
-export type Conversation={ticket:Ticket;customer:Customer;messages:Message[];channel:string;channels:string[];can_write:boolean;can_reply_email:boolean;can_reply_web:boolean;can_reply_whatsapp:boolean;email_from:string|null;attachment_uploads:boolean}
+export type Conversation={ticket:Ticket;customer:Customer;messages:Message[];channel:string;channels:string[];can_write:boolean;can_reply_email:boolean;can_reply_web:boolean;can_reply_whatsapp:boolean;can_reply_channel?:boolean;channel_reply?:{kind:string;type:string;label:string;max_text:number;ready:boolean;problem:string|null;connection:string|null;window_ends:string|null}|null;email_from:string|null;attachment_uploads:boolean}
 export type Option={id:number;name:string}
 // Delivery wording is a pure function so node tests can assert it without a DOM.
 // 'delivered' and 'read' are only ever shown from a provider receipt —
@@ -15,10 +15,10 @@ const channels=new Map([
  ['telegram personal-message','Telegram'],['whatsapp message','WhatsApp'],
  ['instagram direct-message','Instagram'],['line message','LINE'],['wechat message','WeChat'],
  ['wecom message','WeCom'],['discord message','Discord'],
- ['twitter status','X post'],['twitter direct-message','X direct message'],
+ ['twitter status','X post'],['twitter direct-message','X direct message'],['api message','API channel'],
  // Unified-timeline channel keys (inbox.article_channel) alongside native types.
  ['whatsapp','WhatsApp'],['messenger','Messenger'],['telegram','Telegram'],['note','Private note'],
- ['instagram','Instagram'],['line','LINE'],['wechat','WeChat'],['wecom','WeCom'],['discord','Discord'],
+ ['instagram','Instagram'],['line','LINE'],['wechat','WeChat'],['wecom','WeCom'],['discord','Discord'],['api','API channel'],
 ])
 export const channelName=(channel:string)=>channels.get(channel)??(channel==='x'?'X':'Ticket')
 export const initials=(name:string)=>name.split(' ').filter(Boolean).map(s=>s[0]).slice(0,2).join('').toUpperCase()

@@ -3,6 +3,8 @@ import {BookOpen,MessageCircle,TicketPlus,X} from 'lucide-react'
 import {api,ApiError} from './types'
 import NewPortalRequest from './NewPortalRequest'
 import VisitorChat from './VisitorChat'
+import {identityFromMessage} from './widgetTypes'
+import type {VisitorIdentity} from './VisitorChat'
 import {applyFixedTheme} from './hqTypes'
 import {resolveWidgetTheme,widgetStyle} from './widgetTypes'
 import type {PublicWidget} from './widgetTypes'
@@ -32,6 +34,12 @@ export default function SupportWidget(){
  // fired for this visitor (trigger greeting). Shown in the greeting
  // pill; opening the widget goes straight to chat.
  const [invite,setInvite]=useState('')
+ // Round 2.5: who the website says the visitor is (signed on its server); only from the page that embeds us.
+ const [identity,setIdentity]=useState<VisitorIdentity|null>(null)
+ useEffect(()=>{if(window.parent===window)return
+  const listen=(event:MessageEvent)=>{if(event.source!==window.parent||event.origin!==parentOrigin)return;const found=identityFromMessage(event.data);if(found!==undefined)setIdentity(found)}
+  window.addEventListener('message',listen);window.parent.postMessage({type:'priyo-support:ready'},parentOrigin)
+  return()=>window.removeEventListener('message',listen)},[])
  const inviteFired=useRef(false)
  const launcher=useRef<HTMLButtonElement>(null),heading=useRef<HTMLHeadingElement>(null)
  const openRef=useRef(open)
@@ -100,7 +108,7 @@ export default function SupportWidget(){
    <header><span className="widget-brand-mark" aria-hidden="true">P</span><div><h1 ref={heading} tabIndex={-1}>{settings.title}</h1><p>{settings.greeting}</p></div><button type="button" className="widget-close" aria-label="Close support" onClick={()=>toggle(false)}><X size={20}/></button></header>
    <nav aria-label="Support options">{widgetModes(settings).map(({mode,label,icon:Icon})=><button key={mode} type="button" aria-pressed={selected===mode} onClick={()=>choose(mode)}><Icon size={17}/>{label}</button>)}</nav>
    <div className="widget-content">
-    {(started.includes('chat')||(open&&selected==='chat'))&&settings.chat_topic&&<div hidden={selected!=='chat'}><VisitorChat topic={settings.chat_topic} site={parentOrigin} onAgentMessage={()=>{if(!openRef.current)setUnread(n=>n+1)}} onSwitchMode={choose}/></div>}
+    {(started.includes('chat')||(open&&selected==='chat'))&&settings.chat_topic&&<div hidden={selected!=='chat'}><VisitorChat key={identity?.identifier||'guest'} topic={settings.chat_topic} site={parentOrigin} identity={identity} onAgentMessage={()=>{if(!openRef.current)setUnread(n=>n+1)}} onSwitchMode={choose}/></div>}
     {(started.includes('ticket')||(open&&selected==='ticket'))&&<div hidden={selected!=='ticket'}><WidgetTicket preview={settings.preview===true}/></div>}
     {(started.includes('knowledge')||(open&&selected==='knowledge'))&&<div hidden={selected!=='knowledge'}><WidgetKnowledge/></div>}
    </div>

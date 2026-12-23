@@ -27,6 +27,6 @@ export default function TicketReminders({ticketId,canWrite}:{ticketId:number;can
   <h3><BellRing size={13}/> Reminders ({open.length})</h3>
   {error&&<p className="desk-error" role="alert">{error}</p>}
   {open.length>0&&<div className="case-links-list">{open.map(r=><div key={r.id} className="case-link-row"><span>{r.note} · {dateTime(r.remind_at)}</span>{canWrite&&<button type="button" className="desk-icon" aria-label={`Complete reminder ${r.note}`} disabled={busy} onClick={()=>void complete(r.id)}><Check size={13}/></button>}</div>)}</div>}
-  {canWrite&&<form className="case-links-form" onSubmit={e=>void add(e)}><label>Remind at<input type="datetime-local" value={when} disabled={busy} onChange={e=>setWhen(e.target.value)}/></label><input type="text" maxLength={500} placeholder="Follow-up note…" value={note} disabled={busy} onChange={e=>setNote(e.target.value)}/><button type="submit" className="desk-secondary" disabled={!when||!note.trim()||busy}>{busy?'Saving…':'Add reminder'}</button></form>}
+  {canWrite&&<form className="case-links-form" onSubmit={e=>void add(e)}><label>Remind at<input type="datetime-local" aria-label="Follow-up date and time" value={when} disabled={busy} onChange={e=>setWhen(e.target.value)}/></label><input type="text" maxLength={500} placeholder="Follow-up note…" aria-label="Follow-up note" value={note} disabled={busy} onChange={e=>setNote(e.target.value)}/><button type="submit" className="desk-secondary" disabled={!when||!note.trim()||busy}>{busy?'Saving…':'Add reminder'}</button></form>}
  </section>
 }

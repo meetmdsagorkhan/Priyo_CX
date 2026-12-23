@@ -6,7 +6,7 @@ import {useCallback,useEffect,useState} from 'react'
 import {Building2,LoaderCircle,Palette,Plus,Trash2,Trophy} from 'lucide-react'
 import {api} from './types'
 import type {Group,User} from './types'
-import {Empty,Field,GroupPicker,Section,SetupNote,Toggle,useSetupList,useWritableGroups,setupDelete} from './SetupShared'
+import {Empty,Field,GroupPicker,Section,SetupNote,Toggle,useSetupList,useWritableGroups,setupDelete,ListError} from './SetupShared'
 import {isValidHexColour,parseHolidayDates} from './setupValidation'
 
 type Named = {id: string; data: Record<string, unknown>}
@@ -145,7 +145,7 @@ export default function SetupOrg({user, groups}: {user: User; groups: Group[]}) 
       </Section>
 
       <Section title="Business hours" blurb="Named opening calendars. Weekdays default to 09:00–18:00; assign a holiday list to close on shared holidays.">
-        {hours.loading ? <p className="cx-setup-empty"><LoaderCircle size={14} /> Loading…</p> : hours.items.length === 0 ? <Empty message="No business-hours calendars yet." /> : (
+        {hours.loading ? <p className="cx-setup-empty"><LoaderCircle size={14} /> Loading…</p> : hours.error ? <ListError error={hours.error} onRetry={() => void hours.load()} /> : hours.items.length === 0 ? <Empty message="No business-hours calendars yet." /> : (
           <ul className="cx-setup-list">{hours.items.map(item => (
             <li key={item.id}><strong>{String(item.data.name)}</strong><span>{String(item.data.timezone)} · {item.data.active ? 'active' : 'inactive'}</span>
               <span className="cx-setup-row-actions">
@@ -162,7 +162,7 @@ export default function SetupOrg({user, groups}: {user: User; groups: Group[]}) 
       </Section>
 
       <Section title="Holiday lists" blurb="Shared holiday dates. A list in use by a calendar cannot be deleted until it is unassigned.">
-        {holidays.loading ? <p className="cx-setup-empty">Loading…</p> : holidays.items.length === 0 ? <Empty message="No holiday lists yet." /> : (
+        {holidays.loading ? <p className="cx-setup-empty">Loading…</p> : holidays.error ? <ListError error={holidays.error} onRetry={() => void holidays.load()} /> : holidays.items.length === 0 ? <Empty message="No holiday lists yet." /> : (
           <ul className="cx-setup-list">{holidays.items.map(item => (
             <li key={item.id}><strong>{String(item.data.name)}</strong><span>{((item.data.dates as string[]) || []).length} date(s)</span>
               <span className="cx-setup-row-actions"><button type="button" disabled={!canManage} onClick={() => void remove('holiday-lists', item.id, holidays.load, 'Holiday list')} aria-label={`Delete ${String(item.data.name)}`}><Trash2 size={14} /></button></span></li>))}
@@ -175,7 +175,7 @@ export default function SetupOrg({user, groups}: {user: User; groups: Group[]}) 
       </Section>
 
       <Section title="Products" blurb="The product catalogue tickets and contracts can point at.">
-        {products.loading ? <p className="cx-setup-empty">Loading…</p> : products.items.length === 0 ? <Empty message="No products yet." /> : (
+        {products.loading ? <p className="cx-setup-empty">Loading…</p> : products.error ? <ListError error={products.error} onRetry={() => void products.load()} /> : products.items.length === 0 ? <Empty message="No products yet." /> : (
           <ul className="cx-setup-list">{products.items.map(item => (
             <li key={item.id}><strong>{String(item.data.name)}</strong><span>{String(item.data.sku || 'no SKU')}</span>
               <span className="cx-setup-row-actions"><button type="button" disabled={!canManage} onClick={() => void remove('products', item.id, products.load, 'Product')} aria-label={`Delete ${String(item.data.name)}`}><Trash2 size={14} /></button></span></li>))}

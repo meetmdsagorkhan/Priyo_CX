@@ -9,7 +9,7 @@ import {useCallback,useEffect,useState} from 'react'
 import {LoaderCircle,Plus,Trash2} from 'lucide-react'
 import {api} from './types'
 import type {Group,User} from './types'
-import {Empty,Field,GroupPicker,Section,SetupNote,Toggle,useSetupList,useWritableGroups,setupDelete} from './SetupShared'
+import {Empty,Field,GroupPicker,Section,SetupNote,Toggle,useSetupList,useWritableGroups,setupDelete,ListError} from './SetupShared'
 import {unknownTemplateVariables} from './setupValidation'
 
 type Named = {id: string; data: Record<string, unknown>}
@@ -156,10 +156,10 @@ export default function SetupCustom({user, groups}: {user: User; groups: Group[]
     } catch (e) { setError((e as Error).message) }
   }
 
-  function listBlock(title: string, items: Named[], loading: boolean, empty: string, onDelete: (id: string, name: string) => void, extra?: (item: Named) => React.ReactNode) {
+  function listBlock(title: string, items: Named[], list: {loading: boolean; error: string; load: () => Promise<void>}, empty: string, onDelete: (id: string, name: string) => void, extra?: (item: Named) => React.ReactNode) {
     return (
       <div>
-        {loading ? <p className="cx-setup-empty"><LoaderCircle size={14} /> Loading {title.toLowerCase()}…</p> : items.length === 0 ? <Empty message={empty} /> : (
+        {list.loading ? <p className="cx-setup-empty"><LoaderCircle size={14} /> Loading {title.toLowerCase()}…</p> : list.error ? <ListError error={list.error} onRetry={() => void list.load()} /> : items.length === 0 ? <Empty message={empty} /> : (
           <ul className="cx-setup-list">{items.map(item => (
             <li key={item.id}><strong>{String(item.data.name)}</strong>
               {extra ? extra(item) : <span>{String(item.data.module || item.data.field_type || item.data.event || item.data.audience || '')}</span>}
@@ -189,7 +189,7 @@ export default function SetupCustom({user, groups}: {user: User; groups: Group[]
       </Section>
 
       <Section title="Layouts" blurb="Named layouts per module, each with sections of fields. The default “Testbusiness” layout comes with Ticket Information and Additional Information sections. Fields are added by clicking — or by dragging them into a section.">
-        {listBlock('layouts', layouts.items, layouts.loading, 'No layouts yet.', (id, _name) => void remove('layouts', id, layouts.load, 'Layout'),
+        {listBlock('layouts', layouts.items, layouts, 'No layouts yet.', (id, _name) => void remove('layouts', id, layouts.load, 'Layout'),
           item => <span>{String(item.data.module)} · {(item.data.profiles as string[] || []).join(', ') || 'no profiles'}{item.data.show_in_help_center ? ' · in Help Center' : ''}</span>)}
         {layouts.items.map(item => (
           <div key={`detail-${item.id}`} className="cx-setup-layout-detail">
@@ -238,7 +238,7 @@ export default function SetupCustom({user, groups}: {user: User; groups: Group[]
             {['text', 'textarea', 'integer', 'percent', 'decimal', 'currency', 'date', 'datetime', 'email', 'phone', 'dropdown', 'multiselect', 'url', 'checkbox', 'lookup', 'coloured_picklist', 'coloured_multiselect', 'formula', 'encrypted'].map(t => <option key={t} value={t}>{t}</option>)}
           </select>
         </div>
-        {listBlock('fields', filteredFields, fields.loading, 'No fields match.', (id, _name) => void remove('fields', id, fields.load, 'Field'),
+        {listBlock('fields', filteredFields, fields, 'No fields match.', (id, _name) => void remove('fields', id, fields.load, 'Field'),
           item => <span>{String(item.data.field_type)} · API {String(item.data.api_name || item.data.name)} · {String(item.data.department || 'Support')}{item.data.required ? ' · required' : ''}</span>)}
         <form className="cx-setup-form" onSubmit={e => {
           e.preventDefault()
@@ -257,7 +257,7 @@ export default function SetupCustom({user, groups}: {user: User; groups: Group[]
       </Section>
 
       <Section title="Layout rules" blurb="Show, hide, require or set a field when another field has a value. A rule needs the layout and both fields to exist first.">
-        {listBlock('layout rules', layoutRules.items, layoutRules.loading, 'No layout rules yet.', (id, _name) => void remove('layout-rules', id, layoutRules.load, 'Layout rule'),
+        {listBlock('layout rules', layoutRules.items, layoutRules, 'No layout rules yet.', (id, _name) => void remove('layout-rules', id, layoutRules.load, 'Layout rule'),
           item => <span>WHEN {String(item.data.condition_field)} {String(item.data.condition_operator)} {String(item.data.condition_value)} → {String(item.data.action)} {String(item.data.target_field)}{item.data.apply_to_help_center ? ' · in Help Center' : ''}{item.data.active === false ? ' · off' : ''}</span>)}
         <form className="cx-setup-form" onSubmit={e => {
           e.preventDefault()
@@ -278,9 +278,9 @@ export default function SetupCustom({user, groups}: {user: User; groups: Group[]
       </Section>
 
       <Section title="Validation rules & field dependencies" blurb="Validation rules (regex, range, required-if, length) and field dependencies (one field’s value controls another’s options).">
-        {listBlock('validation rules', validationRules.items, validationRules.loading, 'No validation rules yet.', (id, _name) => void remove('validation-rules', id, validationRules.load, 'Validation rule'),
+        {listBlock('validation rules', validationRules.items, validationRules, 'No validation rules yet.', (id, _name) => void remove('validation-rules', id, validationRules.load, 'Validation rule'),
           item => <span>Field: {String((item as unknown as {field_name?: string}).field_name || item.data.field_id)} · {String(item.data.rule_type)}: {String(item.data.expression)} — “{String(item.data.message)}”</span>)}
-        {listBlock('field dependencies', dependencies.items, dependencies.loading, 'No field dependencies yet.', (id, _name) => void remove('field-dependencies', id, dependencies.load, 'Dependency'),
+        {listBlock('field dependencies', dependencies.items, dependencies, 'No field dependencies yet.', (id, _name) => void remove('field-dependencies', id, dependencies.load, 'Dependency'),
           item => <span>{String(item.data.controlling_field_id)} → {String(item.data.controlled_field_id)}</span>)}
         <SetupNote>Parent and child pickers only offer pick-list fields — for example Category → Sub Category, or Priority → Classifications with a per-value mapping.</SetupNote>
         <form className="cx-setup-inline" onSubmit={e => {
@@ -364,7 +364,7 @@ export default function SetupCustom({user, groups}: {user: User; groups: Group[]
       </Section>
 
       <Section title="Notification rules" blurb="Who is told about which ticket event. The template must be an email template saved below.">
-        {listBlock('notification rules', notificationRules.items, notificationRules.loading, 'No notification rules yet.', (id, _name) => void remove('notification-rules', id, notificationRules.load, 'Notification rule'),
+        {listBlock('notification rules', notificationRules.items, notificationRules, 'No notification rules yet.', (id, _name) => void remove('notification-rules', id, notificationRules.load, 'Notification rule'),
           item => <span>{String(item.data.event)} → {String(item.data.recipients)} ({String(item.data.channel)})</span>)}
       </Section>
 
@@ -378,7 +378,7 @@ export default function SetupCustom({user, groups}: {user: User; groups: Group[]
       </Section>
 
       <Section title="Skills" blurb="Skills agents can hold. Routing uses them to match tickets to agents.">
-        {listBlock('skills', skills.items, skills.loading, 'No skills yet.', (id, _name) => void remove('skills', id, skills.load, 'Skill'),
+        {listBlock('skills', skills.items, skills, 'No skills yet.', (id, _name) => void remove('skills', id, skills.load, 'Skill'),
           item => <span>{String(item.data.category || 'no category')} · {((item.data.agent_ids as number[]) || []).length} agent(s)</span>)}
         <form className="cx-setup-inline" onSubmit={e => { e.preventDefault(); void create('skills', {name: skillName.trim(), category: '', description: ''}, skills.load, 'Skill', () => setSkillName('')) }}>
           <input value={skillName} disabled={!canManage} onChange={e => setSkillName(e.target.value)} placeholder="Skill name" aria-label="Skill name" />
@@ -395,7 +395,7 @@ export default function SetupCustom({user, groups}: {user: User; groups: Group[]
       </Section>
 
       <Section title="Email templates" blurb="Notification templates for agents, contacts, teams and secondary contacts. Use {{ticket_number}}, {{customer_name}} and the other listed variables — unknown variables are rejected.">
-        {listBlock('email templates', emailTemplates.items, emailTemplates.loading, 'No email templates yet.', (id, _name) => void remove('email-templates', id, emailTemplates.load, 'Email template'),
+        {listBlock('email templates', emailTemplates.items, emailTemplates, 'No email templates yet.', (id, _name) => void remove('email-templates', id, emailTemplates.load, 'Email template'),
           item => <span>{String(item.data.audience)} · {String(item.data.subject)}</span>)}
         <form className="cx-setup-form" onSubmit={e => {
           e.preventDefault()
@@ -412,7 +412,7 @@ export default function SetupCustom({user, groups}: {user: User; groups: Group[]
       </Section>
 
       <Section title="Ticket templates" blurb="Prefilled new-ticket forms. Optionally shown to contacts in the help centre.">
-        {listBlock('ticket templates', ticketTemplates.items, ticketTemplates.loading, 'No ticket templates yet.', (id, _name) => void remove('ticket-templates', id, ticketTemplates.load, 'Ticket template'),
+        {listBlock('ticket templates', ticketTemplates.items, ticketTemplates, 'No ticket templates yet.', (id, _name) => void remove('ticket-templates', id, ticketTemplates.load, 'Ticket template'),
           item => <span>{item.data.show_to_contact ? 'shown to contacts' : 'agents only'}</span>)}
         <form className="cx-setup-inline" onSubmit={e => { e.preventDefault(); void create('ticket-templates', {name: ticketTemplateName.trim(), prefilled: {}, show_to_contact: false, active: true}, ticketTemplates.load, 'Ticket template', () => setTicketTemplateName('')) }}>
           <input value={ticketTemplateName} disabled={!canManage} onChange={e => setTicketTemplateName(e.target.value)} placeholder="Template name" aria-label="Ticket template name" />

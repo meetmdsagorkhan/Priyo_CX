@@ -4,7 +4,8 @@ import {useEffect,useState} from 'react'
 import {LoaderCircle,Plus,Search,Trash2,Users} from 'lucide-react'
 import {api} from './types'
 import type {Group,User} from './types'
-import {Empty,Field,GroupPicker,Section,Toggle,useSetupList,useWritableGroups,setupDelete} from './SetupShared'
+import {Empty,Field,GroupPicker,Section,Toggle,useSetupList,useWritableGroups,setupDelete,ListError} from './SetupShared'
+import TeamMembers from './TeamMembers'
 
 type Named = {id: string; data?: Record<string, unknown>; name?: string; description?: string; rule?: string; active?: boolean}
 
@@ -81,7 +82,7 @@ export default function SetupPeople({user, groups}: {user: User; groups: Group[]
       {error ? <p className="cx-setup-error" role="alert">{error}</p> : null}
       {notice ? <p className="cx-setup-notice" role="status">{notice}</p> : null}
 
-      <Section title="Agents" blurb="Agent directory, read live from Zammad. Creating, deactivating or changing an agent happens in native Zammad (/manage) — Priyo lists them read-only.">
+      <Section title="Agents" blurb="Your agents, kept in step with Priyo Helpdesk. To add, change or deactivate an agent, use Setup › Helpdesk › Staff.">
         <form className="cx-setup-inline" onSubmit={searchAgents}>
           <input value={agentQuery} onChange={e => setAgentQuery(e.target.value)} placeholder="Search agents by name" aria-label="Search agents" />
           <button className="cx-setup-primary" type="submit"><Search size={14} /> Search</button>
@@ -92,16 +93,17 @@ export default function SetupPeople({user, groups}: {user: User; groups: Group[]
           </ul>)}
       </Section>
 
-      <Section title="Teams" blurb="Teams take tickets from chosen channels. Team assignment can be switched off for the whole group.">
+      <Section title="Teams" blurb="A ticket can be given to a team from the conversation. It moves to this department and goes to a member in turn, or waits unassigned for the team. Team assignment can be switched off for the whole department.">
         <Toggle checked={teamAssign} disabled={!canManage} onChange={async v => {
           setError('')
           try { await api('/desk/setup/people/team-assignment', 'PUT', {group_id: groupId, enabled: v}); setTeamAssign(v); setNotice(`Team assignment ${v ? 'enabled' : 'disabled'}.`) }
           catch (err) { setError((err as Error).message) }
         }} label="Team assignment" />
-        {teams.loading ? <p className="cx-setup-empty">Loading…</p> : teams.items.length === 0 ? <Empty message="No teams yet." /> : (
+        {teams.loading ? <p className="cx-setup-empty">Loading…</p> : teams.error ? <ListError error={teams.error} onRetry={() => void teams.load()} /> : teams.items.length === 0 ? <Empty message="No teams yet." /> : (
           <ul className="cx-setup-list">{teams.items.map(item => (
-            <li key={item.id}><strong>{itemName(item)}</strong><span>{itemDesc(item)}</span>
-              <span className="cx-setup-row-actions"><button type="button" disabled={!canManage} onClick={() => void remove('teams', item.id, teams.load, 'Team')} aria-label={`Delete ${itemName(item)}`}><Trash2 size={14} /></button></span></li>))}
+            <li key={item.id} className="cx-team-row"><strong>{itemName(item)}</strong><span>{itemDesc(item)}</span>
+              <span className="cx-setup-row-actions"><button type="button" disabled={!canManage} onClick={() => void remove('teams', item.id, teams.load, 'Team')} aria-label={`Delete ${itemName(item)}`}><Trash2 size={14} /></button></span>
+              <TeamMembers team={item} groupId={groupId} canManage={canManage} onSaved={m => { setError(''); setNotice(m); teams.load() }} onError={m => { setNotice(''); setError(m) }} /></li>))}
           </ul>)}
         <form className="cx-setup-form" onSubmit={e => { e.preventDefault(); void create('teams', {name: teamName.trim(), description: teamDesc.trim(), sources: [], member_ids: []}, teams.load, 'Team', () => { setTeamName(''); setTeamDesc('') }) }}>
           <Field label="Team name"><input value={teamName} disabled={!canManage} onChange={e => setTeamName(e.target.value)} /></Field>
@@ -110,8 +112,8 @@ export default function SetupPeople({user, groups}: {user: User; groups: Group[]
         </form>
       </Section>
 
-      <Section title="Roles" blurb="Role catalogue for display and assignment. Enforcement stays in native Zammad; seeded roles (CEO, Manager, Agent) cannot be deleted.">
-        {roles.loading ? <p className="cx-setup-empty">Loading…</p> : (
+      <Section title="Roles" blurb="Roles and who holds them. Permissions are enforced by Priyo Helpdesk. The built-in roles (CEO, Manager, Agent) cannot be deleted.">
+        {roles.loading ? <p className="cx-setup-empty">Loading…</p> : roles.error ? <ListError error={roles.error} onRetry={() => void roles.load()} /> : (
           <ul className="cx-setup-list">{roles.items.map(item => (
             <li key={item.id}><strong>{itemName(item)}</strong><span>{itemDesc(item)}</span>
               <span className="cx-setup-row-actions"><button type="button" disabled={!canManage} onClick={() => void remove('roles', item.id, roles.load, 'Role')} aria-label={`Delete ${itemName(item)}`}><Trash2 size={14} /></button></span></li>))}
@@ -122,8 +124,8 @@ export default function SetupPeople({user, groups}: {user: User; groups: Group[]
         </form>
       </Section>
 
-      <Section title="Profiles" blurb="Permission profiles map modules to none, read or write. Native Zammad roles still gate the underlying access.">
-        {profiles.loading ? <p className="cx-setup-empty">Loading…</p> : profiles.items.length === 0 ? <Empty message="No profiles yet." /> : (
+      <Section title="Profiles" blurb="Permission profiles map modules to none, read or write. Priyo Helpdesk roles still gate the underlying access.">
+        {profiles.loading ? <p className="cx-setup-empty">Loading…</p> : profiles.error ? <ListError error={profiles.error} onRetry={() => void profiles.load()} /> : profiles.items.length === 0 ? <Empty message="No profiles yet." /> : (
           <ul className="cx-setup-list">{profiles.items.map(item => (
             <li key={item.id}><strong>{itemName(item)}</strong><span>{itemDesc(item)}</span>
               <span className="cx-setup-row-actions"><button type="button" disabled={!canManage} onClick={() => void remove('profiles', item.id, profiles.load, 'Profile')} aria-label={`Delete ${itemName(item)}`}><Trash2 size={14} /></button></span></li>))}
@@ -135,7 +137,7 @@ export default function SetupPeople({user, groups}: {user: User; groups: Group[]
       </Section>
 
       <Section title="Data sharing" blurb="Who can see which group’s tickets. Group-scoped reads are already enforced in the inbox; these rules record the intended sharing.">
-        {sharing.loading ? <p className="cx-setup-empty">Loading…</p> : sharing.items.length === 0 ? <Empty message="No data-sharing rules yet — each group sees only its own tickets." /> : (
+        {sharing.loading ? <p className="cx-setup-empty">Loading…</p> : sharing.error ? <ListError error={sharing.error} onRetry={() => void sharing.load()} /> : sharing.items.length === 0 ? <Empty message="No data-sharing rules yet — each group sees only its own tickets." /> : (
           <ul className="cx-setup-list">{sharing.items.map(item => (
             <li key={item.id}><strong>{itemName(item)}</strong><span>{itemRule(item)} · {itemActive(item) ? 'active' : 'inactive'}</span>
               <span className="cx-setup-row-actions"><button type="button" disabled={!canManage} onClick={() => void remove('data-sharing', item.id, sharing.load, 'Rule')} aria-label={`Delete ${itemName(item)}`}><Trash2 size={14} /></button></span></li>))}

@@ -71,3 +71,8 @@ export function Section({title, blurb, children}: {title: string; blurb?: string
 export function Empty({message}: {message: string}) {
   return <p className="cx-setup-empty">{message}</p>
 }
+
+/** A Setup list that could not load: says so and offers a retry, instead of an empty state that reads as "none yet". */
+export function ListError({error, onRetry}: {error: string; onRetry: () => void}) {
+  return <div className="desk-error cx-setup-list-error" role="alert"><span>Could not load this list: {error}</span> <button type="button" className="desk-secondary" onClick={onRetry}>Try again</button></div>
+}

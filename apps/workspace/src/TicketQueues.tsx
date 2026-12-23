@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Users, UserRound, Tags, Pencil, Trash2 } from 'lucide-react'
 import { api } from './types'
-import { DUE_BUCKETS, DUE_BUCKET_LABELS, countdownLabel } from './ticketCore'
+import { DUE_BUCKETS, DUE_BUCKET_LABELS, countdownLabel, stateLabel } from './ticketCore'
 import type { DueBucket } from './ticketCore'
 import { agentDisplayName, splitBuckets, teamLoadRows } from './hqTypes'
 import type { WorkloadAgent } from './hqTypes'
@@ -48,7 +48,7 @@ function BucketColumns({ buckets, hideEmpty }: { buckets: Buckets; hideEmpty?: b
                   <li key={t.id}>
                     <a href={`#tickets?ticket=${t.id}`}>
                       <strong>#{t.number}</strong> {t.title}
-                      <small>{t.customer} · {t.state}{t.due_date ? ` · ${countdownLabel(t.due_date)}` : ''}</small>
+                      <small>{t.customer} · {stateLabel(t.state)}{t.due_date ? ` · ${countdownLabel(t.due_date)}` : ''}</small>
                     </a>
                   </li>
                 ))}
@@ -103,7 +103,7 @@ export function AgentQueueView({ agentId }: { agentId: number }) {
               <li key={t.id}>
                 <a href={`#tickets?ticket=${t.id}`}>
                   <strong>#{t.number}</strong> {t.title}
-                  <small>{t.customer} · {t.state} · {t.due_date ? countdownLabel(t.due_date) : 'No due date'}</small>
+                  <small>{t.customer} · {stateLabel(t.state)} · {t.due_date ? countdownLabel(t.due_date) : 'No due date'}</small>
                 </a>
               </li>
             ))}
@@ -234,7 +234,7 @@ export function TeamQueueView({ groups }: { groups: { id: number; name: string }
                   <li key={t.id}>
                     <a href={`#tickets?ticket=${t.id}`}>
                       <strong>#{t.number}</strong> {t.title}
-                      <small>{t.customer} · {t.state} · {t.due_date ? countdownLabel(t.due_date) : 'No due date'} · {t.owner || agentDisplayName(t.owner_id, names)}</small>
+                      <small>{t.customer} · {stateLabel(t.state)} · {t.due_date ? countdownLabel(t.due_date) : 'No due date'} · {t.owner || agentDisplayName(t.owner_id, names)}</small>
                     </a>
                   </li>
                 ))}
@@ -249,13 +249,21 @@ export function TeamQueueView({ groups }: { groups: { id: number; name: string }
   )
 }
 
-type TagRow = { tag: string; count: number }
+type TagRow = { tag: string; count: number; customers?: number; color?: LabelColor | null; description?: string }
+export type LabelColor = 'grey' | 'blue' | 'green' | 'amber' | 'red'
+export const LABEL_COLORS: { key: LabelColor; name: string }[] = [
+  { key: 'grey', name: 'Grey' }, { key: 'blue', name: 'Blue' }, { key: 'green', name: 'Green' }, { key: 'amber', name: 'Amber' }, { key: 'red', name: 'Red' },
+]
+export const labelColorClass = (color?: string | null) => (color && LABEL_COLORS.some((c) => c.key === color) ? ` cx-label-${color}` : '')
 
 export function TagsView({ onSelectTicket }: { onSelectTicket: (id: number) => void }) {
   const [tags, setTags] = useState<TagRow[]>([])
   const [selected, setSelected] = useState<string | null>(null)
   const [items, setItems] = useState<QueueTicket[]>([])
   const [rename, setRename] = useState('')
+  const [color, setColor] = useState<LabelColor | ''>('')
+  const [description, setDescription] = useState('')
+  const [styleNotice, setStyleNotice] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
@@ -271,7 +279,18 @@ export function TagsView({ onSelectTicket }: { onSelectTicket: (id: number) => v
   useEffect(() => { load(null) }, [])
 
   function select(tag: string) {
-    setSelected(tag); setRename(tag); load(tag)
+    const row = tags.find((t) => t.tag === tag)
+    setSelected(tag); setRename(tag); setColor(row?.color || ''); setDescription(row?.description || ''); setStyleNotice(''); load(tag)
+  }
+
+  async function saveStyle() {
+    if (!selected || busy) return
+    setBusy(true); setError(''); setStyleNotice('')
+    try {
+      const saved = await api<{ color: LabelColor | null; description: string }>(`/desk/tags/${encodeURIComponent(selected)}/style`, 'PUT', { color: color || null, description: description.trim() })
+      setTags((old) => old.map((t) => (t.tag === selected ? { ...t, color: saved.color, description: saved.description } : t)))
+      setDescription(saved.description); setStyleNotice('Saved.')
+    } catch (err) { setError((err as Error).message) } finally { setBusy(false) }
   }
 
   async function doRename() {
@@ -285,7 +304,7 @@ export function TagsView({ onSelectTicket }: { onSelectTicket: (id: number) => v
 
   async function doDelete() {
     if (!selected || busy) return
-    if (!window.confirm(`Remove the tag "${selected}" from every ticket that has it?`)) return
+    if (!window.confirm(`Remove the label "${selected}" from every ticket and customer that has it?`)) return
     setBusy(true); setError('')
     try {
       await api(`/desk/tags/${encodeURIComponent(selected)}/delete`, 'POST', {})
@@ -302,8 +321,8 @@ export function TagsView({ onSelectTicket }: { onSelectTicket: (id: number) => v
       ) : (
         <div className="inc16-tag-cloud">
           {tags.map((t) => (
-            <button key={t.tag} type="button" className={selected === t.tag ? 'active' : ''} aria-pressed={selected === t.tag} onClick={() => select(t.tag)}>
-              {t.tag} <span>({t.count})</span>
+            <button key={t.tag} type="button" className={(selected === t.tag ? 'active' : '') + labelColorClass(t.color)} title={t.description || undefined} aria-pressed={selected === t.tag} onClick={() => select(t.tag)}>
+              {t.tag} <span>({t.count}{t.customers ? ` · ${t.customers} customer${t.customers === 1 ? '' : 's'}` : ''})</span>
             </button>
           ))}
         </div>
@@ -316,12 +335,22 @@ export function TagsView({ onSelectTicket }: { onSelectTicket: (id: number) => v
             <button type="button" className="desk-secondary" disabled={!rename.trim() || rename.trim().toLowerCase() === selected || busy} onClick={() => void doRename()}><Pencil size={13} /> Rename</button>
             <button type="button" className="desk-secondary" disabled={busy} onClick={() => void doDelete()}><Trash2 size={13} /> Delete tag</button>
           </div>
+          <fieldset className="cx-label-style" disabled={busy}>
+            <legend>Colour and description</legend>
+            <div className="cx-label-swatches" role="radiogroup" aria-label="Label colour">
+              <label><input type="radio" name="label-color" checked={color === ''} onChange={() => setColor('')} /> None</label>
+              {LABEL_COLORS.map((c) => <label key={c.key} className={'cx-label-swatch' + labelColorClass(c.key)}><input type="radio" name="label-color" checked={color === c.key} onChange={() => setColor(c.key)} /> {c.name}</label>)}
+            </div>
+            <label>Description<input value={description} maxLength={200} placeholder="When to use this label" onChange={(e) => setDescription(e.target.value)} /></label>
+            <button type="button" className="desk-secondary" onClick={() => void saveStyle()}>Save colour and description</button>
+            {styleNotice && <span role="status">{styleNotice}</span>}
+          </fieldset>
           <ul className="inc16-queue-list">
             {items.map((t) => (
               <li key={t.id}>
                 <button type="button" onClick={() => onSelectTicket(t.id)}>
                   <strong>#{t.number}</strong> {t.title}
-                  <small>{t.customer} · {t.state}</small>
+                  <small>{t.customer} · {stateLabel(t.state)}</small>
                 </button>
               </li>
             ))}

@@ -2,14 +2,15 @@
 // webhooks, mobile, extensions).
 //
 // Boundaries, shown on the page: functions are definitions only and are
-// never executed; live connections are refused until qualified; webhook
-// tests are dry-run validations, never live pings; the marketplace is
+// never executed; live connections are refused until qualified; outgoing
+// webhooks are sent by the worker when switched on (round 2.9); the marketplace is
 // a separate build — this page lists installed extensions only.
 import {useEffect,useState} from 'react'
 import {Plus,Trash2} from 'lucide-react'
 import {api} from './types'
 import type {Group,User} from './types'
-import {Empty,Field,GroupPicker,Section,SetupNote,useSetupList,useWritableGroups,setupDelete} from './SetupShared'
+import WebhooksAdmin from './WebhooksAdmin'
+import {Empty,Field,GroupPicker,Section,SetupNote,useSetupList,useWritableGroups,setupDelete,ListError} from './SetupShared'
 
 type Named = {id: string; data: Record<string, unknown>}
 
@@ -19,22 +20,18 @@ export default function SetupDev({user, groups}: {user: User; groups: Group[]}) 
   useEffect(() => { if (!groupId && writable[0]) setGroupId(writable[0].id) }, [groupId, writable])
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
-  const [mobile, setMobile] = useState({app_name: 'Priyo CX', deep_link_scheme: 'priyo', push_provider: 'none', android_package: '', ios_bundle_id: '', enabled: false})
+  const [mobile, setMobile] = useState({app_name: 'Priyo Helpdesk', deep_link_scheme: 'priyo', push_provider: 'none', android_package: '', ios_bundle_id: '', enabled: false})
   const [inbound, setInbound] = useState<{channel: string; endpoint: string; verification: string}[]>([])
   const [extensions, setExtensions] = useState<{id: string; data: Record<string, unknown>}[]>([])
 
   const connections = useSetupList<Named>('/desk/setup/dev/connections', groupId)
   const functions = useSetupList<Named>('/desk/setup/dev/functions', groupId)
-  const webhooks = useSetupList<Named>('/desk/setup/dev/webhooks/subscriptions', groupId)
 
   const [connName, setConnName] = useState('')
   const [connProvider, setConnProvider] = useState('')
   const [connSecretRef, setConnSecretRef] = useState('')
   const [fnName, setFnName] = useState('')
   const [fnTrigger, setFnTrigger] = useState('manual')
-  const [hookName, setHookName] = useState('')
-  const [hookUrl, setHookUrl] = useState('')
-  const [hookTest, setHookTest] = useState('')
 
   useEffect(() => {
     if (!groupId) return
@@ -67,12 +64,12 @@ export default function SetupDev({user, groups}: {user: User; groups: Group[]}) 
       {error ? <p className="cx-setup-error" role="alert">{error}</p> : null}
       {notice ? <p className="cx-setup-notice" role="status">{notice}</p> : null}
 
-      <Section title="Connections" blurb="Generic third-party API connections. Channel connections live under Connections in the main app (inc-12) — this store is for other APIs. Secrets are named, never pasted.">
-        {connections.loading ? <p className="cx-setup-empty">Loading…</p> : connections.items.length === 0 ? <Empty message="No generic connections yet." /> : (
+      <Section title="Connections" blurb="Generic third-party API connections. Channel connections are under Connections in the main app; this list is for other APIs. Secrets are referenced by name, never pasted here.">
+        {connections.loading ? <p className="cx-setup-empty">Loading…</p> : connections.error ? <ListError error={connections.error} onRetry={() => void connections.load()} /> : connections.items.length === 0 ? <Empty message="No generic connections yet." /> : (
           <ul className="cx-setup-list">{connections.items.map(item => (
             <li key={item.id}><strong>{String(item.data.name)}</strong><span>{String(item.data.provider)} · {String(item.data.auth_type)} · {String(item.data.status)}</span>
               <span className="cx-setup-row-actions">
-                <button type="button" disabled={!canManage} onClick={async () => { try { await api(`/desk/setup/dev/connections/${item.id}/connect`, 'POST', {group_id: groupId, mode: 'test'}); connections.load(); setNotice('Connected on the test transport.') } catch (err) { setError((err as Error).message) } }}>Connect (test)</button>
+                <button type="button" disabled={!canManage} onClick={async () => { try { await api(`/desk/setup/dev/connections/${item.id}/connect`, 'POST', {group_id: groupId, mode: 'test'}); connections.load(); setNotice('Connected in test mode.') } catch (err) { setError((err as Error).message) } }}>Connect (test)</button>
                 <button type="button" disabled={!canManage} onClick={() => void remove('connections', item.id, connections.load, 'Connection')} aria-label={`Delete ${String(item.data.name)}`}><Trash2 size={14} /></button>
               </span></li>))}
           </ul>)}
@@ -84,8 +81,8 @@ export default function SetupDev({user, groups}: {user: User; groups: Group[]}) 
         </form>
       </Section>
 
-      <Section title="Functions" blurb="Custom function definitions. Code is stored as text and never executed by the bridge — there is no function runtime, and test runs are refused.">
-        {functions.loading ? <p className="cx-setup-empty">Loading…</p> : functions.items.length === 0 ? <Empty message="No functions yet." /> : (
+      <Section title="Functions" blurb="Custom function definitions. Code is stored as text and never run by the helpdesk: there is nowhere to run functions yet, so test runs are refused.">
+        {functions.loading ? <p className="cx-setup-empty">Loading…</p> : functions.error ? <ListError error={functions.error} onRetry={() => void functions.load()} /> : functions.items.length === 0 ? <Empty message="No functions yet." /> : (
           <ul className="cx-setup-list">{functions.items.map(item => (
             <li key={item.id}><strong>{String(item.data.name)}</strong><span>{String(item.data.trigger)} · v{Number(item.data.version || 1)} · {item.data.active ? 'active' : 'inactive'}</span>
               <span className="cx-setup-row-actions">
@@ -100,21 +97,8 @@ export default function SetupDev({user, groups}: {user: User; groups: Group[]}) 
         </form>
       </Section>
 
-      <Section title="Webhooks" blurb="Outbound subscriptions and HMAC-verified inbound receivers. Tests are dry-run validations — no live ping is ever sent from here.">
-        {webhooks.loading ? <p className="cx-setup-empty">Loading…</p> : webhooks.items.length === 0 ? <Empty message="No outbound subscriptions yet." /> : (
-          <ul className="cx-setup-list">{webhooks.items.map(item => (
-            <li key={item.id}><strong>{String(item.data.name)}</strong><span>{String(item.data.url)}</span>
-              <span className="cx-setup-row-actions">
-                <button type="button" disabled={!canManage} onClick={async () => { try { const res = await api<{test: string; note: string}>(`/desk/setup/dev/webhooks/subscriptions/${item.id}/test`, 'POST', {group_id: groupId}); setHookTest(`${String(item.data.name)}: ${res.test} — ${res.note}`) } catch (err) { setError((err as Error).message) } }}>Test</button>
-                <button type="button" disabled={!canManage} onClick={() => void remove('webhooks/subscriptions', item.id, webhooks.load, 'Subscription')} aria-label={`Delete ${String(item.data.name)}`}><Trash2 size={14} /></button>
-              </span></li>))}
-          </ul>)}
-        {hookTest ? <p className="cx-setup-notice" role="status">{hookTest}</p> : null}
-        <form className="cx-setup-form" onSubmit={e => { e.preventDefault(); void create('webhooks/subscriptions', {name: hookName.trim(), url: hookUrl.trim(), events: ['ticket.created'], secret_ref: '', active: true}, webhooks.load, 'Webhook subscription', () => { setHookName(''); setHookUrl('') }) }}>
-          <Field label="Subscription name"><input value={hookName} disabled={!canManage} onChange={e => setHookName(e.target.value)} /></Field>
-          <Field label="URL" hint="https:// only"><input value={hookUrl} disabled={!canManage} onChange={e => setHookUrl(e.target.value)} placeholder="https://example.com/priyo-webhook" /></Field>
-          <button className="cx-setup-primary" type="submit" disabled={!canManage}><Plus size={14} /> New subscription</button>
-        </form>
+      <Section title="Webhooks" blurb="Outgoing: Priyo posts ticket, customer, service-level and knowledge events to your systems, signed with a secret of each subscription. Incoming: messenger receivers.">
+        <WebhooksAdmin groupId={groupId} canManage={canManage} />
         <p className="cx-setup-meta">Inbound receivers (HMAC-verified):</p>
         <ul className="cx-setup-list">{inbound.map(r => <li key={r.channel}><strong>{r.channel}</strong><span>{r.endpoint}</span><span>{r.verification}</span></li>)}</ul>
       </Section>
@@ -132,7 +116,7 @@ export default function SetupDev({user, groups}: {user: User; groups: Group[]}) 
           <Field label="iOS bundle id"><input value={mobile.ios_bundle_id} disabled={!canManage} onChange={e => setMobile({...mobile, ios_bundle_id: e.target.value})} /></Field>
           <button className="cx-setup-primary" type="submit" disabled={!canManage}>Save mobile config</button>
         </form>
-        <SetupNote>Enabling the app requires a push provider first; the bridge cannot send pushes until one is configured.</SetupNote>
+        <SetupNote>Set up a push notification provider first; the helpdesk cannot send push notifications until one is configured.</SetupNote>
       </Section>
 
       <Section title="Extensions" blurb="Extensions already installed (the register/toggle store). Browsing and installing new extensions is the marketplace build.">

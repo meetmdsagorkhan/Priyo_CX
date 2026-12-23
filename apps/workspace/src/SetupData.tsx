@@ -8,7 +8,7 @@ import {useCallback,useEffect,useState} from 'react'
 import {LoaderCircle,Plus,RotateCcw,Trash2} from 'lucide-react'
 import {api} from './types'
 import type {Group,User} from './types'
-import {Empty,GroupPicker,Section,SetupNote,useSetupList,useWritableGroups,setupDelete} from './SetupShared'
+import {Empty,GroupPicker,Section,SetupNote,useSetupList,useWritableGroups,setupDelete,ListError} from './SetupShared'
 
 type Named = {id: string; data: Record<string, unknown>}
 
@@ -92,8 +92,8 @@ export default function SetupData({user, groups}: {user: User; groups: Group[]})
         </div>
       </Section>
 
-      <Section title="Data backup" blurb="Backup schedules and verification. The real bundle tooling (scripts/backup.py) runs by the operator; this page records schedules and results.">
-        {backups.loading ? <p className="cx-setup-empty">Loading…</p> : backups.items.length === 0 ? <Empty message="No backup schedules yet." /> : (
+      <Section title="Data backup" blurb="Backup schedules and verification. Backups run on the server (scripts/backup_local_core.sh, nightly timer) and are checked with scripts/verify_backup.py; this page records schedules and results.">
+        {backups.loading ? <p className="cx-setup-empty">Loading…</p> : backups.error ? <ListError error={backups.error} onRetry={() => void backups.load()} /> : backups.items.length === 0 ? <Empty message="No backup schedules yet." /> : (
           <ul className="cx-setup-list">{backups.items.map(item => (
             <li key={item.id}><strong>{String(item.data.name)}</strong><span>{String(item.data.kind)} · {String(item.data.frequency)} · {String(item.data.status)}</span>
               <span className="cx-setup-row-actions">
@@ -115,18 +115,18 @@ export default function SetupData({user, groups}: {user: User; groups: Group[]})
       </Section>
 
       <Section title="Migration" blurb="Move data in from another help desk. Mapping profiles translate source fields to Priyo fields; jobs are preview-only — nothing is imported.">
-        {mappings.loading ? <p className="cx-setup-empty">Loading…</p> : mappings.items.length === 0 ? <Empty message="No mapping profiles yet." /> : (
+        {mappings.loading ? <p className="cx-setup-empty">Loading…</p> : mappings.error ? <ListError error={mappings.error} onRetry={() => void mappings.load()} /> : mappings.items.length === 0 ? <Empty message="No mapping profiles yet." /> : (
           <ul className="cx-setup-list">{mappings.items.map(item => (
             <li key={item.id}><strong>{String(item.data.name)}</strong><span>{String(item.data.source)} → {String(item.data.object)}</span>
               <span className="cx-setup-row-actions"><button type="button" disabled={!canManage} onClick={() => void remove('migration/mappings', item.id, mappings.load, 'Mapping')} aria-label={`Delete ${String(item.data.name)}`}><Trash2 size={14} /></button></span></li>))}
           </ul>)}
         <form className="cx-setup-inline" onSubmit={e => { e.preventDefault(); void create('migration/mappings', {name: mappingName.trim(), source: mappingSource, object: mappingObject, field_map: {}}, mappings.load, 'Mapping profile', () => setMappingName('')) }}>
           <input value={mappingName} disabled={!canManage} onChange={e => setMappingName(e.target.value)} placeholder="Mapping name" aria-label="Mapping name" />
-          <select value={mappingSource} disabled={!canManage} onChange={e => setMappingSource(e.target.value)} aria-label="Source">{['zendesk', 'crisp', 'csv', 'freshdesk', 'zoho_desk'].map(s => <option key={s} value={s}>{s}</option>)}</select>
+          <select value={mappingSource} disabled={!canManage} onChange={e => setMappingSource(e.target.value)} aria-label="Source">{([['zendesk', 'Zendesk'], ['crisp', 'Crisp'], ['csv', 'CSV file'], ['freshdesk', 'Freshdesk'], ['zoho_desk', 'Other helpdesk export']] as const).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
           <select value={mappingObject} disabled={!canManage} onChange={e => setMappingObject(e.target.value)} aria-label="Object">{['tickets', 'contacts', 'accounts', 'articles', 'products', 'calls', 'events', 'tasks'].map(s => <option key={s} value={s}>{s}</option>)}</select>
           <button className="cx-setup-primary" type="submit" disabled={!canManage}><Plus size={14} /> New mapping</button>
         </form>
-        {migJobs.loading ? <p className="cx-setup-empty">Loading jobs…</p> : migJobs.items.length === 0 ? <Empty message="No migration jobs yet." /> : (
+        {migJobs.loading ? <p className="cx-setup-empty">Loading jobs…</p> : migJobs.error ? <ListError error={migJobs.error} onRetry={() => void migJobs.load()} /> : migJobs.items.length === 0 ? <Empty message="No migration jobs yet." /> : (
           <ul className="cx-setup-list">{migJobs.items.map(item => (
             <li key={item.id}><strong>{String(item.data.name)}</strong><span>{String(item.data.status)} · preview only · {Number(item.data.imported_rows || 0)} imported</span>
               <span className="cx-setup-row-actions"><button type="button" disabled={!canManage} onClick={() => void remove('migration/jobs', item.id, migJobs.load, 'Migration job')} aria-label={`Delete ${String(item.data.name)}`}><Trash2 size={14} /></button></span></li>))}
@@ -146,7 +146,7 @@ export default function SetupData({user, groups}: {user: User; groups: Group[]})
       </Section>
 
       <Section title="Exports" blurb="Bulk export jobs. These are manifests — bulk file generation for native objects is not built; per-customer export and report CSV already exist.">
-        {exportsList.loading ? <p className="cx-setup-empty">Loading…</p> : exportsList.items.length === 0 ? <Empty message="No export jobs yet." /> : (
+        {exportsList.loading ? <p className="cx-setup-empty">Loading…</p> : exportsList.error ? <ListError error={exportsList.error} onRetry={() => void exportsList.load()} /> : exportsList.items.length === 0 ? <Empty message="No export jobs yet." /> : (
           <ul className="cx-setup-list">{exportsList.items.map(item => (
             <li key={item.id}><strong>{String(item.data.name)}</strong><span>{String(item.data.object)} · {String(item.data.status)} · file not ready</span>
               <span className="cx-setup-row-actions"><button type="button" disabled={!canManage} onClick={() => void remove('exports', item.id, exportsList.load, 'Export job')} aria-label={`Delete ${String(item.data.name)}`}><Trash2 size={14} /></button></span></li>))}

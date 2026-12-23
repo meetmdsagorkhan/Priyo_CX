@@ -20,7 +20,7 @@ import type {
   KbFeedback, Leaderboard, QueueHealth, ReportSchedule, TimeReport, Workload,
 } from './analyticsHelpers'
 
-const channelNames: Record<string, string> = { email: 'Email', whatsapp: 'WhatsApp', facebook: 'Facebook & Messenger', telegram: 'Telegram', sms: 'SMS', phone: 'Phone', web: 'Web', x: 'X', chat: 'Live chat' }
+const channelNames: Record<string, string> = { email: 'Email', whatsapp: 'WhatsApp', facebook: 'Facebook & Messenger', telegram: 'Telegram', sms: 'SMS', phone: 'Phone', web: 'Web', x: 'X', chat: 'Live chat', api: 'API channel' }
 const channelColors: Record<string, string> = { email: CHART_COLORS.primary, whatsapp: CHART_COLORS.success, facebook: CHART_COLORS.email, telegram: CHART_COLORS.info, sms: CHART_COLORS.warning, phone: CHART_COLORS.avatar, web: CHART_COLORS.muted, x: CHART_COLORS.error, chat: CHART_COLORS.success }
 const timeCategoryNames: Record<string, string> = { investigation: 'Investigation', customer_call: 'Customer call', escalation: 'Escalation', resolution: 'Resolution' }
 
@@ -52,7 +52,7 @@ function Availability({ groups }: { groups: GroupItem[] }) {
     let cancelled = false
     setLoading(true)
     setError('')
-    api<Workload>(`/desk/capacity/workload?group_id=${groupId}`)
+    api<Workload>(`/desk/workforce/workload?group_id=${groupId}`)
       .then((data) => { if (!cancelled) setWorkload(data) })
       .catch((e: unknown) => { if (!cancelled) setError(e instanceof Error ? e.message : 'Could not load availability.') })
       .finally(() => { if (!cancelled) setLoading(false) })
@@ -86,7 +86,7 @@ function Availability({ groups }: { groups: GroupItem[] }) {
           </tbody>
         </table>
       )}
-      <p className="analytics-note">Availability combines the agent capacity profile, current leave and the open load counted from native tickets. An agent at or over their cap, or on leave, is not available for routing.</p>
+      <p className="analytics-note">Availability combines the agent capacity profile, current leave and the open load counted from their tickets. An agent at or over their cap, or on leave, is not available for routing.</p>
     </div>
   )
 }
@@ -179,7 +179,7 @@ function ReportBody({ id, bundle }: { id: string; bundle: Bundle }) {
           title={title}
           subtitle={`Recorded for ${block.recorded} of ${analytics.tickets_considered} tickets · Median ${formatMinutes(block.minutes.median)} · Average ${formatMinutes(block.minutes.average)} · Slowest 10% ${formatMinutes(block.minutes.p90)}`}
           rows={buckets}
-          footnote={block.business_minutes.count > 0 ? `Native business minutes: median ${formatMinutes(block.business_minutes.median)} across ${block.business_minutes.count} tickets.` : 'No native business-minute figures on these tickets; wall-clock minutes are shown.'}
+          footnote={block.business_minutes.count > 0 ? `Business-hours minutes: median ${formatMinutes(block.business_minutes.median)} across ${block.business_minutes.count} tickets.` : 'No business-hours figures for these tickets; clock minutes are shown instead.'}
         />
         <p className="analytics-note">{block.not_recorded} ticket{block.not_recorded === 1 ? '' : 's'} in the window have no recorded {id === 'response-time' ? 'first response' : 'close'} time and are not in these numbers.</p>
       </div>
@@ -284,7 +284,7 @@ function Builder({ bundle }: { bundle: Bundle }) {
 
   return (
     <div className="report-builder">
-      <p>Pick a module, the fields to include, and a grouping. The builder runs over live data — for tickets, the sampled window from the analytics endpoint.</p>
+      <p>Pick a module, the fields to include, and a grouping. The builder runs over live data — for tickets, a recent sample of tickets.</p>
       <div className="builder-form">
         <label>
           Module
@@ -417,7 +417,7 @@ function Schedules({ initialReportId }: { initialReportId?: string }) {
     <div>
       <p className="analytics-note">
         <CalendarClock size={14} /> Scheduled reports are saved here and run on their cadence.
-        <strong> Email delivery is not connected yet</strong> — the bridge has no mail sender, so a schedule stores the intent and the report is run now as a CSV download instead. Wiring delivery is a decision for the team, not a hidden gap.
+        <strong> Scheduled reports are not emailed yet</strong> — a schedule stores the intent and the report is run now as a CSV download instead.
       </p>
       {loading && <p className="analytics-empty" role="status">Reading schedules…</p>}
       {error && <p className="desk-error" role="alert">{error}</p>}
@@ -595,7 +595,7 @@ export default function StaticReports({ preview }: { preview: boolean }) {
             </tbody>
           </table>
           {errors['analytics'] && (
-            <div className="report-unavailable" role="status"><strong>Ticket analytics — Unavailable</strong><p>{errors['analytics']}</p><p>Most of these reports need the analytics endpoint. The usual cause is the native search index being off.</p></div>
+            <div className="report-unavailable" role="status"><strong>Ticket analytics — Unavailable</strong><p>{errors['analytics']}</p><p>Most of these reports need the report data service. Try again later; if it keeps failing, an administrator should check the server log.</p></div>
           )}
           <p className="analytics-note">Each report covers the last 30 days unless it says otherwise, and every CSV export downloads the rows shown — nothing is sampled silently.</p>
         </section>

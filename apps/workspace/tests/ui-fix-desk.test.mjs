@@ -117,7 +117,7 @@ test('D7: Work mode and Layout live behind More, so the queue fits one row', () 
 })
 
 test('D14: the ticket header keeps the customer name readable on a phone', () => {
-  assert.match(deskCss, /@media\(max-width:760px\)\{\s*\n?\s*\.conversation-head-actions a\[aria-label="Open native ticket"\]/)
+  assert.match(deskCss, /@media\(max-width:760px\)\{\s*\n?\s*\.conversation-head-actions a\[aria-label="Open this ticket in a new tab"\]/)
   assert.match(deskCss, /\.conversation-person>div>span\{white-space:nowrap\}/)
 })
 

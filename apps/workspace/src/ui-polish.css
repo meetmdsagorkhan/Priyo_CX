@@ -1,0 +1,43 @@
+/* UI polish round (14 Dec 2026). Token-only refinements on top of the
+   approved evergreen system; imported after ui-topnav.css and before
+   dark-theme.css, so dark overrides still win.
+   - Person avatars are round everywhere (they were square tiles in the
+     queue and the inspector, round in the conversation header).
+   - The inspector's empty cover band is gone; the avatar leads.
+   - The queue wait warning is a small amber pill, not a red sentence.
+   - Dashboard metric cards hide their placeholder trend box when there
+     is no trend to draw. */
+.ticket-avatar,.profile-avatar,.message-avatar,.thread-person-avatar{border-radius:50%!important;display:grid;place-items:center}
+.customer-profile .profile-cover{display:none}
+.customer-profile{padding-top:20px}
+.profile-avatar{border:0;width:56px;height:56px}
+
+.queue-health-wait-attention,.queue-health-wait-critical{display:inline-flex;align-items:center;padding:1px 8px;border-radius:999px;background:var(--cx-color-warning-surface);color:var(--cx-color-warning-text);font-size:12px;line-height:1.6}
+.queue-health-wait-critical{font-weight:700}
+
+/* Queue toolbar: two tidy rows instead of three ragged ones.
+   Row 1: view picker (fills), More, search. Row 2: sort + direction. */
+.inc16-views-bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.inc16-views-bar>.inc16-views-menu:first-child{order:1;flex:1 1 0;min-width:0}
+.inc16-views-bar>.inc16-views-menu:first-child>button{width:100%;justify-content:space-between}
+.inc16-views-bar>.inc16-views-menu:not(:first-child){order:2}
+.inc16-views-bar>.queue-search-trigger{order:3}
+.inc16-views-bar>.inc16-sort{order:4;flex:1 1 100%;min-width:0}
+.inc16-views-bar>.inc16-sort>.inc16-views-menu{flex:1 1 0;min-width:0}
+.inc16-views-bar>.inc16-sort .inc16-sort-button{width:100%;justify-content:space-between}
+.inc16-views-bar button.desk-secondary,.inc16-views-bar .desk-icon{min-height:32px;height:32px}
+.queue-health-wait-attention,.queue-health-wait-critical{white-space:nowrap}
+
+/* Local core sign-in (LocalSignIn.tsx): token-only, shares the desk-signin shell. */
+.local-signin form{display:grid;gap:14px;margin-top:6px;width:min(380px,100%)}
+.local-signin-field{display:grid;gap:6px;font-size:13px;font-weight:550;color:var(--cx-ink)}
+.local-signin-field input{font:inherit;font-weight:400;font-size:15px;padding:10px 12px;border:1px solid var(--cx-color-control-border);border-radius:7px;background:var(--cx-color-surface);color:var(--cx-ink)}
+.local-signin-field input:focus-visible{outline:2px solid var(--cx-focus);outline-offset:1px;border-color:var(--cx-primary)}
+.local-signin-field input:disabled{opacity:.6;cursor:not-allowed}
+.local-signin-actions{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.local-signin-actions .desk-primary{display:inline-flex;align-items:center;gap:6px;font-size:13px;padding:9px 16px}
+.local-signin-actions .desk-primary:disabled{opacity:.55;cursor:not-allowed}
+.local-signin-link{background:none;border:0;padding:4px 0;color:var(--cx-primary);font-size:13px;text-decoration:underline;cursor:pointer}
+.local-signin-link:focus-visible{outline:2px solid var(--cx-focus);outline-offset:3px}
+.local-signin .desk-error{padding:8px 10px;margin:0}
+@media (prefers-reduced-motion:reduce){.local-signin .spin{animation:none}}

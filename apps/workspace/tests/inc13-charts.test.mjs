@@ -154,7 +154,7 @@ test('Reports polls live every 30 seconds, can pause, and labels the trend hones
   // from the analytics endpoint, so the old "needs a daily-counts
   // endpoint" placeholder label is gone — the chart now labels itself
   // as real multi-day history, not the session trend.
-  assert.ok(reports.includes('real multi-day history from the analytics endpoint'), 'multi-day history is real, not faked')
+  assert.ok(reports.includes('saved history, not just what happened since this page opened'), 'multi-day history is real, not faked')
   assert.ok(reports.includes('Sample workload · synthetic records'), 'sample labelling is kept in preview')
   assert.ok(reports.includes('Export CSV') && reports.includes('report-unavailable'), 'export and unavailable states are kept')
 })

@@ -46,6 +46,6 @@ test('knowledge screen publishes and revokes through real endpoints, with no dea
   assert.match(source, /Bengali title/)
   assert.match(source, /Review by/)
   assert.match(source, /Expires/)
-  assert.match(source, /Related native article ids/)
+  assert.match(source, /Related article ids/)
   assert.match(source, /category_id/)
 })

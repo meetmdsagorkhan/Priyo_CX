@@ -15,6 +15,7 @@ export const ticketSources=[
  {key:'web',label:'Web forms',type:'web'},
  {key:'chat',label:'Live chat',type:'chat'},
  {key:'x',label:'X',type:'twitter status'},
+ {key:'api',label:'API channel',type:'api message'},
 ] as const
 export type TicketSource=typeof ticketSources[number]['key']
 export function ticketSource(value:string|null):TicketSource|undefined{return ticketSources.find(s=>s.key===value)?.key}

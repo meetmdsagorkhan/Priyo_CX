@@ -19,6 +19,9 @@
 // - The top bar can no longer be hidden: it carries all navigation, so
 //   hiding it would strand the user with no way to move between modules.
 //   The old hidden-strip branch and its persistence key are deleted.
+import AgentStatusMenu from './AgentStatusMenu'
+import BrowserNotifier from './BrowserNotifier'
+import {subscribeLiveDesk} from './liveDesk'
 import {useEffect,useState} from 'react'
 import {Bell,BookOpen,ChartNoAxesCombined,ChevronDown,ClipboardList,FileText,Inbox,LayoutDashboard,LayoutGrid,MessagesSquare,MoreHorizontal,Plus,Search,Settings,Share2,Store,Users,Layers} from 'lucide-react'
 import {api} from './types'
@@ -33,9 +36,9 @@ type Panel='search'|'quick'|'bell'|'prefs'|'apps'|'more'|'account'|'navmore'|nul
 
 type NavItem={key:string;label:string;href:string;icon:React.ReactNode;secondary?:boolean;badge?:number}
 
-// Primary modules stay labelled down to 1280px; secondary modules go
-// icon-only at <=1280px and are duplicated (with labels) in the nav
-// "More" menu, so no destination is ever hidden at any width.
+// Primary modules are always in the bar. Secondary modules are listed,
+// labelled, in the nav "More" menu at every width, and appear in the bar
+// only while they are the current section (see ui-topnav.css).
 const NAV_ITEMS:(notifCount:number)=>NavItem[]=(notifCount)=>[
  {key:'tickets',label:'Tickets',href:'#tickets',icon:<Inbox size={17}/>},
  {key:'customers',label:'Customers',href:'#customers',icon:<Users size={17}/>},
@@ -47,8 +50,8 @@ const NAV_ITEMS:(notifCount:number)=>NavItem[]=(notifCount)=>[
  {key:'social',label:'Social',href:'#social',icon:<Share2 size={17}/>,secondary:true},
  {key:'activities',label:'Activities',href:'#activities',icon:<ClipboardList size={17}/>,secondary:true},
  {key:'marketplace',label:'Marketplace',href:'#marketplace',icon:<Store size={17}/>,secondary:true},
- {key:'setup',label:'Setup',href:'#setup',icon:<Settings size={17}/>},
  {key:'operations',label:'Operations',href:'#operations/incidents',icon:<Layers size={17}/>},
+ {key:'setup',label:'Setup',href:'#setup',icon:<Settings size={17}/>},
  {key:'action-items',label:'Action items',href:'#operations/notifications',icon:<Bell size={17}/>,secondary:true,badge:notifCount>0?notifCount:undefined},
 ]
 
@@ -66,19 +69,21 @@ function isActive(item:NavItem,section:string,actionItems:boolean){
  return section===item.key
 }
 
-export default function TopBar({user,preview,section,actionItems,notifCount}:{user:User;preview:boolean;section:string;actionItems:boolean;notifCount:number}){
+export default function TopBar({user,preview,localSignIn=false,section,actionItems,notifCount}:{user:User;preview:boolean;localSignIn?:boolean;section:string;actionItems:boolean;notifCount:number}){
  const [panel,setPanel]=useState<Panel>(null);const [unread,setUnread]=useState(0)
  /* Dark-mode round (DARK-SPEC.md §3.5): the server preference is the
     source of truth; loading it applies the real theme and reconciles
     (overwrites) the first-paint cache. The OS-change listener is owned
     by the theme module and installed by applyPreferences. */
  useEffect(()=>{void getAppearance().catch(()=>{})},[])
- useEffect(()=>{let cancelled=false;async function count(){try{const data=await api<{unread_count:number}>('/hq/notifications/centre');if(!cancelled)setUnread(data.unread_count)}catch{}}void count();const timer=setInterval(()=>void count(),60000);const onHash=()=>void count();window.addEventListener('hashchange',onHash);return()=>{cancelled=true;clearInterval(timer);window.removeEventListener('hashchange',onHash)}},[])
+ useEffect(()=>{let cancelled=false;async function count(){try{const data=await api<{unread_count:number}>('/hq/notifications/centre');if(!cancelled)setUnread(data.unread_count)}catch{}}void count();const timer=setInterval(()=>void count(),60000);const onHash=()=>void count();window.addEventListener('hashchange',onHash);const stopLive=subscribeLiveDesk({notification:()=>void count()});return()=>{cancelled=true;clearInterval(timer);stopLive();window.removeEventListener('hashchange',onHash)}},[])
  useEffect(()=>{
   const onKey=(e:KeyboardEvent)=>{
    const target=e.target as HTMLElement|null
    const typing=target&&(target.tagName==='INPUT'||target.tagName==='TEXTAREA'||target.isContentEditable)
    if(e.key==='Escape'){setPanel(null);return}
+   // Ctrl+K / Cmd+K opens the command palette from anywhere, even while typing.
+   if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();setPanel(p=>p==='search'?null:'search');return}
    if(typing)return
    if(e.key==='/'){e.preventDefault();setPanel('search');return}
    if(panel==='quick'){
@@ -88,18 +93,26 @@ export default function TopBar({user,preview,section,actionItems,notifCount}:{us
   }
   window.addEventListener('keydown',onKey);return()=>window.removeEventListener('keydown',onKey)
  },[panel])
+ // Any panel closes when the screen changes (back button, a link elsewhere, a shortcut); the small menus also close on a
+ // click outside them (the dialogs have their own close buttons).
+ useEffect(()=>{
+  const onHash=()=>setPanel(null)
+  const onPointer=(e:PointerEvent)=>{const target=e.target as HTMLElement|null;if(target&&!target.closest('.hq-menu-wrap,.hq-menu,[role=dialog]'))setPanel(p=>p==='quick'||p==='more'||p==='account'||p==='navmore'?null:p)}
+  window.addEventListener('hashchange',onHash);document.addEventListener('pointerdown',onPointer)
+  return()=>{window.removeEventListener('hashchange',onHash);document.removeEventListener('pointerdown',onPointer)}
+ },[])
  const toggle=(next:Panel)=>setPanel(current=>current===next?null:next)
  const items=NAV_ITEMS(notifCount)
  const secondary=items.filter(i=>i.secondary)
  const panels=<>
   {panel==='search'&&<GlobalSearch open onClose={()=>setPanel(null)}/>}
   {panel==='bell'&&<NotificationsCentre open onClose={()=>setPanel(null)} onCount={setUnread}/>}
-  {panel==='prefs'&&<PreferencesPanel open onClose={()=>setPanel(null)} user={user}/>}
-  {panel==='apps'&&<AppLauncher open onClose={()=>setPanel(null)} user={user} preview={preview}/>}
+  {panel==='prefs'&&<PreferencesPanel open onClose={()=>setPanel(null)} user={user} localSignIn={localSignIn}/>}
+  {panel==='apps'&&<AppLauncher open onClose={()=>setPanel(null)} user={user} preview={preview} localSignIn={localSignIn}/>}
  </>
  return <>
   <div className="hq-topbar" role="navigation" aria-label="Product navigation and workspace utilities">
-   <a className="topnav-brand" href="#tickets" aria-label="Priyo CX home"><span className="topnav-brand-mark" aria-hidden="true">P</span><span className="topnav-brand-text">Priyo <b>CX</b></span></a>
+   <a className="topnav-brand" href="#tickets" aria-label="Priyo Helpdesk home"><span className="topnav-brand-mark" aria-hidden="true">P</span><span className="topnav-brand-text">Priyo <b>Helpdesk</b></span></a>
    <nav className="topnav-nav" aria-label="Modules">
     {items.map(item=><a key={item.key} href={item.href} className={'topnav-link'+(item.secondary?' topnav-secondary':'')+(isActive(item,section,actionItems)?' active':'')} aria-current={isActive(item,section,actionItems)?'page':undefined} aria-label={item.badge?`${item.label} (${item.badge} awaiting)`:item.label} title={item.label}>{item.icon}<span>{item.label}</span>{item.badge!==undefined&&<span className="topnav-badge" aria-hidden="true">{item.badge>99?'99+':item.badge}</span>}</a>)}
    </nav>
@@ -109,25 +122,27 @@ export default function TopBar({user,preview,section,actionItems,notifCount}:{us
      <div className="topnav-menu-section" role="group" aria-label="Admin shortcuts"><strong>Admin shortcuts</strong>{ADMIN_SHORTCUTS.map(link=><a key={link.href} role="menuitem" href={link.href} onClick={()=>setPanel(null)}><span><strong>{link.label}</strong><small>{link.hint}</small></span></a>)}</div>
     </div>}
    </div>
-   <button type="button" className="hq-search-trigger" onClick={()=>toggle('search')} aria-label="Search everything"><Search size={16}/><span>Search</span><kbd>/</kbd></button>
+   <button type="button" className="hq-search-trigger" onClick={()=>toggle('search')} aria-label="Search everything" aria-keyshortcuts="Control+K Meta+K /" title="Search and commands (Ctrl+K)"><Search size={16}/><span>Search</span><kbd>/</kbd></button>
    <div className="hq-topbar-actions">
     <div className="hq-menu-wrap hq-topbar-add"><button type="button" className="desk-primary" onClick={()=>toggle('quick')} aria-expanded={panel==='quick'} aria-haspopup="menu" aria-label="Add"><Plus size={16}/><span className="hq-add-label">Add</span></button>
      {panel==='quick'&&<div className="hq-menu" role="menu" aria-label="Quick add">{QUICK_ADD_ACTIONS.map(action=><a key={action.key} role="menuitem" href={action.href} onClick={()=>setPanel(null)}><span><strong>{action.label}</strong><small>{action.hint}</small></span><kbd>{action.shortcut}</kbd></a>)}</div>}
     </div>
     <button type="button" className="hq-icon-button" onClick={()=>toggle('bell')} aria-label={unread>0?`Notifications (${unread} unread)`:'Notifications'} aria-expanded={panel==='bell'}><Bell size={18}/>{unread>0&&<span className="hq-badge">{unread>99?'99+':unread}</span>}</button>
-    <button type="button" className="hq-icon-button hq-topbar-apps" onClick={()=>toggle('apps')} aria-label="All Priyo CX modules" aria-expanded={panel==='apps'}><LayoutGrid size={18}/></button>
+    <button type="button" className="hq-icon-button hq-topbar-apps" onClick={()=>toggle('apps')} aria-label="All Priyo Helpdesk modules" aria-expanded={panel==='apps'}><LayoutGrid size={18}/></button>
+    {localSignIn&&!preview?<><AgentStatusMenu/><BrowserNotifier/></>:null}
     <div className="hq-menu-wrap"><button type="button" className="hq-user-chip" onClick={()=>toggle('account')} aria-label="Account and preferences" aria-expanded={panel==='account'} aria-haspopup="menu" title={user.name}>{user.name.split(' ').map(n=>n[0]).slice(0,2).join('')}</button>
      {panel==='account'&&<div className="hq-menu hq-account-menu" role="menu" aria-label="Account and preferences">
       <div className="hq-menu-head"><strong>{user.name}</strong><span>{user.manager?'Supervisor':'Agent'}</span></div>
       <button type="button" role="menuitem" onClick={()=>setPanel('prefs')}>Preferences</button>
       <a role="menuitem" href="#setup" onClick={()=>setPanel(null)}>Setup</a>
-      {!preview&&<a role="menuitem" href="/#manage" onClick={()=>setPanel(null)}>Administration</a>}
+      {!preview&&!localSignIn&&<a role="menuitem" href="/#manage" onClick={()=>setPanel(null)}>Administration</a>}
+      {localSignIn&&<button type="button" role="menuitem" onClick={()=>{setPanel(null);void api('/auth/logout','POST',{}).catch(()=>undefined).finally(()=>location.reload())}}>Sign out</button>}
       {user.manager&&<a role="menuitem" href="#widget-admin" onClick={()=>setPanel(null)}>Support widget</a>}
       <a role="menuitem" href="#notices" onClick={()=>setPanel(null)}>Source and notices</a>
      </div>}
     </div>
     <div className="hq-menu-wrap"><button type="button" className="hq-icon-button hq-topbar-more" onClick={()=>toggle('more')} aria-label="More top bar actions" aria-expanded={panel==='more'} aria-haspopup="menu"><MoreHorizontal size={18}/></button>
-     {panel==='more'&&<div className="hq-menu" role="menu" aria-label="More top bar actions"><button type="button" role="menuitem" onClick={()=>{setPanel(null);toggle('apps')}}>All Priyo CX modules</button></div>}
+     {panel==='more'&&<div className="hq-menu" role="menu" aria-label="More top bar actions"><button type="button" role="menuitem" onClick={()=>{setPanel(null);toggle('apps')}}>All Priyo Helpdesk modules</button></div>}
     </div>
    </div>
   </div>

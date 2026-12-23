@@ -3,6 +3,7 @@ import {AlertTriangle,LoaderCircle,Plus,RefreshCw,ShieldCheck,Trash2} from 'luci
 import {api,dateTime} from './types'
 import type {Group,User} from './types'
 import {buildSlaPolicyPayload,isUncertainWriteError,validateSlaPolicyInput} from './adminValidation'
+import {priorityLabel} from './ticketCore'
 
 type SlaPolicy={id:string;group_id:number;name:string;priority_id:number|null;first_response_minutes:number;resolution_minutes:number;warn_percent:number;update_minutes:number|null;update_mode?:string;business_start_hour?:number;business_end_hour?:number;created_at:string}
 type Option={id:number;name:string}
@@ -148,7 +149,7 @@ export default function SlaPoliciesAdmin({user,groups}:{user:User;groups:Group[]
      <label>Department<select required value={groupId} onChange={e=>setGroupId(Number(e.target.value))}>{writableGroups.map(g=><option key={g.id} value={g.id}>{g.name}</option>)}</select></label>
     </div>
     <div className="new-ticket-pair">
-     <label>Priority scope<select value={priorityId} onChange={e=>setPriorityId(e.target.value)}><option value="">All priorities (default)</option>{priorities.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+     <label>Priority scope<select value={priorityId} onChange={e=>setPriorityId(e.target.value)}><option value="">All priorities (default)</option>{priorities.map(p=><option key={p.id} value={p.id}>{priorityLabel(p.name)}</option>)}</select></label>
      <label>Warning threshold (%)<input required type="number" min={50} max={99} value={warnPercent} onChange={e=>setWarnPercent(e.target.value)}/></label>
     </div>
     <div className="new-ticket-pair">

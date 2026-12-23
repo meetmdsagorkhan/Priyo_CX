@@ -14,7 +14,7 @@ const labels:[TextField,string,number][]=[
 ]
 const colors:[('accent'|'background'|'text'),string][]=[['accent','Accent'],['background','Panel background'],['text','Panel text']]
 
-export default function WidgetAdmin(){
+export default function WidgetAdmin({localCore=false}:{localCore?:boolean}){
  const [settings,setSettings]=useState<WidgetSettings|null>(null),[version,setVersion]=useState(0),[origins,setOrigins]=useState('')
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('')
  const snippet='<script src="'+location.origin+'/priyo/workspace/widget.js" defer></script>'
@@ -63,7 +63,7 @@ export default function WidgetAdmin(){
      <label>Corner radius<input required type="number" min={0} max={28} value={settings.radius} onChange={e=>change('radius',e.target.valueAsNumber)}/></label>
      <label>Launcher position<select value={settings.position} onChange={e=>change('position',e.target.value as WidgetSettings['position'])}><option value="left">Bottom left</option><option value="right">Bottom right</option></select></label>
     </div>
-    <label>Live chat topic ID<input type="number" min={1} value={settings.chat_topic??''} onChange={e=>change('chat_topic',e.target.valueAsNumber||null)}/></label>
+    {localCore?<p className="composer-channel-note">Live chat in this widget is switched on in <a href="#setup/channels">Setup › Channels › Website chat</a>.</p>:<label>Live chat topic ID<input type="number" min={1} value={settings.chat_topic??''} onChange={e=>change('chat_topic',e.target.valueAsNumber||null)}/></label>}
     <label className="widget-config-check"><input type="checkbox" checked={settings.tickets} onChange={e=>change('tickets',e.target.checked)}/>Allow signed-in customers to create tickets</label>
     <div className="widget-config-pair">
      <label>Public knowledge base ID<input type="number" min={1} value={settings.knowledge_base??''} onChange={e=>change('knowledge_base',e.target.valueAsNumber||null)}/></label>

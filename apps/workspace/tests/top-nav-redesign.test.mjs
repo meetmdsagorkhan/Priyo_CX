@@ -26,7 +26,7 @@ const people = await read('../src/SetupPeople.tsx')
 
 test('1: top navigation has the brand and every module with a text label', () => {
   assert.ok(topBar.includes('topnav-brand'), 'brand missing from the top bar')
-  assert.ok(topBar.includes('>Priyo <b>CX</b><'), 'brand text missing')
+  assert.ok(topBar.includes('>Priyo <b>Helpdesk</b><'), 'brand text missing')
   for (const [label, href] of [
     ['Tickets', '#tickets'], ['Customers', '#customers'], ['Knowledge', '#knowledge'],
     ['Reports', '#reports'], ['Headquarters', '#hq'], ['Team Feeds', '#feeds'],
@@ -44,12 +44,11 @@ test('1: top navigation has the brand and every module with a text label', () =>
 test('1: the top bar collapses gracefully instead of overflowing', () => {
   assert.ok(css.includes('.topnav-nav{'), 'scrollable nav row missing')
   assert.ok(css.includes('overflow-x:auto'), 'nav row does not scroll when it runs out of room')
-  assert.ok(css.includes('@media(max-width:1440px)'), '1440px collapse breakpoint missing')
-  assert.ok(css.includes('.topnav-link.topnav-secondary>span:not(.topnav-badge){display:none}'), 'secondary modules do not go icon-only at 1440px')
+  assert.ok(css.includes('.topnav-link.topnav-secondary:not(.active){display:none}'), 'secondary modules still crowd the bar')
   assert.ok(css.includes('@media(max-width:1100px)'), '1100px collapse breakpoint missing')
   assert.ok(css.includes('.topnav-link>span:not(.topnav-badge){display:none}'), 'modules do not go icon-only at 1100px')
   assert.ok(topBar.includes('topnav-more-nav'), 'nav More menu missing — secondary modules would be unreachable when icon-only')
-  assert.ok(css.includes('@media(min-width:1441px){\n .topnav-more-links{display:none}'), 'secondary links are duplicated in the More menu at desktop widths')
+  assert.ok(!css.includes('.topnav-more-links{display:none}'), 'secondary modules must stay reachable from the More menu at every width')
 })
 
 test('1: the agent shell is a single column; the customer portal keeps its rail', () => {

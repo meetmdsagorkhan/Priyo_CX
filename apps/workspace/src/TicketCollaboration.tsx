@@ -85,7 +85,7 @@ function SideChats({ ticketId, canWrite }: { ticketId: number; canWrite: boolean
               {messages.map((m) => <p key={m.id} className="inc16-side-chat-message">{m.body}</p>)}
               {c.status === 'open' && canWrite && (
                 <>
-                  <textarea rows={3} maxLength={40000} value={draft} disabled={busy} onChange={(e) => setDraft(e.target.value)} placeholder="Record a message for the collaborator…" />
+                  <textarea rows={3} maxLength={40000} aria-label="Side chat message" value={draft} disabled={busy} onChange={(e) => setDraft(e.target.value)} placeholder="Record a message for the collaborator…" />
                   <div className="inc16-subtab-actions">
                     <button type="button" className="desk-secondary" disabled={!draft.trim() || busy} onClick={() => void sendMessage()}><Send size={13} /> Record message</button>
                     <button type="button" className="desk-secondary" disabled={busy} onClick={() => void closeChat(c.id)}>Close chat</button>

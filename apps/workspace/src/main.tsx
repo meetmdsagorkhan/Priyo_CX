@@ -38,7 +38,13 @@ import './ui-redesign.css'
 // TopBar is the product navigation. Imported after ui-redesign.css so
 // its shell / top-bar / queue rules win.
 import './ui-topnav.css'
+import './ui-polish.css' // UI polish round (Dec 2026): token-only refinements
 import './dark-theme.css' // Dark round: last, so its html[data-theme="dark"] overrides win
 // zoho-inc28.css and zoho-inc29.css are imported by their own components (TicketPresence, PortalRegister, PortalRecovery, ChatOperatorConsole, …)
-class ErrorBoundary extends React.Component<{children:React.ReactNode},{failed:boolean}>{state={failed:false};static getDerivedStateFromError(){return{failed:true}};render(){return this.state.failed?<main className="fatal-error"><h1>The workspace could not render.</h1><p>Your saved records are still on the server. Reload the page to try again.</p><button className="primary" onClick={()=>location.reload()}>Reload workspace</button></main>:this.props.children}}
+// After a deploy, a tab opened on the old version asks for screen files that no longer exist. Load the new version
+// (reply drafts are kept in sessionStorage); at most once every 30 seconds, so a real outage cannot loop.
+const staleVersion=(error:unknown)=>/dynamically imported module|Importing a module script failed|error loading dynamically imported/i.test(String((error as Error)?.message??error))
+function reloadForNewVersion(){const last=Number(sessionStorage.getItem('priyo:version-reload')||0);if(Date.now()-last<30000)return false;sessionStorage.setItem('priyo:version-reload',String(Date.now()));location.reload();return true}
+window.addEventListener('vite:preloadError',event=>{if(reloadForNewVersion())event.preventDefault()})
+class ErrorBoundary extends React.Component<{children:React.ReactNode},{failed:boolean;updated?:boolean}>{state:{failed:boolean;updated?:boolean}={failed:false};static getDerivedStateFromError(){return{failed:true}};componentDidCatch(error:unknown){if(staleVersion(error)){this.setState({updated:true});reloadForNewVersion()}};render(){return this.state.failed?<main className="fatal-error">{this.state.updated?<><h1>Priyo Helpdesk was updated.</h1><p>Reload to open the new version. Your reply drafts are kept.</p></>:<><h1>The workspace could not render.</h1><p>Your saved records are still on the server. Reload the page to try again.</p></>}<button className="primary" onClick={()=>location.reload()}>Reload workspace</button></main>:this.props.children}}
 ReactDOM.createRoot(document.getElementById('root')!).render(<React.StrictMode><ErrorBoundary><App/></ErrorBoundary></React.StrictMode>)

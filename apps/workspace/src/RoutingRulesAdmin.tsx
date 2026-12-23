@@ -4,6 +4,7 @@ import {api,dateTime} from './types'
 import type {Group,User} from './types'
 import PersonPicker from './PersonPicker'
 import {buildRoutingRulePayload,isUncertainWriteError,validateRoutingRuleInput} from './adminValidation'
+import {priorityLabel} from './ticketCore'
 
 type RoutingRule={id:string;group_id:number;name:string;keyword:string;priority_id:number|null;target_owner_id:number|null;set_priority_id:number|null;active:boolean;mode?:string;required_skills?:string[];fallback_owner_id?:number|null;created_at:string}
 type Option={id:number;name:string}
@@ -131,7 +132,7 @@ export default function RoutingRulesAdmin({user,groups}:{user:User;groups:Group[
   <header>
    <div>
     <h1>Routing rules</h1>
-    <p>Configure deterministic keyword and priority rules used by Auto-route on tickets. Skill and capacity modes pick the least-busy available agent with the required skills; when nobody can take a ticket it falls back to the chosen agent or stays in the unassigned queue.</p>
+    <p>Set the keyword and priority rules that Auto-route uses on tickets. Skill and capacity modes pick the least-busy available agent with the required skills; when nobody can take a ticket it falls back to the chosen agent or stays in the unassigned queue.</p>
    </div>
    <div className="queue-display-actions">
     <select aria-label="Filter routing rules by department" value={filterGroup} onChange={e=>setFilterGroup(Number(e.target.value))}>
@@ -160,11 +161,11 @@ export default function RoutingRulesAdmin({user,groups}:{user:User;groups:Group[
     </div>
     <div className="new-ticket-pair">
      <label>Subject keyword (optional)<input maxLength={120} placeholder="e.g. Payment" value={keyword} onChange={e=>setKeyword(e.target.value)}/></label>
-     <label>Match ticket priority<select value={matchPriorityId} onChange={e=>setMatchPriorityId(e.target.value)}><option value="">Any priority</option>{priorities.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+     <label>Match ticket priority<select value={matchPriorityId} onChange={e=>setMatchPriorityId(e.target.value)}><option value="">Any priority</option>{priorities.map(p=><option key={p.id} value={p.id}>{priorityLabel(p.name)}</option>)}</select></label>
     </div>
     <div className="new-ticket-pair">
      <label>Assignee action<select value={ownerMode} disabled={mode!=='direct'} onChange={e=>{const mode=e.target.value as typeof ownerMode;setOwnerMode(mode);if(mode!=='agent')setTargetOwnerId(0)}}><option value="none">No change</option><option value="unassign">Unassign</option><option value="agent">Assign specific agent</option></select></label>
-     <label>Set ticket priority<select value={setPriorityId} onChange={e=>setSetPriorityId(e.target.value)}><option value="">No change</option>{priorities.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+     <label>Set ticket priority<select value={setPriorityId} onChange={e=>setSetPriorityId(e.target.value)}><option value="">No change</option>{priorities.map(p=><option key={p.id} value={p.id}>{priorityLabel(p.name)}</option>)}</select></label>
     </div>
     <div className="new-ticket-pair">
      <label>Routing mode<select value={mode} onChange={e=>setMode(e.target.value as typeof mode)}><option value="direct">Direct (fixed assignee)</option><option value="skill">Skill-based</option><option value="least_busy">Least busy</option><option value="round_robin">Round robin</option></select></label>

@@ -123,6 +123,24 @@ test('nine static reports in the audited order', () => {
   }
 })
 
+test('every report and widget source is a real bridge GET route', async () => {
+  // Regression: Agent availability once called /desk/capacity/workload,
+  // which the bridge never served (404); the route is under /desk/workforce.
+  const { readdir } = await import('node:fs/promises')
+  const dir = new URL('../../../services/bridge/priyo_bridge/', import.meta.url)
+  const routes = new Set()
+  for (const name of (await readdir(dir)).filter((n) => n.endsWith('.py'))) {
+    const py = await readFile(new URL(name, dir), 'utf8')
+    const prefix = (py.match(/router\s*=\s*APIRouter\(\s*prefix=['"]([^'"]+)['"]/) || [null, ''])[1]
+    for (const match of py.matchAll(/@router\.get\(\s*['"]([^'"]*)['"]/g)) routes.add(prefix + match[1])
+  }
+  for (const item of [...STATIC_REPORTS, ...WIDGETS]) {
+    assert.ok(routes.has('/cx' + item.source), `${item.id} source ${item.source} has no bridge GET route`)
+  }
+  const page = await readFile(new URL('../src/StaticReports.tsx', import.meta.url), 'utf8')
+  assert.ok(!page.includes('/desk/capacity/'), 'StaticReports must not call the non-existent /desk/capacity routes')
+})
+
 test('report schedules support daily, weekly and monthly cadences', () => {
   assert.deepEqual([...REPORT_SCHEDULE_CADENCES], ['daily', 'weekly', 'monthly'])
 })

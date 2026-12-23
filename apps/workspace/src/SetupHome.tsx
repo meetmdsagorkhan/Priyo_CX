@@ -16,6 +16,9 @@ import SetupData from './SetupData'
 import SetupDev from './SetupDev'
 import SetupPrivacy from './SetupPrivacy'
 import SetupPersonal from './SetupPersonal'
+import SetupHelpdesk from './SetupHelpdesk'
+import SetupChannels from './SetupChannels'
+import SetupImport from './SetupImport'
 
 const PAGES: {id: SetupPageId; title: string; blurb: string}[] = [
   {id: 'organisation', title: 'Organisation', blurb: 'Company, branding, business hours, holidays, products, happiness and the quality board.'},
@@ -27,24 +30,37 @@ const PAGES: {id: SetupPageId; title: string; blurb: string}[] = [
   {id: 'personal', title: 'Personal', blurb: 'Your profile, your information and your workstation defaults.'},
 ]
 
+// Only when Priyo Helpdesk runs on its own core (no Zammad): staff, email, saved replies, switches, two-step sign-in.
+const HELPDESK_PAGE = {id: 'helpdesk' as SetupPageId, title: 'Helpdesk', blurb: 'Staff and departments, saved replies, helpdesk switches and your two-step sign-in.'}
+const IMPORT_PAGE = {id: 'import' as SetupPageId, title: 'Import', blurb: 'Copy your history in from Zendesk: customers, organisations, tickets, conversations and files. Zendesk is only read, and no customer is contacted.'}
+const CHANNELS_PAGE = {id: 'channels' as SetupPageId, title: 'Channels', blurb: 'Email (IMAP and SMTP), WhatsApp, Messenger, Instagram, Telegram, website chat, the send log, and advanced settings.'}
+
 const ELSEWHERE = [
-  {title: 'Automation', note: 'Workflows, assignment rules, processes, SLA, supervisor rules, support plans and schedules live in the Automation build (inc-25).'},
-  {title: 'Channels', note: 'Email, phone, chat, help centre, instant messaging, social, web forms and community setup live with their channel owners — email is native Zammad, chat and widget settings already exist.'},
-  {title: 'Integrations', note: 'The marketplace and third-party integrations live in the Ecosystem build (inc-27).'},
-  {title: 'Security admin', note: 'SSO, MFA, session policy and masking already have admin pages (admin_security) — Priyo is ahead of Zoho here, so they are not rebuilt.'},
-  {title: 'Assistant', note: 'AI features live behind the provider interface with no live provider chosen yet — see the AI evaluation programme, not a Setup page.'},
+  {title: 'Automation', note: 'Workflows, assignment rules, processes, SLA, supervisor rules, support plans and schedules are under Operations › Automation.'},
+  {title: 'Channels', note: 'Email, WhatsApp, Messenger, Instagram, Telegram, website chat and the API channel are set up in Setup › Channels; the help widget has its own settings page.'},
+  {title: 'Integrations', note: 'The marketplace and third-party integrations are under Marketplace.'},
+  {title: 'Security admin', note: 'Two-step sign-in is set up per person in Setup › Helpdesk; staff accounts and roles are in Setup › Helpdesk › Staff.'},
+  {title: 'Assistant', note: 'AI assistance is not switched on yet. Its quality checks run in the AI evaluation programme.'},
 ]
 
-export default function SetupHome({user, groups}: {user: User; groups: Group[]}) {
+export default function SetupHome({user, groups, localCore = false}: {user: User; groups: Group[]; localCore?: boolean}) {
+  const pages = localCore ? [HELPDESK_PAGE, CHANNELS_PAGE, IMPORT_PAGE, ...PAGES] : PAGES
   const [query, setQuery] = useState('')
   const [page, setPage] = useState<SetupPageId | null>(null)
 
   useEffect(() => {
-    const hash = window.location.hash.replace(/^#setup\/?/, '')
-    if (hash && PAGES.some(p => p.id === hash)) setPage(hash as SetupPageId)
-  }, [])
+    // Follow the address: links to #setup/<page> (top bar, notifications) and Back work while Setup is open.
+    const sync = () => {
+      if (!window.location.hash.startsWith('#setup')) return
+      const hash = window.location.hash.replace(/^#setup\/?/, '').split('?')[0]
+      setPage(hash && pages.some(p => p.id === hash) ? hash as SetupPageId : null)
+    }
+    sync()
+    window.addEventListener('hashchange', sync)
+    return () => window.removeEventListener('hashchange', sync)
+  }, [localCore])
 
-  const results = useMemo(() => searchSetupIndex(query), [query])
+  const results = useMemo(() => searchSetupIndex(query).filter(entry => localCore || (entry.page !== 'helpdesk' && entry.page !== 'channels' && entry.page !== 'import')), [query, localCore])
   const grouped = useMemo(() => {
     const out: {section: string; entries: ReturnType<typeof searchSetupIndex>}[] = []
     for (const entry of results) {
@@ -56,7 +72,7 @@ export default function SetupHome({user, groups}: {user: User; groups: Group[]})
   }, [results])
 
   if (page) {
-    const current = PAGES.find(p => p.id === page)
+    const current = pages.find(p => p.id === page)
     return (
       <div className="cx-setup-home">
         <button className="cx-setup-back" type="button" onClick={() => { setPage(null); window.location.hash = '#setup' }}><ArrowLeft size={14} /> Back to Setup</button>
@@ -69,6 +85,9 @@ export default function SetupHome({user, groups}: {user: User; groups: Group[]})
         {page === 'dev' ? <SetupDev user={user} groups={groups} /> : null}
         {page === 'privacy' ? <SetupPrivacy user={user} groups={groups} /> : null}
         {page === 'personal' ? <SetupPersonal user={user} groups={groups} /> : null}
+        {page === 'helpdesk' && localCore ? <SetupHelpdesk /> : null}
+        {page === 'channels' && localCore ? <SetupChannels /> : null}
+        {page === 'import' && localCore ? <SetupImport /> : null}
       </div>
     )
   }
@@ -98,7 +117,7 @@ export default function SetupHome({user, groups}: {user: User; groups: Group[]})
                     // SetupHome only reads the hash on mount, so a plain
                     // hash navigation would leave the home view showing.
                     const setupPage = entry.href!.replace(/^#setup\//, '')
-                    if (entry.href!.startsWith('#setup/') && PAGES.some(p => p.id === setupPage)) {
+                    if (entry.href!.startsWith('#setup/') && pages.some(p => p.id === setupPage)) {
                       e.preventDefault()
                       setPage(setupPage as SetupPageId)
                       window.location.hash = entry.href!
@@ -122,8 +141,8 @@ export default function SetupHome({user, groups}: {user: User; groups: Group[]})
         </section>
       ) : null}
       {!query ? (
-        <section className="cx-setup-index-group" aria-label="What's new in Priyo CX">
-          <h3>What&apos;s new in Priyo CX</h3>
+        <section className="cx-setup-index-group" aria-label="What's new in Priyo Helpdesk">
+          <h3>What&apos;s new in Priyo Helpdesk</h3>
           <ul className="cx-setup-index">
             <li><strong>10 Dec 2026</strong><span>Top navigation with labels, replacing the icon-only rail.</span></li>
             <li><strong>10 Dec 2026</strong><span>Unread tickets now show a green dot in the queue.</span></li>

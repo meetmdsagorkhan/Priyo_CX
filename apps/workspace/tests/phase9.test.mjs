@@ -37,15 +37,17 @@ test('gate summary is never production-ready while gates are open', () => {
 })
 
 test('sign-in entry point exists and password recovery is a native link, not a workspace form', () => {
-	assert.match(appTsx, /Sign in to Priyo CX/)
-	assert.match(appTsx, /\/preview\/session|Sign in to Priyo CX/)
+	assert.match(appTsx, /Sign in to Priyo Helpdesk/)
+	assert.match(appTsx, /\/preview\/session|Sign in to Priyo Helpdesk/)
 	// The workspace sends the existing native session cookie; there is
 	// no second password database in the frontend.
 	assert.doesNotMatch(appTsx, /new password|reset password|changePassword/i)
-	// The customer portal surfaces native Zammad recovery as a link,
-	// gated on the account-options flag — it implements no reset form.
+	// The customer portal offers recovery only when the account options allow it.
+	// With Priyo's own sign-in, the shared sign-in card handles "Forgot password?";
+	// the old links to the retired Zammad pages (/#password_reset, /#signup) are gone.
 	assert.match(customerPortal, /accountOptions\?\.password_reset/)
-	assert.match(customerPortal, /#password_reset/)
+	assert.doesNotMatch(customerPortal, /\/#password_reset|\/#signup/)
+	assert.match(customerPortal, /<LocalSignIn audience="customer" embedded/)
 	assert.match(customerPortal, /Reset your password/)
 	assert.doesNotMatch(customerPortal, /changePassword/i)
 })

@@ -11,6 +11,8 @@ import {
  TOPIC_CATEGORIES, TOPIC_SORTS, TOPIC_STATUSES, TOPIC_TYPES,
 } from './communityTypes'
 import {sanitizeRichHtml} from './knowledgeDraft'
+import TicketNo from './TicketNo'
+const words=(v:string|null|undefined)=>v?v.replace(/_/g,' ').replace(/^./,c=>c.toUpperCase()):''
 import type {
  CommunityDashboard, CommunityForum, CommunityTopic, ModerationQueue, NewTopicInput,
  RecycleBin, TopicSort, TopicStatus, TopicType,
@@ -666,7 +668,7 @@ export default function StaffCommunity({ user, groups, initialTopicId }: { user:
        <thead><tr><th>Topic</th><th>Type</th><th>Status</th>{showCounts && <><th>Views</th><th>Comments</th><th>Likes</th></>}<th>Updated</th></tr></thead>
        <tbody>{visibleTopics.map(t => <tr key={t.id} className={selected?.id === t.id ? 'selected' : ''} onClick={() => setSelectedId(t.id)}>
         <td><strong>{t.sticky && <Pin size={12} />} {t.title}</strong><small>{t.category || 'Not set'} · {t.author_name}</small></td>
-        <td>{t.type}</td><td>{t.status}</td>
+        <td>{words(t.type)}</td><td>{words(t.status)}</td>
         {showCounts && <><td>{t.views}</td><td>{t.comments}</td><td>{t.likes}</td></>}
         <td>{dateTime(t.updated_at)}</td>
        </tr>)}</tbody>
@@ -780,7 +782,7 @@ export default function StaffCommunity({ user, groups, initialTopicId }: { user:
          <div><dt>First support reply</dt><dd>{selected.insights?.first_staff_reply_at ? dateTime(selected.insights.first_staff_reply_at) : 'No support reply yet'}</dd></div>
          <div><dt>Contributors</dt><dd>{selected.insights?.contributors.length ? selected.insights.contributors.join(', ') : 'None yet'}</dd></div>
          <div><dt>Tags</dt><dd>{selected.tags.length ? selected.tags.join(', ') : 'None'}</dd></div>
-         <div><dt>Linked ticket</dt><dd>{selected.escalated_ticket_id ? <a className="cx-link-chip" href={'#tickets?ticket=' + selected.escalated_ticket_id}>Ticket #{selected.escalated_ticket_id}</a> : selected.ticket_requested ? 'Ticket requested — escalate below' : 'None'}</dd></div>
+         <div><dt>Linked ticket</dt><dd>{selected.escalated_ticket_id ? <a className="cx-link-chip" href={'#tickets?ticket=' + selected.escalated_ticket_id}>Ticket #<TicketNo id={selected.escalated_ticket_id}/></a> : selected.ticket_requested ? 'Ticket requested — escalate below' : 'None'}</dd></div>
         </dl>
        </section>}
 
@@ -791,7 +793,7 @@ export default function StaffCommunity({ user, groups, initialTopicId }: { user:
          <p className="library-visibility" role="status">Escalated to Ticket #{selected.escalated_ticket_id}.</p>
          <footer>
           <span>One ticket is allowed per community topic.</span>
-          <a className="desk-primary" href={'#tickets?ticket=' + selected.escalated_ticket_id}>Open Ticket #{selected.escalated_ticket_id} <ArrowUpRight size={14} /></a>
+          <a className="desk-primary" href={'#tickets?ticket=' + selected.escalated_ticket_id}>Open Ticket #<TicketNo id={selected.escalated_ticket_id}/> <ArrowUpRight size={14} /></a>
          </footer>
         </> : writableGroups.length === 0 ? <p className="composer-channel-note" role="status">Read-only department access: escalating a topic requires a writable support department.</p> : <>
          <fieldset disabled={escalateBusy || escalateUncertain}>

@@ -8,7 +8,7 @@ export type Classification = 'question' | 'problem' | 'feature' | 'others'
 export type TicketLanguage = 'en' | 'bn'
 export type TicketChannelKey =
   | 'email' | 'whatsapp' | 'facebook' | 'messenger' | 'telegram'
-  | 'sms' | 'phone' | 'web' | 'chat' | 'x'
+  | 'sms' | 'phone' | 'web' | 'chat' | 'x' | 'api'
 
 export type TicketFields = {
   due_date: string | null
@@ -62,6 +62,7 @@ export const TICKET_CHANNELS: { key: TicketChannelKey; label: string }[] = [
   { key: 'telegram', label: 'Telegram' },
   { key: 'sms', label: 'SMS' },
   { key: 'x', label: 'X' },
+  { key: 'api', label: 'API channel' },
 ]
 
 export const MAX_TAGS = 20
@@ -259,20 +260,35 @@ export const DUE_BANDS: { key: DueBand; label: string }[] = [
 /** Page-local due-band filter for saved views: due dates live in
     the overlay, not native search, so a band is applied to a loaded
     page and labelled as such. "This week" means within 7 days,
-    "this month" means within 30 days. */
-export function dueBandMatch(dueDate: string | null | undefined, band: DueBand, now = new Date()): boolean {
+    "this month" means within 30 days. "Today" is the calendar day in
+    the agent's Zammad profile timezone (`timeZone`, an IANA name from
+    /me), not the browser's: an agent whose laptop clock is set
+    elsewhere still sees Priyo's day. Without a valid zone it falls
+    back to the browser's local day. */
+export function dueBandMatch(dueDate: string | null | undefined, band: DueBand, now = new Date(), timeZone?: string): boolean {
   if (!dueDate) return false
   const due = new Date(dueDate)
   if (Number.isNaN(due.getTime())) return false
   const diffMs = due.getTime() - now.getTime()
   if (band === 'overdue') return diffMs < 0
   if (diffMs < 0) return false
-  if (band === 'due_today') {
-    return due.getFullYear() === now.getFullYear()
-      && due.getMonth() === now.getMonth()
-      && due.getDate() === now.getDate()
-  }
+  if (band === 'due_today') return calendarDay(due, timeZone) === calendarDay(now, timeZone)
   if (band === 'due_in_2_days') return diffMs <= 2 * 24 * 3600 * 1000
   if (band === 'due_this_week') return diffMs <= 7 * 24 * 3600 * 1000
   return diffMs <= 30 * 24 * 3600 * 1000
+}
+
+/** YYYY-MM-DD of a moment in an IANA timezone; browser-local day when
+    the zone is missing or not recognised by Intl. */
+export function calendarDay(moment: Date, timeZone?: string): string {
+  if (timeZone) {
+    try {
+      // en-CA formats dates as YYYY-MM-DD.
+      return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(moment)
+    } catch {
+      // RangeError: unknown zone — fall through to the browser's day.
+    }
+  }
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${moment.getFullYear()}-${pad(moment.getMonth() + 1)}-${pad(moment.getDate())}`
 }
