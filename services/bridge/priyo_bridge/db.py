@@ -66,6 +66,9 @@ def connect(url):
         existing = make_url(url).query.get('options', '')
         options = ' '.join(part for part in (existing, '-c lock_timeout=30s -c statement_timeout=120s') if part)
         kwargs['connect_args'] = {'options': options}
+        # Up to 30 connections, sized to the request threads (api.BRIDGE_THREADS) that can hold one; the default 15
+        # made requests wait on each other during a 15-agent burst. priyo-db allows 100.
+        kwargs.update(pool_size=10, max_overflow=20)
     engine = create_engine(url, pool_pre_ping=True, **kwargs)
     if url.startswith('sqlite'):
         @event.listens_for(engine, 'connect')

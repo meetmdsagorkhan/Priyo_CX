@@ -1250,9 +1250,11 @@ def _report_target(db, target: str, target_id: str) -> WorkspaceRecord:
 
 def _file_report(db, reporter_id: int, reporter_staff: bool, payload: ReportPayload):
     target_row = _report_target(db, payload.target, payload.target_id)
+    # A report's author is its reporter, so the indexed author column narrows this to the reporter's own reports.
     existing = list(db.scalars(
         select(WorkspaceRecord)
-        .where(WorkspaceRecord.kind == 'community_reports')))
+        .where(WorkspaceRecord.kind == 'community_reports',
+               WorkspaceRecord.author_id == reporter_id)))
     for row in existing:
         data = row.data or {}
         if (data.get('target_id') == payload.target_id

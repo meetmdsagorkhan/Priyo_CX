@@ -110,6 +110,8 @@ _GENERIC_ARTICLE_PROVIDERS = {
     'facebook feed post': 'facebook',
     'instagram direct-message': 'instagram',
     'telegram': 'telegram',
+    'telegram personal-message': 'telegram',
+    'api message': 'api',
     'sms': 'sms',
     # Increment 23: the five new test-transport adapters.
     'line message': 'line',
@@ -174,6 +176,8 @@ def email_delivery(article):
     preferences = article.get('preferences')
     if not isinstance(preferences, dict):
         preferences = {}
+    if preferences.get('imported'):
+        return None  # history copied from another help desk: it was sent there, not from here
     native = preferences.get('delivery_status')
     status = 'transport_accepted' if native == 'success' else 'attempt_failed' if native == 'fail' else 'unconfirmed'
     attempts = preferences.get('delivery_retry')

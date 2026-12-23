@@ -262,7 +262,7 @@ ACTIONS = {
                     'help': 'Email subject.'},
                    {'name': 'text', 'type': 'string', 'required': True,
                     'help': 'Email body.'}],
-        'status': 'available', 'provided_by': 'native Zammad email delivery',
+        'status': 'available', 'provided_by': 'Priyo Helpdesk email delivery',
         'note': 'Sent as native email. A native "success" is transport acceptance, never recipient delivery.',
     },
     'notify.webhook': {

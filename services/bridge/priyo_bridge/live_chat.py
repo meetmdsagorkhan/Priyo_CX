@@ -180,6 +180,8 @@ def _save(db, row, session, author_id):
     row.data = session
     row.author_id = author_id
     row.ticket_id = session['ticket_id']
+    from .chat_socket import _index_put
+    _index_put(db, session)  # keep the live-chat socket's list of open chats current
     db.commit()
     return row
 
@@ -199,6 +201,8 @@ class ChatSessionCreate(StrictModel):
 class ChatMessageCreate(StrictModel):
     sender: str = Field(pattern='^(visitor|agent)$')
     body: str = Field(min_length=1, max_length=CHAT_TEXT_MAX_CHARS)
+    # Outbound safety guard override (agent messages only).
+    guard_override: bool = False
 
 
 class ChatTicketLink(StrictModel):
@@ -214,6 +218,9 @@ def create_session(payload: ChatSessionCreate, request: Request):
     with request.app.state.sessions() as db:
         db.add(WorkspaceRecord(id=session['id'], kind=CHAT_SESSION_KIND, group_id=0,
                                ticket_id=None, author_id=0, data=session))
+        db.flush()
+        from .chat_socket import _index_put
+        _index_put(db, session)
         db.commit()
     return session_view(session)
 
@@ -246,6 +253,7 @@ def get_session_for_ticket(ticket_id: int, request: Request, user=Depends(identi
     the composer then says so honestly instead of inventing a reply
     path.
     """
+    user.ticket(ticket_id)  # the transcript is the ticket's: only someone who may read the ticket sees it
     with request.app.state.sessions() as db:
         rows = list(db.scalars(select(WorkspaceRecord).where(
             WorkspaceRecord.kind == CHAT_SESSION_KIND,
@@ -285,6 +293,10 @@ def add_message(session_id: str, payload: ChatMessageCreate, request: Request, u
         _require_chat_agent(user)
     with request.app.state.sessions() as db:
         row = _load(db, session_id)
+        if payload.sender == 'agent':
+            from .outbound_guard import enforce
+            enforce(db, user, payload.body, payload.guard_override,
+                    (row.data or {}).get('ticket_id'), 'chat')
         try:
             updated = post_message(row.data, payload.sender, payload.body)
         except ChatSessionError as error:
@@ -312,6 +324,7 @@ def close(session_id: str, request: Request, user=Depends(identity)):
 @router.post('/sessions/{session_id}/link-ticket', dependencies=[Depends(mutation)])
 def link(session_id: str, payload: ChatTicketLink, request: Request, user=Depends(identity)):
     _require_chat_agent(user)
+    user.ticket(payload.ticket_id)
     with request.app.state.sessions() as db:
         row = _load(db, session_id)
         updated = link_ticket(row.data, payload.ticket_id)

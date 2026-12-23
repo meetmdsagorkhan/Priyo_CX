@@ -68,14 +68,16 @@ WIDGETS = {
     'time': {'slug': 'time', 'name': 'Time & effort', 'hint': 'Logged minutes, total and billable', 'available': True},
     'leaderboard': {'slug': 'leaderboard', 'name': 'Quality recognition', 'hint': 'Agent XP, level and QA averages', 'available': True},
     'knowledge': {'slug': 'knowledge', 'name': 'Knowledge base', 'hint': 'Draft status, published articles, top categories', 'available': True},
-    'today_status': {'slug': 'today_status', 'name': "Today's ticket status", 'hint': 'Tickets created today by status', 'available': False, 'needs': 'Daily-counts endpoint (increment 24). No per-day volume history exists yet.'},
-    'today_trends': {'slug': 'today_trends', 'name': "Today's ticket trends", 'hint': 'Tickets created today, by hour', 'available': False, 'needs': 'Daily-counts endpoint (increment 24). No per-day volume history exists yet.'},
-    'sla': {'slug': 'sla', 'name': 'Ticket SLA details', 'hint': 'SLA breach and response aggregates', 'available': False, 'needs': 'SLA aggregate endpoint (increment 24). Per-ticket SLA status exists; no team aggregate yet.'},
+    # Drawn in the browser from the 30-day ticket analytics (/desk/reports/analytics) the page already reads.
+    'today_status': {'slug': 'today_status', 'name': "Today's ticket status", 'hint': 'Tickets created today by status', 'available': True},
+    'today_trends': {'slug': 'today_trends', 'name': "Today's ticket trends", 'hint': 'Tickets created today, by hour', 'available': True},
+    'sla': {'slug': 'sla', 'name': 'Ticket SLA details', 'hint': 'First response and resolution met or breached, last 30 days', 'available': True},
+    'response': {'slug': 'response', 'name': 'Response and resolution times', 'hint': 'Median and 90th-percentile times, last 30 days', 'available': True},
 }
 
 PREBUILT = [
     {'slug': 'overview', 'name': 'Overview', 'description': 'Headline queue counts, satisfaction and channel mix.', 'available': True,
-     'components': [('kpi', 'total'), ('kpi', 'open'), ('kpi', 'closed'), ('kpi', 'happiness'), ('widget', 'channels'), ('widget', 'trend')]},
+     'components': [('kpi', 'total'), ('kpi', 'open'), ('kpi', 'closed'), ('kpi', 'happiness'), ('widget', 'today_status'), ('widget', 'channels'), ('widget', 'trend')]},
     {'slug': 'knowledge', 'name': 'Knowledge base', 'description': 'Article drafts, published articles and top categories.', 'available': True,
      'components': [('widget', 'knowledge'), ('kpi', 'happiness'), ('widget', 'csat')]},
     {'slug': 'agents_performance', 'name': 'Agent performance', 'description': 'Quality recognition and logged effort per agent.', 'available': True,
@@ -86,14 +88,12 @@ PREBUILT = [
      'components': [('widget', 'csat'), ('widget', 'time'), ('kpi', 'happiness')]},
     {'slug': 'ticket_categories', 'name': 'Ticket categories', 'description': 'Open workload grouped by channel. Ticket categories are not a Priyo field yet, so channels are the grouping.', 'available': True,
      'components': [('widget', 'channels'), ('kpi', 'total'), ('kpi', 'open')]},
-    {'slug': 'response_time', 'name': 'Ticket response time', 'description': 'First-response and resolution times across the team.', 'available': False,
-     'needs': 'Response/resolution-time aggregate endpoint (increment 24). Only per-ticket SLA clocks exist today.',
-     'components': []},
+    {'slug': 'response_time', 'name': 'Ticket response time', 'description': 'First-response and resolution times across the team.', 'available': True,
+     'components': [('widget', 'response'), ('widget', 'today_trends'), ('widget', 'trend')]},
     {'slug': 'agent_load', 'name': 'Agent load', 'description': 'Open tickets per agent and logged effort. Pick a department to load per-agent numbers.', 'available': True,
      'components': [('widget', 'leaderboard'), ('widget', 'time')]},
-    {'slug': 'sla_metrics', 'name': 'SLA metrics', 'description': 'SLA performance across policies and teams.', 'available': False,
-     'needs': 'SLA aggregate endpoint (increment 24). Per-ticket SLA status exists; no team aggregate yet.',
-     'components': []},
+    {'slug': 'sla_metrics', 'name': 'SLA metrics', 'description': 'SLA performance across policies and teams.', 'available': True,
+     'components': [('widget', 'sla'), ('widget', 'response'), ('kpi', 'open')]},
     {'slug': 'open_tickets', 'name': 'Open tickets', 'description': 'The open queue at a glance: counts and channel mix.', 'available': True,
      'components': [('kpi', 'open'), ('kpi', 'unassigned'), ('kpi', 'high_priority'), ('widget', 'channels')]},
 ]
@@ -382,7 +382,7 @@ def dashboard_data(dashboard_id: str, scope: Literal['mine', 'workspace'] = 'wor
     def channels():
         assets = ticket_filter_assets(user)
         out = {}
-        for source_key in ('email', 'whatsapp', 'facebook', 'telegram', 'sms', 'phone', 'web', 'x', 'chat'):
+        for source_key in ('email', 'whatsapp', 'facebook', 'telegram', 'sms', 'phone', 'web', 'x', 'chat', 'api'):
             params = queue_parameters(user, view='open', source=source_key, assets=assets)
             if params is None:
                 out[source_key] = 0

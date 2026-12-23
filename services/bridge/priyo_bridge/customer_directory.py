@@ -65,7 +65,7 @@ ARTICLE_CHANNELS = {
     'sms': 'sms', 'whatsapp message': 'whatsapp',
     'facebook feed post': 'facebook', 'facebook feed comment': 'facebook',
     'facebook direct-message': 'facebook', 'telegram': 'telegram',
-    'twitter direct-message': 'x', 'twitter status': 'x',
+    'twitter direct-message': 'x', 'twitter status': 'x', 'api message': 'api',
 }
 MAX_DIRECTORY_PAGES = 6          # native pages scanned when filtering
 MAX_STATS_TICKETS = 90           # tickets pulled for counts
@@ -164,6 +164,7 @@ def _directory_row(row, flags):
         'followed': row['id'] in flags['followed'],
         'favorite': row['id'] in flags['favorite'],
         'spam': row['id'] in flags['spam'],
+        'labels': (flags.get('labels') or {}).get(row['id'], []),
     }
 
 
@@ -320,6 +321,7 @@ def customer_directory(
     view: str = Query(default='all', max_length=20),
     sort: str = Query(default='name', max_length=20),
     page: int = Query(default=1, ge=1, le=1000),
+    label: str = Query(default='', max_length=40),
     user=Depends(identity),
 ):
     """Browse the customer directory (empty q lists; q searches).
@@ -342,7 +344,7 @@ def customer_directory(
     query = q.strip()
     if query and len(query) < 2:
         raise HTTPException(422, 'Search needs at least two characters.')
-    filtering = bool(initial or view in ('mine', 'favorites', 'spam'))
+    filtering = bool(initial or label or view in ('mine', 'favorites', 'spam'))
     rows = _list_native_users(user, query, MAX_DIRECTORY_PAGES if filtering or not query else 1)
     scan_capped = len(rows) >= 50 * (MAX_DIRECTORY_PAGES if filtering or not query else 1)
     role_ids = _customer_role_ids(user)
@@ -357,7 +359,16 @@ def customer_directory(
             WorkspaceRecord.kind == 'customer_favorites', WorkspaceRecord.author_id == user.id))}
         spam = {row.ticket_id for row in db.scalars(select(WorkspaceRecord).where(
             WorkspaceRecord.kind == 'customer_spam_flags'))}
-    flags = {'followed': followed, 'favorite': favorite, 'spam': spam}
+        from .labels import all_customer_labels
+        labels = all_customer_labels(db)
+    flags = {'followed': followed, 'favorite': favorite, 'spam': spam, 'labels': labels}
+    if label.strip():
+        from .ticket_fields import normalize_tag
+        try:
+            wanted = normalize_tag(label)
+        except ValueError as error:
+            raise HTTPException(422, str(error)) from None
+        rows = [row for row in rows if wanted in labels.get(row['id'], [])]
     if view == 'mine':
         rows = [row for row in rows if row['id'] in followed]
     elif view == 'favorites':
@@ -379,7 +390,7 @@ def customer_directory(
         'next_page': page + 1 if total > page * per_page else None,
         'total_in_scan': total,
         'scan_capped': scan_capped,
-        'view': view, 'sort': sort, 'initial': initial,
+        'view': view, 'sort': sort, 'initial': initial, 'label': label.strip(),
     }
 
 
@@ -595,7 +606,7 @@ def customer_history(customer_id: int, request: Request, user=Depends(identity))
     return {
         'customer_id': customer_id,
         'items': entries[:100],
-        'note': 'Profile edits made directly in native Zammad are not shown: the bridge has no per-customer native change history.',
+        'note': 'Profile edits made directly in Priyo Helpdesk are not shown: the bridge has no per-customer native change history.',
     }
 
 

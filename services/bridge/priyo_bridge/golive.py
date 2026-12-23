@@ -67,13 +67,13 @@ GO_LIVE_BLOCKERS = [
     {"id": "B5", "gate": "G4/G6", "title": "Response targets",
      "requires": "Agreed first-response / update / resolution targets per priority (and per channel, if they differ) so SLA policies can be set and capacity judged against them."},
     {"id": "B6", "gate": "G2", "title": "Mail identity",
-     "requires": "The official sending identity (from address/domain, reply handling) for outbound mail and password-recovery mail, and confirmation that Zammad's mail settings use it."},
+     "requires": "The official sending identity (from address/domain, reply handling) for outbound mail and password-recovery mail, and confirmation that Priyo Helpdesk's mail settings use it."},
     {"id": "B7", "gate": "G1/G4", "title": "Official provider accounts and permissions",
      "requires": "Non-production WhatsApp Business / Messenger / email provider accounts, numbers/identities and credentials (or their secure handover route), with the scopes the adapters need. No provider is live-connected today."},
     {"id": "B8", "gate": "G6/G7", "title": "AI provider choice and data handling",
      "requires": "Which AI provider (if any) the copilot may call, how its key is held, what customer data may leave Priyo, and the retention policy for prompts/responses. Phase 6 ships a deterministic local provider only."},
     {"id": "B9", "gate": "G8", "title": "Retention rules",
-     "requires": "Agreed retention periods for tickets, articles, attachments, quarantine (90 days is the bridge default), audit records, survey/consent records and backups — and the erasure owner for native Zammad identity/tickets."},
+     "requires": "Agreed retention periods for tickets, articles, attachments, quarantine (90 days is the bridge default), audit records, survey/consent records and backups — and the erasure owner for Priyo Helpdesk identity/tickets."},
     {"id": "B10", "gate": "G6", "title": "Workload",
      "requires": "Expected concurrent agents, tickets/day, messages/day, attachment volume and peak concurrency, so staging load can be run against a real target instead of a smoke number."},
     {"id": "B11", "gate": "G5", "title": "Migration exports",
@@ -195,7 +195,7 @@ def check_compose_security(text: str) -> list[str]:
 def check_env_example(text: str) -> list[str]:
     """Failures for .env.example: placeholders only, no real secret."""
     failures = []
-    for key in ("POSTGRES_PASS", "BRIDGE_DB_PASS", "BRIDGE_WEBHOOK_SECRET", "BRIDGE_OPERATOR_TOKEN"):
+    for key in ("BRIDGE_DB_PASS", "BRIDGE_WEBHOOK_SECRET", "BRIDGE_OPERATOR_TOKEN"):
         if key not in text:
             failures.append(f".env.example is missing {key}")
     if "GENERATE_WITH_PRIYO_INIT" not in text and "GENERATE_" not in text:

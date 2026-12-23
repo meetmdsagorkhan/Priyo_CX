@@ -336,7 +336,8 @@ def _linked_ticket_ids(db, contract_id, primary_ticket_id):
     if isinstance(primary_ticket_id, int) and primary_ticket_id > 0:
         ids.append(primary_ticket_id)
     rows = db.scalars(select(WorkspaceRecord).where(
-        WorkspaceRecord.kind == 'contract_ticket_links'))
+        WorkspaceRecord.kind == 'contract_ticket_links',
+        WorkspaceRecord.data['contract_id'].as_string() == contract_id))
     for row in rows:
         link = row.data or {}
         if link.get('contract_id') == contract_id and isinstance(link.get('ticket_id'), int):
@@ -924,11 +925,13 @@ def delete_contract(contract_id: str, request: Request, user=Depends(identity)):
         snapshot = {'id': row.id, 'group_id': row.group_id, **row.data}
         _tombstone(db, user, 'contract', snapshot)
         for link in list(db.scalars(select(WorkspaceRecord).where(
-                WorkspaceRecord.kind == 'contract_ticket_links'))):
+                WorkspaceRecord.kind == 'contract_ticket_links',
+                WorkspaceRecord.data['contract_id'].as_string() == contract_id))):
             if (link.data or {}).get('contract_id') == contract_id:
                 db.delete(link)
         for note in list(db.scalars(select(WorkspaceRecord).where(
-                WorkspaceRecord.kind == 'contract_expiry_notifications'))):
+                WorkspaceRecord.kind == 'contract_expiry_notifications',
+                WorkspaceRecord.data['contract_id'].as_string() == contract_id))):
             if (note.data or {}).get('contract_id') == contract_id:
                 db.delete(note)
         db.delete(row)
@@ -993,7 +996,8 @@ def link_ticket(contract_id: str, payload: LinkTicket, request: Request,
         if data.get('ticket_id') == payload.ticket_id:
             return {'contract_id': row.id, 'ticket_id': payload.ticket_id, 'duplicate': True}
         for link in db.scalars(select(WorkspaceRecord).where(
-                WorkspaceRecord.kind == 'contract_ticket_links')):
+                WorkspaceRecord.kind == 'contract_ticket_links',
+                WorkspaceRecord.ticket_id == payload.ticket_id)):
             if ((link.data or {}).get('contract_id') == contract_id
                     and (link.data or {}).get('ticket_id') == payload.ticket_id):
                 return {'contract_id': row.id, 'ticket_id': payload.ticket_id, 'duplicate': True}
@@ -1025,7 +1029,8 @@ def unlink_ticket(contract_id: str, ticket_id: int, request: Request,
             record_audit(db, row, user, 'contract.ticket_unlinked', {'ticket_id': ticket_id})
             return {'status': 'unlinked'}
         for link in list(db.scalars(select(WorkspaceRecord).where(
-                WorkspaceRecord.kind == 'contract_ticket_links'))):
+                WorkspaceRecord.kind == 'contract_ticket_links',
+                WorkspaceRecord.ticket_id == ticket_id))):
             if ((link.data or {}).get('contract_id') == contract_id
                     and (link.data or {}).get('ticket_id') == ticket_id):
                 db.delete(link)

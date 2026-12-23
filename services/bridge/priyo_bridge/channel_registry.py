@@ -77,7 +77,7 @@ CHANNELS = {
             'SPF, DKIM and DMARC records for the sending domain.',
             'Confirmation of the support mailbox address and the group it routes to.',
         ],
-        'notes': 'Outbound email is native Zammad delivery. The bridge reads native attempt status only; a native "success" is transport acceptance, never recipient delivery.',
+        'notes': 'Outbound email is Priyo Helpdesk delivery. The bridge reads native attempt status only; a native "success" is transport acceptance, never recipient delivery.',
     },
     'gmail': {
         'label': 'Gmail / Google Workspace',
@@ -94,7 +94,7 @@ CHANNELS = {
             'OAuth client credentials and the mailbox to connect, with admin consent for the required scopes.',
             'Refresh-token / revocation procedure for the connected mailbox.',
         ],
-        'notes': 'Native Google email integration in Zammad; not configured in this checkout. No live mailbox round trip has run.',
+        'notes': 'Native Google email integration in Priyo Helpdesk; not configured in this checkout. No live mailbox round trip has run.',
     },
     'outlook': {
         'label': 'Microsoft Outlook / M365',
@@ -111,7 +111,7 @@ CHANNELS = {
             'Tenant admin consent and the mailbox to connect.',
             'Token refresh / revocation procedure for the connected mailbox.',
         ],
-        'notes': 'Native Graph/IMAP options in Zammad; not configured in this checkout. No live mailbox round trip has run.',
+        'notes': 'Native Graph/IMAP options in Priyo Helpdesk; not configured in this checkout. No live mailbox round trip has run.',
     },
     'whatsapp': {
         'label': 'WhatsApp',
@@ -265,7 +265,7 @@ CHANNELS = {
             'Staffing and concurrent-session preferences for the chat topic.',
             'Visitor consent / privacy wording for the website.',
         ],
-        'notes': 'Transport is native Zammad (same-origin WebSocket, cookie session); the bridge adds the session-as-conversation queue model in live_chat.py. Production website installation and browser qualification remain open.',
+        'notes': 'Transport is Priyo Helpdesk (same-origin WebSocket, cookie session); the bridge adds the session-as-conversation queue model in live_chat.py. Production website installation and browser qualification remain open.',
     },
     'widget': {
         'label': 'Support widget (knowledge / ticket / chat entry)',
@@ -281,7 +281,7 @@ CHANNELS = {
             'The exact HTTPS website origin(s) to allowlist for the widget.',
             'The knowledge base id and locale, and the chat topic id, to expose in the widget.',
         ],
-        'notes': 'Widget settings, allowlisted origins and public knowledge search are implemented in the bridge. Widget-originated chat sessions use the live-chat session model; the visitor socket itself is native Zammad.',
+        'notes': 'Widget settings, allowlisted origins and public knowledge search are implemented in the bridge. Widget-originated chat sessions use the live-chat session model; the visitor socket itself is Priyo Helpdesk.',
     },
     'line': {
         'label': 'LINE',
@@ -636,7 +636,7 @@ INTEGRATIONS = {
         'label': 'Priyo SalesIQ', 'family': 'priyo_product', 'implementation': 'test_transport',
         'user_supply': ['The live-chat product workspace and the chat widget settings to use.',
                          'Chat-to-ticket conversion rules and the enabler account.'],
-        'notes': 'Priyo equivalent of Zoho SalesIQ (live chat). Priyo already runs its own live chat on native Zammad + the bridge queue — this integration mirrors SalesIQ for parity, it does not replace live chat. Supplement (2026-12-05): SalesIQ has NO manual chat-to-ticket button anywhere in its UI — a real Zoho gap Priyo should beat; Priyo\u2019s link-ticket flow is the better path.',
+        'notes': 'Priyo equivalent of Zoho SalesIQ (live chat). Priyo already runs its own live chat on Priyo Helpdesk + the bridge queue — this integration mirrors SalesIQ for parity, it does not replace live chat. Supplement (2026-12-05): SalesIQ has NO manual chat-to-ticket button anywhere in its UI — a real Zoho gap Priyo should beat; Priyo\u2019s link-ticket flow is the better path.',
         'test_actions': [{'id': 'chat_preview', 'label': 'Preview a chat-to-ticket conversion',
                           'sample': {'sample': True, 'session': 'sample-session', 'ticket': '#100 (preview)'}}],
     },
@@ -1061,7 +1061,7 @@ INTEGRATIONS = {
 # Native Zammad itself is the authoritative store; it is not a channel
 # to "connect", but operators need it in the inventory.
 ZAMMAD_NATIVE = {
-    'label': 'Zammad 7.3.0 (native)',
+    'label': 'Priyo Helpdesk (native)',
     'kind': 'platform',
     'implementation': 'implemented_native',
     'user_supply': [

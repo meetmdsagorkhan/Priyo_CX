@@ -109,9 +109,9 @@ def connect_decision(channel, transport, account_label=None, secret_ref=None, we
             'Supply the credentials listed in docs/CHANNEL_MATRIX.md and a live qualification will be scheduled.' % entry['label'])
     if transport == 'native':
         if entry['transport'] != 'native':
-            raise ValueError('%s has no native Zammad transport. Use test-fake, or supply live credentials.' % entry['label'])
+            raise ValueError('%s has no Priyo Helpdesk transport. Use test-fake, or supply live credentials.' % entry['label'])
         return {**default_connection(channel), 'status': 'via_native', 'health': 'unknown',
-                'health_reason': 'Native Zammad owns this channel; the bridge cannot confirm native health. Check Zammad Channels directly.',
+                'health_reason': 'Priyo Helpdesk owns this channel; the bridge cannot confirm native health. Check Channels in Priyo Helpdesk admin.',
                 'transport': 'native', 'account_label': account_label, 'secret_ref': secret_ref,
                 'webhook_configured': webhook_configured, 'enabled': True}
     if transport == 'test-fake':
@@ -284,7 +284,7 @@ def check_channel(channel: str, request: Request, user=Depends(manager)):
         record['health_reason'] = 'Test transport only. The in-memory fake transport answered; no live provider was contacted.'
     elif record['status'] == 'via_native':
         record['health'] = 'unknown'
-        record['health_reason'] = 'Native Zammad owns this channel; the bridge cannot confirm native health. Check Zammad Channels directly.'
+        record['health_reason'] = 'Priyo Helpdesk owns this channel; the bridge cannot confirm native health. Check Channels in Priyo Helpdesk admin.'
     elif record['status'] == 'pending_live':
         record['health'] = 'unknown'
         record['health_reason'] = 'Live connection requested but not qualified. No provider was contacted.'

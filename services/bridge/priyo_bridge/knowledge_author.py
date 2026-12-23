@@ -433,6 +433,8 @@ def publish_draft(draft_id: str, request: Request, user=Depends(manager)):
         row.version += 1
         _audit(db, row, user, 'knowledge.published',
                {'audience': data['audience'], 'native_answer_id': answer_id})
+        from .webhooks_out import enqueue_article_published  # round 2.9: only while webhooks are switched on
+        enqueue_article_published(db, row, answer_id)
     return draft_view(row)
 
 

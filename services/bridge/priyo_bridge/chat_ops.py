@@ -66,15 +66,17 @@ import re
 import secrets
 from datetime import datetime, timezone
 
+from uuid import NAMESPACE_URL, uuid5
+
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import Field
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 
 from .ai_provider import resolve_provider
 from .customers import customer_roles
-from .db import WorkspaceAudit, WorkspaceRecord, utcnow
+from .db import NativeAction, WorkspaceAudit, WorkspaceRecord, utcnow
 from .domain import StrictModel
 from .inbox import knowledge_assets, knowledge_rows, result, ticket_summary
 from .live_chat import CHAT_SESSION_KIND, link_ticket
@@ -244,7 +246,8 @@ def set_presence(payload: PresencePayload, request: Request, user=Depends(identi
             db.flush()
             _audit(db, row, user, 'chat.presence_set', {'status': payload.status})
         else:
-            row.data = {'status': payload.status, 'note': payload.note}
+            # Keep other keys (the live-chat socket's "screen open" time) so a status change never hides the agent.
+            row.data = {**(row.data or {}), 'status': payload.status, 'note': payload.note}
             row.updated_at = utcnow()
             row.version += 1
     return _presence_view(row)
@@ -793,6 +796,8 @@ def reopen_session(session_id: str, request: Request, user=Depends(identity)):
         row.updated_at = utcnow()
         row.version += 1
         db.flush()
+        from .chat_socket import _index_put
+        _index_put(db, session)
         _audit(db, row, user, 'chat.session_reopened', {'session_id': session_id})
     return {**session, 'messages_count': len(session.get('messages') or [])}
 
@@ -1137,6 +1142,75 @@ def conversion_status(session_id: str, request: Request, user=Depends(identity))
             'converted_by': row.author_id}
 
 
+def _conversion_receipt_key(session_id):
+    return str(uuid5(NAMESPACE_URL, f'priyo-cx:chat-convert:{session_id}'))
+
+
+def _conversion_marker(session_id):
+    return f'[priyo-chat-session:{session_id}]'
+
+
+def _claim_conversion(request, key, actor_id):
+    """Claim the one ticket creation for a chat before anything is written to Zammad. Returns the receipt's status
+    when it cannot be claimed: ``posted`` (made, with ``ticket_id``), or ``sending``/``unknown`` (another request is
+    making it, or an earlier one never learned whether it landed). A definite earlier failure (``rejected``) is
+    claimed again."""
+    fingerprint = hashlib.sha256(key.encode()).hexdigest()
+    with request.app.state.sessions() as db:
+        if db.get(NativeAction, key) is None:
+            try:
+                db.add(NativeAction(id=key, actor_id=actor_id, ticket_id=0, fingerprint=fingerprint,
+                                    status='sending'))
+                db.commit()
+                return None
+            except IntegrityError:
+                db.rollback()
+        claim = db.execute(update(NativeAction)
+                           .where(NativeAction.id == key, NativeAction.status == 'rejected')
+                           .values(status='sending', actor_id=actor_id))
+        db.commit()
+        if claim.rowcount == 1:
+            return None
+        action = db.get(NativeAction, key)
+        return (action.status, action.ticket_id) if action is not None else ('sending', 0)
+
+
+def _settle_conversion(request, key, status):
+    with request.app.state.sessions.begin() as db:
+        db.execute(update(NativeAction).where(NativeAction.id == key, NativeAction.status == 'sending')
+                   .values(status=status))
+
+
+def _recover_converted_ticket(user, session_id, marker):
+    """The ticket an earlier, unanswered conversion of this chat created, found by the marker in its transcript."""
+    try:
+        res = user.client.get('/api/v1/tickets/search',
+                              params={'query': session_id, 'expand': 'true', 'per_page': 20, 'page': 1})
+    except httpx.HTTPError:
+        return None
+    if res.status_code != 200:
+        return None
+    try:
+        rows = res.json()
+    except (ValueError, TypeError):
+        return None
+    for row in rows if isinstance(rows, list) else []:
+        tid = row.get('id') if isinstance(row, dict) else None
+        if type(tid) is not int or tid <= 0:
+            continue
+        if not set(user.groups.get(row.get('group_id'), [])).intersection({'read', 'change', 'full'}):
+            continue
+        try:
+            art_res = user.client.get(f'/api/v1/ticket_articles/by_ticket/{tid}', params={'expand': 'true'})
+            articles = art_res.json() if art_res.status_code == 200 else []
+        except (httpx.HTTPError, ValueError, TypeError):
+            continue
+        if isinstance(articles, list) and any(isinstance(a, dict) and marker in (a.get('body') or '')
+                                              for a in articles):
+            return row
+    return None
+
+
 @router.post('/sessions/{session_id}/convert-to-ticket', dependencies=[Depends(mutation)])
 def convert_to_ticket(session_id: str, payload: ConvertPayload,
                       request: Request, user=Depends(identity)):
@@ -1160,10 +1234,51 @@ def convert_to_ticket(session_id: str, payload: ConvertPayload,
                     'already_converted': True}
         session_row = _load_session(db, session_id)
     session = dict(session_row.data or {})
-    visitor_name = payload.visitor_name.strip() or None
-    visitor_email = payload.visitor_email.strip() or None
-    # Resolve the customer: explicit id, else create from the visitor.
+    key = _conversion_receipt_key(session_id)
+    marker = _conversion_marker(session_id)
+    held = _claim_conversion(request, key, user.id)
+    if held is not None:
+        # Another request is converting this chat, or an earlier one never learned whether its ticket was made:
+        # never create a second one. Adopt the ticket it made when it can be found.
+        status, ticket_id = held
+        native = None
+        if status == 'posted' and ticket_id > 0:
+            native = result(user.client.get(f'/api/v1/tickets/{ticket_id}', params={'expand': 'true'}))
+        elif status == 'unknown':
+            native = _recover_converted_ticket(user, session_id, marker)
+        if not isinstance(native, dict) or type(native.get('id')) is not int:
+            raise HTTPException(409, 'This chat is already being converted, or an earlier conversion was not '
+                                     'confirmed. Check the queue before converting again.')
+        return _record_conversion(request, session_id, key, native, payload.group_id,
+                                  native.get('customer_id'), user, recovered=True)
+    try:
+        return _convert(request, session_id, session, key, marker, payload, user)
+    except BaseException:
+        # Anything that escaped before the ticket POST moved nothing; the POST itself settles its own receipt.
+        _settle_conversion(request, key, 'rejected')
+        raise
+
+
+def _customer_by_email(user, email):
+    """The id of the one active user with exactly this email, or None (no match, or the search failed)."""
+    try:
+        response = user.client.get('/api/v1/users/search', params={'query': email, 'limit': 10})
+        rows = response.json() if response.status_code == 200 else []
+    except (httpx.HTTPError, ValueError):
+        return None
+    found = [r for r in rows if isinstance(r, dict) and (r.get('email') or '').casefold() == email.casefold()
+             and r.get('active', True) and type(r.get('id')) is int]
+    return found[0]['id'] if len(found) == 1 else None
+
+
+def _convert(request, session_id, session, key, marker, payload, user):
+    # The name and email the visitor gave in the widget fill in what the operator left empty.
+    visitor_name = payload.visitor_name.strip() or (session.get('visitor_name') or '').strip() or None
+    visitor_email = payload.visitor_email.strip() or (session.get('visitor_email') or '').strip() or None
+    # Resolve the customer: explicit id, else an existing customer with the visitor's email, else create one.
     customer_id = payload.customer_id
+    if customer_id is None and visitor_email:
+        customer_id = _customer_by_email(user, visitor_email)
     if customer_id is not None:
         customer = result(user.client.get('/api/v1/users/' + str(customer_id)))
         if not isinstance(customer, dict) or not customer.get('active', True):
@@ -1194,21 +1309,41 @@ def convert_to_ticket(session_id: str, payload: ConvertPayload,
             raise HTTPException(409, 'Customer creation returned unexpected roles. Check the directory before converting again.')
         customer_id = created['id']
     title = (payload.title or '').strip() or 'Live chat with %s' % (visitor_name or 'website visitor')
-    transcript = format_transcript(session, visitor_name)
+    transcript = format_transcript(session, visitor_name) + '\n\n' + marker
     data = {'title': title, 'group_id': payload.group_id, 'customer_id': customer_id,
             'priority_id': payload.priority_id, 'state': 'open',
             'article': {'subject': title, 'body': transcript, 'content_type': 'text/plain',
                         'type': 'note', 'sender': 'Agent', 'internal': True}}
+    unconfirmed = HTTPException(409, 'Ticket creation was not confirmed. Check the queue before converting again.')
     try:
         response = user.client.post('/api/v1/tickets', params={'expand': 'true'}, json=data)
     except httpx.HTTPError:
-        raise HTTPException(409, 'Ticket creation was not confirmed. Check the queue before converting again — no conversion was recorded.') from None
+        _settle_conversion(request, key, 'unknown')
+        raise unconfirmed from None
     if response.status_code not in (200, 201):
-        raise HTTPException(409, 'Ticket creation was not confirmed. Check the queue before converting again — no conversion was recorded.')
-    native = response.json()
+        # A 4xx is Zammad refusing it: nothing was made. A 5xx may have landed.
+        _settle_conversion(request, key, 'rejected' if response.status_code < 500 else 'unknown')
+        raise unconfirmed
+    try:
+        native = response.json()
+    except ValueError:
+        native = None
     if not isinstance(native, dict) or type(native.get('id')) is not int or native['id'] <= 0:
-        raise HTTPException(409, 'Ticket creation was not confirmed. Check the queue before converting again — no conversion was recorded.')
+        _settle_conversion(request, key, 'unknown')
+        raise unconfirmed
+    # Committed on its own first: if linking the chat fails below, a retry adopts this ticket instead of making one.
     with request.app.state.sessions.begin() as db:
+        db.execute(update(NativeAction).where(NativeAction.id == key)
+                   .values(status='posted', ticket_id=native['id']))
+    return _record_conversion(request, session_id, key, native, payload.group_id, customer_id, user)
+
+
+def _record_conversion(request, session_id, key, native, group_id, customer_id, user, recovered=False):
+    """Link the chat to the ticket made for it and mark the receipt posted, in one transaction."""
+    with request.app.state.sessions.begin() as db:
+        action = db.get(NativeAction, key)
+        if action is not None:
+            action.status, action.ticket_id = 'posted', native['id']
         again = db.get(WorkspaceRecord, _conversion_id(session_id))
         if again is not None:
             data_again = dict(again.data or {})
@@ -1221,7 +1356,7 @@ def convert_to_ticket(session_id: str, payload: ConvertPayload,
         session_row.updated_at = utcnow()
         session_row.version += 1
         conversion = WorkspaceRecord(id=_conversion_id(session_id), kind='chat_conversions',
-                                     group_id=payload.group_id, ticket_id=native['id'],
+                                     group_id=group_id, ticket_id=native['id'],
                                      author_id=user.id,
                                      data={'ticket_id': native['id'],
                                            'ticket_number': native.get('number'),
@@ -1230,8 +1365,8 @@ def convert_to_ticket(session_id: str, payload: ConvertPayload,
         db.add(conversion)
         db.flush()
         _audit(db, session_row, user, 'chat.converted_to_ticket',
-               {'ticket_id': native['id'], 'customer_id': customer_id})
+               {'ticket_id': native['id'], 'customer_id': customer_id, **({'recovered': True} if recovered else {})})
     return {'session_id': session_id, 'ticket_id': native['id'],
-            'ticket_number': native.get('number'), 'duplicate': False,
+            'ticket_number': native.get('number'), 'duplicate': recovered,
             'already_converted': False,
             'ticket': ticket_summary(native)}

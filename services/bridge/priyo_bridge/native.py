@@ -1,5 +1,8 @@
 """Request-scoped Zammad session authorization. No shared agent/service token."""
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
+import hashlib
+import threading
+import time
 import httpx
 from fastapi import Depends, HTTPException, Request
 
@@ -114,6 +117,12 @@ def build_identity(client, user, config, permission, *, actor=None):
             permissions.update(names)
     manager = bool({'admin', 'admin.role'}.intersection(permissions) or set(role_ids).intersection(config.manager_role_ids))
     if permission not in permissions:
+        if permission == 'ticket.agent' and 'admin' in permissions:
+            # An administrator without the Agent role signs in fine but has no desk: say so instead of pointing
+            # them at the customer portal, which reads like a wrong password.
+            raise HTTPException(403, 'Your account is an administrator but does not have the Agent role, so the '
+                                     'support workspace cannot open. Ask another administrator to add the Agent role '
+                                     '(Setup › Helpdesk › Staff).')
         raise HTTPException(403, 'This workspace is for support staff. Use the customer portal for your requests.' if permission == 'ticket.agent' else 'A customer account is required for personal support requests.')
     native_groups = user.get('group_ids', {})
     preferences = user.get('preferences', {})
@@ -134,25 +143,100 @@ def build_identity(client, user, config, permission, *, actor=None):
     return Identity(permissions=permissions, timezone=zone, supervisor_role_ids=config.manager_role_ids, id=user['id'], name=name or (login if isinstance(login, str) and login else 'Account'), manager=manager, groups=groups, client=client, mfa_verified=mfa_verified, actor=actor)
 
 
+# A verified session is reused for a few seconds instead of asking Zammad who the caller is (users/me plus one call per
+# role) on every request: with 15 agents that was two thirds of all helpdesk calls. Keyed by a hash of the whole cookie
+# header and the permission asked for, so a different session, a re-login or a customer/agent switch never shares an
+# entry. A signed-out or demoted session keeps bridge-only access for at most SESSION_CACHE_SECONDS; anything that
+# reaches Zammad is still refused by Zammad at once.
+SESSION_CACHE_SECONDS = 20
+_SESSION_CACHE_LIMIT = 2000
+_session_cache: dict[str, tuple[float, Identity, str | None]] = {}
+_session_cache_lock = threading.Lock()
+# One sign-in check per session at a time: the workspace opens with ~10 parallel requests, which would otherwise all
+# miss together and each ask Zammad.
+_session_checks: dict[str, threading.Lock] = {}
+
+
+def _session_key(cookies: str, permission: str) -> str:
+    return hashlib.sha256(f'{permission}\0{cookies}'.encode()).hexdigest()
+
+
+def _cached_session(key: str):
+    with _session_cache_lock:
+        entry = _session_cache.get(key)
+        if entry and entry[0] > time.monotonic():
+            return entry
+        _session_cache.pop(key, None)
+    return None
+
+
+def _remember_session(key: str, identity: Identity, csrf: str | None):
+    with _session_cache_lock:
+        if len(_session_cache) >= _SESSION_CACHE_LIMIT:
+            now = time.monotonic()
+            for stale in [k for k, v in _session_cache.items() if v[0] <= now] or list(_session_cache)[:_SESSION_CACHE_LIMIT // 2]:
+                _session_cache.pop(stale, None)
+        _session_cache[key] = (time.monotonic() + SESSION_CACHE_SECONDS, identity, csrf)
+
+
+def _session_check(key: str) -> threading.Lock:
+    with _session_cache_lock:
+        if len(_session_checks) > _SESSION_CACHE_LIMIT:
+            for idle in [k for k, lock in _session_checks.items() if not lock.locked()]:
+                del _session_checks[idle]
+        return _session_checks.setdefault(key, threading.Lock())
+
+
+def forget_sessions():
+    """Drop every cached session (tests, and anything that must see a role change at once)."""
+    with _session_cache_lock:
+        _session_cache.clear()
+        _session_checks.clear()
+
+
+def _verify_session(client, config, permission: str, key: str):
+    """Ask Zammad who owns this session and build its Identity; remember it for SESSION_CACHE_SECONDS."""
+    response = client.get('/api/v1/users/me')
+    if response.status_code in (401, 403, 302):
+        raise HTTPException(401, 'Your session has expired. Sign in again.')
+    if response.status_code != 200:
+        raise HTTPException(503, 'The support service is unavailable. Try again shortly.')
+    # Native writes retain the session CSRF token supplied by Zammad.
+    csrf = response.headers.get('csrf-token')
+    if csrf:
+        client.headers['X-CSRF-Token'] = csrf
+    user = response.json()
+    if not isinstance(user, dict) or user.get('active') is not True or type(user.get('id')) is not int or user['id'] <= 0:
+        raise HTTPException(403, 'Your account is not active.')
+    built = replace(build_identity(client, user, config, permission), client=None, tickets={})
+    _remember_session(key, built, csrf)
+    return 0.0, built, csrf
+
+
 def _session_identity(request: Request, permission: str):
     config = request.app.state.config
     cookies = request.headers.get('cookie', '')
     if not cookies:
         raise HTTPException(401, 'Sign in to your Priyo CX account first.')
+    key = _session_key(cookies, permission)
     try:
         with httpx.Client(base_url=config.zammad_url, headers={'Cookie': cookies, 'Accept': 'application/json', 'User-Agent': request.headers.get('user-agent', 'Priyo CX workspace')[:512]}, timeout=httpx.Timeout(45, connect=5), follow_redirects=False, trust_env=False, transport=getattr(request.app.state, 'native_transport', None)) as client:
-            response = client.get('/api/v1/users/me')
-            if response.status_code in (401, 403, 302):
-                raise HTTPException(401, 'Your session has expired. Sign in again.')
-            if response.status_code != 200:
-                raise HTTPException(503, 'The support service is unavailable. Try again shortly.')
-            # Native writes retain the session CSRF token supplied by Zammad.
-            if response.headers.get('csrf-token'):
-                client.headers['X-CSRF-Token'] = response.headers['csrf-token']
-            user = response.json()
-            if not isinstance(user, dict) or user.get('active') is not True or type(user.get('id')) is not int or user['id'] <= 0:
-                raise HTTPException(403, 'Your account is not active.')
-            yield build_identity(client, user, config, permission)
+            cached = _cached_session(key)
+            if cached is None and SESSION_CACHE_SECONDS > 0:
+                # Bounded wait: a stuck check never holds the session's other requests past the Zammad timeout.
+                check = _session_check(key)
+                if check.acquire(timeout=50):
+                    try:
+                        cached = _cached_session(key) or _verify_session(client, config, permission, key)
+                    finally:
+                        check.release()
+            if cached is None:
+                cached = _verify_session(client, config, permission, key)
+            _, known, csrf = cached
+            if csrf:
+                client.headers['X-CSRF-Token'] = csrf
+            # A fresh copy per request: the client and the per-request ticket cache are never shared.
+            yield replace(known, client=client, tickets={}, permissions=set(known.permissions), groups=dict(known.groups))
     except httpx.HTTPError:
         raise HTTPException(503, 'Could not verify your support session. Try again shortly.') from None
     except (ValueError, KeyError, TypeError):
