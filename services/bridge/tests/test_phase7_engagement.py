@@ -766,7 +766,7 @@ def test_admin_security_status_rollup(phase7):
     assert status['audit_chain']['status'] == 'empty'
     assert status['erasure_requests'] == {
         'pending': 0, 'executed': 0,
-        'note': 'Executed erasures cover bridge-held data only; native Zammad identity/tickets remain a native-admin action.'}
+        'note': 'Executed erasures cover bridge-held data only; Priyo Helpdesk identity/tickets remain a native-admin action.'}
     as_user(7)
     assert c.get('/cx/desk/admin/security-status?group_id=1', headers=h).status_code == 403
 

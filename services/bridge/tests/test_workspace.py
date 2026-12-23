@@ -262,7 +262,7 @@ def test_workspace_timestamps_are_explicit_utc(workspace):
 
 def test_additive_revision_two_preserves_existing_events(system):
     from priyo_bridge.db import SchemaRevision, InboxEvent, WorkspaceRecord, WorkspaceAudit
-    from priyo_bridge.migrate import migrate
+    from priyo_bridge.migrate import REVISION, migrate
     client, config, engine, sessions=system
     with sessions.begin() as db:
         db.add(InboxEvent(id='migration-preserve',ticket_id=101,source_updated_at='2026-11-25T00:00:00Z',metadata_json={'id':101}))
@@ -272,7 +272,7 @@ def test_additive_revision_two_preserves_existing_events(system):
     migrate(engine);migrate(engine)
     with sessions() as db:
         assert db.get(InboxEvent,'migration-preserve').ticket_id == 101
-        assert list(db.scalars(select(SchemaRevision.version))) == [6]
+        assert list(db.scalars(select(SchemaRevision.version))) == [REVISION]
         assert db.scalar(select(func.count()).select_from(WorkspaceRecord)) == 0
 
 

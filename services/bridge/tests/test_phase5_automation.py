@@ -169,7 +169,7 @@ def test_sla_breach_across_holiday_with_update_clock(phase5):
     assert body['native_mirror'] == {
         'native_sla': 'single',
         'timers': ['first_response', 'update', 'solution'],
-        'note': 'Mirror this policy to one native Zammad SLA with the same timers and calendar.'}
+        'note': 'Mirror this policy to one Priyo Helpdesk SLA with the same timers and calendar.'}
     assert body['calendar']['timezone'] == 'Asia/Dhaka'
     assert body['calendar']['holidays'] == ['2026-11-26']
     assert body['calendar']['business_days'] == [0, 1, 2, 3, 6]
@@ -313,6 +313,28 @@ def test_routing_fallback_queue_when_nobody_can_take_it(phase5):
     assert len(state['writes']) == writes_before  # no native write happened
     activity = client.get('/cx/record/' + routed.json()['allocation_id'] + '/activity').json()
     assert any(event['action'] == 'routing.fallback' for event in activity)
+
+
+def test_routing_fallback_reuses_its_row_while_the_ticket_is_unchanged(phase5):
+    """The sweep retries a queued ticket every tick; it must not add a row and an audit entry each time."""
+    from sqlalchemy import func, select
+
+    from priyo_bridge.db import WorkspaceAudit, WorkspaceRecord
+
+    client, headers, state, as_user, sessions, _ = phase5
+    as_user(3)
+    _capacity(sessions, 7, ['payments'], 1)
+    _routing_rule(client, headers, mode='least_busy', required_skills=['payments'])
+    first = _route(client, headers).json()
+    second = _route(client, headers).json()
+    assert first['fallback'] is True and second['fallback'] is True
+    assert second['allocation_id'] == first['allocation_id']
+    with sessions() as db:
+        rows = db.scalar(select(func.count()).select_from(WorkspaceRecord).where(
+            WorkspaceRecord.kind == 'routing_allocations'))
+        audits = db.scalar(select(func.count()).select_from(WorkspaceAudit).where(
+            WorkspaceAudit.action == 'routing.fallback'))
+    assert rows == 1 and audits == 1
 
 
 def test_routing_round_robin_advances_one_agent_per_ticket_state(phase5):

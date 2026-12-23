@@ -447,7 +447,7 @@ def test_accessibility_floor_in_shipped_css():
     css = (ROOT / "apps" / "workspace" / "src" / "design-system.css").read_text()
     assert a11y_css_failures(css) == []
     app = (ROOT / "apps" / "workspace" / "src" / "App.tsx").read_text()
-    assert "Sign in to Priyo CX" in app  # the sign-in entry point exists
+    assert "Sign in to Priyo Helpdesk" in app  # the sign-in entry point exists
 
 
 def test_localisation_bengali_and_english_core_strings():

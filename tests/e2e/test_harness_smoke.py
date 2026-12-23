@@ -21,7 +21,7 @@ def test_bridge_readiness_and_prefix_middleware(e2e_env: E2EHarness) -> None:
 
     ready = anon.get('/health/ready')
     assert ready.status_code == 200
-    assert ready.json() == {'status': 'ready', 'schema_revision': REVISION}
+    assert ready.json() == {'status': 'ready', 'schema_revision': REVISION, 'core_backend': 'zammad'}
 
     status = anon.get('/priyo/cx/status')
     assert status.status_code == 200

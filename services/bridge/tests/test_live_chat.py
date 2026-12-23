@@ -37,9 +37,9 @@ def _link(c, h, session_id, ticket_id):
 def test_session_for_ticket_found_by_direct_link(desk):
     c, h, state, as_user, *_ = desk
     session_id = _session(c, h, state, as_user)
-    _link(c, h, session_id, 103)
+    _link(c, h, session_id, 101)
     assert c.post(f'/cx/chat/sessions/{session_id}/accept', headers=h, json={}).status_code == 200
-    found = c.get('/cx/chat/tickets/103/session', headers=h)
+    found = c.get('/cx/chat/tickets/101/session', headers=h)
     assert found.status_code == 200, found.text
     assert found.json()['id'] == session_id
     assert found.json()['state'] == 'active'
@@ -48,7 +48,7 @@ def test_session_for_ticket_found_by_direct_link(desk):
 def test_session_for_ticket_404_when_nothing_linked(desk):
     c, h, state, as_user, *_ = desk
     as_user(3)
-    response = c.get('/cx/chat/tickets/103/session', headers=h)
+    response = c.get('/cx/chat/tickets/101/session', headers=h)
     assert response.status_code == 404
     assert 'No live chat session' in response.json()['detail']
 
@@ -60,11 +60,11 @@ def test_session_for_ticket_found_by_conversion_row(desk):
     # the lookup must still find the session through it.
     with sessions() as db:
         db.add(WorkspaceRecord(id=_conversion_id(session_id), kind='chat_conversions',
-                               group_id=0, ticket_id=103, author_id=3,
-                               data={'session_id': session_id, 'ticket_id': 103,
-                                     'ticket_number': '100103'}))
+                               group_id=0, ticket_id=101, author_id=3,
+                               data={'session_id': session_id, 'ticket_id': 101,
+                                     'ticket_number': '100101'}))
         db.commit()
-    found = c.get('/cx/chat/tickets/103/session', headers=h)
+    found = c.get('/cx/chat/tickets/101/session', headers=h)
     assert found.status_code == 200, found.text
     assert found.json()['id'] == session_id
 
@@ -72,15 +72,26 @@ def test_session_for_ticket_found_by_conversion_row(desk):
 def test_session_for_ticket_prefers_open_session_over_closed(desk):
     c, h, state, as_user, *_ = desk
     old_id = _session(c, h, state, as_user, visitor='visitor-old')
-    _link(c, h, old_id, 103)
+    _link(c, h, old_id, 101)
     assert c.post(f'/cx/chat/sessions/{old_id}/accept', headers=h, json={}).status_code == 200
     assert c.post(f'/cx/chat/sessions/{old_id}/close', headers=h, json={}).status_code == 200
     new_id = _session(c, h, state, as_user, visitor='visitor-new')
-    _link(c, h, new_id, 103)
-    found = c.get('/cx/chat/tickets/103/session', headers=h)
+    _link(c, h, new_id, 101)
+    found = c.get('/cx/chat/tickets/101/session', headers=h)
     assert found.status_code == 200, found.text
     assert found.json()['id'] == new_id
     assert found.json()['state'] == 'waiting'
+
+
+def test_session_for_ticket_needs_access_to_the_ticket(desk):
+    """The transcript belongs to the ticket: an agent who may not read the ticket must not read it either."""
+    c, h, state, as_user, *_ = desk
+    session_id = _session(c, h, state, as_user)
+    _link(c, h, session_id, 101)
+    state['deny'] = True
+    assert c.get('/cx/chat/tickets/101/session', headers=h).status_code == 403
+    response = c.post(f'/cx/chat/sessions/{session_id}/link-ticket', headers=h, json={'ticket_id': 101})
+    assert response.status_code == 403
 
 
 # --------------------------------------------------------------------------
