@@ -1,193 +1,169 @@
-# Staging deployment runbook (Phase 9)
+# Staging runbook
 
-**Status: procedure only. No staging deployment has been run.**
-There is no staging host, no hostname/DNS, and no deployment access
-on this VM (see blockers B1–B2 in `docs/GO-LIVE-ACCEPTANCE.md`).
-This runbook is reproducible from the repo's existing tooling —
-`scripts/priyo`, `deploy/compose.priyo.yml` (Priyo override, layered
-over the unmodified upstream stack in `deploy/upstream/`), and
-`docs/OPERATIONS.md` — so the first staging run follows it exactly
-instead of improvising. Do not record a staging deployment as done
-until every step below has actually run and its outputs are attached
-to the acceptance record.
+Updated 23 December 2026 for the local core (`BRIDGE_CORE_BACKEND=local`, schema revision 10).
 
-Base: `dev` at `8452cfd6` (PR #1 merged, schema 6) with local
-increments 0, 2–9 applied in order. Zammad 7.3.0 pinned
-(`VERSION=7.3.0-0001@sha256:4208261ceecd31b70ba28ce03c5c7250af75ba8dd4f04d5ba4a3958087b3bd8d`
-in `.env.example`). Never use `latest`/`develop` for staging or
-production; record the running image digests (see step 6).
+How to bring up a disposable staging copy of the current stack, what to test on it, how to remove it, and the
+checklist before a production deploy. [DEPLOY_PLAN.md](DEPLOY_PLAN.md) is authoritative for production; where this
+file and the deploy plan differ, the deploy plan wins.
 
-## 0. Prerequisites (blockers B1, B2 — user supplies)
+**There is no standing staging server.** The earlier staging host was switched off on 22 December 2026. A staging
+run is a disposable Compose project on any Docker host, with its own folder, its own `.env` and its own project name.
 
-- [ ] Real public hostname for staging (a subdomain of the production
-      domain, never the production hostname) with DNS pointing at the
-      staging host.
-- [ ] Operations email address for ACME certificates.
-- [ ] SSH/host access to the staging host (or the managed-host
-      arrangement), meeting the preflight floors: Docker Engine and
-      Compose **2.24.4 or newer**, `vm.max_map_count=1048576`
-      (persistent host sysctl), **≥ 10 GiB available RAM**,
-      **≥ 20 GiB free disk**.
-- [ ] The final-push source: all increments applied, CI green on the
-      final push (see `increment-9/TESTS-TO-RUN.md`). Staging is not a
-      substitute for CI.
+**Rules**
 
-## 1. Prepare the host
+- Use a host that does **not** run production. The application image is always tagged `priyo-cx/bridge:0.3.0`
+  (fixed in `deploy/compose.priyo.yml`, whatever the project name), so building staging on the production host
+  replaces the image production restarts from.
+- On a shared host, touch only the staging project: always pass `-p <project>`, never stop or remove other
+  projects' containers, images or volumes.
+- Staging starts empty. Never copy production `.env` or secrets to it. Do not connect real customer mailboxes or
+  channel accounts; use test accounts only.
+- A staging pass is not production approval. Nothing goes to production without the owner's approval.
 
-```bash
-# On the staging host. Provision storage and the backup destination
-# first (OPERATIONS.md §1). Install current Docker Engine + Compose.
-# Persistent sysctl for Elasticsearch:
-sudo sysctl -w vm.max_map_count=1048576
-# Make it persistent (distribution-specific, e.g. /etc/sysctl.conf
-# or /etc/sysctl.d/99-priyo-cx.conf), then verify:
-sysctl vm.max_map_count
-```
+---
 
-## 2. Check out the exact source
+## 1. What you need
+
+- A Docker host with the Compose plugin and git; 2 vCPU, 4 GB RAM (about 1 GB without the virus scanner), 20 GB
+  free disk (`scripts/priyo preflight` refuses less than 3 GiB available RAM or 20 GiB free disk).
+- A staging host name `<staging-domain>` whose DNS points at the host. It must be served over HTTPS: the
+  application's public origin is always `https://<staging-domain>` and its sign-in cookie is `Secure`, so plain
+  HTTP or a bare IP address does not work.
+- Either free ports 80/443 (the edge gets its own certificate), or a host nginx that terminates HTTPS and forwards
+  to a loopback port (as in production, [DEPLOY_PLAN.md](DEPLOY_PLAN.md) §3 step 3).
+
+## 2. Get the code
+
+Into a folder of its own, not the production folder:
 
 ```bash
-git clone https://github.com/meetmdsagorkhan/Priyo_CX.git
-cd Priyo_CX
-git checkout dev
-git rev-parse HEAD          # record the commit in the acceptance record
-git status --short          # must be clean; a dirty tree invalidates the run
+git clone <bitbucket-url-of-priyoinc/priyo-helpdesk> ~/priyo_staging   # or: git clone priyo.bundle ~/priyo_staging
+cd ~/priyo_staging
+git checkout <commit to test>
+git rev-parse --short HEAD        # record it
+git status --short                # must be empty
 ```
 
-## 3. Initialise secrets (once per environment)
+## 3. Configure `.env`
 
 ```bash
-python3 scripts/priyo init --domain <STAGING_HOSTNAME> --email <OPERATIONS_EMAIL>
+python3 scripts/priyo init --domain <staging-domain> --email <ops-email>
 ```
 
-- `init` refuses `.example.com` hostnames, refuses to overwrite an
-  existing `.env`, generates independent random secrets, and writes
-  `.env` with mode `0600`. No credentials are printed.
-- Review `.env` privately. Keep a securely encrypted backup of it.
-  **Never paste secrets into chat and never commit `.env`.**
-- If the environment already has a `.env`, do **not** re-run `init`;
-  rotate secrets only by the documented operator procedure.
+`init` copies `.env.example`, fills in the host name and e-mail, generates every secret (including
+`BRIDGE_CORE_SECRET_KEY`), writes `.env` with mode 0600 and refuses to overwrite an existing `.env`. Then edit `.env`:
 
-## 4. Preflight and compose validation
+| Variable | Staging value |
+|---|---|
+| `COMPOSE_PROJECT_NAME` | `priyo-staging` (any name not used on the host; the example's `priyo-cx` is production's) |
+| `BRIDGE_CLAMD_HOST` | `priyo-clamd` to test attachments (without a scanner no file is accepted) |
+| `PRIYO_BEHIND_PROXY` | `true` only if a host nginx terminates HTTPS |
+| `PRIYO_PROXY_PORT` | behind a proxy: a loopback port nothing else on the host uses (production uses 8480) |
+| `PRIYO_HTTP_PORT`, `PRIYO_HTTPS_PORT` | direct HTTPS: 80 and 443 |
+
+Check the result:
 
 ```bash
-python3 scripts/priyo validate    # docker compose config --quiet; validity only
-python3 scripts/priyo preflight   # secrets, hostname match, .env mode,
-                                  # map count, memory, disk, compose validity
+python3 scripts/priyo validate                       # Compose configuration is valid
+docker compose --project-directory . --env-file .env -f deploy/compose.priyo.yml config | head -1
+                                                     # must print: name: priyo-staging
+python3 scripts/priyo preflight                      # secrets, host name, .env mode, memory, disk
 ```
 
-Preflight prints JSON with `ready_to_start`, `problems`, `warnings`
-and `production_approved: false`. **A problem is a stop, not a
-warning to waive.** Do not make an undersized host pass by weakening
-the guard — the guard is not capacity qualification (see step 8).
+A preflight problem is a stop, not a warning to waive.
 
-Expected preflight warnings to triage, not ignore:
-
-- `Zammad image differs from the tested configuration` — stop and run
-  the upgrade qualification suite (`docs/UPGRADE-RESTORE-REHEARSAL.md`).
-- Any `example.com` value remaining — the hostname was not replaced.
-
-## 5. Start staging
+## 4. Start it
 
 ```bash
-python3 scripts/priyo up
-# Equivalent to: preflight, then
-#   docker compose --project-directory . --env-file .env \
-#     -f deploy/upstream/compose.yml -f deploy/compose.priyo.yml \
-#     up --detach --build --wait --wait-timeout 900
+python3 scripts/priyo up        # preflight, then: docker compose up --detach --build --wait --wait-timeout 900
+python3 scripts/priyo status    # every service running; priyo-migrate exited (0)
+docker logs priyo-staging-priyo-migrate-1 | tail -1    # "Bridge schema revision 10 is ready."
 ```
 
-`--wait` (900 s) waits for healthchecks, including the bridge
-`/health/ready` (schema revision must equal the pinned revision, 6)
-and the clamd healthcheck (start period 120 s). A timeout is a
-failed deployment, not a slow one — capture logs before retrying:
+`scripts/priyo` adds `deploy/compose.behind-proxy.yml` when `PRIYO_BEHIND_PROXY=true` and the scanner profile when
+`BRIDGE_CLAMD_HOST=priyo-clamd`. A `--wait` timeout is a failed start: read `python3 scripts/priyo logs` first.
+
+Do not use `scripts/deploy_local_core.sh` or `scripts/backup_local_core.sh` without settings here: both assume the
+production project name (`priyo-cx-priyo-db-1`, `priyo-cx-priyo-bridge-1`). For a staging backup set the container
+and folder: `DB_CONTAINER=priyo-staging-priyo-db-1 BACKUP_DIR=~/backups/priyo_staging scripts/backup_local_core.sh`.
+`python3 scripts/priyo backup` does this for you (it takes the project name from `.env`), but still writes to the
+default folder unless `BACKUP_DIR` is set.
+
+## 5. First administrator
 
 ```bash
-python3 scripts/priyo status
-python3 scripts/priyo logs
+docker exec priyo-staging-priyo-bridge-1 python -m priyo_bridge.core.admin create-admin \
+  --email <admin-email> --name "<name>" --agent
 ```
 
-## 6. Verify the running staging stack
+It prints a set-password link (valid 48 hours, works once). The same module has `invite` (new link), `unlock`
+(after too many wrong passwords) and `service-token`.
 
-Record every output in the acceptance record. Do not set
-`production_approved` true because containers started.
+## 6. What to test
 
-- [ ] `python3 scripts/priyo status` — every service `running`
-      (except `priyo-migrate`, which must be `exited (0)`), no
-      restarts looping.
-- [ ] `curl -s https://<STAGING_HOSTNAME>/priyo/health/ready` —
-      `{"status": "ready", "schema_revision": 6}`.
-- [ ] `curl -s https://<STAGING_HOSTNAME>/cx/status` — bridge status
-      (preview: false on staging).
-- [ ] Sign in to Zammad at the same public origin first, then open
-      `/priyo/workspace/` — the workspace must load on the native
-      session cookie. No second password database exists.
-- [ ] `GET /priyo/ops/scanner/status` (operator token) —
-      `database_fresh` and `freshness_gate: enforced`; a stale or
-      unconfirmed scanner database blocks files (Phase 3).
-- [ ] Record the running image digests:
-      `docker compose -f deploy/upstream/compose.yml -f deploy/compose.priyo.yml images`
-      and compare them with `deploy/images.lock.json`.
-- [ ] TLS: certificate valid for the staging hostname, HSTS present
-      (`Strict-Transport-Security: max-age=31536000`), `X-Content-Type-Options: nosniff`.
-- [ ] Create / reply / close / reopen one ticket end-to-end as an
-      agent, and confirm a customer account sees only its own request
-      in the portal (the same flows the Phase 9 suite proves against
-      test doubles in `tests/test_phase9_golive.py`).
-- [ ] Confirm outbound side effects are staging-safe: no production
-      provider credentials, no production mail identity, no live
-      channel sends (blockers B6–B7).
+Record each result with the commit.
 
-## 7. Back up staging immediately after a good deploy
+- [ ] `curl -s https://<staging-domain>/priyo/health/ready` →
+      `{"status":"ready","schema_revision":10,"core_backend":"local"}`.
+- [ ] `docker ps --filter label=com.docker.compose.project=priyo-staging`: bridge and worker `healthy`;
+      `docker logs --since 10m priyo-staging-priyo-bridge-1 | grep -c Traceback` → 0.
+- [ ] `curl -sI https://<staging-domain>/priyo/workspace/`: valid certificate for the staging name,
+      `Strict-Transport-Security: max-age=31536000`, `X-Content-Type-Options: nosniff`.
+- [ ] Sign in with the set-password link; turn on two-step sign-in for the administrator.
+- [ ] Setup › Helpdesk › Staff: add a test agent (role **Agent**); sign in as them in a second browser.
+- [ ] Tickets: create, reply, add a private note, assign, close, reopen. A private note is never shown to the
+      customer.
+- [ ] Customer portal and help centre (`https://<staging-domain>/help`): a test customer sees only their own requests.
+- [ ] Attachments (scanner on): a normal file is accepted; the EICAR test file is refused. Scanner state:
+      `curl -H "Authorization: Bearer <BRIDGE_OPERATOR_TOKEN>" https://<staging-domain>/priyo/ops/scanner/status`.
+- [ ] Channels: only test accounts (a test sending mailbox, website chat on a test page). Check the send log shows
+      `sent`, and that an uncertain send is not retried by itself.
+- [ ] Live updates: a reply made in one browser appears in the other without reloading.
+- [ ] Backup and restore: run the restore rehearsal in [UPGRADE-RESTORE-REHEARSAL.md](UPGRADE-RESTORE-REHEARSAL.md)
+      §B against a staging backup.
+
+## 7. Tear it down
+
+Stop, keeping data:
 
 ```bash
-python3 scripts/priyo backup
-python3 scripts/verify_backup.py backups/<RETURNED_TIMESTAMP>
+python3 scripts/priyo stop
 ```
 
-The bundle holds Zammad's native backup directory, the bridge SQL
-dump, `.env`, sizes and SHA-256 hashes. It is sensitive: encrypt and
-copy it off-host to controlled storage. Checksum success is **not**
-restore evidence — the restore drill is a separate, still-open gate
-(`docs/UPGRADE-RESTORE-REHEARSAL.md`, blocker B12).
-
-## 8. Capacity smoke on staging (not a load qualification)
-
-Preflight's memory/disk floors are startup guards. Before any
-production decision, run the staging load pass against the workload
-the user supplies (blocker B10: concurrent agents, tickets/day,
-messages/day, attachment volume, peak concurrency). Until B10 is
-supplied there is no load target, and the local smoke in
-`tests/test_phase9_golive.py::test_capacity_smoke_against_test_doubles`
-(20 sequential operations against test doubles) must not be quoted
-as capacity evidence.
-
-## 9. Stop / tear down
+Remove the staging project and its volumes (staging data only). First confirm the name, then list what will go:
 
 ```bash
-python3 scripts/priyo stop    # stops services; does NOT delete volumes
+P=priyo-staging
+C="docker compose -p $P --project-directory . --env-file .env -f deploy/compose.priyo.yml --profile attachment-scan"
+docker ps -a --filter label=com.docker.compose.project=$P --format '{{.Names}}'
+docker volume ls --filter label=com.docker.compose.project=$P --format '{{.Name}}'
+$C down --volumes                   # removes only this project's containers, network and volumes
 ```
 
-Never delete data-bearing volumes to fix a startup problem
-(AGENTS.md). A failed staging host is diagnosed from logs and
-rebuilt from the runbook + a backup bundle, not wiped in place.
+Add `-f deploy/compose.behind-proxy.yml` to `C` if staging ran behind a proxy. Every name listed must start with
+`priyo-staging`; if any does not, stop. Never run `down --volumes` with the production project name or in the
+production folder. Then delete `~/priyo_staging/.env` and any staging backups, and remove the host nginx site if
+one was added.
 
-## 10. Rollback
+---
 
-- Image-only rollback is **unsafe** once a database migration has
-  run: roll back with the tested database-and-attachment recovery
-  procedure for the matching application version
-  (`docs/UPGRADE-RESTORE-REHEARSAL.md`), preserving or reconciling
-  post-backup events.
-- Never delete volumes, uninstall unrelated services, or restore
-  unreviewed data as an automatic "repair".
+## 8. Before a production deploy
 
-## What this runbook deliberately does not cover
-
-- Production deployment (same commands, different host/hostname, and
-  only after the signed go-live acceptance exists).
-- Live provider qualification (WhatsApp/Messenger/email) — needs
-  official non-production accounts (blocker B7).
-- The restore drill, the live-browser accessibility pass, and live
-  load qualification — each is its own gate in
-  `docs/GO-LIVE-ACCEPTANCE.md`.
+- [ ] The owner has approved this deploy (and, separately, each push to Bitbucket).
+- [ ] Checks pass on the laptop (Python 3.13+, Node.js 22, development dependencies installed):
+  - `.venv/bin/python -m pytest -q <test files for the change>` plus `tests/test_foundation.py`. Never the whole
+    suite with `-n logical`.
+  - `.venv/bin/python scripts/test_postgres.py <test files>`. With no paths it runs the whole suite and hits its
+    15-minute limit.
+  - `npm --prefix apps/workspace test`, `npm --prefix apps/workspace run build`,
+    `npm --prefix apps/workspace run check:design`.
+  - `docker build -f services/bridge/Dockerfile -t priyo-cx/bridge:0.3.0 .` then
+    `.venv/bin/python scripts/smoke_bridge.py`.
+  - Scanner changes: `scripts/test_clamd.py` and `scripts/test_scanner_profile.py` (the latter can time out while
+    ClamAV downloads signatures; that is a signature-download failure, not a pass).
+- [ ] A staging run (§4–§6) passed on the same commit when the change touches migrations, Compose, the edge,
+      sign-in, channels or attachments.
+- [ ] A new migration: a restore rehearsal is recorded and a fresh backup exists, because there is no downgrade.
+- [ ] `BRIDGE_CORE_SECRET_KEY` has a copy outside the server.
+- [ ] Deploy with `scripts/deploy_local_core.sh` ([DEPLOY_PLAN.md](DEPLOY_PLAN.md) §4); note the commit, backup file
+      and rollback image; run the five-minute checks there.

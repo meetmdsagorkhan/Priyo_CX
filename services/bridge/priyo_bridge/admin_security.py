@@ -110,7 +110,7 @@ def require_mfa(db, group_id: int, user) -> None:
         raise HTTPException(
             409,
             'MFA is required for this action, but the session does not report '
-            'an MFA verification state. Sign in again with MFA in Zammad.')
+            'an MFA verification state. Sign in again with MFA in Priyo Helpdesk.')
     if user.mfa_verified is False:
         raise HTTPException(403, 'MFA verification is required for this action.')
 
@@ -177,7 +177,7 @@ def put_sso_config(payload: SsoConfigPayload, request: Request, user=Depends(man
     raw = (payload.model_dump(mode='json'))
     for key in raw:
         if any(secret in key.lower() for secret in SECRET_LIKE_KEYS):
-            raise HTTPException(422, 'Provider credentials are configured in Zammad, never in the bridge.')
+            raise HTTPException(422, 'Provider credentials are configured in Priyo Helpdesk, never in the bridge.')
     if payload.issuer_url:
         parsed = urlsplit(payload.issuer_url)
         if parsed.scheme not in ('http', 'https') or not parsed.hostname or parsed.username or parsed.password:
@@ -204,7 +204,7 @@ def put_sso_config(payload: SsoConfigPayload, request: Request, user=Depends(man
         audit(db, row, user, 'admin.sso_configured', {'provider': payload.provider})
     return {'group_id': payload.group_id, **data, 'enforcement': 'native',
             'verified': False,
-            'note': 'Credentials live in Zammad admin. This record only names the provider; enforcement is native.'}
+            'note': 'Credentials live in Priyo Helpdesk admin. This record only names the provider; enforcement is native.'}
 
 
 # --------------------------------------------------------------------- MFA
@@ -231,7 +231,7 @@ def get_mfa_policy(request: Request, group_id: int = Query(gt=0), user=Depends(i
         policy = read_mfa_policy(db, group_id)
     return {'group_id': group_id, **policy,
             'enforcement': 'bridge_gate_on_sensitive_admin_actions',
-            'session_marker': 'native mfa_verified when Zammad reports it'}
+            'session_marker': 'native mfa_verified when Priyo Helpdesk reports it'}
 
 
 @router.put('/mfa-policy', dependencies=[Depends(mutation)])
@@ -275,7 +275,7 @@ def get_session_policy(request: Request, group_id: int = Query(gt=0), user=Depen
         policy = read_session_policy(db, group_id)
     return {'group_id': group_id, **policy,
             'enforcement': 'native_session_lifetime',
-            'note': 'Session lifetime is enforced by Zammad. sensitive_reauth is the bridge-enforceable part: when on, erasure execution requires an explicit reauth confirmation.'}
+            'note': 'Session lifetime is enforced by Priyo Helpdesk. sensitive_reauth is the bridge-enforceable part: when on, erasure execution requires an explicit reauth confirmation.'}
 
 
 @router.put('/session-policy', dependencies=[Depends(mutation)])
@@ -383,5 +383,5 @@ def security_status(request: Request, group_id: int = Query(gt=0), user=Depends(
                         'broken_links': len(chain['broken_links']),
                         'erasure_gaps': len(chain['erasure_gaps'])},
         'erasure_requests': {'pending': pending, 'executed': executed,
-                             'note': 'Executed erasures cover bridge-held data only; native Zammad identity/tickets remain a native-admin action.'},
+                             'note': 'Executed erasures cover bridge-held data only; Priyo Helpdesk identity/tickets remain a native-admin action.'},
     }

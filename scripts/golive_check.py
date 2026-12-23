@@ -61,7 +61,7 @@ def main():
         f"REQUIREMENTS.json currently {partial} partial / {unverified} unverified / {verified} verified "
         "of 568 requirements; the generated register does not match the partial states.")
     warnings.append("CI-deferred: pytest on 3.13/3.14, test_postgres.py, smoke_bridge.py, "
-                    "test_native.py (incl. --with-chat), npm test, npm run build on the exact image.")
+                    "npm test, npm run build on the exact image.")
     warnings.append("Live browser pass still open: layouts at 1440/1100/760/320px, 200% zoom, "
                     "keyboard walkthrough, WCAG AA contrast, live Bengali + English text.")
 

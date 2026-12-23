@@ -1,0 +1,54 @@
+# Layered over compose.priyo.yml when the host already runs a TLS-terminating proxy on 80/443 (for example a shared
+# VM whose nginx serves other sites). Enabled by PRIYO_BEHIND_PROXY=true in .env; scripts/priyo then adds this file.
+#
+# - The edge answers plain HTTP on a loopback port only; the host proxy terminates HTTPS and forwards to it with the
+#   original Host header. The bridge's public origin stays https://PRIYO_DOMAIN, so cookies, links and the CSRF
+#   origin check are unchanged.
+# - Every container is capped (memory and CPU) and yields to the host's other services: a quarter of the default CPU
+#   weight when the CPUs are contended, and a higher OOM score so the kernel kills a Priyo CX process, never theirs,
+#   if the host runs out of memory. Caps are roughly 1.5-2x the use measured on an idle install (8 Dec 2026); raise a
+#   cap if `docker stats` shows a container sitting near it under real load.
+
+x-shared-host: &shared-host
+  cpu_shares: 256
+  oom_score_adj: 500
+
+services:
+  priyo-edge:
+    ports: !override
+      - "127.0.0.1:${PRIYO_PROXY_PORT:-8480}:80"
+    environment:
+      # An http:// site address turns off Caddy's automatic HTTPS; the host proxy holds the certificate.
+      PRIYO_DOMAIN: http://${PRIYO_DOMAIN:?Set PRIYO_DOMAIN}
+      # The host proxy reaches the edge from a Docker bridge address: trust it for X-Forwarded-For (see Caddyfile).
+      PRIYO_TRUSTED_PROXIES: private_ranges
+    <<: *shared-host
+    mem_limit: 128m
+    cpus: 0.5
+
+  priyo-clamd:
+    <<: *shared-host
+    # ~1 GB with signatures loaded; a signature reload briefly holds two copies.
+    mem_limit: ${PRIYO_CLAMD_MEM_LIMIT:-2560m}
+    cpus: 1
+
+  priyo-db:
+    <<: *shared-host
+    # The database holds every ticket and file: never the first process the kernel kills, and room to cache.
+    oom_score_adj: 0
+    mem_limit: ${PRIYO_DB_MEM_LIMIT:-1g}
+    cpus: 1
+
+  priyo-migrate:
+    <<: *shared-host
+    mem_limit: 256m
+
+  priyo-bridge:
+    <<: *shared-host
+    mem_limit: 512m
+    cpus: 1
+
+  priyo-worker:
+    <<: *shared-host
+    mem_limit: 192m
+    cpus: 0.5

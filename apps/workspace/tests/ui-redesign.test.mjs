@@ -218,7 +218,7 @@ test('placement: no duplicate Hide control, no decorative team-note, no duplicat
   // Round 2: Support widget and Administration live in the account
   // menu and the module grid, not on a rail.
   assert.ok(topBar.includes("href='#widget-admin'") || topBar.includes('href="#widget-admin"'), 'Support widget missing from the account menu')
-  assert.ok(launcher.includes("href='/#manage'") || launcher.includes('href="/#manage"'), 'Administration missing from the module grid')
+  assert.ok(launcher.includes("'/#manage'") && launcher.includes("'#setup'"), 'Administration missing from the module grid (Setup on the local core, /#manage on Zammad)')
 })
 
 test('redesign CSS is wired in last and uses approved tokens only', () => {

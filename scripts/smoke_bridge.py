@@ -28,7 +28,7 @@ try:
   except (urllib.error.URLError,TimeoutError): time.sleep(0.1)
  else: raise RuntimeError('Packaged API did not become ready.')
  with urllib.request.urlopen('http://127.0.0.1:8100/workspace/') as response:
-  assert b'Priyo CX' in response.read()
+  assert b'Priyo Helpdesk' in response.read()
  for asset in ('widget.html','widget.js'):
   with urllib.request.urlopen('http://127.0.0.1:8100/workspace/'+asset) as response:
    assert response.status==200 and response.read()

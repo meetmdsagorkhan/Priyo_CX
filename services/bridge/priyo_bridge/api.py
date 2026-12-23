@@ -3,6 +3,7 @@ import hmac
 import json
 import secrets
 from contextlib import asynccontextmanager
+import anyio.to_thread
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 from fastapi.exceptions import RequestValidationError
@@ -27,9 +28,39 @@ from .native import mutation
 from .settings import settings
 
 
+BRIDGE_THREADS = 80
+
+
+def _freeze_modules(app, config):
+    """Skip the routers of modules the owner switched off (BRIDGE_FROZEN_MODULES).
+
+    Frozen modules keep their code and data; their pages simply answer
+    404 until they are switched back on. See LIGHTWEIGHT_CORE_PLAN.md §4.
+    """
+    if config is None:
+        try:
+            config = settings()
+        except ValidationError:
+            return  # startup (lifespan) reports the configuration error
+    frozen = {f'{__package__}.{name}' for name in config.frozen_modules}
+    if not frozen:
+        return
+    include = app.include_router
+
+    def include_unless_frozen(router, *args, **kwargs):
+        modules = {getattr(getattr(route, 'endpoint', None), '__module__', None) for route in router.routes}
+        if modules & frozen:
+            return None
+        return include(router, *args, **kwargs)
+    app.include_router = include_unless_frozen
+
+
 def create_app(config=None, engine=None, session_factory=None):
     @asynccontextmanager
     async def lifespan(app):
+        # Every workspace route is a sync handler that waits on Zammad, so each in-flight request holds a worker thread.
+        # 15 agents opening the desk is ~150 requests at once; the default 40 threads queued most of them.
+        anyio.to_thread.current_default_thread_limiter().total_tokens = BRIDGE_THREADS
         app.state.config = config or settings()
         owned = engine is None
         app.state.engine, app.state.sessions = (engine, session_factory) if engine is not None else connect(app.state.config.database_url.get_secret_value())
@@ -54,6 +85,11 @@ def create_app(config=None, engine=None, session_factory=None):
                     seed(app.state.sessions)
             except Exception:
                 logging.getLogger('priyo.preview').exception('preview_seed_failed')
+        elif app.state.config.core_backend == 'local':
+            # Lightweight core: Zammad calls are answered in-process from
+            # Priyo's own tables (priyo_bridge.core). No Zammad needed.
+            from .core.transport import local_transport
+            app.state.native_transport = local_transport(app)
         # M1: in-process SLA sweep loop. Off unless
         # PRIYO_SLA_SWEEP_INTERVAL_SECONDS is set (dev/preview
         # default); started here so it dies with the process.
@@ -67,6 +103,7 @@ def create_app(config=None, engine=None, session_factory=None):
                 app.state.engine.dispose()
 
     app = FastAPI(title='Priyo CX Bridge', version=__version__, lifespan=lifespan, docs_url=None, redoc_url=None)
+    _freeze_modules(app, config)
 
     from .body_limit import BodyLimitMiddleware
     app.add_middleware(BodyLimitMiddleware)
@@ -74,7 +111,12 @@ def create_app(config=None, engine=None, session_factory=None):
     @app.middleware('http')
     async def security_headers(request, call_next):
         response = await call_next(request)
-        response.headers['Cache-Control'] = 'no-store'
+        if request.url.path.startswith('/workspace/assets/') and response.status_code == 200:
+            # Vite names every built asset by its content hash, so a changed file is a new URL: cache it for good
+            # instead of re-sending the whole bundle on every visit. HTML and API answers stay no-store.
+            response.headers['Cache-Control'] = 'public, max-age=31536000, immutable'
+        else:
+            response.headers['Cache-Control'] = 'no-store'
         response.headers['X-Content-Type-Options'] = 'nosniff'
         response.headers['Referrer-Policy'] = 'strict-origin-when-cross-origin'
         response.headers['Content-Security-Policy'] = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'; object-src 'none'"
@@ -121,7 +163,7 @@ def create_app(config=None, engine=None, session_factory=None):
             revision = list(db.scalars(select(SchemaRevision.version)))
             if revision != [REVISION]:
                 raise HTTPException(503, 'Database migration is required.')
-        return {'status': 'ready', 'schema_revision': REVISION}
+        return {'status': 'ready', 'schema_revision': REVISION, 'core_backend': request.app.state.config.core_backend}
 
     # Preview-only sample sessions (Vercel review deployments and the
     # local preview app). The frontend's "Open sample workspace" button
@@ -287,6 +329,20 @@ def create_app(config=None, engine=None, session_factory=None):
     # /desk/contracts/{contract_id}).
     from .customer_directory import router as customer_directory_router
     app.include_router(customer_directory_router)
+    from .customer_merge import router as customer_merge_router
+    app.include_router(customer_merge_router)
+    from .inbox_assignment import admin_router as inbox_admin_router, router as inbox_team_router
+    app.include_router(inbox_admin_router)
+    app.include_router(inbox_team_router)
+    from .labels import router as labels_router
+    app.include_router(labels_router)
+    from .composer_extras import router as composer_extras_router
+    app.include_router(composer_extras_router)
+    from .chat_extras import admin_router as website_chat_router, router as chat_extras_router
+    app.include_router(chat_extras_router)
+    app.include_router(website_chat_router)
+    from .csat_email import router as csat_email_router
+    app.include_router(csat_email_router)
     from .contracts import router as contracts_router
     app.include_router(contracts_router)
     # Zoho rebuild consolidation — increment 20 (activities).
@@ -332,6 +388,18 @@ def create_app(config=None, engine=None, session_factory=None):
     app.include_router(ticket_actions_router)
     from .macros import router as macros_router
     app.include_router(macros_router)
+    from .ticket_attributes import router as ticket_attributes_router  # round 2.6: custom attribute values
+    app.include_router(ticket_attributes_router)
+    from .agent_status import router as agent_status_router  # round 2.7: agent status and auto-away
+    app.include_router(agent_status_router)
+    from .notification_prefs import router as notification_prefs_router  # round 2.8: notification choices
+    app.include_router(notification_prefs_router)
+    from .api_tokens import router as api_tokens_router  # round 2.9: personal API tokens
+    from .api_tokens import public_api as core_public_api_router
+    app.include_router(api_tokens_router)
+    app.include_router(core_public_api_router)
+    from .reports_inbox import router as inbox_reports_router  # round 2.10
+    app.include_router(inbox_reports_router)
     from .sla_routing import router as sla_routing_router
     app.include_router(sla_routing_router)
     # Zoho rebuild consolidation — increment 28 (SLA enforcement,
@@ -439,6 +507,28 @@ def create_app(config=None, engine=None, session_factory=None):
     app.include_router(reminders_router)
     from .widget import router as widget_router
     app.include_router(widget_router)
+    from .outbound_guard import router as outbound_guard_router
+    app.include_router(outbound_guard_router)
+    # Lightweight core sign-in (404 unless BRIDGE_CORE_BACKEND=local).
+    from .core.auth import router as core_auth_router
+    app.include_router(core_auth_router)
+    from .core.mail_admin import router as core_mail_router
+    app.include_router(core_mail_router)
+    from .core.knowledge import router as core_help_router
+    app.include_router(core_help_router)
+    from .core.setup_admin import router as core_setup_router
+    app.include_router(core_setup_router)
+    from .core.channels_admin import hooks as core_channel_hooks, router as core_channels_router
+    app.include_router(core_channels_router)
+    app.include_router(core_channel_hooks)
+    from .core.import_admin import router as core_import_router
+    app.include_router(core_import_router)
+    # Website live chat socket (/ws); answers only with BRIDGE_CORE_BACKEND=local.
+    from .chat_socket import router as chat_socket_router
+    app.include_router(chat_socket_router)
+    # Live desk updates (server-sent events); answers only with BRIDGE_CORE_BACKEND=local.
+    from .desk_stream import router as desk_stream_router
+    app.include_router(desk_stream_router)
     from pathlib import Path
     static = Path(__file__).parent / "static"
     if static.is_dir():

@@ -1,4 +1,14 @@
-# Layered over the unmodified official stack. Paths are resolved from project root.
+# Priyo Helpdesk: the whole stack (database, migration, application, worker, web edge, optional virus scanner).
+# Paths are resolved from the project root. On a host whose own proxy terminates HTTPS, layer
+# deploy/compose.behind-proxy.yml after this file; scripts/deploy_local_core.sh picks the files from .env.
+
+# The key (32+ characters) encrypts mailbox passwords, channel secrets and two-step sign-in secrets: required.
+x-core-environment: &core-environment
+  BRIDGE_CORE_BACKEND: local
+  BRIDGE_CORE_SECRET_KEY: ${BRIDGE_CORE_SECRET_KEY:?Set BRIDGE_CORE_SECRET_KEY (32+ characters)}
+  BRIDGE_ORGANIZATION_TIMEZONE: ${BRIDGE_ORGANIZATION_TIMEZONE:-Asia/Dhaka}
+  BRIDGE_FROZEN_MODULES: ${BRIDGE_FROZEN_MODULES:-[]}
+
 services:
   priyo-edge:
     image: ${CADDY_IMAGE:-caddy:2.10.2-alpine}
@@ -14,8 +24,6 @@ services:
       - caddy-data:/data
       - caddy-config:/config
     depends_on:
-      zammad-nginx:
-        condition: service_started
       priyo-bridge:
         condition: service_healthy
     security_opt: ["no-new-privileges:true"]
@@ -24,46 +32,6 @@ services:
     logging: &logging
       driver: json-file
       options: {max-size: "20m", max-file: "5"}
-
-  zammad-nginx:
-    ports: !reset []
-    environment:
-      NGINX_SERVER_SCHEME: https
-    logging: *logging
-
-  zammad-railsserver:
-    environment:
-      RAILS_TRUSTED_PROXIES: priyo-edge
-    logging: *logging
-
-  zammad-websocket:
-    environment:
-      RAILS_TRUSTED_PROXIES: priyo-edge
-    logging: *logging
-
-  zammad-scheduler:
-    logging: *logging
-
-  zammad-postgresql:
-    logging: *logging
-
-  zammad-redis:
-    logging: *logging
-
-  zammad-memcached:
-    logging: *logging
-
-  zammad-elasticsearch:
-    logging: *logging
-    ulimits:
-      nofile: {soft: 65536, hard: 65536}
-    mem_limit: 4g
-
-  zammad-backup:
-    logging: *logging
-
-  zammad-init:
-    logging: *logging
 
   priyo-clamd:
     profiles: [attachment-scan]
@@ -115,23 +83,26 @@ services:
       POSTGRES_USER: postgres
       POSTGRES_DB: postgres
       POSTGRES_PASSWORD: ${BRIDGE_DB_ADMIN_PASS:?Generate BRIDGE_DB_ADMIN_PASS}
-      ZAMMAD_DB: ${BRIDGE_DB_NAME:-priyo_bridge}
-      ZAMMAD_DB_USER: ${BRIDGE_DB_USER:-priyo_bridge}
-      ZAMMAD_DB_PASS: ${BRIDGE_DB_PASS:?Generate BRIDGE_DB_PASS}
+      PRIYO_DB: ${BRIDGE_DB_NAME:-priyo_bridge}
+      PRIYO_DB_USER: ${BRIDGE_DB_USER:-priyo_bridge}
+      PRIYO_DB_PASS: ${BRIDGE_DB_PASS:?Generate BRIDGE_DB_PASS}
       POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
     volumes:
       - priyo-db-data:/var/lib/postgresql/data
-    # Reuse the official role-creation hook, with a separate unprivileged bridge role.
+    # On a new, empty volume only: creates the unprivileged application role and its database (see configs below).
     configs:
-      - source: postgresql-initdb
+      - source: priyo-db-init
         target: /docker-entrypoint-initdb.d/10-create-priyo-role.sh
         mode: 0555
     healthcheck:
-      test: [CMD-SHELL, 'PGPASSWORD="$$ZAMMAD_DB_PASS" psql --host 127.0.0.1 --username "$$ZAMMAD_DB_USER" --dbname "$$ZAMMAD_DB" --no-password --quiet --command "SELECT 1"']
+      test: [CMD-SHELL, 'PGPASSWORD="$$PRIYO_DB_PASS" psql --host 127.0.0.1 --username "$$PRIYO_DB_USER" --dbname "$$PRIYO_DB" --no-password --quiet --command "SELECT 1"']
       interval: 10s
       timeout: 5s
       retries: 10
     restart: unless-stopped
+    # The database holds every ticket and file: never the first process the kernel kills, and room to cache.
+    oom_score_adj: 0
+    mem_limit: ${PRIYO_DB_MEM_LIMIT:-1g}
     logging: *logging
 
   priyo-migrate:
@@ -144,11 +115,11 @@ services:
       BRIDGE_DATABASE_URL: postgresql+psycopg://${BRIDGE_DB_USER:-priyo_bridge}:${BRIDGE_DB_PASS:?Generate BRIDGE_DB_PASS}@priyo-db:5432/${BRIDGE_DB_NAME:-priyo_bridge}
       BRIDGE_WEBHOOK_SECRET: ${BRIDGE_WEBHOOK_SECRET:?Generate BRIDGE_WEBHOOK_SECRET}
       BRIDGE_OPERATOR_TOKEN: ${BRIDGE_OPERATOR_TOKEN:?Generate BRIDGE_OPERATOR_TOKEN}
-      BRIDGE_ZAMMAD_URL: http://zammad-nginx:8080
       BRIDGE_PUBLIC_ORIGIN: https://${PRIYO_DOMAIN:?Set PRIYO_DOMAIN}
       BRIDGE_MANAGER_ROLE_IDS: ${BRIDGE_MANAGER_ROLE_IDS:-[]}
       BRIDGE_CLAMD_HOST: ${BRIDGE_CLAMD_HOST:-}
       BRIDGE_CLAMD_PORT: ${BRIDGE_CLAMD_PORT:-3310}
+      <<: *core-environment
     depends_on:
       priyo-db:
         condition: service_healthy
@@ -204,3 +175,28 @@ volumes:
   caddy-config:
   priyo-db-data:
   priyo-clamav-data:
+
+configs:
+  priyo-db-init:
+    # Runs only while an empty data directory is initialised: the application gets its own plain login role that
+    # owns its database (the postgres bootstrap role is always a superuser). '$$' leaves the variables to the container.
+    content: |
+      #!/bin/bash
+      set -o errexit
+      set -o pipefail
+      if [ "$${PRIYO_DB_USER}" = "$${POSTGRES_USER}" ]; then
+        echo "BRIDGE_DB_USER must differ from the postgres bootstrap role." >&2; exit 1
+      fi
+      case "$${PRIYO_DB}" in
+        postgres | template0 | template1) echo "BRIDGE_DB_NAME must not be a system database." >&2; exit 1 ;;
+      esac
+      echo "Creating the '$${PRIYO_DB_USER}' role and the '$${PRIYO_DB}' database…"
+      psql --variable ON_ERROR_STOP=1 \
+           --username "$${POSTGRES_USER}" \
+           --dbname "$${POSTGRES_DB}" \
+           --variable role="$${PRIYO_DB_USER}" \
+           --variable pass="$${PRIYO_DB_PASS}" \
+           --variable db="$${PRIYO_DB}" <<'EOSQL'
+      CREATE ROLE :"role" LOGIN PASSWORD :'pass';
+      CREATE DATABASE :"db" OWNER :"role";
+      EOSQL

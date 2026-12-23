@@ -1,322 +1,142 @@
-# Priyo CX — Continuation Roadmap
+# Priyo Helpdesk — Continuation Roadmap
 
-**Starting point:** Version 0.3.0, Schema revision 5, 1 December 2026.
+Updated 23 December 2026 for the local core.
 
-The full delivery plan is in [`docs/DELIVERY_PLAN.md`](../DELIVERY_PLAN.md) (Packages A–G). This roadmap translates it into an actionable team backlog, ordered by dependency and business impact.
+**Starting point:** version 0.3.0, schema revision 10, production live on the local core since 22 December 2026.
+Zammad is gone; nothing below depends on it.
 
----
-
-## Phase 1 — Foundation & Visual Sign-Off (Do First)
-
-> These are prerequisites. Nothing further should be released until these are done.
-
-### 1.1 — Browser Visual Acceptance Pass
-**Who:** Frontend developer  
-**Effort:** 1–2 days  
-**What:**
-- Restore synthetic preview at `http://127.0.0.1:5173/priyo/workspace/#tickets`
-- Review all five navigation sections: Tickets, Customers, Knowledge, Operations, Reports
-- Review portal at `#portal`
-- Test on a 390 px phone viewport
-- Fix any layout/overflow issues found
-- Record screenshot evidence in `.impeccable/review/`
-
-**Done when:** Every screen passes visual review with no broken layouts, all states (loading/empty/error/disabled) render correctly, and evidence is recorded.
+The full scope is the 34-module catalogue (`docs/FEATURE_CATALOGUE.md`, 568 requirements in
+`docs/REQUIREMENTS.json`); the work packages are in `docs/DELIVERY_PLAN.md`. This roadmap orders the open work by
+dependency and business impact. Items marked **owner** need a decision, an account or an approval from the owner
+before engineering can finish them. Every deploy and every push to Bitbucket needs the owner's approval.
 
 ---
 
-### 1.2 — Requirement-Level Acceptance Audit (Ongoing)
-**Who:** Tech lead + PM  
-**Effort:** Ongoing  
-**What:**
-- For each of the 568 IDs in `docs/REQUIREMENTS.json`, record: implementation file, test, observed result, evidence
-- Use statuses: `unverified` → `planned` → `implemented` → `accepted` or `blocked`
-- Compound requirements need all clauses satisfied
+## Phase 1 — Go-live completion (do first)
 
-**Done when:** Every ID has a non-`unverified` status with linked evidence.
+### 1.1 — Sending mailbox and email channel (**owner** supplies the mailbox)
+**Where:** Setup › Channels › Email (`core/mail.py`, `core/mail_admin.py`, `SetupChannels.tsx`)
+- Add a **test** sending mailbox (not support@) — `DEPLOY_PLAN.md` §8 step 1
+- Prove: a password-reset email and a ticket reply reach a real inbox; the send log shows `sent`
+- Then satisfaction, transcript, missed-chat and notification emails can be switched on one by one
+- Add a change-password form to the account menu (today an administrator issues a one-time link)
 
----
+### 1.2 — Website chat and messenger channels (**owner** supplies provider accounts)
+**Where:** Setup › Channels (`core/channels.py`, `core/channels_admin.py`, `core/website_chat.py`)
+- Website chat on a test page first, then WhatsApp, Messenger, Instagram, Telegram one at a time (§8 step 2)
+- Per channel: a real message in, a reply out, media, delivery status; record the evidence per
+  `docs/CHANNEL_MATRIX.md` (that matrix still describes Zammad-era channel support in places — update it as you go)
 
-## Phase 2 — Email & Core Channel Delivery
+### 1.3 — Zendesk import and cut-over (**owner** sets the date)
+**Where:** Setup › Import (`core/zendesk.py`, `core/import_admin.py`, `SetupImport.tsx`)
+- Final import: customers, organisations, tickets, conversations, files; counts match, spot-check 20 tickets (§8 step 3)
+- Agent accounts (Agent role), training, two-step sign-in for administrators (§8 step 4)
+- Cut-over in a quiet hour: support@ to the helpdesk mailbox, last delta import, Zendesk read-only (§8 step 5)
+- Watch a week: send log (uncertain/failed), SLA board, backups (§8 step 6)
 
-> Agents need to actually send messages to customers.
+### 1.4 — Off-server backups (**owner** prepares the destination)
+- Set `OFFSITE_COMMAND` in `deploy/systemd/priyo-backup.service` (destination chosen; waiting for the owner)
+- Until then copy a recent dump off the server by hand weekly; check with `scripts/verify_backup.py`
+- Confirm the owner holds a separate copy of `BRIDGE_CORE_SECRET_KEY`
 
-### 2.1 — Zammad Email Channel Configuration
-**Effort:** 2–4 days  
-**What:**
-- Configure a production SMTP/IMAP account in Zammad admin
-- Test: inbound email creates ticket, outbound reply delivers to real recipient
-- Qualify: attachment bytes, duplicate receipt, bounced mail handling
-- Record evidence per `docs/CHANNEL_MATRIX.md` acceptance template
+### 1.5 — External uptime monitoring (**owner** chooses the service)
+- Check `https://<domain>/priyo/health/ready` every minute; alert when not `ready`
+- Alert on scanner signatures older than 2 days (`/priyo/ops/scanner/status`, `DEPLOY_PLAN.md` §9)
 
-**Files touched:** Zammad admin (UI config, no code changes needed in the bridge for native email)
+### 1.6 — Restore rehearsal with real data
+- Once real tickets exist: restore the latest dump into a throwaway Compose project on the server, compare row
+  counts, record the restore time (`DEPLOY_PLAN.md` §6, `docs/UPGRADE-RESTORE-REHEARSAL.md`)
 
----
-
-### 2.2 — WhatsApp Channel
-**Effort:** 1–2 weeks  
-**What:**
-- Apply for WhatsApp Business API access (Meta for Developers)
-- Configure in Zammad native WhatsApp channel (Zammad 7 supports it natively)
-- Test: inbound message → ticket, outbound reply → WhatsApp delivery
-- Qualify: media types, template messages, delivery receipts, rate limits
-
-**Reference:** `docs/CHANNEL_MATRIX.md` → WhatsApp section
-
----
-
-### 2.3 — Telegram Channel
-**Effort:** 1 week  
-**What:**
-- Create Telegram Bot via BotFather
-- Configure in Zammad native Telegram channel
-- Test two-way messaging
+### 1.7 — Host proxy check
+- Confirm live desk updates (`/priyo/cx/desk/stream`) arrive promptly through the host nginx; add
+  `proxy_buffering off` for that path if not (`DEPLOY_PLAN.md` §10)
 
 ---
 
-### 2.4 — Facebook / Instagram Channels
-**Effort:** 1–2 weeks  
-**What:**
-- Facebook App with page messaging permissions
-- Configure Zammad Facebook feed and Messenger channels
-- Test inbound/outbound, media, permissions
+## Phase 2 — Requirement acceptance (ongoing, from now)
+
+**Who:** tech lead + owner
+- For each of the 568 IDs in `docs/REQUIREMENTS.json` (today 208 `partial`, 360 `unverified`): implementation file,
+  test, observed result, evidence; compound requirements need every clause
+- Re-base the Zammad-era baselines in `config/modules.json` and `docs/IMPLEMENTATION_STATUS.md` on the local core
+- Do not mark a requirement accepted because a screen exists or a test passes
 
 ---
 
-## Phase 3 — Production Deployment
+## Phase 3 — Privacy and portal completion
 
-### 3.1 — Server Provisioning
-**Effort:** 2–3 days  
-**What:**
-- Provision Linux server (Ubuntu 22.04+ recommended, minimum 8 GB RAM for Zammad + bridge)
-- Install Docker Engine 24+ and Docker Compose 2.24.4+
-- Run:
-  ```bash
-  scripts/priyo init --domain support.your-company.com --email ops@your-company.com
-  scripts/priyo validate
-  scripts/priyo preflight
-  scripts/priyo up
-  ```
-- Complete Zammad first-run wizard
-- Run bootstrap script:
-  ```bash
-  python3 scripts/bootstrap_zammad.py --url https://support.your-company.com --organization 'Priyo'
-  ```
+### 3.1 — Full customer erasure on the core
+**Files:** `privacy.py`, `core/` (new erasure/anonymisation of `core_users`, tickets, messages, files)
+- Today erasure covers bridge-held data and returns `native_erasure_required: true`
+- Build core-side erasure with dual approval, verification and audit; a plan for records inside backups
 
-**Reference:** `docs/OPERATIONS.md`
+### 3.2 — Portal self-registration with real email
+**Files:** `portal_account.py`, `PortalRegister.tsx`, `PortalRecovery.tsx`
+- Send confirmation and recovery mail through the core outbox instead of the test outbox; require confirmation
+- Keep self-registration switched off until done
 
 ---
 
-### 3.2 — Backup & Restore Drill
-**Effort:** 1 day  
-**What:**
-- Run `scripts/backup.py` and verify output
-- Restore to an isolated test instance (not production volumes)
-- Measure and record recovery time
-- Run `scripts/verify_backup.py`
+## Phase 4 — Gaps from the review rounds
 
-**Done when:** Signed acceptance record exists with recovery time measured.
-
----
-
-### 3.3 — ClamAV Qualification
-**Effort:** 1 day  
-**What:**
-- Verify `freshclam` runs and downloads signatures successfully on the production server
-- Test: upload EICAR test file → scan rejects it
-- Set up monitoring/alerting for signature update failures
+From `docs/APPLICATION_GUIDE.md` §8 and `docs/UNIFIED_INBOX_PLAN.md`:
+- Labels in automation conditions on the core; label trends
+- Per-team open-ticket limit; shared/department signatures; files on the satisfaction page
+- Proactive chat triggers on the core
+- Undo for customer merge (or a documented reason not to); organisation merge
+- Scheduled reports by email (needs the sending mailbox); real bulk export files; time billing
+- Routing in the scheduler loop tested on SQLite as well as PostgreSQL
+- A real version check (compare-and-swap) on core ticket updates, replacing the precheck in `ticket_conflicts.py`
+- Implement any `core/calls.py` call that still answers 501 when a screen needs it
 
 ---
 
-## Phase 4 — Advanced Ticket Features
+## Phase 5 — Legacy cleanup
 
-### 4.1 — Merge / Split / Link Tickets
-**Effort:** 3–5 days  
-**Files:** `inbox.py`, `TicketDesk.tsx`  
-**What:**
-- Implement native Zammad merge API call
-- Add merge/split/link UI in `TicketDesk.tsx`
-- Handle receipt/unknown outcome recovery
-
----
-
-### 4.2 — Collision Detection
-**Effort:** 2–3 days  
-**What:**
-- Detect when two agents have the same ticket open simultaneously
-- Show a non-blocking warning in the conversation pane
-- Options: Zammad native presence API or extension presence via WebSocket
+Remove Zammad-mode code that no longer runs (see `KNOWN_ISSUES.md` › Legacy), in small reviewed steps with tests:
+- Default `core_backend` to `local`, then remove the Zammad branch, `zammad_url` and `service_api_token`
+- Remove `/webhooks/zammad` and `events.py` ingress once no test needs it
+- Move the synthetic preview (`scripts/preview_workspace.py`, `preview.py`, the Vite proxy to `:8111`) onto the
+  local core, or retire it in favour of `scripts/run_local_core.py --sample`
+- Replace `tests/e2e/fake_zammad.py` with the local core
+- Check and refresh Zammad-era docs: `docs/ARCHITECTURE.md`, `docs/OPERATIONS.md`, `docs/CHANNEL_MATRIX.md`, `docs/VERIFICATION.md`
+- Keep `third_party/zammad/` and the AGPL notices
 
 ---
 
-### 4.3 — Full SLA Timer UI + Escalation
-**Effort:** 1 week  
-**Files:** `sla_routing.py`, `SlaPoliciesAdmin.tsx`, worker  
-**What:**
-- SLA timer display on each ticket (first response, resolution countdown)
-- Worker that checks deadlines and creates escalation events
-- Breach warning in the UI
+## Phase 6 — Owner-decision features
 
----
-
-## Phase 5 — Routing & Automation
-
-### 5.1 — Round-Robin Assignment
-**Effort:** 3–5 days  
-**Files:** `sla_routing.py`, worker  
-**What:**
-- Worker checks new/unassigned tickets
-- Assigns to next available agent in group using round-robin
-- Respects availability status
-
----
-
-### 5.2 — Skill-Based Routing
-**Effort:** 1 week  
-**What:**
-- Agent skill tags (language, product area)
-- Ticket routing rules match skills
-- Fallback to round-robin when no skill match
-
----
-
-### 5.3 — Visual Workflow Builder
-**Effort:** 2–4 weeks  
-**What:**
-- Drag-and-drop rule builder UI
-- Event triggers: ticket created, replied, assigned, status changed
-- Actions: assign, tag, escalate, notify, call webhook
-- Test/simulation mode
-
----
-
-## Phase 6 — Knowledge, Portal & Self-Service
-
-### 6.1 — Native Knowledge Publication
-**Effort:** 3–5 days  
-**Files:** `knowledge_author.py`, `Knowledge.tsx`  
-**What:**
-- Implement native Zammad knowledge article create/publish API call
-- Remove the 501 response from `/publish`
-- Test: article appears in native Zammad knowledge base after publication
-
----
-
-### 6.2 — WYSIWYG Knowledge Editor
-**Effort:** 1 week  
-**What:**
-- Rich text editor in `Knowledge.tsx` (TipTap or Quill recommended)
-- Support images, tables, code blocks
-- Preserve approved design system styling
-
----
-
-### 6.3 — Customer Registration & Sign-In UI
-**Effort:** 1 week  
-**Files:** `CustomerPortal.tsx`  
-**What:**
-- Custom registration form (creates Zammad customer account)
-- Email verification flow
-- Password reset flow
-- Onboarding welcome
-
----
-
-### 6.4 — Portal Knowledge Browse
-**Effort:** 3–5 days  
-**What:**
-- Browse/search published public articles from portal
-- Category/topic navigation
-- Article view with read confirmation
-
----
-
-## Phase 7 — AI Features
-
-### 7.1 — Real LLM Copilot Integration
-**Effort:** 2–3 weeks  
-**Files:** `copilot.py`, `TicketDesk.tsx`  
-**What:**
-- Replace keyword stub with actual LLM API (Gemini recommended)
-- Retrieval-augmented: only retrieve from approved knowledge sources scoped to agent's groups
-- Human review remains mandatory — no auto-send
-- Cost accounting, prompt versioning, guardrail tests
-
----
-
-### 7.2 — AI Auto-Classification
-**Effort:** 1–2 weeks  
-**What:**
-- Classify incoming tickets by type/category
-- Suggest tags and priority
-- Human confirmation before applying
-- Evaluation lab (`ai_eval.py`) extended with real test corpus
-
----
-
-## Phase 8 — Reporting & Analytics
-
-### 8.1 — SLA Breach Reports
-**Effort:** 3–5 days  
-**Files:** `Reports.tsx`, `inbox.py`
-
-### 8.2 — Agent Performance Dashboard
-**Effort:** 1 week  
-**What:** First-response time, resolution time, CSAT scores, ticket volume per agent
-
-### 8.3 — Advanced Analytics
-**Effort:** 2–4 weeks  
-**What:** Channel breakdown, trend charts, export to CSV/Excel, scheduled reports
-
----
-
-## Phase 9 — Privacy & Compliance Completion
-
-### 9.1 — Full Customer Erasure
-**Effort:** 1–2 weeks  
-**Files:** `privacy.py`  
-**What:**
-- Remove 501 response
-- Native Zammad customer erasure API + extension DB cascading delete
-- Backup reconciliation workflow
-- Audit trail with dual approval
-
----
-
-## Phase 10 — Production Hardening
-
-| Task | Effort |
-|---|---|
-| Load / performance testing | 1 week |
-| Security penetration testing | 1–2 weeks |
-| Accessibility audit (WCAG 2.1 AA) | 1 week |
-| Logging & observability (structured logs, metrics, alerts) | 1 week |
-| Upgrade rehearsal (Zammad minor version) | 2 days |
-| Disaster recovery drill | 1 day |
-| Go-live checklist review | 1 day |
-
----
-
-## Delivery Package Summary (from `docs/DELIVERY_PLAN.md`)
-
-| Package | Description | Status |
+| Feature | Files | Waiting for |
 |---|---|---|
-| A. Foundation | Deployment, identity, core case lifecycle, knowledge, backups | ~70% |
-| B. All-channel continuity | Every listed channel, media pipeline | ~15% |
-| C. Advanced case operations | Forms, incidents, approvals, custom objects | ~40% |
-| D. AI and quality | Copilot, QA, coaching, vision | ~15% |
-| E. Engagement & workforce | Campaigns, surveys, shifts, recognition | ~20% |
-| F. Extension platform & migration | Embedded apps, import, full reporting | ~15% |
-| G. Production qualification | Capacity, security, privacy, go-live | ~5% |
+| Campaign sending | `campaigns.py`, `consent.py` | owner decision D8; sending mailbox |
+| AI copilot with a real model | `copilot.py`, `ai_provider.py`, `ai_eval*.py` | choice of provider, data-handling policy |
+| SMS, LINE, WeChat; telephony | `core/channels.py` pattern | provider accounts |
+| Social posting, IM hub, marketplace connectors | `social.py`, `im_hub.py`, `ecosystem.py` | provider choice; today test transports |
+| Mobile apps | — | owner decision |
+
+Human review stays mandatory for any AI suggestion; no automatic sending.
 
 ---
 
-## Team Allocation Suggestion
+## Phase 7 — Production hardening
+
+| Task | Notes |
+|---|---|
+| Load / performance test at production size | `scripts/load_test.py`; record results |
+| Security penetration test | external or internal review of auth, webhooks, uploads, public API |
+| Accessibility audit (WCAG 2.1 AA) | keyboard, ARIA, reduced motion are mandatory per `DESIGN.md` |
+| Structured logs, metrics, alerts | beyond the uptime check |
+| Disaster-recovery drill | new server from backup + `.env` + secret key |
+| Base-image upgrades | PostgreSQL / Caddy / ClamAV / Python via `deploy/images.lock.json` and `scripts/lock_images.py`, each with backup and rollback image |
+
+---
+
+## Team allocation suggestion
 
 | Role | Focus |
 |---|---|
-| Backend developer (1–2) | Channel adapters, SLA engine, routing, AI integration, erasure |
-| Frontend developer (1) | Visual acceptance, portal UI, workflow builder, analytics |
-| DevOps / infra (1) | Production server, Docker, monitoring, backup drills |
-| QA engineer (1) | Requirement acceptance audit, channel acceptance matrix, security |
-| Product / tech lead (1) | Requirement prioritization, Zammad admin config, go-live planning |
+| Backend developer (1–2) | Channel go-live with provider accounts, Zendesk cut-over support, core erasure, portal mail, legacy cleanup |
+| Frontend developer (1) | Review-round gaps, accessibility, change-password form, screens' loading/empty/error/uncertain states |
+| DevOps (1) | Off-server backups, uptime monitoring, restore rehearsal, host proxy, image upgrades |
+| QA (1) | Requirement acceptance evidence, channel acceptance per channel, security testing |
+| Tech lead (1) | Owner decisions, deploy approvals, cut-over plan |

@@ -21,7 +21,9 @@ def die(message):
 def compose(arguments, env_file=ENV, **kwargs):
     config = dict(line.split('=', 1) for line in Path(env_file).read_text().splitlines() if line and not line.startswith('#') and '=' in line) if Path(env_file).exists() else {}
     profiles = ['--profile', 'attachment-scan'] if config.get('BRIDGE_CLAMD_HOST') == 'priyo-clamd' else []
-    command = ['docker', 'compose', *profiles, '--project-directory', str(ROOT), '--env-file', str(env_file), '-f', str(ROOT / 'deploy/upstream/compose.yml'), '-f', str(ROOT / 'deploy/compose.priyo.yml'), *arguments]
+    # A host whose own proxy already terminates HTTPS on 80/443 (deploy/compose.behind-proxy.yml).
+    extra = ['-f', str(ROOT / 'deploy/compose.behind-proxy.yml')] if config.get('PRIYO_BEHIND_PROXY') == 'true' else []
+    command = ['docker', 'compose', *profiles, '--project-directory', str(ROOT), '--env-file', str(env_file), '-f', str(ROOT / 'deploy/compose.priyo.yml'), *extra, *arguments]
     return subprocess.run(command, cwd=ROOT, check=True, **kwargs)
 
 
@@ -54,23 +56,17 @@ def initialize(args):
 def preflight(args):
     values = read_env()
     problems, warnings = [], []
-    if any('GENERATE_' in values.get(key, '') or len(values.get(key, '')) < 32 for key in ('POSTGRES_PASS', 'POSTGRES_SUPERUSER_PASS', 'BRIDGE_DB_PASS', 'BRIDGE_DB_ADMIN_PASS', 'BRIDGE_WEBHOOK_SECRET', 'BRIDGE_OPERATOR_TOKEN')):
+    if any('GENERATE_' in values.get(key, '') or len(values.get(key, '')) < 32 for key in ('BRIDGE_DB_PASS', 'BRIDGE_DB_ADMIN_PASS', 'BRIDGE_WEBHOOK_SECRET', 'BRIDGE_OPERATOR_TOKEN')):
         problems.append('Unique generated secrets of at least 32 characters are required.')
-    if values.get('VERSION', '').split('@')[0] != '7.3.0-0001':
-        warnings.append('Zammad image differs from the tested configuration; run the upgrade qualification suite.')
-    if values.get('PRIYO_DOMAIN') != values.get('ZAMMAD_FQDN'):
-        problems.append('PRIYO_DOMAIN and ZAMMAD_FQDN must match.')
     if 'example.com' in values.get('PRIYO_DOMAIN', ''):
         problems.append('Replace the example hostname.')
     if ENV.stat().st_mode & 0o077:
         problems.append('.env must be readable only by its owner (chmod 600 .env).')
-    if Path('/proc/sys/vm/max_map_count').exists() and int(Path('/proc/sys/vm/max_map_count').read_text()) < 1048576:
-        problems.append('Configure vm.max_map_count=1048576 on the deployment host for Elasticsearch.')
     memory_file = Path('/proc/meminfo')
     if memory_file.exists():
         memory = {line.split(':')[0]: int(line.split()[1]) for line in memory_file.read_text().splitlines() if line.split()[1].isdigit()}
-        if memory['MemAvailable'] < 10 * 1024 * 1024:
-            problems.append('Less than 10 GiB currently available RAM. Reserve capacity on the deployment host before starting this full stack.')
+        if memory['MemAvailable'] < 3 * 1024 * 1024:
+            problems.append('Less than 3 GiB currently available RAM (about 1 GiB for the helpdesk plus up to 2.5 GiB for the virus scanner).')
     if shutil.disk_usage(ROOT).free < 20 * 1024 ** 3:
         problems.append('Less than 20 GiB free disk. Provision storage for images, database, attachments, and backups.')
     try:
@@ -113,7 +109,8 @@ def main():
         compose(['stop'])
     elif args.command == 'backup':
         read_env()
-        subprocess.run([sys.executable, str(ROOT / 'scripts/backup.py')], check=True)
+        project = read_env().get('COMPOSE_PROJECT_NAME', 'priyo-cx')
+        subprocess.run(['sh', str(ROOT / 'scripts/backup_local_core.sh')], cwd=ROOT, env={**os.environ, 'DB_CONTAINER': f'{project}-priyo-db-1'}, check=True)
 
 
 if __name__ == '__main__':

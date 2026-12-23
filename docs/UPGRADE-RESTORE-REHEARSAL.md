@@ -1,109 +1,186 @@
-# Upgrade + restore rehearsal procedure (Phase 9)
+# Image upgrade and restore rehearsal
 
-**Status: NOT RUN. This is a go-live blocker (B12), not a nice-to-have.**
-No restore drill has been completed on any host. No staging host,
-deployment access, or backup bundle from a real deployment exists on
-this VM, so the drill cannot be run here. Checksum verification
-(`scripts/verify_backup.py`) proves a bundle's bytes match its
-manifest; it proves nothing about whether the system comes back.
-Only a completed drill, with measured RPO/RTO recorded in
-`docs/GO-LIVE-ACCEPTANCE.md`, closes gate G5.
+Updated 23 December 2026 for the local core (`BRIDGE_CORE_BACKEND=local`, schema revision 10).
 
-This procedure is the one the operator follows. It is written so the
-first drill needs no improvisation.
+How to move a pinned image to a newer release, and how to prove a backup restores, in a disposable Compose project.
+[DEPLOY_PLAN.md](DEPLOY_PLAN.md) is authoritative for production deploy, backup (§6) and rollback (§5).
 
-## A. Upgrade rehearsal (do this before any production upgrade)
+**Status:** a restore was rehearsed on 21 December 2026 on a throwaway PostgreSQL 17 with a revision-10 database
+(DEPLOY_PLAN.md §6). It has **not** been rehearsed with production-size data; do §B once real tickets exist.
 
-Applies to a Zammad/bridge version change, including the pinned
-7.3.0 image digest changing. The rule from `docs/OPERATIONS.md`:
-never use `latest`/`develop`; digest-lock the qualified release
-artifacts before deployment acceptance.
+**Rules**
 
-1. **Read the advisories.** Review current upstream security
-   advisories and migration/breaking-change notes for the target
-   release. Inspect 7.3.0's customer search/SSO changes and the
-   mandatory knowledge reindex when upgrading an older instance.
-2. **Pin exact releases.** Record the current and target image
-   digests (`deploy/images.lock.json`, `.env.example` `VERSION`,
-   `POSTGRES_VERSION`, `ELASTICSEARCH_VERSION`). Tags may be
-   republished; digests may not.
-3. **Take a verified backup** of the running instance first
-   (section B, steps 1–2). Do not upgrade without one.
-4. **Rehearse on a restored staging instance** — restore the backup
-   onto the isolated staging host (section B, steps 3–8), then apply
-   the upgrade there. Never rehearse an upgrade on production.
-5. **Run the qualification suite on the upgraded staging instance:**
-   full `pytest`, `scripts/test_postgres.py`,
-   `scripts/smoke_bridge.py`, `scripts/test_native.py`
-   (including `--with-chat`), `npm test`, `npm run build`
-   (see `increment-9/TESTS-TO-RUN.md`). Reindex if required.
-6. **Decide explicitly.** Only a green rehearsal plus a reviewed
-   rollback plan schedules the production rollout. Record the
-   decision, the digests, and the test artifacts in the acceptance
-   record.
+- Never pin `latest`. Every image is pinned by tag **and** digest.
+- Take a backup before any upgrade. Migrations only go forward; going back past one means restoring a backup.
+- Rehearse in a disposable project with its own name (`-p`), never in the production project.
+- Never delete a data-bearing volume of a real install; never stop or remove other projects' containers.
 
-## B. Restore drill (the procedure)
+---
 
-### Prerequisites
+## A. Upgrade a pinned image
 
-- A completed backup bundle from `scripts/priyo backup` (Zammad
-  native backup directory + bridge SQL dump + `.env` + manifest).
-- An isolated host/project with the **same pinned versions** as the
-  backup's source (same `VERSION`, PostgreSQL, Elasticsearch,
-  Caddy and bridge digests).
-- Outbound customer/channel notifications **blocked** on the drill
-  host, and production DNS **never** pointed at it.
+### Where each pin lives
+
+| Image | Pinned in | Record in `deploy/images.lock.json` |
+|---|---|---|
+| PostgreSQL (`postgres:17.12-alpine`) | `.env.example` `POSTGRES_VERSION` (tag@digest), the server's `.env`, the fallback tag in `deploy/compose.priyo.yml` | `postgresql` |
+| Caddy (`caddy:2.10.2-alpine`) | `.env.example` `CADDY_IMAGE` (tag@digest), the server's `.env`, the fallback in `deploy/compose.priyo.yml` | `caddy` |
+| Python base (`python:3.13-slim`) | `services/bridge/Dockerfile`, two `FROM` lines | `python` |
+| Node base (`node:22-slim`) | `services/bridge/Dockerfile`, first `FROM` line | `node` |
+| ClamAV (`clamav/clamav:1.5`) | `deploy/compose.priyo.yml` `priyo-clamd` image; `IMAGE` in `scripts/test_clamd.py` | `clamav` |
+
+`tests/test_foundation.py` checks that `.env.example`, the Dockerfile and the scanner service match the lock file.
+
+### Resolve digests
+
+`scripts/lock_images.py` asks Docker Hub for the current digest of each tag (no layers pulled, nothing started) and
+rewrites `deploy/images.lock.json`. It has no options: the tags are the `IMAGES` list at the top of the script, so
+edit that list to change a tag.
+
+```bash
+python3 scripts/lock_images.py
+git diff deploy/images.lock.json
+```
+
+Known gaps in the script:
+
+- It covers postgresql, caddy, python and node only, and rewrites the whole file, so the `clamav` entry is
+  **dropped**. Put it back from `git diff` (or update it by hand when upgrading ClamAV; one way to read a digest is
+  `docker buildx imagetools inspect clamav/clamav:<tag>`).
+- It does not edit `.env.example`, the Dockerfile or the Compose file. Copy each new `tag@digest` there by hand.
 
 ### Steps
 
-| # | Step | Evidence to record |
-|---|------|--------------------|
-| 1 | Select a completed bundle. Reject any bundle with an `INCOMPLETE` marker. | Bundle timestamp, source host, source commit/digests |
-| 2 | Verify all checksums: `python3 scripts/verify_backup.py backups/<TIMESTAMP>` — it must print `Verified N file checksums.` Any mismatch stops the drill. | Full command output |
-| 3 | Provision the isolated host/project with the same pinned versions. Block outbound notifications; confirm production DNS does not resolve to it. | Host/project name, digests, DNS check output |
-| 4 | Follow the [official Zammad Docker restore procedure](https://docs.zammad.org/en/latest/appendix/backup-and-restore/docker-compose.html) for the native files. Never improvise volume deletion. | Steps followed, any deviation + reason |
-| 5 | Create the bridge role/database, run the matching explicit migration (`python -m priyo_bridge.migrate`, schema revision 6), then restore the bridge SQL as its database owner with `psql --set ON_ERROR_STOP=1` into the **empty** bridge database. Keep workers stopped during the restore. | Migration output, psql exit code, row counts |
-| 6 | Reconcile: ticket/user/attachment counts, sample historical records and checksums, native permissions, bridge event/projection counts, queue state, configuration. Confirm customer notes remain private. | Count table before/after, samples checked |
-| 7 | Start the restored services with outbound integrations **still disabled**. Check `/health/ready` (`schema_revision: 6`), `/cx/status`, sign-in, and one create/reply/close/reopen cycle as an agent. | Health outputs, flow results |
-| 8 | Record actual **RPO** (how much data would be lost: backup age at restore time) and **RTO** (wall-clock time from "start restore" to "verified usable"), and file them in `docs/GO-LIVE-ACCEPTANCE.md`. | RPO: ___ · RTO: ___ |
-| 9 | Only a reviewed recovery plan switches production traffic or re-enables external side effects. Destroy or fully isolate the drill instance afterwards; never leave a second live copy of customer data running. | Reviewer, decision, teardown confirmation |
+1. Read the release notes for the new version (breaking changes, security fixes).
+2. Update the tag in `scripts/lock_images.py` if it changes, run it (it keeps the `clamav` entry), copy the new pins
+   to the files in the table.
+3. Run the checks for that image (and the normal checks, [STAGING-RUNBOOK.md](STAGING-RUNBOOK.md) §8):
 
-### Operator checklist (copy to the drill log)
+   | Image | Checks |
+   |---|---|
+   | any | `.venv/bin/python -m pytest -q tests/test_foundation.py` |
+   | PostgreSQL | `.venv/bin/python scripts/test_postgres.py <test files>` (it uses the locked image) and a restore rehearsal (§B) on the new image |
+   | Caddy | a staging run; `curl -sI` shows the security headers; live updates arrive |
+   | Python / Node | `docker build -f services/bridge/Dockerfile -t priyo-cx/bridge:0.3.0 .`, `.venv/bin/python scripts/smoke_bridge.py`, `npm --prefix apps/workspace test`, `run build`, `run check:design` |
+   | ClamAV | `.venv/bin/python scripts/test_clamd.py`, `.venv/bin/python scripts/test_scanner_profile.py` |
 
-- [ ] Bundle selected; `INCOMPLETE` absent; checksums verified.
-- [ ] Drill host isolated; same pinned versions; outbound blocked; DNS checked.
-- [ ] Native restore followed the official procedure (no improvised volume deletion).
-- [ ] Bridge role/database created; migration run; SQL restored with `ON_ERROR_STOP=1`; workers stopped throughout.
-- [ ] Counts reconciled; samples spot-checked; private notes confirmed private.
-- [ ] Services started with integrations disabled; health + core flows verified.
-- [ ] RPO and RTO measured and recorded.
-- [ ] Recovery plan reviewed; traffic switch / re-enable decision recorded.
-- [ ] Drill instance destroyed or isolated; no second live copy remains.
+4. Run a staging copy on the new pins ([STAGING-RUNBOOK.md](STAGING-RUNBOOK.md)).
+5. With the owner's approval: commit, push, and on the server put the new `POSTGRES_VERSION` / `CADDY_IMAGE` in
+   `.env` (it is not in git), then `scripts/deploy_local_core.sh`. It backs up first; Compose pulls the new image and
+   recreates that container. Check health as in DEPLOY_PLAN.md §4.
 
-## C. Rollback (when an upgrade or deploy goes wrong)
+**PostgreSQL major version (17 → 18):** not an image swap. A newer major version cannot open the old data directory.
+It needs a dump, a new empty volume on the new version and a restore, rehearsed first with §B. No script for this
+exists yet. Check the new image's notes on its data path before changing the volume mount.
 
-- Database migrations may make image-only downgrade unsafe. Roll
-  back using the tested database-and-attachment recovery procedure
-  for the matching application version (section B), preserving or
-  reconciling post-backup events.
-- Never delete volumes, uninstall unrelated services, or restore
-  unreviewed data as an automatic "repair".
-- A rollback that has never been rehearsed is a plan, not a
-  capability — rehearse it on staging before relying on it.
+**Rollback of an image upgrade:** put the old pin back (`.env` or the Dockerfile), `up -d` again. For PostgreSQL this
+is only safe for a minor-version change; after a major-version move, go back by restoring the pre-upgrade backup.
 
-## D. What closes this gate
+---
 
-Gate G5 closes only when **all** of these are true and recorded:
+## B. Restore rehearsal
 
-1. One full restore drill completed per section B, on an isolated
-   host, from a real backup bundle (not a synthetic one).
-2. RPO and RTO measured and written into
-   `docs/GO-LIVE-ACCEPTANCE.md`.
-3. One upgrade rehearsal completed per section A on a restored
-   staging instance (or an explicit, recorded decision that no
-   upgrade is in scope for go-live, with the rehearsal still due
-   before the first upgrade).
-4. The drill log is attached to the acceptance record and reviewed
-   by the user.
+Proves that a backup from `scripts/backup_local_core.sh` comes back as a working database at schema revision 10,
+and measures how long it takes. **There is no restore script in `scripts/`**: the steps below are by hand.
+Check the file first with `python3 scripts/verify_backup.py <file>.dump` (compares it with its `.sha256`).
 
-Until then the gate stays **blocked**, and go-live stays open.
+### Before you start
+
+- A backup: `priyo_bridge-<UTC time>.dump` and its `.sha256` (nightly in `~/backups/priyo_cx-nightly` on the server,
+  or by hand: `scripts/backup_local_core.sh`).
+- Straight after taking it, record row counts on the source (read-only; save the output as `counts-source.txt`):
+
+  ```bash
+  Q="SELECT table_name, (xpath('/row/c/text()', query_to_xml(format('SELECT count(*) AS c FROM %I.%I', table_schema, table_name), false, true, '')))[1]::text FROM information_schema.tables WHERE table_type = 'BASE TABLE' AND table_schema NOT IN ('pg_catalog', 'information_schema') ORDER BY 1"
+  docker exec priyo-cx-priyo-db-1 psql -U postgres -d priyo_bridge -Atc "$Q" > counts-source.txt
+  ```
+
+- A folder for the rehearsal with the **same commit** as the source, e.g. `~/priyo_rehearsal`, and its own `.env`
+  (`python3 scripts/priyo init --domain <rehearsal-domain> --email <ops-email>`), with
+  `COMPOSE_PROJECT_NAME=priyo-rehearsal` and the same `POSTGRES_VERSION` as the source (or the new one, when
+  rehearsing a PostgreSQL upgrade).
+- To prove the separate copy of `BRIDGE_CORE_SECRET_KEY` works, put that copy in the rehearsal `.env`. Otherwise
+  leave the generated key: stored mailbox and channel secrets then show as unreadable, which is expected.
+- The application image `priyo-cx/bridge:0.3.0` for that commit. On the production host it already exists: do not
+  build there (the tag is shared with production). Elsewhere, build it from the same commit.
+
+### Steps
+
+The worker and the edge are **never started** in a rehearsal: the worker fetches mail and sends queued replies,
+webhooks and messenger messages, and the restored database holds real channel settings.
+
+```bash
+cd ~/priyo_rehearsal
+P=priyo-rehearsal
+C="docker compose -p $P --project-directory . --env-file .env -f deploy/compose.priyo.yml"
+$C config | head -1                                  # must print: name: priyo-rehearsal
+
+# 1. Check the file
+(cd <backup folder> && sha256sum -c priyo_bridge-<UTC time>.dump.sha256)
+
+# 2. Empty database (the init script creates the priyo_bridge role and an empty priyo_bridge database)
+date -u +%FT%TZ                                      # restore start
+$C up -d --wait priyo-db
+
+# 3. Restore before the migration runs
+docker exec -i $P-priyo-db-1 pg_restore -U postgres -d priyo_bridge --no-owner --role=priyo_bridge \
+  --exit-on-error < <backup folder>/priyo_bridge-<UTC time>.dump
+echo "pg_restore exit: $?"
+
+# 4. Migration and application only (no worker, no edge)
+$C up -d --wait --no-build priyo-bridge              # starts priyo-migrate first
+docker logs $P-priyo-migrate-1 | tail -1             # "Bridge schema revision 10 is ready."
+docker exec $P-priyo-bridge-1 python -c "import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:8100/health/ready').read().decode())"
+date -u +%FT%TZ                                      # restore end
+
+# 5. Compare
+docker exec $P-priyo-db-1 psql -U postgres -d priyo_bridge -Atc "$Q" > counts-restored.txt   # same $Q as above
+diff counts-source.txt counts-restored.txt && echo "counts identical"
+```
+
+Counts differ only if the source changed between the backup and the count; a table with rows in the source and none
+in the restore is a failure. To also check sign-in and a ticket in a browser, use a staging host with HTTPS
+([STAGING-RUNBOOK.md](STAGING-RUNBOOK.md)) with channels left off, not this project.
+
+### Tear down
+
+The rehearsal volume is a copy of customer data: remove it the same day.
+
+```bash
+docker ps -a --filter label=com.docker.compose.project=$P --format '{{.Names}}'
+docker volume ls --filter label=com.docker.compose.project=$P --format '{{.Name}}'   # every name starts with priyo-rehearsal
+$C down --volumes
+rm .env counts-source.txt counts-restored.txt        # and any copied dump
+```
+
+If a listed name does not start with `priyo-rehearsal`, stop. Never run this with the production project name or in
+the production folder.
+
+### Proof to record
+
+Keep in the operator notes (not in this public file):
+
+| Item | Value |
+|---|---|
+| Date, host (`<server>` or other), operator | |
+| Commit and image pins (`deploy/images.lock.json`) | |
+| Backup file name, size, `sha256sum -c` result | |
+| `pg_restore` exit code | |
+| Migration last line; `/health/ready` output (`schema_revision` 10) | |
+| Row counts: tables compared, differences and why | |
+| Secret key copy tested? (yes / no) | |
+| Restore time (start → ready) | |
+| Data loss window: backup age at restore (nightly → up to 24 h) | |
+| Teardown done (containers and volumes listed, then removed) | |
+
+---
+
+## C. Missing in the repository
+
+- No restore script; §B is manual.
+- `scripts/lock_images.py` re-resolves postgres, caddy, python and node only (ClamAV is kept as is) and does not
+  update the files that use the pins.
+- `scripts/deploy_local_core.sh` and `scripts/backup_local_core.sh` assume the production project name
+  (`priyo-cx-…` containers); the backup script accepts `DB_CONTAINER` and `BACKUP_DIR`, the deploy script has no
+  such setting.
+- No script for a PostgreSQL major-version upgrade.

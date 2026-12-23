@@ -26,7 +26,7 @@ def main():
         folder = Path(folder)
         env = folder / 'test.env'
         env.write_text((ROOT / '.env.example').read_text().replace('GENERATE_WITH_PRIYO_INIT', 'testonly' * 8))
-        config = json.loads(subprocess.check_output(['docker', 'compose', '--profile', 'attachment-scan', '--project-directory', str(ROOT), '--env-file', str(env), '-f', str(ROOT / 'deploy/upstream/compose.yml'), '-f', str(ROOT / 'deploy/compose.priyo.yml'), 'config', '--format', 'json']))
+        config = json.loads(subprocess.check_output(['docker', 'compose', '--profile', 'attachment-scan', '--project-directory', str(ROOT), '--env-file', str(env), '-f', str(ROOT / 'deploy/compose.priyo.yml'), 'config', '--format', 'json']))
         scanner = config['services']['priyo-clamd']
         assert not scanner.get('ports'), 'Scanner socket must not be published.'
         # Phase 3 — the 27 November FreshClam fix must be present in the

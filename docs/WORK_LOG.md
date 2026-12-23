@@ -1,5 +1,383 @@
 # Work log
 
+## 23 December 2026 — Locked scrolling fixed
+
+Setup and Operations pages could not be scrolled, and an open ticket was cut off on short screens. Fixed in
+`zoho-inc26.css` (deployed as `9a1cd6a`). See CONTINUE.md.
+
+## 23 December 2026 — New mailboxes start from now
+
+A newly connected live mailbox no longer turns old mail into tickets or answers old senders (deployed as `bf4189b`).
+See CONTINUE.md.
+
+## 23 December 2026 — Production clean-up
+
+Stale queued emails, a probe record and used sign-in links removed after a backup; SLA-run log growth fixed in
+`d988826` (not deployed yet). See CONTINUE.md.
+
+## 23 December 2026 — Final review (deployed `f055f74`)
+
+Independent code review (7 findings fixed) and full screen sweep; dashboards complete. See CONTINUE.md.
+
+## 22 December 2026 — Review rounds 3–4 (deployed `6926511`)
+
+Dashboard and report wording; fonts no longer blocked by the security policy. See CONTINUE.md.
+
+## 22 December 2026 — Review round 2 (deployed `5801d4c`)
+
+Automation rules for field changes, unassigned and SLA breach now run; ticket numbers accepted and shown across
+operations and contracts; saved-reply placeholders; reload after a deploy. See CONTINUE.md.
+
+## 22 December 2026 — Tester account and end-to-end run
+
+nantu@priyo.com created on production as tester. End-to-end run on the production build locally; four bugs (customer
+reply did not reopen, merge by number, hidden single-ticket filter, channel label), two missing pieces (customer portal
+link, New article) and design/wording issues fixed in `a5d80d3`. See CONTINUE.md.
+
+## 22 December 2026 — Live UI review
+
+Every screen reviewed at desktop and phone width. Customer portal sign-in and sign-out, phone layout of Setup,
+page backgrounds, menus closing, API channel label, internal words removed from screen text. `16fc8c3` deployed to
+helpdesk.priyospace.com. See CONTINUE.md.
+
+## 22 December 2026 — Production go-live at helpdesk.priyospace.com
+
+Final archive, Zammad removed, fresh empty database with new keys, new domain with HTTPS, cx.priyolab.net switched off,
+admins re-created with one-time links, old backups and images removed. See CONTINUE.md.
+
+## 22 December 2026 — Ticket detail round
+
+History tab (core ticket_history call + desk endpoint), message filter, previous/next ticket arrows, the customer's
+other tickets in the side panel. No schema change. Deployed `b010e88` 22 Dec ~11:25 UTC.
+
+## 22 December 2026 — Ticket list rounds 1–2
+
+Deployed `aea0ac8` to production 22 Dec ~10:07 UTC (backup first, no migration). Health ready.
+
+Round 2: ticket counts beside views; read-only quick preview from the table layout. Not deployed.
+
+Cards show channel, owner, priority and customer waiting time; bulk selection in the card list; table column chooser,
+header sorting and readable priority/status; paging range; phone fix for table layout. Not deployed.
+
+## 21 December 2026 — Full review, fixes, application guide and deploy plan
+
+Reviewed backend, frontend and deployment. Fixed: public source download exposed operator notes; email thread
+matching by wildcard sender; client address behind the host proxy (rate limit/lockout); unreadable-secret handling;
+non-ASCII recipients; import-only mailbox used to send; ticket delete with sent mail; author in a shared
+organisation; label filter across pages; Setup list error states; product name and leftover wording; Administration
+link on the local core; activity/assistant loading states; input labels. Added the local-core Compose override,
+deploy and backup scripts, a nightly backup timer, `docs/APPLICATION_GUIDE.md` and `docs/DEPLOY_PLAN.md`. Deployed to cx.priyolab.net as `ce017ae` (rollback in
+CONTINUE.md).
+
+## 21 December 2026 — Round 2.11: duplicates, team filter, rating on the ticket, label colours
+
+Deployed to cx.priyolab.net as `00ff820` (no schema change; rollback in CONTINUE.md).
+
+Possible-duplicate customers in the merge panel; "My teams' tickets" filter; the customer's rating and comment in
+the ticket panel; label colours and descriptions in the Tags view. No schema change. Checked in the browser on
+local synthetic data (sign-in, filter, rating panel, Tags view colour save, merge suggestion up to the confirmation;
+no merge made). Fresh set-password links for sagor@priyo.com were made on production at the owner's request. Sagor's password then
+worked, but the account had only the Admin role, and the workspace needs the Agent role, so it refused right after
+sign-in. At the owner's request the Agent role and full access to "Customer support" were added on production
+(direct database change, matching nantu@priyo.com). An administrator without the Agent role now gets a message saying
+exactly that (`native.py`), instead of being pointed at the customer portal.
+
+## 21 December 2026 — Staff sign-in explained; forgot-password fix deployed
+
+Staff could not sign in because no password had ever been set (15 Dec invitation links expired unused) and no
+sending mailbox exists for reset emails. Fresh one-time links were given; both staff set passwords. "Forgot password"
+now says when no email can be sent (deployed `e44c858`, no schema change; rollback in CONTINUE.md).
+
+## 21 December 2026 — Rounds 2.9 and 2.10 deployed to cx.priyolab.net
+
+`81555dd` deployed by git bundle (nothing pushed); migration 9 → 10; backup
+`~/backups/priyo_cx-20261221-api/priyo_bridge.dump` (44 tables), image `priyo-cx/bridge:0.3.0-pre-api-20261221`. Health
+reports revision 10, the API path and Authorization header pass the edge, new tabs served, no errors after a tick.
+Rollback (needs the database restore) in CONTINUE.md.
+
+## 21 December 2026 — Unified inbox round 2.10: inbox, team and satisfaction reports
+
+Three new Reports tabs on the local core with periods and CSV export: tickets per inbox, per team, and customer
+ratings per department, agent and channel with the latest comments. No schema change. Not deployed.
+
+## 21 December 2026 — Unified inbox round 2.9 part 3: remaining webhook events, API rate limit
+
+Ticket resolved, customer created, service level breached and knowledge article published are now really queued and
+sent (still behind the Webhooks switch); customer contact details only to subscriptions that ask for content. API
+tokens limited per minute (429 with Retry-After). No schema change. Not deployed.
+
+## 20 December 2026 — Unified inbox round 2.9 part 2: API channel (schema revision 10)
+
+A fifth channel kind for Priyo's own systems: signed customer messages in, signed agent replies out through the
+outbox (uncertain sends never retried, private callback addresses refused), secret made and shown once, "API channel"
+inbox source. Revision 10 widens the channel-kind check on PostgreSQL (forward-only). Not deployed.
+
+## 20 December 2026 — Unified inbox round 2.9 part 1: webhooks and API tokens
+
+Outgoing webhooks are really sent from the job table (switched off by default); personal API tokens from the screen;
+the local core's API reachable over HTTP with token sign-in only. The API channel follows in part 2 (revision 10).
+
+## 20 December 2026 — Round 2.8 deployed to cx.priyolab.net
+
+`2ab4a14` deployed by git bundle; no migration; backup `~/backups/priyo_cx-20261220-notify/priyo_bridge.dump`
+verified; rollback tag `0.3.0-pre-notify-20261220`. Checked from outside; no signed-in walkthrough.
+
+## 20 December 2026 — Unified inbox round 2.8: notification choices
+
+Each agent chooses bell, email and browser pop-up per kind of ticket notification; notification emails behind a new
+switch (off by default); a new optional "new ticket nobody owns" notice; browser pop-ups. No schema change.
+
+## 20 December 2026 — Deployed to cx.priyolab.net
+
+Owner approved deploying everything. `00dbb0a` deployed by git bundle (nothing pushed); migration 8 → 9; backup
+`~/backups/priyo_cx-20261220-inbox/priyo_bridge.dump` verified; rollback image tag `0.3.0-pre-inbox-20261220`.
+Health and served build checked from outside; no signed-in walkthrough on production.
+
+## 20 December 2026 — Unified inbox round 2.7: agent status
+
+One status from the top bar for chat and tickets, automatic Away when idle, optional assignment only to Available
+agents, and Agents now on the live board. No schema change; tests and local browser checks pass.
+
+## 20 December 2026 — Unified inbox round 2.6: custom attributes and macros
+
+Custom attribute values on tickets with type checks and field permissions; macros that snooze, assign or give to a
+team, label, set attributes and reply to the customer, applied once in a safe order, and editable. No schema change;
+tests and local browser checks pass; not deployed.
+
+## 20 December 2026 — Unified inbox round 2.5: website chat widget
+
+Away hours and greeting, typing, files, chats filed as tickets with transcript and missed-reply emails, signed
+visitors (HMAC) and a satisfaction email on resolve. No schema change; all off by default. Tests and local browser
+checks pass; email delivery not verified; not deployed.
+
+## 20 December 2026 — Unified inbox round 2.4: composer extras
+
+"/" saved replies, emoji, agent signatures and quoted email replies. No schema change. Tests and local browser
+checks pass; not deployed.
+
+## 20 December 2026 — Unified inbox round 2.3: labels everywhere
+
+Ticket tags read and written in both stores (bridge overlay and core), labels on customers with a directory filter,
+and a label report. No schema change. Tests and local browser checks pass; not deployed.
+
+## 20 December 2026 — Unified inbox round 2.2: inbox settings and teams
+
+Per-connection settings (agents, assignment in turn, greeting, business hours, away message) and teams as
+assignees with members and turn-taking. No schema change. Tests and local browser checks pass; not deployed.
+
+## 20 December 2026 — Unified inbox round 2.1: one customer across channels
+
+WhatsApp senders join the single existing customer with that phone number (setting, with country code); customer
+merge (server and profile screen, privacy choices kept strictest); ticket merge on the local core fixed. Not deployed.
+
+## 20 December 2026 — Unified inbox round 1 (Chatwoot-style)
+
+Reviewed 28 Chatwoot features against the code (`docs/UNIFIED_INBOX_PLAN.md`). Built: automation account and
+always-on background loop on the local core (SLA, routing and rules now run), event processing from the core's
+ticket history, bell notifications, @mentions, snooze with wake-up, live desk updates over server-sent events.
+No schema change. Tests and local browser checks pass; not deployed.
+
+## 17 December 2026 — Zendesk import (revision 9)
+
+Setup › Import copies Zendesk organisations, customers, tickets, comments, internal notes and files into the core,
+read-only on the Zendesk side (GET only), with nobody contacted; resumable, paced, no second copies, optional catch-up
+until the cut-over, failed tickets listed and retryable. Checks: 9 import tests with a fake Zendesk plus the 8 → 9
+upgrade test, pytest 885/11 skipped, Postgres 872, workspace 397, local browser import. Commit `0a46c13`; deploy waits
+for the owner's approval. Not tested against a real Zendesk yet.
+
+## 16 December 2026 (later) — Website live chat on the local core
+
+`/ws` chat socket in the bridge for the support widget and the agent live-chat screen (same events as before, stored
+in the bridge's chat records); Setup › Channels › Website chat with every limit as a setting, off by default; widget
+name/email, leave and end; conversion uses the visitor's email. Two bugs fixed (presence change hid agents; unreadable
+visitor bubble). Checks: 13 new tests, pytest 876/11 skipped, Postgres 863, workspace 397, local browser chat end to end.
+Deployed `5952b4e` to cx.priyolab.net (no schema change); live socket answers through the edge. No real chat on
+production yet.
+
+## 16 December 2026 — Setup › Channels: every channel configured in the app (revision 8)
+
+Messenger connections (WhatsApp Cloud API, Messenger, Instagram, Telegram) and email (with separate SMTP sign-in) are
+configured in Setup › Channels, start switched off, and keep secrets encrypted; delivery tunables and automatic email
+texts moved from code to validated settings. Webhooks per connection with provider signatures; events stored before
+filing; replies through the outbox with the uncertain-send rule. Checks: pytest 863/11 skipped, Postgres 849, workspace
+397, migration 7 → 8 on SQLite and Postgres, browser check. Deployed to cx.priyolab.net. No real provider tested yet.
+
+## 15 December 2026 — lightweight core Phases 3–4, Setup › Helpdesk, deployed in local mode
+
+Email (outbox sender with the uncertain-send rule, IMAP fetch, threading, loop and bounce handling, acknowledgement and
+assignment emails), knowledge base and public help centre, chat report from the bridge's own records, and Setup ›
+Helpdesk (staff invitations, departments, mailboxes and send log, saved replies, switches, two-step sign-in). Every
+Zammad call the bridge makes is answered by the local core; a route sweep finds no server error as staff or customer.
+Checks: pytest 844 passed / 11 skipped; Postgres 831 passed; workspace 397 passed; build and design check clean;
+browser check of Setup › Helpdesk (invite, two-step sign-in). Deployed to cx.priyolab.net with BRIDGE_CORE_BACKEND=local
+after verified database dumps (see CONTINUE.md for rollback). Not live-tested: a real mailbox round trip.
+
+## 15 December 2026 — lightweight core, Phase 2 (tickets)
+
+The local core now answers the ticket calls, so the desk (queue, search, detail, notes, replies, resolve, priority and
+owner changes, attachments) and the customer portal (own tickets, new request, reply) run with no Zammad. Customers see
+only their own (or their shared organisation's) tickets and never private notes; an outgoing email is queued in the
+outbox, never marked sent; ticket updates lock the row. Attachments live in Postgres, once per SHA-256. Id 1 is the
+system user so owner 1 still means unassigned. Checked in the browser with `run_local_core.py --sample` (sign in, open
+queue, read a ticket, add a note, resolve); fixed there: a customer's message logged by an agent showed the agent as
+author. Checks: pytest 815 passed / 11 skipped; Postgres 802 passed; core tests 25 passed after the last fix.
+Coverage 31 of 40 calls; chat search moved to Phase 4 (no chat in the core yet).
+
+## 15 December 2026 — lightweight core, Phase 1 (accounts and sign-in)
+
+The local core now answers the 17 account calls (users/me, users CRUD and search, roles, groups, organisations,
+signshow, password reset) with Zammad's access rules, so `/cx/me`, `/cx/groups`, `/cx/people` and
+`/cx/desk/customers` run unchanged with no Zammad. Own sign-in under `/cx/auth` (scrypt passwords; hashed session,
+reset and API tokens; 5 failures lock 15 minutes; 20 attempts a minute per address; one-time 30-minute reset links that
+end other sessions; TOTP two-step sign-in with one-use codes; secrets encrypted with AES-GCM). First administrator by
+server command (`python -m priyo_bridge.core.admin create-admin`), never a public page. Workspace sign-in screen for
+local mode, checked in the browser (set password → sign in → desk → sign out); the ticket list shows an error until
+Phase 2. Checks: pytest 808 passed / 11 skipped; Postgres 795 passed (account tests included); workspace 397 passed;
+build and design check clean.
+
+## 15 December 2026 — lightweight core, Phase 0
+
+Owner decided to replace Zammad with Priyo's own Python core (`docs/LIGHTWEIGHT_CORE_PLAN.md`). Phase 0 on branch
+`lightweight-core`: core tables (revision 7, migrates up from 6), the catalogue of every Zammad call (39 shapes; a test
+scans the source so none can be added unlisted), an in-process transport that answers them under
+`BRIDGE_CORE_BACKEND=local`, and `BRIDGE_FROZEN_MODULES` to switch modules off. Design change from the first draft of
+the plan: the core is a drop-in for Zammad's API through the existing `native_transport` hook, so the 33 calling
+modules need no rewrite before cut-over. Default stays `zammad`; nothing is deployed. Performance baseline is the
+9 December load test below, re-run today on this branch (`scripts/load_test.py --agents 15 --seconds 60`, fake
+helpdesk 4 slots × 40 ms): open desk p50 323 ms / p95 1441 ms, open ticket p50 398 / p95 1122 ms, single desk request
+p50 120 / p95 776 ms, 1.01 helpdesk calls per bridge request, 1 × 503 in 4252 requests. The plan's target (reads
+p95 ≤ 150 ms) is what the local core must beat. Checks: pytest 799 passed / 11 skipped; `scripts/test_postgres.py`
+786 passed.
+
+## 9 December 2026 — capacity for 10–15 agents at once
+
+Measured first with `scripts/load_test.py` (15 simulated agents on the real bridge against a slowed, counting fake
+helpdesk). Every bridge request re-asked Zammad who the caller was (`users/me` plus one call per role): two of every
+2.86 helpdesk calls. Fixes:
+- A verified session is cached for 20 s (`native.SESSION_CACHE_SECONDS`), keyed by a hash of the whole cookie header
+  and the permission, with one check per session at a time. A signed-out or demoted session keeps bridge-only access
+  for at most 20 s; anything that reaches Zammad is refused by Zammad at once. Tests run with it off
+  (`conftest._no_session_cache`); `test_session_cache.py` covers it.
+- Bridge request threads 40 → 80, Postgres pool 15 → 30.
+- Zammad web processes 2 → 3 (memory cap 1280m → 1792m), behind-proxy deploys.
+Result at 15 agents, same simulated helpdesk: median desk open 2.6 s → 0.33 s, p95 4.9 s → 1.8 s, helpdesk calls per
+bridge request 2.86 → 1.02, no errors. Not changed: ticket reads are not shared between requests (would show stale
+ticket data and weaken the edit-conflict check).
+
+## 9 December 2026 — navy and yellow Priyo mark
+
+The user does not use the red Priyo mark. The brand is navy `#191970` and yellow `#ffbf00`; the mark is the yellow
+P on navy (source: `priyo-agent-frontend/public/priyo-mark.png`, the same mark uploaded as the helpdesk product
+logo). It replaces the red vector everywhere: workspace rail, folder header, sign-in pages, favicon, touch icon,
+Zammad's default logo and the `icon-logo` symbol (now a 64px PNG inside the sprite; Zammad allows data: images).
+The `brand` token is now Priyo yellow, used only for the active-rail marker. The red files are removed.
+
+## 9 December 2026 — "Zammad" becomes "Priyo Helpdesk"
+
+- Live settings on cx.priyolab.net (rails runner): `product_name` "Zammad Helpdesk" → "Priyo Helpdesk" (browser
+  title, sign-in page) and `notification_sender` → `"Priyo Helpdesk" <noreply@cx.priyolab.net>` (the From of
+  every customer email). `config/bootstrap.json` now says "Priyo Helpdesk" too, so a bootstrap run keeps it.
+- Every user-visible string in the workspace and the bridge that said "Zammad" now says "Priyo Helpdesk" or
+  "the helpdesk" (51 strings; e.g. "Tickets visible to your account", "The helpdesk did not confirm the message").
+  Code, comments, docstrings and identifiers still name Zammad, which is the engine underneath.
+
+## 8 December 2026 — CX polish of the ticket desk
+
+The user handed over ownership of the UI/UX. A browser review of the ticket desk at 1440, 1280 and 390px found
+layouts that had drifted from DESIGN.md; fixed in `apps/workspace/src/cx-polish.css` (imported last) with
+`tests/cx-polish.test.mjs`:
+
+- The customer profile now becomes a floating drawer (with scrim) below 1440px, as DESIGN.md specifies; it was
+  1100px. The drawer already had dialog semantics but no positioning, so below 1100px it sat inline and crushed
+  the conversation, and on a phone the profile filled the screen with no conversation visible. Crossing the
+  breakpoint now closes or reopens the profile. Same change in the live-chat panel.
+- Queue, message and profile avatars are circles with centred, readable initials again (their shape rules were
+  missing: squares with 8-10px initials in the corner; the profile avatar's 61px size never applied).
+- Queue controls are two rows that fit the queue (views, filters, more / sort field and direction). The one-row
+  version from `ui-fix-desk.css` scrolled sideways, cut off Sort and clipped its own menus. "Saved filters" is
+  labelled "Filters" to fit.
+- Status and SLA beside Resolve are centred pills instead of 36px-tall boxes with the text at the top.
+- The full logo is a PNG (`brand/priyo-logo.png`): as an SVG wrapping a PNG it loaded but never painted behind
+  the bridge's CSP.
+- Zammad's stylesheet was already cached long-term by browsers that visited before this deploy; they keep the
+  old look until a hard refresh. New visitors get the Priyo version.
+
+## 8 December 2026 — Priyo branding
+
+The user chose to keep the evergreen design system and add Priyo red as an accent only (DESIGN.md gains the
+`brand` token; red never carries state), and to remove the "Powered by Zammad" footer.
+
+- Official Priyo mark and logo in `apps/workspace/public/brand/` (mark from the priyomoney frontend's vector
+  favicon; logo, favicon and touch icon from the 2045px Priyo logo). The letter-P placeholders on the rail, the
+  folder header and both sign-in pages are now the real mark and logo; the workspace has a favicon.
+- Native Zammad screens, without touching `deploy/upstream/`: the edge routes `/favicon.ico`,
+  `/apple-touch-icon.png`, `/assets/images/logo.svg`, the icon sprite and the hashed application stylesheet to the
+  bridge (`priyo_bridge/brand.py`). The sprite is Zammad's own with only `icon-logo` (the bird on the splash,
+  navigation, sign-in and system avatar) swapped for the Priyo mark; the stylesheet gets a short appendix that
+  hides the footer and gives the sign-in, sign-up, password reset and setup pages the CX colours.
+- Rail: a short red bar marks the active destination; Support widget and Administration no longer share the
+  Setup gear icon. Sign-in content sits on a card.
+- UI contract: token count 36 → 37.
+
+## 8 December 2026 — performance on the shared logging VM
+
+CX shares 51.222.28.107 with Loki and Grafana (logging.priyo.com), so it must never starve them.
+
+- `deploy/compose.behind-proxy.yml` caps every CX container (memory and CPU, about 10.25 GiB in all), gives them
+  a quarter of the default CPU weight (`cpu_shares: 256`) and a raised `oom_score_adj`, so under pressure the
+  kernel and scheduler pick CX before the logging stack. Elasticsearch heap is fixed at 1 GiB inside a 2 GiB cap.
+- Worker: an empty queue is polled with a back-off from 1 to 5 seconds instead of a write transaction every second
+  (idle CPU of the worker and `priyo-db` was about 6% and 4.5%).
+- Workspace: the 20 sections load on demand (`React.lazy`); the entry script fell from about 1.1 MB to 275 KB.
+  CSS stays eager and in the same order, and the built CSS is byte-identical. Hashed assets under
+  `/workspace/assets/` are served `immutable` for a year; HTML and API answers stay `no-store`.
+- Bridge: the routing sweep reuses its `fallback_queued` allocation for the same rule and ticket state instead of
+  adding a row and an audit entry every tick (it still retries routing each tick). The automation run lookup,
+  community duplicate-report check and contract-link lookups now filter in SQL instead of loading the whole kind.
+  Not changed: the per-contract link counts in the contract lists still read every link row (small table).
+
+## 8 December 2026 — review of `dev` (branch `review-fixes-20261208`)
+
+Reviewed `dev` at f7564d4 (security, write paths and concurrency, frontend). Fixed:
+
+- Chat to ticket now claims a `NativeAction` receipt before any native write. A double click, two agents or a
+  retry after a timeout can no longer create a second ticket; an unknown outcome is recovered by a transcript marker.
+- CSRF (`mutation`) added to the SLA sweep, escalation resolve, routing sweep and ticket presence POST/DELETE.
+  `api()` now sends the request marker and a JSON body on every write.
+- `GET /chat/tickets/{id}/session` and `link-ticket` now require access to the ticket (transcripts leaked across groups).
+- Two frontend due-date tests passed only on a UTC machine; they now pass in every time zone.
+
+Checks: 772 Python passed / 11 skipped, 287 frontend passed, tsc clean, production build passed. PostgreSQL,
+native Zammad and Docker smoke were not re-run.
+
+Still open, confirmed by reading the code:
+
+- `automation.py`: event-hook run receipts are only flushed inside one transaction with the native PUTs, so a
+  timeout rolls back the receipts of actions that already landed and the next event repeats them (duplicate
+  internal notes). No unique key on runs; `_find_run` scans every run row. Blueprint transitions and
+  `POST /tickets/{id}/assign` have no receipt or lock.
+- `sla_routing.py`: the routing sweep adds a `fallback_queued` allocation and audit row for every unroutable
+  ticket on every tick.
+- Community votes and knowledge view/vote counters lose concurrent updates (read-modify-write, no lock).
+- `knowledgeDraft.ts` `sanitizeRichHtml` lets entity-encoded or space-prefixed `javascript:` links through, and
+  `RichEditor.tsx` loads server HTML unsanitised. Only the CSP (`script-src 'self'`) stops them today.
+- Anonymous `POST /chat/sessions` and chat ratings have no widget-enabled/origin check or rate limit.
+- One webhook secret is shared by Zammad, the channel adapters and Telegram's secret-token.
+- Workspace assets are served `no-store`; the 905 kB main chunk loads on every visit, portal included.
+
+Hosting: the shared dev server (2 CPUs, ~3 GB free) cannot hold the full stack without risking the other
+services on it. Deployed instead to the logging VM (6 CPUs, 11 GiB, also running Loki/Grafana for
+logging.priyo.com) at https://cx.priyolab.net, from commit cf90928 in `~/priyo_cx`:
+
+- `PRIYO_BEHIND_PROXY=true` (`deploy/compose.behind-proxy.yml`): Caddy on 127.0.0.1:8480 over HTTP; the host
+  nginx site `/etc/nginx/sites-available/cx.priyolab.net` terminates HTTPS (Let's Encrypt via certbot).
+- Elasticsearch 1g heap / 2g cap, ClamAV 3g cap; `vm.max_map_count=1048576` in `/etc/sysctl.d/99-priyo-cx.conf`.
+- ClamAV exited on first start because the image's signatures were over 7 days old and clamd started before
+  freshclam finished; a restart after the update made it healthy. A fresh host will hit this again.
+- `ACME_EMAIL` is a placeholder (`ops@priyolab.net`); Caddy never requests certificates behind the proxy.
+- Verified: Zammad, bridge (`preview:false`) and workspace answer over HTTPS; Loki ready and Grafana up
+  afterwards, ~6.3 GB still available. Zammad first-run wizard and `scripts/bootstrap_zammad.py` not yet run.
+
 ## 27 November 2026 — customer intake and design steering
 
 Continued beyond published scanner checkpoint 2b4d2a0. Added native customer intake with actor-private CustomerCreation receipts, atomic dispatch claim, no replay after ambiguous/malformed/rejected results, current native read access on saved-result lookup, writable-department guard and customer-only default-role verification. Browser accepts contact fields only; passwords/invitations/privileged role/group/organization fields are rejected. Additive schema revision 4 preserves prior native receipts and workspace/events. Added provisional inline intake to Customers and New ticket. Synthetic browser saved a Bengali contact into the directory. No inline-ticket/response-interruption browser or final visual approval is claimed.
@@ -742,3 +1120,33 @@ render dark. Light pass re-captured at the same widths confirms
 light rendering is unchanged by the sweep. Note: the widget page
 opens its panel by default standalone, so "widget-open" is the open
 panel with no launcher present, not a click failure.
+
+## 14 December 2026 — PRD v1.0 review fixes (local folder, not committed, no push)
+
+Reviewed the owner's PRD v1.0 (10 Dec 2026, baseline `dev@7f8662d9`) against this working folder. The folder is not a git clone, so equality with `dev` is unproven; copy these changes into a real `dev` clone on a short branch before committing. Full review notes and PRD corrections are in `CONTINUE.md` (14 December entry).
+
+Fixes:
+- R16: `StaticReports.tsx` and `analyticsHelpers.ts` called `/desk/capacity/workload`, which the bridge never served (404). Both now call `/desk/workforce/workload` (`capacity.py` router, response shape `{group_id, agents[]}` unchanged). New test in `inc24-analytics.test.mjs` checks every static-report and widget source against the bridge's real GET routes (all 11 resolve).
+- `inc16-tickets.test.mjs` "due bands" was timezone-dependent: it passed in UTC (CI) and failed in Asia/Dhaka. `dueBandMatch` behaviour unchanged ("Due today" = the agent's local calendar day). The test now uses local-time dates and adds the 23:59 / 00:00 day-boundary cases; passed under UTC, Asia/Dhaka, America/Los_Angeles and Pacific/Kiritimati.
+- `AGENTS.md`: schema revision 6, full normal-check list, push only with the owner's approval.
+- `CONTINUE.md`: new top checkpoint; 8 and 9 December entries marked historical/superseded.
+
+Observed after the fixes (Python 3.14 venv, Node 22, Asia/Dhaka): bridge pytest 772 passed / 11 skipped / 0 failed; frontend `npm test` 382 passed / 0 failed; `tsc --noEmit`, `npm run build` and `check:design` clean. Before the fixes: pytest 771 passed / 1 failed; frontend 380/381. Not run: Docker image build + `smoke_bridge.py`, `test_postgres.py`, `test_native.py`.
+
+Follow-up (14 December 2026, owner decision): "Due today" now uses the agent's Zammad profile timezone instead of the browser's. `ticketCore.ts` gains `calendarDay(moment, timeZone?)` (Intl, YYYY-MM-DD; unknown zone → browser day) and `dueBandMatch` takes an optional `timeZone`; `TicketDesk.tsx` passes `user.timezone` from `/me`. Other bands are durations and unchanged. New tests in `inc16-tickets.test.mjs`: Dhaka 23:59/00:00 boundary, UTC and Los Angeles profiles, unknown-zone fallback, call-site wiring; 19/19 pass under UTC, Asia/Dhaka, America/Los_Angeles and Pacific/Kiritimati.
+
+## 14 December 2026 (evening) — merge with the VM branch and production deploy
+
+Owner asked to deploy to the prod VM, replacing `~/priyo_cx`. Inspection showed the VM ran `review-fixes-20261208` (16 commits on `dev@f7564d4`) with security, deploy and capacity fixes missing locally, and a navy/yellow rebrand conflicting with the approved evergreen design. Owner chose: merge, keep evergreen. Built `deploy-20261214`: `dev@7f8662d9` + this session's commit + cherry-picked VM functional commits + `-s ours` merge recording the dropped brand/polish commits (listed in the merge message). Checks on the merge: frontend 390/390; tsc, build, check:design clean; bridge pytest 790 passed / 11 skipped.
+
+Deploy: backups (`~/backups/priyo_cx-20261214/` bridge + Zammad dumps, Zammad storage; `~/priyo_cx.bak-20261214`; image tag `priyo-cx/bridge:0.3.0-pre-20261214`), incremental git bundle with SHA-256 check (bulk SSH transfers stalled on this link; small checksummed streams worked), checkout, compose up with build. Migrate exit 0 (revision 6); bridge and worker healthy. Caddy kept the old brand routes (admin API off), so Zammad CSS/logo returned 404 until the edge container was restarted (~4 s); afterwards all checked routes 200 over public HTTPS and the served bundle contains the new code. Rollback steps are in CONTINUE.md. Not run on production: signed-in browser walkthrough, Postgres suite, Docker smoke, native probe, load.
+
+## 14 December 2026 (late) — UI, UX and performance round
+
+Screen audit of the synthetic preview (tickets, HQ, reports, customers, knowledge, setup, phone width), then: lazy section chunks (entry JS 930 kB → 46 kB, stylesheet unchanged), developer notes removed from user-facing copy, top bar reduced to six labelled modules + More, round avatars, calmer wait pill, flat sparklines hidden, two-row queue toolbar, Ctrl/Cmd+K command palette with arrow keys, J/K queue movement. New `src/commandPalette.ts`, `src/ui-polish.css`, `tests/ui-polish.test.mjs` (7 tests). Frontend 397/397; tsc, build, check:design clean. Not deployed.
+
+Deployed the UI round (`bf3558d`) to cx.priyolab.net on owner approval: rollback image tag `priyo-cx/bridge:0.3.0-pre-ui-20261214`, rebuild with compose `up -d --build`, migrate exit 0, bridge/worker healthy, public site serves the new chunks. Not pushed.
+
+## 14 December 2026 (night) — prod VM cleanup and hardening
+
+Removed PostHog and Coolify leftovers, added swap, log caps, fail2ban, an input-only nftables firewall, key-only SSH, TLS 1.2+, sysctl hardening; left Docker Swarm (broke embedded DNS until a Docker restart, ~4 min outage); Docker update and reboot onto a patched kernel. Details and file locations in CONTINUE.md.

@@ -1,6 +1,13 @@
 {
 	email {$ACME_EMAIL}
 	admin off
+	# Behind the host's nginx (compose.behind-proxy.yml sets PRIYO_TRUSTED_PROXIES=private_ranges) the visitor's
+	# address arrives in X-Forwarded-For; strict mode takes the right-most untrusted entry, which nginx wrote and a
+	# visitor cannot forge. Without a host proxy only loopback is trusted, so {client_ip} is the connecting address.
+	servers {
+		trusted_proxies static {$PRIYO_TRUSTED_PROXIES:127.0.0.1/32}
+		trusted_proxies_strict
+	}
 }
 
 {$PRIYO_DOMAIN} {
@@ -21,14 +28,28 @@
 		reverse_proxy priyo-bridge:8100 {
 			header_up -Remote-User
 			header_up -X-Forwarded-User
+			header_up X-Real-IP {client_ip}
+		}
+	}
+	# The public help centre and the website live-chat socket are served by the bridge; every other address goes to
+	# the workspace.
+	@core_help path /help /help/*
+	handle @core_help {
+		reverse_proxy priyo-bridge:8100 {
+			header_up -Remote-User
+			header_up -X-Forwarded-User
+			header_up X-Real-IP {client_ip}
+		}
+	}
+	@core_chat path /ws
+	handle @core_chat {
+		reverse_proxy priyo-bridge:8100 {
+			header_up -Remote-User
+			header_up -X-Forwarded-User
+			header_up X-Real-IP {client_ip}
 		}
 	}
 	handle {
-		reverse_proxy zammad-nginx:8080 {
-			header_up -Remote-User
-			header_up -X-Forwarded-User
-			header_up -X-Auth-Request-User
-			header_up -X-Forwarded-Host
-		}
+		redir * /priyo/workspace/ 302
 	}
 }

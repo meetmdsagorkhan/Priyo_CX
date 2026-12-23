@@ -1,4 +1,18 @@
-# Native website chat in Priyo CX
+# Website live chat in Priyo CX
+
+## On Priyo's own core (`BRIDGE_CORE_BACKEND=local`, in production at helpdesk.priyospace.com since 22 December 2026; cx.priyolab.net 16–22 December)
+
+The bridge serves the chat socket itself at `/ws` (`services/bridge/priyo_bridge/chat_socket.py`); Zammad is not involved. To use it:
+
+1. Setup › Channels › Website chat: switch website chat on; adjust the limits if needed (all are settings).
+2. Support widget: publish the widget and list each website origin that may show it (exact `https://` origins). The helpdesk's own address is always allowed, so `/priyo/workspace/widget.html` can be used for a test.
+3. Put the install script before `</body>` on those websites: `<script src="https://helpdesk.priyospace.com/priyo/workspace/widget.js" defer></script>`.
+4. Agents open Tickets › Live chat and choose "Accept new chats". Visitors see "Start chat" only while at least one agent is available with that screen open; otherwise the widget offers a request form.
+
+Chats are stored as the bridge's chat records (the chat report, ratings and "Create a ticket from this chat" read them). Waiting chats whose visitor left are ended after the configured minutes; accepted chats are ended only by the agent or the visitor. Ended chats stay in the agent's list for the configured hours. Not built yet: attachments, typing indicators, department routing, emailing the transcript.
+
+## With Zammad (`BRIDGE_CORE_BACKEND=zammad`)
+
 
 The agent workspace adds **Tickets → Live chat** as a channel filter of the unified inbox at `/priyo/workspace/#tickets?view=all&source=chat` (rendered by `LiveChatPanel.tsx` inside `TicketDesk.tsx`; the old separate `#tickets/chat` route redirects there). Chat sessions and messages remain native Zammad records. This is an extension of the ticket-first shell, not a second customer-message database.
 

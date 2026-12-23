@@ -1,164 +1,168 @@
-# Priyo CX — Software Team Handover
-**Prepared:** 1 December 2026  
-**Version handed over:** 0.3.0 (Schema revision 5)  
-**Repository:** https://github.com/meetmdsagorkhan/Priyo_CX (private)  
-**Review branch:** `codex/antigravity-review-20261130`  
-**Main branch:** `main` (last verified commit `b74865b`)
+# Priyo Helpdesk — Software Team Handover
+
+Updated 23 December 2026 for the local core.
+
+**Version:** 0.3.0 (schema revision 10)
+**Repository:** private Bitbucket `priyoinc/priyo-helpdesk` — branch `main` = production
+**Production:** `https://<domain>/priyo/workspace/` (live since 22 December 2026)
 
 ---
 
-## What This Project Is
+## What this project is
 
-**Priyo CX** is an internal customer-support platform for Priyo's own support operations. It is **not** a SaaS product to sell to other businesses.
+**Priyo Helpdesk** (also called Priyo CX in older documents and in code names) is Priyo's own internal
+customer-support application. It is **not** a SaaS product for other businesses.
 
-The goal is a single integrated application covering 34 modules and 568 requirements — the full scope of a modern enterprise CX platform (comparable to Zoho Desk highest tier), built on:
+One integrated application covers tickets, conversations from every channel, customers, knowledge, operations and
+reporting, plus a customer portal and an embeddable website chat widget. The target scope is the full catalogue of
+34 modules and 568 requirements (`docs/FEATURE_CATALOGUE.md`, `docs/REQUIREMENTS.json`); the owner has decided not
+to reduce it.
 
-- **[Zammad 7.3.0](https://zammad.com/)** — open-source helpdesk engine (AGPL-3.0) that owns identity, tickets, customers, knowledge, and native channels
-- **Python/FastAPI bridge** — extension API layer adding capabilities Zammad doesn't have natively
-- **React 19 / TypeScript workspace** — custom agent desk UI replacing/extending Zammad's default interface
+It is built from:
+
+- **Priyo's own helpdesk core** (`services/bridge/priyo_bridge/core/`) — users, roles, departments (groups),
+  customers and organisations, tickets and messages, attachments, mail (IMAP in, SMTP out), messenger channels
+  (WhatsApp, Facebook Messenger, Instagram, Telegram), website chat, API channel, sign-in (sessions, two-step
+  codes, password reset), knowledge base and the Zendesk import.
+- **The bridge application** (`services/bridge/priyo_bridge/`) — a FastAPI server with about 120 modules for the
+  desk, Setup, Operations, reports, portal, automation, SLA and integrations. It runs the core in-process.
+- **The workspace** (`apps/workspace/`) — React 19 / TypeScript / Vite 7: top navigation bar, unified ticket desk,
+  Setup screens, the customer portal and the chat widget.
+
+### History in one paragraph
+
+The project began as extensions on top of Zammad 7.3. On 15 December 2026 the owner decided to replace Zammad with
+the lightweight Python core (`docs/LIGHTWEIGHT_CORE_PLAN.md`); production switched to it (`BRIDGE_CORE_BACKEND=local`)
+the same week. The Zammad containers were archived and removed from the server on 22 December 2026, and the Zammad
+Compose files, bootstrap and native-test scripts were removed from the repository on 23 December 2026. Zammad no
+longer runs anywhere and is not the authority for anything. Only `third_party/zammad/` (AGPL licence and origin
+record) remains, and must stay.
 
 ---
 
-## Handover Document Index
+## Handover document index
 
 | Document | Purpose |
 |---|---|
-| `HANDOVER_OVERVIEW.md` ← *you are here* | Executive summary and index |
-| `ARCHITECTURE.md` | System design, boundaries, data flow |
-| `DEV_SETUP.md` | Local development setup step-by-step |
-| `MODULE_REFERENCE.md` | Every backend module and frontend component |
-| `KNOWN_ISSUES.md` | Technical debt, open defects, caveats |
-| `CONTINUATION_ROADMAP.md` | What to build next, in priority order |
+| `HANDOVER_OVERVIEW.md` ← *you are here* | Summary, ground rules, layout, first-day checklist |
+| `ARCHITECTURE_SUMMARY.md` | Containers, request flow, security model, tables |
+| `DEV_SETUP.md` | Local development setup and checks |
+| `MODULE_REFERENCE.md` | Backend modules and frontend screens |
+| `KNOWN_ISSUES.md` | Blockers, gaps, legacy code, deliberate decisions |
+| `CONTINUATION_ROADMAP.md` | What to do next, in priority order |
 
-Existing project docs that remain authoritative:
-- [`../../CONTINUE.md`](../../CONTINUE.md) — always read first when resuming; records exact checkpoint
-- [`../../DESIGN.md`](../../DESIGN.md) — approved design system; governs all UI work
-- [`../../PRODUCT.md`](../../PRODUCT.md) — product purpose and principles
-- [`../../docs/ARCHITECTURE.md`](../ARCHITECTURE.md) — full architecture detail
-- [`../../docs/DELIVERY_PLAN.md`](../DELIVERY_PLAN.md) — full delivery packages A–G
-- [`../../docs/CHANNEL_MATRIX.md`](../CHANNEL_MATRIX.md) — per-channel qualification matrix
-- [`../../docs/REQUIREMENTS.json`](../REQUIREMENTS.json) — all 568 requirement IDs (acceptance tracking)
-- [`../../docs/VERIFICATION.md`](../VERIFICATION.md) — observed test results and gaps
+Authoritative project documents: `AGENTS.md` (owner decisions), `CONTINUE.md` (checkpoints),
+`docs/DEPLOY_PLAN.md` (deploy, backup, rollback, cut-over), `docs/APPLICATION_GUIDE.md` (screens and status),
+`DESIGN.md` (design system), `PRODUCT.md`.
 
 ---
 
-## Current State at a Glance
+## Current state at a glance
 
-### What Passes Today
-| Check | Result |
+| Area | State |
 |---|---|
-| Python unit + integration tests | **237 passed / 9 skipped** |
-| PostgreSQL 15 integration tests | **229 passed** |
-| Frontend tests + production build | **17 passed + build ✅** |
-| Design token drift (36 tokens) | **✅ No drift** |
-| Docker packaged smoke test | **✅ Image `64e25ba3ac20`** |
-| Fresh Zammad 7.3.0 disposable native run | **✅ Full `--with-chat` suite** |
-| Browser / visual UI acceptance | **❌ Blocked — needs manual tab restore** |
+| Production | Live on the local core, schema revision 10; nightly backup timer installed on the server, plus a backup on every deploy |
+| Channels | All built; **all ship switched off**. No sending mailbox connected yet, so password-reset and notification emails cannot go out |
+| support@ mail | Still on Zendesk until the cut-over (`docs/DEPLOY_PLAN.md` §8) |
+| Zendesk import | Built (Setup › Import); tested, final import and cut-over not done |
+| Requirements | 568 in `docs/REQUIREMENTS.json`: 208 `partial`, 360 `unverified`, none formally accepted |
+| Off-server backups | Not set up (destination chosen, waiting for the owner) |
+| External uptime monitoring | Not set up (needs a choice of service) |
 
-### Implementation Coverage (Rough)
-> These are engineering estimates. Formal acceptance requires auditing every requirement ID in `REQUIREMENTS.json`. Currently 0/568 are formally accepted.
-
-| Area | ~% |
-|---|---|
-| Infrastructure & deployment plumbing | ~85% |
-| Core ticket desk (agent-facing) | ~60% |
-| Agent workspace / composers | ~55% |
-| Knowledge base | ~40% |
-| Customer portal | ~35% |
-| Operations / QA / workflows | ~35% |
-| Routing & automation | ~25% |
-| Reporting / analytics | ~20% |
-| Admin UI | ~20% |
-| Live channel delivery | ~15% |
-| AI features | ~10% |
-| **Overall vs. 568 requirements** | **~25–35%** |
+The application guide (`docs/APPLICATION_GUIDE.md` §1) keeps three states apart: **built** (code and tests),
+**configured** (set up by an administrator) and **verified live** (worked with real customers and providers). Most
+channels are built but neither configured nor verified live.
 
 ---
 
-## Critical Rules for the Incoming Team
+## Critical rules for the incoming team
 
-### ✅ Must Do
-1. **Read `CONTINUE.md` first** every time you pick up the project. It records exact checkpoint state.
-2. **Read `DESIGN.md` before any frontend work.** The design system is approved and locked. Use its CSS variables and classes.
-3. **Run `python -m pytest -q` and `npm --prefix apps/workspace run build`** after every change.
-4. **Keep `CONTINUE.md` and `docs/WORK_LOG.md` updated** at meaningful checkpoints.
-5. **Use explicit schema migrations** (never alter tables from application startup code). Current revision is 5.
-6. **Keep Zammad as the authority** for tickets, customers, identity, and articles. Never store competing copies.
+### Must do
+1. **Read `AGENTS.md` and `CONTINUE.md` first** every time you pick up the project.
+2. **Read `DESIGN.md` before any frontend work.** Use the semantic variables and shared classes of
+   `apps/workspace/src/design-system.css`; do not change that file or `design-tokens.css`. New styles go in
+   `apps/workspace/src/zoho-inc26.css` (a file name only — keep that product name out of prose and UI copy).
+3. **Run the checks** (`DEV_SETUP.md` §4) after every change. Run Python tests scoped (`-k` or named files); never
+   run the whole suite in parallel (`-n logical`) on PostgreSQL — it exhausts the lock table.
+4. **Keep `CONTINUE.md` and `docs/WORK_LOG.md` current** at meaningful checkpoints; commit coherent changes.
+5. **Use explicit, numbered, forward-only migrations** (`services/bridge/priyo_bridge/migrate.py`, current
+   `REVISION = 10`). There is no downgrade; a rollback past a migration means restoring a backup.
+6. **Get the owner's approval** before every push to Bitbucket and every production deploy.
+7. **Every channel/provider setting is entered in Setup › Channels** and ships switched off. Nothing is hard-coded.
 
-### ❌ Never Do
-- Never put the bridge operator token or Zammad API token in a browser bundle.
-- Never auto-retry an ambiguous (timeout/unknown) message send — this causes duplicate sends.
-- Never modify `deploy/upstream/` files — only the override `deploy/compose.priyo.yml`.
-- Never delete data-bearing Docker volumes to fix a startup problem.
-- Never commit `.env`, credentials, customer data, or backup files.
-- Never claim a feature is complete because navigation exists or a test passes — live delivery + acceptance evidence is required.
+### Never do
+- Never put a shared privileged token (operator token, service token) in a browser bundle; each person signs in
+  with their own session.
+- Never auto-retry an ambiguous (timeout/unknown) customer send — it can message a customer twice. Queued is not
+  delivered.
+- Never mix up private notes and customer-visible replies.
+- Never delete `third_party/zammad/` (licence and origin record for Zammad-derived code).
+- Never delete a data-bearing Docker volume to fix a startup problem; on the shared server stop only Priyo's own
+  containers.
+- Never commit `.env`, credentials, customer/runtime databases, backup files or local connection state.
+- Never claim a feature complete because a screen exists or a test passes — live use and acceptance evidence are
+  required.
+- Never connect support@ before the planned cut-over; use a test mailbox first.
 
 ---
 
-## Repository Layout
+## Repository layout
 
 ```
-Priyo_CX/
-├── CONTINUE.md              ← START HERE when resuming
-├── DESIGN.md                ← Design system authority
-├── PRODUCT.md               ← Product purpose
-├── AGENTS.md                ← AI-agent rules (can ignore for human dev)
-├── apps/
-│   └── workspace/           ← React 19 / TypeScript agent desk (Vite)
-│       └── src/             ← 34 .tsx component files
-├── services/
-│   └── bridge/              ← Python/FastAPI extension bridge
-│       ├── priyo_bridge/    ← 45 Python modules
-│       ├── requirements.txt
-│       └── requirements-dev.txt
+priyo-helpdesk/
+├── AGENTS.md                 ← owner decisions and engineering rules
+├── CONTINUE.md               ← dated checkpoints (read first)
+├── DESIGN.md, PRODUCT.md     ← design system, product purpose
+├── .env.example              ← template for the server's .env (never commit .env)
+├── apps/workspace/           ← React 19 / TypeScript / Vite 7 workspace, portal and widget
+│   ├── src/                  ← ~125 .tsx screens/components plus helpers and CSS
+│   └── tests/                ← node --test suites (*.test.mjs)
+├── services/bridge/          ← the application
+│   ├── priyo_bridge/         ← ~120 bridge modules
+│   │   └── core/             ← Priyo's own helpdesk core (tickets, users, mail, channels, auth, knowledge, import)
+│   ├── tests/                ← Python tests (test_core_*.py cover the core)
+│   ├── Dockerfile
+│   └── requirements*.txt
 ├── deploy/
-│   ├── upstream/            ← Zammad official Compose (DO NOT EDIT)
-│   └── compose.priyo.yml    ← Priyo override Compose
-├── scripts/                 ← Dev, test, smoke, backup tools
-├── docs/                    ← All documentation
-│   ├── handover/            ← This handover package
-│   ├── ARCHITECTURE.md
-│   ├── DELIVERY_PLAN.md
-│   ├── CHANNEL_MATRIX.md
-│   ├── REQUIREMENTS.json    ← 568 requirement IDs
-│   └── WORK_LOG.md
-├── tests/                   ← Python test suite
-└── config/                  ← Environment config templates
+│   ├── compose.priyo.yml     ← the whole stack
+│   ├── compose.behind-proxy.yml ← when the host's nginx terminates HTTPS
+│   ├── Caddyfile, images.lock.json, systemd/ (nightly backup timer)
+├── scripts/                  ← deploy, backup, local runner, checks
+├── config/modules.json       ← module catalogue metadata
+├── tests/                    ← foundation and end-to-end harness tests
+├── third_party/zammad/       ← Zammad AGPL licence + PROVENANCE.json (do not delete)
+└── docs/                     ← documentation (this package in docs/handover/)
 ```
 
 ---
 
-## Tech Stack Quick Reference
+## Tech stack quick reference
 
 | Layer | Technology | Version |
 |---|---|---|
-| Helpdesk engine | Zammad | 7.3.0 (pinned) |
-| Extension API | FastAPI + Uvicorn | 0.165.0 / 0.54.0 |
-| Extension DB | PostgreSQL | 15 |
+| Application server | FastAPI + Uvicorn | 0.165.0 / 0.54.0 |
 | ORM | SQLAlchemy | 2.1.9 |
-| HTTP client | httpx | 0.28.1 |
-| Config | pydantic-settings | 2.16.3 |
-| Frontend framework | React + React DOM | 19.2.0 |
-| Frontend build | Vite | (see package.json) |
-| Icons | Lucide React | 0.468.0 |
-| Fonts | Manrope Variable | (fontsource) |
-| Edge / TLS | Caddy | (see Caddyfile) |
-| Containers | Docker Compose | 2.24.4+ |
-| Python | CPython | 3.13+ |
-| Node | Node.js | 22+ |
+| Settings | pydantic-settings (`BRIDGE_` prefix) | 2.16.3 |
+| HTTP client | httpx (also used in-process by the core transport) | 0.28.1 |
+| Database | PostgreSQL | 17 (pinned in `deploy/images.lock.json`) |
+| Frontend | React + React DOM / TypeScript / Vite | 19.2 / 5.9 / 7.2 |
+| Icons | Lucide React | 0.468 |
+| Fonts | Manrope Variable | fontsource |
+| Edge / TLS | Caddy | 2.10.2 |
+| Scanner | ClamAV | 1.5 |
+| Python | CPython | 3.13+ (image: 3.13-slim) |
+| Node | Node.js | 22 |
 
 ---
 
-## First Day Checklist for Incoming Developer
+## First-day checklist
 
-- [ ] Clone from `https://github.com/meetmdsagorkhan/Priyo_CX.git`
-- [ ] Checkout `codex/antigravity-review-20261130` (latest safe review snapshot)
-- [ ] Read `CONTINUE.md` end-to-end
-- [ ] Read `DESIGN.md` (design system)
-- [ ] Read `docs/ARCHITECTURE.md` (system boundaries)
-- [ ] Follow `docs/handover/DEV_SETUP.md` to set up local environment
-- [ ] Run `python -m pytest -q` → should be 237 passed / 9 skipped
-- [ ] Run `npm --prefix apps/workspace run build` → should succeed
-- [ ] Start synthetic preview and open `http://127.0.0.1:5173/priyo/workspace/#tickets`
-- [ ] Read `docs/DELIVERY_PLAN.md` packages A–G for the full scope
-- [ ] Read `docs/handover/CONTINUATION_ROADMAP.md` for immediate next work
+- [ ] Get access to the Bitbucket repository `priyoinc/priyo-helpdesk` from the owner and clone it
+- [ ] Read `AGENTS.md`, then the top four sections of `CONTINUE.md`
+- [ ] Read `docs/APPLICATION_GUIDE.md` and `docs/DEPLOY_PLAN.md`
+- [ ] Read `DESIGN.md`
+- [ ] Follow `DEV_SETUP.md`: venv, `pip install`, `npm ci`
+- [ ] `npm --prefix apps/workspace test` and `npm --prefix apps/workspace run build` pass
+- [ ] Run a scoped pytest, e.g. `.venv/bin/python -m pytest -q services/bridge/tests/test_core_tickets.py`
+- [ ] Start `scripts/run_local_core.py --sample --data <folder>` and open `http://127.0.0.1:8200/priyo/workspace/`
+- [ ] Read `KNOWN_ISSUES.md` and `CONTINUATION_ROADMAP.md`

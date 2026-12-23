@@ -23,4 +23,6 @@ COPY --from=workspace-build /workspace/apps/workspace/dist ./priyo_bridge/static
 COPY --from=source-build /source/artifacts/priyo-cx-0.3.0-dev-source.tar.gz ./priyo_bridge/static/source.tar.gz
 USER 10001:10001
 EXPOSE 8100
-CMD ["uvicorn", "priyo_bridge.api:app", "--host", "0.0.0.0", "--port", "8100", "--no-access-log", "--no-proxy-headers"]
+ARG PRIYO_REVISION=unknown
+LABEL org.opencontainers.image.revision=$PRIYO_REVISION
+CMD ["uvicorn", "priyo_bridge.api:app", "--host", "0.0.0.0", "--port", "8100", "--no-access-log", "--no-proxy-headers", "--ws", "websockets", "--ws-max-size", "65536"]

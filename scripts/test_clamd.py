@@ -68,7 +68,6 @@ def expect_block(request, data, codes):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--with-native', action='store_true', help='Also run disposable Zammad attachment qualification against this real daemon.')
     args = parser.parse_args()
     name = 'priyo-clamd-test-' + secrets.token_hex(5)
     started = False
@@ -106,9 +105,6 @@ def main():
             expect_block(request, archive.getvalue(), {422})
             expect_block(request, b'a' * (MAX_DOWNLOAD_BYTES + 1), {422, 424})
             print('PASS: actual clamd clean bytes, EICAR detection, nested ZIP detection and stream-limit fail-closed.', flush=True)
-            if args.with_native:
-                env = {**os.environ, 'PRIYO_TEST_CLAMD_HOST': '127.0.0.1', 'PRIYO_TEST_CLAMD_PORT': str(port)}
-                subprocess.run([sys.executable, str(ROOT / 'scripts/test_native.py')], cwd=ROOT, env=env, check=True, timeout=900)
             subprocess.run(['docker', 'stop', '--time', '5', name], check=True, capture_output=True)
             expect_block(request, b'clean but scanner unavailable', {424})
             print('PASS: stopped real daemon blocks release. No production scanner/update/quarantine acceptance implied.', flush=True)

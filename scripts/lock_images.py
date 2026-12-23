@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-IMAGES = {'zammad': 'ghcr.io/zammad/zammad:7.3.0-0001', 'elasticsearch': 'elasticsearch:9.5.5', 'postgresql': 'postgres:17.12-alpine', 'redis': 'redis:8.12-alpine', 'memcached': 'memcached:1.6.45-alpine', 'caddy': 'caddy:2.10.2-alpine', 'python': 'python:3.13-slim', 'node': 'node:22-slim'}
+IMAGES = {'postgresql': 'postgres:17.12-alpine', 'caddy': 'caddy:2.10.2-alpine', 'python': 'python:3.13-slim', 'node': 'node:22-slim'}
 ACCEPT = ', '.join(['application/vnd.oci.image.index.v1+json', 'application/vnd.docker.distribution.manifest.list.v2+json', 'application/vnd.oci.image.manifest.v1+json', 'application/vnd.docker.distribution.manifest.v2+json'])
 
 
@@ -49,6 +49,9 @@ def resolve(item):
 if __name__ == '__main__':
     with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
         images = dict(pool.map(resolve, IMAGES.items()))
-    result = {'resolved_at': datetime.now(timezone.utc).isoformat(), 'images': images}
-    (ROOT / 'deploy/images.lock.json').write_text(json.dumps(result, indent=2) + '\n')
+    # Only the images above are re-resolved; other entries (e.g. clamav, pinned in compose.priyo.yml) are kept.
+    lock = ROOT / 'deploy/images.lock.json'
+    previous = json.loads(lock.read_text()).get('images', {}) if lock.exists() else {}
+    result = {'resolved_at': datetime.now(timezone.utc).isoformat(), 'images': {**previous, **images}}
+    lock.write_text(json.dumps(result, indent=2) + '\n')
     print(f'Resolved {len(images)} public release manifests. No layers pulled; no services started.')

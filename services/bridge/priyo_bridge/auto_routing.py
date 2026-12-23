@@ -66,7 +66,7 @@ from sqlalchemy import select
 
 from .db import WorkspaceRecord
 from .inbox import checked, queue_parameters, result
-from .native import identity, manager
+from .native import identity, manager, mutation
 from .sla_routing import route_ticket_for
 from .workspace import timestamp
 
@@ -115,7 +115,7 @@ def maybe_auto_route(sessions, user, ticket_id, *, trigger):
     return {'attempted': True, 'trigger': trigger, **outcome}
 
 
-@router.post('/routing-sweep', dependencies=[Depends(manager)])
+@router.post('/routing-sweep', dependencies=[Depends(manager), Depends(mutation)])
 def routing_sweep(request: Request, user=Depends(identity)):
     """Route every currently-unassigned open ticket (manager-only).
 

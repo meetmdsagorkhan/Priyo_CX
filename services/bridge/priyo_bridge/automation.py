@@ -660,8 +660,10 @@ def _log_run(db, actor_id, *, rule_kind, rule_id, rule_name, group_id,
 
 
 def _find_run(db, key):
-    rows = list(db.scalars(select(WorkspaceRecord).where(
-        WorkspaceRecord.kind == 'automation_runs')))
+    # Filtered in SQL: the run log grows with every automation action, so loading it whole per lookup does not scale.
+    rows = db.scalars(select(WorkspaceRecord).where(
+        WorkspaceRecord.kind == 'automation_runs',
+        WorkspaceRecord.data['idempotency_key'].as_string() == key))
     for row in rows:
         if (row.data or {}).get('idempotency_key') == key:
             return row
@@ -719,7 +721,7 @@ def _advance_round_robin(db, group_id, rule_id, candidate_count):
 # ---------------------------------------------------------------- execution
 
 def _execute_action(db, user, *, rule_kind, rule_id, rule_name, group_id,
-                    ticket, action, event, actor_id):
+                    ticket, action, event, actor_id, occurrence=None):
     """Execute one workflow action, idempotently.
 
     Returns ``(outcome, detail, duplicate)``. ``outcome`` is one of
@@ -728,8 +730,10 @@ def _execute_action(db, user, *, rule_kind, rule_id, rule_name, group_id,
     the run is recorded ``retryable: false`` and is never auto-retried.
     """
     ticket_id = ticket.get('id')
-    key = idempotency_key(rule_kind, rule_id, ticket_id, event,
-                          action.get('kind'), json.dumps(action, sort_keys=True))
+    parts = [rule_kind, rule_id, ticket_id, event, action.get('kind'), json.dumps(action, sort_keys=True)]
+    if occurrence is not None:
+        parts.append(occurrence)  # one run per triggering change, not one per ticket
+    key = idempotency_key(*parts)
     existing = _find_run(db, key)
     if existing is not None:
         data = existing.data or {}
@@ -762,6 +766,8 @@ def _execute_action(db, user, *, rule_kind, rule_id, rule_name, group_id,
         elif kind == 'set_field':
             field = action['field']
             value = action['value']
+            if isinstance(value, str) and value.strip().isdigit():
+                value = int(value)  # the rule form stores choices as text; ticket ids are numbers
             if field == 'owner_id' and value not in (None, 1):
                 eligible = _eligible_owners(user, group_id)
                 if value not in eligible:
@@ -822,7 +828,7 @@ def _execute_action(db, user, *, rule_kind, rule_id, rule_name, group_id,
     return outcome, {**detail, 'run_id': row.id}, False
 
 
-def dispatch_event(db, user, *, event, ticket, actor_id):
+def dispatch_event(db, user, *, event, ticket, actor_id, occurrence=None):
     """Evaluate every matching workflow rule for one ticket event.
 
     This is the function Increment 28's worker calls (over HTTP via
@@ -844,7 +850,7 @@ def dispatch_event(db, user, *, event, ticket, actor_id):
             outcome, detail, duplicate = _execute_action(
                 db, user, rule_kind='workflow_rule', rule_id=rule.id,
                 rule_name=data.get('name', ''), group_id=group_id,
-                ticket=ticket, action=action, event=event, actor_id=actor_id)
+                ticket=ticket, action=action, event=event, actor_id=actor_id, occurrence=occurrence)
             results.append({'rule_id': rule.id, 'rule_name': data.get('name', ''),
                             'action': action.get('kind'), 'outcome': outcome,
                             'duplicate': duplicate, 'detail': detail})

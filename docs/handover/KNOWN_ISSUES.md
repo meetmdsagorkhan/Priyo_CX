@@ -1,157 +1,161 @@
-# Priyo CX — Known Issues & Technical Debt
+# Priyo Helpdesk — Known Issues and Technical Debt
 
-As of 1 December 2026 (version 0.3.0). These are honest, documented gaps — not bugs hidden from the team.
+Updated 23 December 2026 for the local core.
 
----
-
-## 🔴 Blockers (Must Resolve Before Go-Live)
-
-### 1. No Live Channel Delivery
-**Impact:** Agents can compose and queue outgoing emails, but no message is actually sent to any customer.
-- Email is stored in Zammad and marked "queued" — it requires a real SMTP provider configured in Zammad
-- WhatsApp, Telegram, Facebook, Instagram, SMS: adapter contract is defined (`channel_adapter.py`), returns 501. No live credentials or API integrations
-- Live chat works in a development Zammad instance; not tested against a production installation with a real website widget
-
-**What needs doing:** Configure Zammad native email channel with a real SMTP provider. For each social channel: register official API app, obtain credentials, implement the adapter, run the full acceptance matrix in `docs/CHANNEL_MATRIX.md`.
+As of 23 December 2026 (version 0.3.0, schema revision 10, production on the local core). These are documented,
+honest gaps. Issues that only existed because of Zammad (Zammad SMTP configuration, Zammad compare-and-swap, the
+Zammad AGPL source-download duty for a running Zammad, "never write to Zammad's tables", Elasticsearch search,
+native knowledge publication returning 501, the missing production server) have been removed: Zammad no longer runs
+and production exists. `docs/APPLICATION_GUIDE.md` §6 and §8 keep the user-facing version of this list.
 
 ---
 
-### 2. No Production Server or Domain
-**Impact:** The app has never been deployed to a real server. Only runs on a development laptop.
-- No hostname, SSL certificate, or server provisioned yet
-- No real customer data or channel credentials
-- Backup/restore, failover, and load capacity are untested in production conditions
+## 🔴 Before full go-live
 
-**What needs doing:** Provision a Linux server, run `scripts/priyo init --domain support.your-company.com --email ops@your-company.com`, follow `docs/OPERATIONS.md`.
+### 1. Channels are built but not configured or verified live
+- Every channel (email, website chat, WhatsApp, Messenger, Instagram, Telegram, API channel) ships switched off.
+- **No sending mailbox is connected**, so password-reset, invitation, notification, satisfaction, transcript and
+  missed-chat emails cannot go out. Until one is connected, staff passwords are changed by an administrator issuing
+  a one-time link (Setup › Helpdesk › Staff › New link); there is no change-password form in the account menu yet.
+- No channel has been verified with real customers and real provider accounts.
 
----
+**What needs doing:** `docs/DEPLOY_PLAN.md` §8 steps 1–2 (a test mailbox first, then channels one at a time), with
+proof per step. Provider accounts are the owner's to supply.
 
-### 3. ClamAV Signature Updates Untested
-**Impact:** File scanning works in tests, but `freshclam` signature downloads timed out during development. Production malware detection relies on up-to-date signatures.
+### 2. Zendesk cut-over not done
+support@ mail is still handled in Zendesk. The import (Setup › Import, `core/zendesk.py`) is built and tested, but
+the final import, agent training and moving support@ to the helpdesk mailbox (`DEPLOY_PLAN.md` §8 steps 3–6) are
+open. Do not connect support@ before the agreed date.
 
-**What needs doing:** Qualify ClamAV signature update/reload cycle in a production environment. Set up monitoring for update failures.
+### 3. No off-server backup yet
+A nightly timer (`deploy/systemd/priyo-backup.timer` → `scripts/backup_local_core.sh`, 14 days kept) and a backup per
+deploy exist, but both stay on the same server. The destination is chosen; `OFFSITE_COMMAND` is not set until the
+owner prepares it. `BRIDGE_CORE_SECRET_KEY` is **not** in the database backup; the owner must keep a separate copy.
 
----
+### 4. No external uptime monitoring
+Docker restarts stopped containers, not hung ones. An external check of `https://<domain>/priyo/health/ready` is
+needed (`DEPLOY_PLAN.md` §9); the service is the owner's choice.
 
-### 4. Browser Visual Acceptance Blocked
-**Impact:** The UI was never fully reviewed in a live browser during the last development session. Visual finish, responsive behavior, and interaction states are unverified for the most recent additions.
+### 5. Restore not rehearsed on the server
+Restore was rehearsed on 21 Dec 2026 on a throwaway PostgreSQL 17, not on the production server or with
+production-size data (`DEPLOY_PLAN.md` §6, `docs/UPGRADE-RESTORE-REHEARSAL.md`).
 
-**What needs doing:** Open `http://127.0.0.1:5173/priyo/workspace/#tickets`, manually review all five navigation sections, and conduct a visual acceptance pass on a phone-width viewport.
+### 6. ClamAV signature freshness
+Uploads are refused when signatures are stale (blocked after 7 days). FreshClam downloads timed out during
+development, and the latest local `scripts/test_scanner_profile.py` run timed out waiting for signatures. Watch
+`/priyo/ops/scanner/status` on the server and alert when signatures are older than 2 days.
 
----
+### 7. Live updates through the host proxy
+The host nginx site has no `proxy_buffering off` for `/priyo/cx/desk/stream`; the bridge sends
+`X-Accel-Buffering: no`. Confirm live desk updates arrive promptly; add the line if not.
 
-## 🟡 Significant Gaps (Required for Full Catalogue)
-
-### 5. Privacy Erasure Returns 501
-**File:** `privacy.py`  
-Only CSAT comment redaction is implemented. Full customer erasure (native records, extension DB, backups, integrations) returns HTTP 501 and leaves the request pending.
-
-**What's needed:** Native Zammad erasure API + extension DB cascading delete + backup reconciliation + audit trail.
-
----
-
-### 6. Knowledge Native Publication Returns 501
-**File:** `knowledge_author.py`  
-Editorial approval is implemented locally (flag in extension DB). The final step — creating a published Zammad native knowledge article — returns 501.
-
-**What's needed:** Implement the native Zammad knowledge article create/publish API call with proper authorization.
-
----
-
-### 7. Migration Import Execution Returns 501
-**File:** `migrations.py`  
-Dry-run reconciliation (Zendesk/Crisp/CSV) works. Actual import execution (`dry_run: false`) returns 501.
-
-**What's needed:** Implement the import job queue + native ticket/customer creation with idempotency.
+### 8. No requirement formally accepted
+`docs/REQUIREMENTS.json`: 568 requirements — 208 `partial`, 360 `unverified`, 0 accepted. Each needs implementation
+file + test + observed result + evidence before it counts.
 
 ---
 
-### 8. SLA Enforcement Not Complete
-**File:** `sla_routing.py`  
-SLA policies can be stored and displayed. Automatic breach escalation and timer enforcement are not running.
+## 🟡 Significant gaps (required for the full catalogue)
 
-**What's needed:** A periodic worker that checks SLA deadlines and triggers escalation actions.
+### 9. Privacy erasure covers bridge-held data only
+**File:** `privacy.py`. Dual-approved erasure deletes consent, CSAT, community, survey and custom-object records and
+verifies them, then returns `native_erasure_required: true`. It does **not** erase the customer's `core_users`
+record, tickets, messages or files. That step was meant for a Zammad admin; on the local core it has to be built
+(core erasure/anonymisation + audit + backup reconciliation).
 
----
+### 10. Customer self-registration email is a test fake
+**File:** `portal_account.py`. Registration and recovery mail is written to a test outbox, not sent. Keep portal
+self-registration switched off until it uses the core's outbox and requires confirmation.
 
-### 9. Routing Logic Not Implemented
-**File:** `sla_routing.py`, `RoutingRulesAdmin.tsx`  
-Routing rules can be stored. Round-robin, skill-based, least-busy, and availability-aware assignment are not implemented.
+### 11. AI is deterministic only
+**Files:** `copilot.py`, `ai_provider.py`, `zia.py`. Providers are `deterministic` (grounded matching) and `fake`
+(tests). No LLM is connected; choosing one needs an owner decision and a data-handling policy.
 
-**What's needed:** Assignment engine that runs on new ticket creation and unassigned ticket events.
+### 12. Campaign delivery not built
+**File:** `campaigns.py`. Campaigns can be created and approved; sending waits for owner decision D8.
 
----
+### 13. Test-transport integrations
+Social (`social.py`), IM hub (`im_hub.py`), knowledge gallery sharing, marketplace connectors (`ecosystem.py`,
+`integration_adapters.py`) and the older generic channel adapters (`channel_adapter.py`, `webhooks.py`,
+`connections.py`) post nothing to a real network; live use answers 501. SMS, LINE and WeChat are not built; phone is
+call logging only. Developer › Functions are definitions only (no runtime).
 
-### 10. AI Copilot Is a Keyword Stub
-**File:** `copilot.py`  
-Returns knowledge-article excerpts based on keyword matching. Not connected to any LLM. Human review is mandatory and enforced.
+### 14. Reports and data jobs
+Scheduled reports are not emailed (a schedule produces a CSV download). Data › bulk export produces manifests only;
+Data › migration jobs (`migrations.py`) only preview — the real import is Setup › Import. Time billing is not built.
 
-**What's needed:** Integrate with an approved AI provider (Gemini, etc.), implement retrieval-augmented generation with explicit source scoping, guardrails, and cost accounting.
+### 15. Smaller gaps from the review rounds (`docs/UNIFIED_INBOX_PLAN.md`)
+- Customer merge cannot be undone; organisations and staff accounts cannot be merged.
+- Labels cannot be used in automation conditions on the core; no label trends.
+- Phone matching with/without country code needs the country code set in Setup.
+- No per-team open-ticket limit; no shared/department signatures; no files on the satisfaction page; no proactive
+  chat triggers on the core.
+- Routing in the scheduler loop has been tested on PostgreSQL only.
+- Outgoing webhooks may be delivered twice after a worker crash or a 5xx; receivers should de-duplicate on
+  `X-Priyo-Delivery`.
 
----
-
-### 11. Campaign Delivery Not Implemented
-**File:** `campaigns.py`  
-Campaigns can be created and dual-approved. Actual delivery (email send, channel dispatch) is not implemented.
-
-**What's needed:** Consent-aware outbound delivery pipeline respecting suppression lists and frequency caps.
-
----
-
-### 12. Channel Adapter Registration Returns 501
-**File:** `channel_adapter.py`  
-The external channel adapter contract (signed webhook ingress) is defined but adapter registration/enabling returns 501. No external channel is integrated.
-
----
-
-### 13. Customer Self-Registration UI Incomplete
-**File:** `CustomerPortal.tsx`  
-The portal reuses native Zammad sign-in. Custom registration, email verification, and password reset UI are not built.
-
----
-
-### 14. 0/568 Requirements Formally Accepted
-**File:** `docs/REQUIREMENTS.json`  
-All 568 requirement IDs exist in the register with status `unverified`. No requirement has been individually audited against evidence and formally accepted.
-
-**What's needed:** Conduct the full acceptance audit — for each requirement, link it to: implementation file + test + observed result + evidence artifact.
+### 16. Unbuilt core calls answer 501
+`core/calls.py` lists each Zammad-shaped call the bridge makes; any listed call not yet implemented answers 501
+"Not built yet in the Priyo core". A screen that hits one shows an error rather than empty data. Check the list
+before relying on a rarely used screen.
 
 ---
 
-## 🟢 Known Technical Decisions (Not Bugs, But Team Should Know)
+## 🟠 Legacy Zammad-mode code still in the repository
 
-### A. No Compare-and-Swap in Zammad Updates
-Zammad's REST `PUT /api/v1/tickets/{id}` has no server-side compare-and-swap. The bridge timestamps a precheck before writing, but this does not eliminate a narrow read/write race. Concurrent edits by two agents on the same ticket can silently overwrite each other. This is a Zammad limitation, not a bridge bug. The team should not claim atomic conflict protection.
+Zammad is gone from deployment, but the code still carries its shape. None of this runs in production; it is
+cleanup work, and must be removed carefully (tests depend on parts of it).
 
-### B. Unknown Outcomes Never Auto-Retry
-When a native write times out or returns an ambiguous response, the system marks it `unknown` and blocks replay. This is intentional to prevent duplicate sends. An operator must manually inspect and replay if appropriate. Do not add automatic retry logic for uncertain outcomes.
-
-### C. NativeAction Bodies Not Stored
-`NativeAction` stores only a request fingerprint, status, and article reference. Message bodies remain in Zammad. This is an intentional privacy/storage boundary — do not add body storage to the extension DB.
-
-### D. Synthetic Preview Resets on Restart
-The `scripts/preview_workspace.py` stub serves fixture data only. It does not persist changes between restarts. Use Docker integration tests for real persistence testing.
-
-### E. Widget Concepts Are Unapproved
-Three widget design concepts exist at `.impeccable/mocks/decision/widget-modern/concepts.html`. These are design studies only. None are promoted to production. Do not import them without user review and selection.
-
-### F. Zammad AGPL Obligations
-Zammad is licensed AGPL-3.0. The production Docker image must preserve AGPL and dependency notices **and** make the exact extension source available for download. The bridge Dockerfile already includes a source download endpoint. Do not remove it.
-
-### G. Extension DB ≠ Zammad DB
-The bridge Python code must never write directly to Zammad's PostgreSQL tables. All Zammad mutations must go through Zammad's official REST API using native user sessions.
+| Item | Where | Note |
+|---|---|---|
+| Default `core_backend = 'zammad'` | `settings.py` | Compose and `run_local_core.py` set `local`; a bare `Settings()` without `BRIDGE_CORE_BACKEND=local` still selects Zammad mode |
+| `zammad_url`, `service_api_token` settings | `settings.py` | Zammad-mode only |
+| `/webhooks/zammad` ingress | `api.py`, `events.py` | Unused on the local core |
+| Zammad-mode synthetic preview | `scripts/preview_workspace.py`, `preview.py`; Vite dev proxy to `127.0.0.1:8111` | Fake native service; use `scripts/run_local_core.py` instead for day-to-day work |
+| Fake Zammad in e2e harness | `tests/e2e/fake_zammad.py` | Test-only |
+| Zammad wording in docstrings, error texts and planning data | many modules, `config/modules.json`, older docs | "native" = the core's records now |
 
 ---
 
-## Open Quality Items
+## 🟢 Deliberate decisions (not bugs)
+
+### A. Conflict detection is a precheck, not compare-and-swap
+`ticket_conflicts.py` re-reads the ticket before and after a write and reports a 409 `ticket_conflict` instead of
+silently overwriting, but it is not atomic. With the core in-house, a real version check could now be added; until
+then do not claim atomic conflict protection.
+
+### B. Unknown outcomes never auto-retry
+A send or write whose outcome is unknown is marked `unknown` / `uncertain` and blocked from replay; a person
+decides in the send log. Do not add automatic retries for uncertain outcomes.
+
+### C. Receipts do not store message bodies
+`native_actions` holds request id, fingerprint, status and reference — not the body.
+
+### D. Laptop data is synthetic
+`scripts/run_local_core.py --sample` creates synthetic data (`example.invalid` addresses) in SQLite; without
+`--data` it uses a temporary folder that disappears. Never point it at a production database.
+
+### E. Widget design concepts are unapproved
+`.impeccable/mocks/decision/widget-modern/concepts.html` holds design studies only; do not ship them without the
+owner's selection.
+
+### F. AGPL and provenance
+The application baseline is AGPL-3.0 (`LICENSE`). Keep the notices, `third_party/zammad/` (licence and
+`PROVENANCE.json` for Zammad-derived code) and the exact source download (`/priyo/workspace/source.tar.gz`,
+`scripts/package_source.py`) in the production image.
+
+### G. Migrations only go forward
+There is no downgrade; rollback past a migration is a database restore. Never delete `priyo-db-data`.
+
+---
+
+## Open quality items
 
 | Item | Severity | Notes |
 |---|---|---|
-| Collision detection (two agents on same ticket) | High | Not implemented |
-| Advanced full-text search (Lucene) | Medium | Requires Elasticsearch properly configured in Zammad |
-| Comprehensive pagination in all list endpoints | Medium | Some endpoints page, others don't |
-| Live ticket-access revocation during active session | Medium | Recheck on API calls exists; WebSocket push not implemented |
-| Accessibility (keyboard nav, ARIA, reduced motion) | Medium | Mandatory per DESIGN.md; not fully audited |
-| Load / performance testing | High | Never done; required before go-live |
-| Security penetration testing | High | Never done; required before go-live |
-| Backup restore drill | High | Procedure documented in OPERATIONS.md; never tested end-to-end |
+| Load / performance testing | High | `scripts/load_test.py` exists; no recorded production-size run |
+| Security penetration testing | High | Not done |
+| Restore drill on the server | High | See issue 5 |
+| Accessibility audit (keyboard, ARIA, reduced motion) | Medium | Mandatory per `DESIGN.md`; not fully audited |
+| Pagination across all list endpoints | Medium | Not audited endpoint by endpoint |
+| Signed-in production walkthrough after each deploy | Medium | Deploy checks cover health, bundle and logs; screens are checked by a person |
