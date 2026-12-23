@@ -1,10 +1,13 @@
 import {useEffect,useState} from 'react'
 import {Link2,X,GitMerge,Scissors} from 'lucide-react'
 import {api} from './types'
+import {ticketByNumber} from './ticketNumber'
 
 type CaseLinkItem={id:string;ticket_id:number;number:string|null;title:string|null;state:string|null;relation:'parent'|'child'|'related'|'duplicate';created_at:string}
 type LinkList={items:CaseLinkItem[];has_open_children:boolean}
 type ArticleOption={id:number;label:string}
+
+// Staff see ticket numbers (#10002), not internal ids: find the ticket they typed among the tickets they can see.
 
 export default function CaseLinks({ticketId,canWrite,onSelectTicket,articles=[]}:{ticketId:number;canWrite:boolean;onSelectTicket:(id:number)=>void;articles?:ArticleOption[]}){
  const [data,setData]=useState<LinkList|null>(null),[targetId,setTargetId]=useState(''),[relation,setRelation]=useState<'parent'|'child'|'related'|'duplicate'>('related'),[busy,setBusy]=useState(false),[error,setError]=useState('')
@@ -14,9 +17,9 @@ export default function CaseLinks({ticketId,canWrite,onSelectTicket,articles=[]}
  useEffect(()=>{load()},[ticketId])
  useEffect(()=>{setSplitIds([]);setSplitTitle('');setSplitNote('');setMergeTarget('');setMergeConfirm(false);setMergeNote('')},[ticketId])
  async function addLink(e:React.FormEvent){
-  e.preventDefault();const id=Number(targetId);if(!id||busy)return
+  e.preventDefault();const typed=targetId.trim().replace(/^#/,'');if(!typed||busy)return
   setBusy(true);setError('')
-  try{await api('/desk/tickets/'+ticketId+'/links','POST',{target_ticket_id:id,relation});setTargetId('');load()}
+  try{const found=await ticketByNumber(typed);if(found.id===ticketId)throw new Error('A ticket cannot be linked to itself.');await api('/desk/tickets/'+ticketId+'/links','POST',{target_ticket_id:found.id,relation});setTargetId('');load()}
   catch(err){setError((err as Error).message)}
   finally{setBusy(false)}
  }
@@ -27,11 +30,13 @@ export default function CaseLinks({ticketId,canWrite,onSelectTicket,articles=[]}
   finally{setBusy(false)}
  }
  async function merge(){
-  const target=Number(mergeTarget);if(!target||busy)return
+  const typed=mergeTarget.trim().replace(/^#/,'');if(!typed||busy)return
   setBusy(true);setError('');setMergeNote('')
   try{
-   const res=await api<{merged_state?:string;duplicate?:boolean}>(`/desk/tickets/${ticketId}/merge`,'POST',{request_id:crypto.randomUUID(),target_ticket_id:target})
-   setMergeNote(res.duplicate?`Ticket #${target} was already merged into this ticket.`:`Ticket #${target} was merged into this ticket${res.merged_state?` and moved to “${res.merged_state}”`:''}. This ticket is the survivor.`)
+   const found=await ticketByNumber(typed);const target=found.number
+   if(found.id===ticketId)throw new Error('A ticket cannot be merged into itself.')
+   const res=await api<{merged_state?:string;duplicate?:boolean}>(`/desk/tickets/${ticketId}/merge`,'POST',{request_id:crypto.randomUUID(),target_ticket_id:found.id})
+   setMergeNote(res.duplicate?`Ticket #${target} was already merged into this ticket.`:`Ticket #${target} was merged into this ticket and closed. Its conversation now continues here.`)
    setMergeTarget('');setMergeConfirm(false);load()
   }catch(err){setError((err as Error).message)}
   finally{setBusy(false)}
@@ -53,13 +58,13 @@ export default function CaseLinks({ticketId,canWrite,onSelectTicket,articles=[]}
   {data?.has_open_children&&<p className="composer-channel-note" role="status">This case has open child tickets.</p>}
   {error&&<p className="desk-error" role="alert">{error}</p>}
   {data&&data.items.length>0&&<div className="case-links-list">{data.items.map(item=><div key={item.id} className="case-link-row"><button type="button" className="text-button" onClick={()=>onSelectTicket(item.ticket_id)}>#{item.number||item.ticket_id} · {item.relation} · {item.state||'open'}</button>{canWrite&&<button type="button" className="desk-icon" aria-label={`Unlink ticket ${item.number||item.ticket_id}`} disabled={busy} onClick={()=>void removeLink(item.id)}><X size={13}/></button>}</div>)}</div>}
-  {canWrite&&<form className="case-links-form" onSubmit={e=>void addLink(e)}><label>Link ticket ID<input type="number" min={1} placeholder="e.g. 102" value={targetId} disabled={busy} onChange={e=>setTargetId(e.target.value)}/></label><label>Relationship<select value={relation} disabled={busy} onChange={e=>setRelation(e.target.value as CaseLinkItem['relation'])}><option value="related">Related</option><option value="parent">Parent of</option><option value="child">Child of</option><option value="duplicate">Duplicate of</option></select></label><button type="submit" className="desk-secondary" disabled={!targetId||busy}>{busy?'Linking…':'Link case'}</button></form>}
+  {canWrite&&<form className="case-links-form" onSubmit={e=>void addLink(e)}><label>Ticket number to link<input inputMode="numeric" placeholder="e.g. 10002" value={targetId} disabled={busy} onChange={e=>setTargetId(e.target.value)}/></label><label>Relationship<select value={relation} disabled={busy} onChange={e=>setRelation(e.target.value as CaseLinkItem['relation'])}><option value="related">Related</option><option value="parent">Parent of</option><option value="child">Child of</option><option value="duplicate">Duplicate of</option></select></label><button type="submit" className="desk-secondary" disabled={!targetId||busy}>{busy?'Linking…':'Link case'}</button></form>}
   {canWrite&&<div className="inc16-merge-split">
    <h4><GitMerge size={13}/> Merge into this ticket</h4>
    <p>Merging keeps this ticket and links the other ticket as merged into it. The other ticket is moved to the merged state (or closed, if no merged state exists) and a private note records the merge on both tickets.</p>
    {mergeNote&&<p role="status">{mergeNote}</p>}
    <form className="case-links-form" onSubmit={e=>{e.preventDefault();if(mergeConfirm)void merge();else setMergeConfirm(true)}}>
-    <label>Merge ticket ID<input type="number" min={1} placeholder="Ticket to merge away" value={mergeTarget} disabled={busy} onChange={e=>{setMergeTarget(e.target.value);setMergeConfirm(false)}}/></label>
+    <label>Ticket number to merge<input inputMode="numeric" placeholder="e.g. 10002" value={mergeTarget} disabled={busy} onChange={e=>{setMergeTarget(e.target.value);setMergeConfirm(false)}}/></label>
     {mergeConfirm?<><p role="alert">Merge ticket #{mergeTarget} into this ticket? This cannot be undone.</p><button type="submit" className="desk-primary" disabled={busy}>{busy?'Merging…':'Yes, merge'}</button><button type="button" className="desk-secondary" disabled={busy} onClick={()=>setMergeConfirm(false)}>Cancel</button></>:<button type="submit" className="desk-secondary" disabled={!mergeTarget||busy}>Merge…</button>}
    </form>
   </div>}

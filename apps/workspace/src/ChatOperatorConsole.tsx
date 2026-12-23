@@ -24,7 +24,7 @@ type FeedbackRow={session_id:string;rating:string;comment:string;recorded_at:str
 type ConsoleData={queues:QueueCounts;queue_note:string;departments:{id:string;name:string}[];feedback:FeedbackRow[];operators:Operator[];available_count:number}
 type SessionItem={session_id:string;state:string;visitor_id:string;created_at:string;messages_count:number;preview:string}
 
-export default function ChatOperatorConsole({groupId, userId}: {groupId:number; userId:number}){
+export default function ChatOperatorConsole({groupId}: {groupId:number; userId?:number}){
  const [data,setData]=useState<ConsoleData|null>(null)
  const [sessions,setSessions]=useState<SessionItem[]>([])
  const [tab,setTab]=useState<'queues'|'feedback'|'operators'>('queues')
@@ -84,7 +84,7 @@ export default function ChatOperatorConsole({groupId, userId}: {groupId:number; 
    <p>{data?`${data.available_count} operator${data.available_count===1?'':'s'} available right now.`:'Operators are unavailable.'}</p>
    {!data?.operators.length?<p className="kb29-hint">No operator has set a chat status yet. Operators appear here as soon as they set one — the panel never invents a count.</p>
    :<ul className="kb29-list">{data.operators.map(o=><li key={o.agent_id}><strong>Agent {o.agent_id}</strong> — {presenceLabel(o.status)} · {o.active_chats} active chat{o.active_chats===1?'':'s'}{o.note?` · ${o.note}`:''}</li>)}</ul>}
-   <p className="kb29-hint">Your own status above (user {userId}) is the same record the top-bar availability toggle in inc-17 reads — one source of truth, three surfaces.</p>
+   <p className="kb29-hint">Your status here is the same one shown by the availability switch in the top bar.</p>
   </>}
   <p className="kb29-hint"><MessageCircle size={13}/> Departments: {data?.departments.map(d=>d.name).join(', ')||'none configured yet — add one in Chat settings (see ChatOpsAdmin).'}</p>
   <p className="kb29-hint"><Star size={13}/> Ratings use Bad / Okay / Good, as visitors see them after a chat closes.</p>

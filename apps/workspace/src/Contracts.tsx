@@ -1,6 +1,8 @@
 import {useCallback,useEffect,useState} from 'react'
 import {AlertTriangle,CalendarClock,FileText,Plus,Search,ShieldCheck,Trash2,X} from 'lucide-react'
 import {api,dateTime} from './types'
+import {ticketByNumber,ticketIdFor,ticketNumberOf} from './ticketNumber'
+import {stateLabel} from './ticketCore'
 import type {Group,User} from './types'
 import {isUncertainWriteError} from './adminValidation'
 import {expiryLine,expiryTone,parseTypedDate,validateContractInput,validateSupportPlanInput} from './contractValidation'
@@ -190,6 +192,7 @@ export default function Contracts({user,groups}:{user:User;groups:Group[]}){
  const [startDate,setStartDate]=useState('')
  const [endDate,setEndDate]=useState('')
  const [planId,setPlanId]=useState('')
+ const [editTicket,setEditTicket]=useState<{id:number;number:string|null}|null>(null)
  const [description,setDescription]=useState('')
  const [notifyAgents,setNotifyAgents]=useState<AgentHit[]>([])
  const [ticketId,setTicketId]=useState('')
@@ -254,7 +257,7 @@ export default function Contracts({user,groups}:{user:User;groups:Group[]}){
   // available, otherwise the ids with a plain label (the server
   // validates the ids; names are display-only here).
   setNotifyAgents(selected?.id===contract.id?selected.notify_agents:contract.notify_agent_ids.map(id=>({id,name:`Agent #${id}`})))
-  setTicketId(contract.ticket_id?String(contract.ticket_id):'');setFormGroupId(contract.group_id);setFormError('');setUncertain(false);setFormKey(key=>key+1);setShowForm(true)
+  setTicketId('');setEditTicket(contract.ticket_id?{id:contract.ticket_id,number:null}:null);if(contract.ticket_id){const linked=contract.ticket_id;ticketNumberOf(linked).then(n=>{setEditTicket(t=>t&&t.id===linked?{...t,number:n}:t);setTicketId(v=>v===''?n:v)},()=>{})};setFormGroupId(contract.group_id);setFormError('');setUncertain(false);setFormKey(key=>key+1);setShowForm(true)
  }
 
  async function openDetail(contract:Contract){
@@ -274,8 +277,10 @@ export default function Contracts({user,groups}:{user:User;groups:Group[]}){
   const validation=validateContractInput({name,number,account_id:account.id,product,start_date:startDate,end_date:endDate,support_plan_id:planId,description,notify_agent_ids:notifyAgents.map(a=>a.id),ticket_id:ticketId})
   if(validation){setFormError(validation);return}
   setSaving(true);setFormError('');setNotice('')
-  const shared={name:name.trim(),number:number.trim(),product:product.trim(),start_date:start.ok?start.iso:startDate,end_date:end.ok&&end.iso?end.iso:null,support_plan_id:planId,description:description.trim(),notify_agent_ids:notifyAgents.map(a=>a.id),ticket_id:ticketId.trim()?Number(ticketId.trim()):null}
+  // Editing keeps the linked ticket unless the field was changed (its number may still be loading).
+  const linkedTicketId=async()=>{const typed=ticketId.trim();if(editing&&editTicket&&(editTicket.number===null?typed==='':typed===editTicket.number))return editTicket.id;return ticketIdFor(typed)}
   try{
+   const shared={name:name.trim(),number:number.trim(),product:product.trim(),start_date:start.ok?start.iso:startDate,end_date:end.ok&&end.iso?end.iso:null,support_plan_id:planId,description:description.trim(),notify_agent_ids:notifyAgents.map(a=>a.id),ticket_id:await linkedTicketId()}
    if(editing){
     // The update model forbids group/account creation fields; the
     // account can still change, through its own update field.
@@ -318,11 +323,10 @@ export default function Contracts({user,groups}:{user:User;groups:Group[]}){
  }
 
  async function linkTicket(contract:Contract){
-  const id=Number(linkTicketId.trim())
-  if(!id){setLinkError('Enter a ticket ID number.');return}
   setLinkError('')
   try{
-   const res=await api<{duplicate:boolean}>('/desk/contracts/'+contract.id+'/tickets','POST',{ticket_id:id})
+   const {id:ticketDbId,number:id}=await ticketByNumber(linkTicketId)
+   const res=await api<{duplicate:boolean}>('/desk/contracts/'+contract.id+'/tickets','POST',{ticket_id:ticketDbId})
    setNotice(res.duplicate?`Ticket #${id} is already linked to this contract.`:`Ticket #${id} linked to this contract.`)
    setLinkTicketId('')
    await openDetail(contract);await load()
@@ -333,7 +337,7 @@ export default function Contracts({user,groups}:{user:User;groups:Group[]}){
   setLinkError('')
   try{
    await api(`/desk/contracts/${contract.id}/tickets/${ticket.id}/delete`,'POST',{})
-   setNotice(`Ticket #${ticket.id} unlinked from this contract.`)
+   setNotice(`Ticket #${ticket.number??ticket.id} unlinked from this contract.`)
    await openDetail(contract);await load()
   }catch(e){setLinkError((e as Error).message)}
  }
@@ -436,12 +440,12 @@ export default function Contracts({user,groups}:{user:User;groups:Group[]}){
     <div className="new-ticket-pair"><label>Department<select value={formGroupId} onChange={e=>setFormGroupId(Number(e.target.value))}>{writableGroups.map(g=><option key={g.id} value={g.id}>{g.name}</option>)}</select></label><label>Contract number<span>Optional — leave blank to auto-assign</span><input maxLength={40} placeholder="e.g. CTR-1-0001" value={number} onChange={e=>setNumber(e.target.value)}/></label></div>
     <label>Contract name *<input required maxLength={120} placeholder="e.g. Acme annual support" value={name} onChange={e=>setName(e.target.value)}/></label>
     <label>Account *<span>Search first — an existing account is matched, never duplicated</span><AccountPicker value={account} onChange={setAccount}/></label>
-    <label>Product<span>Free text for now — there is no product catalogue yet</span><input maxLength={120} placeholder="e.g. Priyo Business" value={product} onChange={e=>setProduct(e.target.value)}/></label>
+    <label>Product<span>The product this cover is for, as customers know it</span><input maxLength={120} placeholder="e.g. Priyo Business" value={product} onChange={e=>setProduct(e.target.value)}/></label>
     <div className="new-ticket-pair"><DateField label="Contract start date" required value={startDate} onChange={setStartDate} hint="Type the date or pick it — typed dates are accepted."/><DateField label="Contract end date" value={endDate} onChange={setEndDate} hint="Leave blank for a contract with no end date."/></div>
     <label>Support plan *<PlanPicker plans={plans} value={planId} onChange={setPlanId}/>{plans.length===0&&<small>No support plans yet — create one on the Support plans tab first.</small>}</label>
     <label>Description<textarea rows={3} maxLength={8000} value={description} onChange={e=>setDescription(e.target.value)}/></label>
     <label>Notify before expiry — choose agents<NotifyAgentsPicker value={notifyAgents} onChange={setNotifyAgents}/></label>
-    <label>Link a ticket now<span>Optional — the ticket ID, e.g. the case this contract was sold on</span><input inputMode="numeric" placeholder="Ticket ID" value={ticketId} onChange={e=>setTicketId(e.target.value)}/></label>
+    <label>Link a ticket now<span>Optional — the ticket number, e.g. the case this contract was sold on</span><input inputMode="numeric" placeholder="e.g. 10002" value={ticketId} onChange={e=>setTicketId(e.target.value)}/></label>
     {formError&&<p className="desk-error" role="alert">{formError}</p>}
     {uncertain&&<div className="new-ticket-recovery" role="alert"><p>This contract save has no confirmed result. It will not be retried automatically.</p><button type="button" className="desk-secondary" disabled={loading} onClick={()=>void load()}>Reload contracts</button><button type="button" className="new-ticket-restart" onClick={()=>{setUncertain(false);setFormError('')}}>Dismiss and continue editing</button></div>}
     <footer><span>{editing?'Saving edits the contract in place.':'The owner defaults to you.'}</span><button type="submit" className="desk-primary" disabled={saving||uncertain||!account}>{saving?'Saving…':editing?'Save changes':'Create contract'}</button></footer>
@@ -461,8 +465,8 @@ export default function Contracts({user,groups}:{user:User;groups:Group[]}){
     </dl>
     {selected.description&&<p className="cx-contract-description">{selected.description}</p>}
     <h3>Linked tickets</h3>
-    {selected.linked_tickets.length===0?<p className="cx-expiry-none">No tickets linked yet.</p>:<ul className="cx-linked-tickets">{selected.linked_tickets.map(ticket=><li key={ticket.id}><a href={'#tickets?ticket='+ticket.id}>#{ticket.number||ticket.id} — {ticket.title||'Untitled ticket'}</a><span>{ticket.state||''}</span>{canCreate&&<button type="button" className="desk-secondary" onClick={()=>void unlinkTicket(selected,ticket)}>Unlink</button>}</li>)}</ul>}
-    {canCreate&&<div className="cx-link-ticket"><label>Link another ticket<input inputMode="numeric" placeholder="Ticket ID" value={linkTicketId} onChange={e=>setLinkTicketId(e.target.value)}/></label><button type="button" className="desk-secondary" onClick={()=>void linkTicket(selected)}>Link ticket</button></div>}
+    {selected.linked_tickets.length===0?<p className="cx-expiry-none">No tickets linked yet.</p>:<ul className="cx-linked-tickets">{selected.linked_tickets.map(ticket=><li key={ticket.id}><a href={'#tickets?ticket='+ticket.id}>#{ticket.number||ticket.id} — {ticket.title||'Untitled ticket'}</a><span>{ticket.state?stateLabel(ticket.state):''}</span>{canCreate&&<button type="button" className="desk-secondary" onClick={()=>void unlinkTicket(selected,ticket)}>Unlink</button>}</li>)}</ul>}
+    {canCreate&&<div className="cx-link-ticket"><label>Link another ticket<input inputMode="numeric" placeholder="Ticket number, e.g. 10002" value={linkTicketId} onChange={e=>setLinkTicketId(e.target.value)}/></label><button type="button" className="desk-secondary" onClick={()=>void linkTicket(selected)}>Link ticket</button></div>}
     {linkError&&<p className="desk-error" role="alert">{linkError}</p>}
     {detailLoading&&<p role="status">Loading contract…</p>}
     <footer className="cx-detail-footer">{canCreate&&<><button type="button" className="desk-secondary" onClick={()=>openEdit(selected)}>Edit contract</button>{selected.status!=='cancelled'&&<button type="button" className="desk-secondary" onClick={()=>void cancelContract(selected)}>Cancel contract</button>}<button type="button" className="desk-secondary" onClick={()=>void removeContract(selected)}>{confirmDeleteId===selected.id?'Click again to confirm delete':'Delete contract'}</button></>}</footer>

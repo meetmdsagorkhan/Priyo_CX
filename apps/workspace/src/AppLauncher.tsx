@@ -15,13 +15,13 @@ const icons:Record<LauncherModule['icon'],React.ReactNode>={
  widget:<Settings size={18}/>,admin:<Settings size={18}/>,portal:<Globe size={18}/>,
 }
 
-export default function AppLauncher({open,onClose,user,preview}:{open:boolean;onClose:()=>void;user:User;preview:boolean}){
+export default function AppLauncher({open,onClose,user,preview,localSignIn=false}:{open:boolean;onClose:()=>void;user:User;preview:boolean;localSignIn?:boolean}){
  if(!open)return null
- return <div className="hq-panel-pop hq-launcher" role="dialog" aria-label="All Priyo CX modules">
-  <header><div><strong>Priyo CX modules</strong><span>Everything in this workspace</span></div></header>
+ return <div className="hq-panel-pop hq-launcher" role="dialog" aria-label="All Priyo Helpdesk modules">
+  <header><div><strong>Priyo Helpdesk modules</strong><span>Everything in this workspace</span></div></header>
   <div className="hq-launcher-grid">{LAUNCHER_MODULES.map(module=><a key={module.key} className="hq-launcher-item" href={module.href} onClick={onClose}>{icons[module.icon]}<strong>{module.label}</strong><span>{module.hint}</span></a>)}
    {user.manager&&<a className="hq-launcher-item" href="#widget-admin" onClick={onClose}>{icons.widget}<strong>Support widget</strong><span>Widget text, greeting and colours</span></a>}
-   {!preview&&<a className="hq-launcher-item" href="/#manage" onClick={onClose}>{icons.admin}<strong>Administration</strong><span>Native Zammad administration</span></a>}
+   {!preview&&user.manager&&<a className="hq-launcher-item" href={localSignIn?'#setup':'/#manage'} onClick={onClose}>{icons.admin}<strong>Administration</strong><span>{localSignIn?'Setup: staff, channels and settings':'Priyo Helpdesk administration'}</span></a>}
    <a className="hq-launcher-item" href="#notices" onClick={onClose}><LifeBuoy size={18}/><strong>Source and notices</strong><span>Licences and attribution</span></a>
   </div>
   <footer><span>Signed in as {user.name}.</span></footer>

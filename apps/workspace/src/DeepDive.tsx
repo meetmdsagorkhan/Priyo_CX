@@ -13,6 +13,7 @@ import { useEffect, useState } from 'react'
 import { RefreshCw } from 'lucide-react'
 import { api, dateTime } from './types'
 import { AreaChart, BarList, CHART_COLORS, DonutChart } from './charts'
+import TicketNo from './TicketNo'
 import {
   RESPONSE_BUCKET_LABELS, formatMinutes,
 } from './analyticsHelpers'
@@ -98,7 +99,7 @@ export default function DeepDive({ preview }: { preview: boolean }) {
             <div className="report-unavailable" role="status">
               <strong>Ticket analytics — Unavailable</strong>
               <p>{errors['analytics']}</p>
-              <p>Daily volume, response, resolution and SLA charts all need this endpoint. The usual cause is the native search index being off; the bridge reports the aggregate unavailable instead of guessing.</p>
+              <p>Daily volume, response, resolution and SLA charts all need this endpoint. The server reports it unavailable instead of guessing; if it keeps failing, an administrator should check the server log.</p>
             </div>
           )}
 
@@ -136,13 +137,13 @@ export default function DeepDive({ preview }: { preview: boolean }) {
                   title="First response"
                   subtitle={`Recorded for ${analytics.response.recorded} of ${analytics.tickets_considered} tickets · Median ${formatMinutes(analytics.response.minutes.median)} · Slowest 10% ${formatMinutes(analytics.response.minutes.p90)}`}
                   rows={responseBuckets}
-                  footnote={analytics.response.business_minutes.count > 0 ? `Native business minutes: median ${formatMinutes(analytics.response.business_minutes.median)} across ${analytics.response.business_minutes.count} tickets.` : 'No native business-minute figures on these tickets; wall-clock minutes are shown.'}
+                  footnote={analytics.response.business_minutes.count > 0 ? `Business-hours minutes: median ${formatMinutes(analytics.response.business_minutes.median)} across ${analytics.response.business_minutes.count} tickets.` : 'No business-hours figures for these tickets; clock minutes are shown instead.'}
                 />
                 <BarList
                   title="Resolution"
                   subtitle={`Recorded for ${analytics.resolution.recorded} of ${analytics.tickets_considered} tickets · Median ${formatMinutes(analytics.resolution.minutes.median)} · Slowest 10% ${formatMinutes(analytics.resolution.minutes.p90)}`}
                   rows={resolutionBuckets}
-                  footnote={analytics.resolution.business_minutes.count > 0 ? `Native business minutes: median ${formatMinutes(analytics.resolution.business_minutes.median)} across ${analytics.resolution.business_minutes.count} tickets.` : 'No native business-minute figures on these tickets; wall-clock minutes are shown.'}
+                  footnote={analytics.resolution.business_minutes.count > 0 ? `Business-hours minutes: median ${formatMinutes(analytics.resolution.business_minutes.median)} across ${analytics.resolution.business_minutes.count} tickets.` : 'No business-hours figures for these tickets; clock minutes are shown instead.'}
                 />
               </div>
               <p className="analytics-note">{analytics.notes.join(' ')}</p>
@@ -170,7 +171,7 @@ export default function DeepDive({ preview }: { preview: boolean }) {
                       labels={chat.daily.map((day) => day.date)}
                     />
                     {chat.ratings.total === 0 ? (
-                      <p className="analytics-empty">No visitor ratings yet — ratings arrive when a visitor rates a closed chat. Native Zammad has no visitor rating; Priyo records its own.</p>
+                      <p className="analytics-empty">No visitor ratings yet — ratings arrive when a visitor rates a closed chat. The helpdesk has no built-in visitor rating, so Priyo Helpdesk records its own.</p>
                     ) : (
                       <DonutChart
                         title="Visitor ratings"
@@ -248,7 +249,7 @@ export default function DeepDive({ preview }: { preview: boolean }) {
               <div className="report-table-heading"><strong>Recent satisfaction comments</strong><span>{csat.total_responses} responses</span><span>Latest first</span></div>
               {csat.recent.filter((r) => r.comment).slice(0, 5).map((r) => (
                 <div className="report-row" key={r.ticket_id}>
-                  <a href={'#tickets?ticket=' + r.ticket_id}>#{r.ticket_id} · {r.rating}/5</a>
+                  <a href={'#tickets?ticket=' + r.ticket_id}>#<TicketNo id={r.ticket_id}/> · {r.rating}/5</a>
                   <span>{r.comment}</span>
                   <time>{dateTime(r.created_at)}</time>
                 </div>

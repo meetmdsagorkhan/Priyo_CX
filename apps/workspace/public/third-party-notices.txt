@@ -1,6 +1,6 @@
-Source for this exact Priyo CX extension build: /priyo/workspace/source.tar.gz
-Development build: complete catalogue and production acceptance remain open.
-Native Zammad source/version: see deploy/upstream/PROVENANCE.json in the bundle.
+Source for this exact Priyo Helpdesk build: /priyo/workspace/source.tar.gz
+Priyo Helpdesk 0.3.0. It includes code derived from Zammad; its upstream source and version are listed in
+third_party/zammad/PROVENANCE.json in the source bundle.
 
 Priyo CX — GNU AGPL-3.0
                     GNU AFFERO GENERAL PUBLIC LICENSE

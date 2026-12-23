@@ -14,6 +14,7 @@ import { api, dateTime } from './types'
 import { BarList, CHART_COLORS, DonutChart, LiveStatus } from './charts'
 import type { LiveState } from './charts'
 import { agentDisplayName } from './hqTypes'
+import AgentBoard from './AgentBoard'
 import { formatWait, timeOfDay } from './chartMath'
 import type {
   ChannelReport, ChatAnalytics, Leaderboard, QueueHealth, Summary,
@@ -21,8 +22,8 @@ import type {
 
 const REFRESH_MS = 30000
 
-const channelNames: Record<string, string> = { email: 'Email', whatsapp: 'WhatsApp', facebook: 'Facebook & Messenger', telegram: 'Telegram', sms: 'SMS', phone: 'Phone', web: 'Web', x: 'X', chat: 'Live chat' }
-const channelColors: Record<string, string> = { email: CHART_COLORS.primary, whatsapp: CHART_COLORS.success, facebook: CHART_COLORS.email, telegram: CHART_COLORS.info, sms: CHART_COLORS.warning, phone: CHART_COLORS.avatar, web: CHART_COLORS.muted, x: CHART_COLORS.error, chat: CHART_COLORS.success }
+const channelNames: Record<string, string> = { email: 'Email', whatsapp: 'WhatsApp', facebook: 'Facebook & Messenger', telegram: 'Telegram', sms: 'SMS', phone: 'Phone', web: 'Web', x: 'X', chat: 'Live chat', api: 'API channel' }
+const channelColors: Record<string, string> = { email: CHART_COLORS.primary, whatsapp: CHART_COLORS.success, facebook: CHART_COLORS.email, telegram: CHART_COLORS.info, sms: CHART_COLORS.warning, phone: CHART_COLORS.avatar, web: CHART_COLORS.muted, x: CHART_COLORS.error, chat: CHART_COLORS.success, api: CHART_COLORS.muted }
 
 type OpenTicket = { id: number; number: string; title: string; state: string; created_at: string; owner: string | null }
 
@@ -137,7 +138,7 @@ export default function Pulse({ preview }: { preview: boolean }) {
       ) : (
         <>
           <div className="report-scope">
-            {preview ? 'Synthetic tickets in this local preview' : (summary?.scope ?? 'Tickets visible to your Zammad account')}
+            {preview ? 'Synthetic tickets in this local preview' : (summary?.scope ?? 'Tickets visible to your account')}
             <span>Updated {lastGood ? timeOfDay(lastGood) : '—'} · Refreshes every {REFRESH_MS / 1000} seconds while this page is open</span>
           </div>
 
@@ -146,6 +147,8 @@ export default function Pulse({ preview }: { preview: boolean }) {
               <li key={label}><strong>{value.toLocaleString()}</strong><span>{label}</span></li>
             ))}
           </ul>
+
+          {!preview && <AgentBoard refreshKey={lastGood} />}
 
           <div className="chart-grid">
             {channels && <DonutChart title="Open workload by channel" totalLabel="open tickets" segments={Object.entries(channels.channels).map(([key, count]) => ({ label: channelNames[key] || key, value: count, color: channelColors[key] || CHART_COLORS.muted }))} />}

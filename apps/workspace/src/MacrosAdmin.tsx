@@ -1,10 +1,13 @@
 import {useCallback,useEffect,useState} from 'react'
-import {AlertTriangle,LoaderCircle,Plus,RefreshCw,Trash2,Zap} from 'lucide-react'
+import {AlertTriangle,Globe2,LoaderCircle,Pencil,Plus,RefreshCw,Trash2,Zap} from 'lucide-react'
 import {api,dateTime} from './types'
 import type {Group,User} from './types'
-import {buildMacroPayload,isUncertainWriteError,validateMacroInput} from './adminValidation'
+import {isUncertainWriteError} from './adminValidation'
+import MacroEditor from './MacroEditor'
+import {macroSteps} from './macroSteps'
+import type {Macro,MacroDraft,Named} from './macroSteps'
 
-type MacroItem={id:string;group_id:number;title:string;state_id:number|null;priority_id:number|null;note_body:string;created_at:string}
+type MacroItem=Macro&{created_at:string}
 type Option={id:number;name:string}
 
 export default function MacrosAdmin({user,groups}:{user:User;groups:Group[]}){
@@ -20,20 +23,13 @@ export default function MacrosAdmin({user,groups}:{user:User;groups:Group[]}){
  const [error,setError]=useState('')
  const [notice,setNotice]=useState('')
 
- const [showForm,setShowForm]=useState(false)
- const [title,setTitle]=useState('')
- const [groupId,setGroupId]=useState<number>(writableGroups[0]?.id||0)
- const [stateId,setStateId]=useState('')
- const [priorityId,setPriorityId]=useState('')
- const [noteBody,setNoteBody]=useState('')
- const [formError,setFormError]=useState('')
+ const [editing,setEditing]=useState<MacroItem|'new'|null>(null)
  const [saving,setSaving]=useState(false)
+ const [formError,setFormError]=useState('')
  const [deletingId,setDeletingId]=useState('')
  const [uncertain,setUncertain]=useState(false)
-
- useEffect(()=>{
-  if(!groupId&&writableGroups[0])setGroupId(writableGroups[0].id)
- },[groupId,writableGroups])
+ const [lookups,setLookups]=useState<{teams:(Named&{group_id:number})[];fields:{id:string;label:string;group_id:number}[]}>({teams:[],fields:[]})
+ const showForm=editing!==null
 
  const load=useCallback(async()=>{
   setLoading(true);setError('')
@@ -44,6 +40,9 @@ export default function MacrosAdmin({user,groups}:{user:User;groups:Group[]}){
     api<{states:Option[];priorities:Option[]}>('/desk/options').catch(()=>({states:[],priorities:[]})),
    ])
    setMacros(res.items)
+   const groupIds=[...new Set(res.items.map(m=>m.group_id))]
+   const [teams,...fieldLists]=await Promise.all([api<{items:(Named&{group_id:number})[]}>('/desk/teams').catch(()=>({items:[]})),...groupIds.map(g=>api<{items:{id:string;label:string}[]}>('/desk/attributes?group_id='+g).then(r=>r.items.map(f=>({...f,group_id:g}))).catch(()=>[]))])
+   setLookups({teams:(teams as {items:(Named&{group_id:number})[]}).items,fields:(fieldLists as {id:string;label:string;group_id:number}[][]).flat()})
    if(opts.states.length)setStates(opts.states)
    if(opts.priorities.length)setPriorities(opts.priorities)
   }catch(e){
@@ -55,24 +54,14 @@ export default function MacrosAdmin({user,groups}:{user:User;groups:Group[]}){
 
  useEffect(()=>{void load()},[load])
 
- async function submit(e:React.FormEvent){
-  e.preventDefault()
-  if(!canManage||saving||uncertain)return
-  const input={
-   group_id:groupId,
-   title,
-   state_id:stateId?Number(stateId):null,
-   priority_id:priorityId?Number(priorityId):null,
-   note_body:noteBody,
-  }
-  const validation=validateMacroInput(input)
-  if(validation){setFormError(validation);return}
+ async function submit(draft:MacroDraft){
+  if(!canManage||saving||uncertain||editing===null)return
   setSaving(true);setFormError('');setNotice('')
   try{
-   await api('/desk/macros','POST',buildMacroPayload(input))
-   setTitle('');setStateId('');setPriorityId('');setNoteBody('')
-   setShowForm(false)
-   setNotice('Macro created.')
+   if(editing==='new')await api('/desk/macros','POST',draft)
+   else await api(`/desk/macros/${editing.id}`,'PUT',draft)
+   setNotice(editing==='new'?'Macro created.':`Macro "${draft.title}" saved.`)
+   setEditing(null)
    await load()
   }catch(err){
    if(isUncertainWriteError(err)){
@@ -106,14 +95,12 @@ export default function MacrosAdmin({user,groups}:{user:User;groups:Group[]}){
  }
 
  const groupName=(id:number)=>groups.find(g=>g.id===id)?.name||`Department #${id}`
- const stateName=(id:number|null)=>id===null?'':states.find(s=>s.id===id)?.name||`Status #${id}`
- const priorityName=(id:number|null)=>id===null?'':priorities.find(p=>p.id===id)?.name||`Priority #${id}`
 
  return<section className="desk-customers" aria-label="Macros administration">
   <header>
    <div>
     <h1>Quick macros</h1>
-    <p>Create department-scoped one-click status, priority, and internal private note macros.</p>
+    <p>One click for a set of changes: status, priority, owner or team, labels, custom attributes, a private note and a reply to the customer.</p>
    </div>
    <div className="queue-display-actions">
     <select aria-label="Filter macros by department" value={filterGroup} onChange={e=>setFilterGroup(Number(e.target.value))}>
@@ -121,7 +108,7 @@ export default function MacrosAdmin({user,groups}:{user:User;groups:Group[]}){
      {groups.map(g=><option key={g.id} value={g.id}>{g.name}</option>)}
     </select>
     <button type="button" className="desk-secondary" disabled={loading} onClick={()=>void load()}><RefreshCw size={14} className={loading?'spin':''}/>Refresh</button>
-    {canManage&&!showForm&&<button type="button" className="desk-primary" disabled={uncertain} onClick={()=>{setShowForm(true);setFormError('')}}><Plus size={15}/>New macro</button>}
+    {canManage&&!showForm&&<button type="button" className="desk-primary" disabled={uncertain} onClick={()=>{setEditing('new');setFormError('')}}><Plus size={15}/>New macro</button>}
    </div>
   </header>
 
@@ -133,26 +120,8 @@ export default function MacrosAdmin({user,groups}:{user:User;groups:Group[]}){
    <button type="button" className="new-ticket-restart" onClick={()=>{setUncertain(false);setFormError('');setError('')}}>Dismiss lock</button>
   </div>}
 
-  {showForm&&canManage&&<form className="new-customer-intake" onSubmit={e=>void submit(e)} aria-label="Create macro">
-   <header><div><h2>New macro</h2><p>Macros never send outbound customer replies; any note added is strictly an internal private note.</p></div></header>
-   <p className="library-visibility" data-restricted="true">Internal staff-only action — macro notes are posted as private notes (never sent to customers).</p>
-   <fieldset disabled={saving||uncertain}>
-    <div className="new-ticket-pair">
-     <label>Macro title<input required minLength={2} maxLength={120} placeholder="e.g. Pending verification follow-up" value={title} onChange={e=>setTitle(e.target.value)}/></label>
-     <label>Department<select required value={groupId} onChange={e=>setGroupId(Number(e.target.value))}>{writableGroups.map(g=><option key={g.id} value={g.id}>{g.name}</option>)}</select></label>
-    </div>
-    <div className="new-ticket-pair">
-     <label>Set status<select value={stateId} onChange={e=>setStateId(e.target.value)}><option value="">No change</option>{states.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
-     <label>Set priority<select value={priorityId} onChange={e=>setPriorityId(e.target.value)}><option value="">No change</option>{priorities.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
-    </div>
-    <label>Internal private note (optional)<span>Added as an internal private note (visible only to staff) when applied to a ticket.</span><textarea rows={3} maxLength={4000} placeholder="Internal follow-up note…" value={noteBody} onChange={e=>setNoteBody(e.target.value)}/></label>
-   </fieldset>
-   {formError&&<p className="desk-error" role="alert">{formError}</p>}
-   <footer>
-    <button type="button" className="desk-secondary" onClick={()=>{setShowForm(false);setFormError('')}}>Cancel</button>
-    <button type="submit" className="desk-primary" disabled={saving||uncertain}>{saving?'Saving…':'Create macro'}</button>
-   </footer>
-  </form>}
+  {showForm&&canManage&&<MacroEditor key={editing==='new'?'new':editing!.id+':'+editing!.version} initial={editing==='new'?null:editing} groups={writableGroups} states={states} priorities={priorities}
+   busy={saving} locked={uncertain} error={formError} onSave={d=>void submit(d)} onCancel={()=>{setEditing(null);setFormError('')}}/>}
 
   {notice&&<p className="library-visibility" role="status">{notice}</p>}
   {error&&<div className="desk-error" role="alert"><AlertTriangle size={15}/> {error} <button type="button" onClick={()=>void load()}>Retry</button></div>}
@@ -160,17 +129,16 @@ export default function MacrosAdmin({user,groups}:{user:User;groups:Group[]}){
   {loading&&macros.length===0?<div className="desk-empty" role="status" aria-busy="true"><LoaderCircle size={26} className="spin"/><h2>Loading macros…</h2><p>Checking department quick macros.</p></div>:macros.length===0?<div className="desk-empty">
    <Zap size={28}/>
    <h2>{filterGroup>0?'No macros for this department':'No macros configured'}</h2>
-   <p>{filterGroup>0?'Try viewing all departments or create a macro for this department.':'Create macros so agents can apply consistent status updates and internal notes in one step.'}</p>
-   {filterGroup>0?<button type="button" className="desk-secondary" onClick={()=>setFilterGroup(0)}>Show all departments</button>:canManage&&!showForm&&<button type="button" className="desk-primary" onClick={()=>setShowForm(true)}><Plus size={15}/>Create macro</button>}
+   <p>{filterGroup>0?'Try viewing all departments or create a macro for this department.':'Create macros so agents can apply a set of changes, a private note or a standard reply in one step.'}</p>
+   {filterGroup>0?<button type="button" className="desk-secondary" onClick={()=>setFilterGroup(0)}>Show all departments</button>:canManage&&!showForm&&<button type="button" className="desk-primary" onClick={()=>setEditing('new')}><Plus size={15}/>Create macro</button>}
   </div>:<div className="table-scroll"><table className="customer-table">
-   <thead><tr><th>Macro</th><th>Department</th><th>Changes</th><th>Private note</th><th>Created</th><th>Actions</th></tr></thead>
+   <thead><tr><th>Macro</th><th>Department</th><th>What it does</th><th>Created</th><th>Actions</th></tr></thead>
    <tbody>{macros.map(m=><tr key={m.id}>
     <td><strong>{m.title}</strong></td>
     <td>{groupName(m.group_id)}</td>
-    <td>{[stateName(m.state_id),priorityName(m.priority_id)].filter(Boolean).join(' · ')||'Note only'}</td>
-    <td>{m.note_body?m.note_body.slice(0,80)+(m.note_body.length>80?'…':''):'—'}</td>
+    <td><ul className="macro-steps">{macroSteps(m,{states,priorities,teams:lookups.teams,fields:lookups.fields}).map((st,i)=><li key={i} data-public={st.public?'true':undefined}>{st.public?<Globe2 size={12} aria-label="Public"/>:null}{st.text}</li>)}</ul></td>
     <td>{dateTime(m.created_at)}</td>
-    <td>{canManage&&writableIds.has(m.group_id)?<button type="button" className="desk-secondary" aria-label={`Delete macro ${m.title}`} disabled={deletingId===m.id||uncertain} onClick={()=>void remove(m)}><Trash2 size={13}/>{deletingId===m.id?'Deleting…':'Delete'}</button>:<span className="muted">Read only</span>}</td>
+    <td>{canManage&&writableIds.has(m.group_id)?<span className="owner-actions"><button type="button" className="desk-secondary" aria-label={`Edit macro ${m.title}`} disabled={showForm||uncertain} onClick={()=>{setEditing(m);setFormError('')}}><Pencil size={13}/>Edit</button><button type="button" className="desk-secondary" aria-label={`Delete macro ${m.title}`} disabled={deletingId===m.id||uncertain} onClick={()=>void remove(m)}><Trash2 size={13}/>{deletingId===m.id?'Deleting…':'Delete'}</button></span>:<span className="muted">Read only</span>}</td>
    </tr>)}</tbody>
   </table></div>}
  </section>

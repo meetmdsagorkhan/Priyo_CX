@@ -58,7 +58,7 @@ export default function Marketplace({user,preview}:{user:User;preview:boolean}){
  const [recipeTrigger,setRecipeTrigger]=useState('ticket.created')
  const [recipeActions,setRecipeActions]=useState<string[]>([])
  const [recipeParams,setRecipeParams]=useState<Record<string,Record<string,string>>>({})
- const [ziaStatus,setZiaStatus]=useState<ZiaStatus|null>(null)
+ const [ziaStatus,setZiaStatus]=useState<ZiaStatus|null>(null);const [ziaError,setZiaError]=useState('')
  const [ziaTitle,setZiaTitle]=useState('')
  const [ziaBody,setZiaBody]=useState('')
  const [ziaResult,setZiaResult]=useState('')
@@ -105,7 +105,7 @@ export default function Marketplace({user,preview}:{user:User;preview:boolean}){
   const [trig,acts,recs]=await Promise.all([api<{items:Trigger[]}>('/ecosystem/automation/triggers'),api<{items:Action[]}>('/ecosystem/automation/actions'),api<{items:Recipe[]}>('/ecosystem/automation/recipes')])
   setTriggers(trig.items);setActions(acts.items);setRecipes(recs.items)
  }catch(e){setError((e as Error).message)}}
- async function loadZia(){try{setZiaStatus(await api<ZiaStatus>('/ecosystem/zia/status'))}catch(e){setError((e as Error).message)}}
+ async function loadZia(){setZiaError('');try{setZiaStatus(await api<ZiaStatus>('/ecosystem/zia/status'))}catch(e){setZiaError((e as Error).message)}}
  useEffect(()=>{void loadExtensions()},[])
  useEffect(()=>{if(tab==='integrations')void loadIntegrations()},[tab,intFamily])
  useEffect(()=>{if(tab==='telephony')void loadTelephony(0)},[tab])
@@ -146,7 +146,7 @@ export default function Marketplace({user,preview}:{user:User;preview:boolean}){
    const updated=await api<Integration>(`/ecosystem/integrations/${entry.integration}/connect`,'POST',{transport:connectTransport,account_label:connectLabel.trim()||null,secret_ref:connectSecret.trim()||null,webhook_configured:false})
    setIntegrations(all=>all.map(i=>i.integration===entry.integration?updated:i))
    setSelectedInt(updated)
-   setNotice(connectTransport==='live'?`${entry.label} recorded as pending live — nothing was connected.`:`${entry.label} connected on the test transport. Nothing live was contacted.`)
+   setNotice(connectTransport==='live'?`${entry.label} recorded as pending live — nothing was connected.`:`${entry.label} connected in test mode. No live service was contacted.`)
   }catch(e){setError((e as Error).message)}finally{setBusy(false)}
  }
  async function disconnectIntegration(entry:Integration){
@@ -159,7 +159,7 @@ export default function Marketplace({user,preview}:{user:User;preview:boolean}){
  async function runTestAction(entry:Integration,actionId:string){
   setBusy(true);setError('');try{
    const result=await api<{result:Record<string,unknown>;live:boolean}>(`/ecosystem/integrations/${entry.integration}/test-action`,'POST',{action_id:actionId,payload:{}})
-   setTestResult(`Sample result for ${actionId}: ${JSON.stringify(result.result)} — test transport only, not live data.`)
+   setTestResult(`Sample result for ${actionId}: ${JSON.stringify(result.result)} — test mode only, not live data.`)
   }catch(e){setError((e as Error).message)}finally{setBusy(false)}
  }
  async function saveRecipe(){
@@ -211,7 +211,7 @@ export default function Marketplace({user,preview}:{user:User;preview:boolean}){
   {tab==='extensions'&&<section aria-label="Extensions">
    <div className="eco-filters"><label>Category<select value={extCategory} onChange={e=>setExtCategory(e.target.value)}><option value="">All categories</option>{categories.map(c=><option key={c.name} value={c.name}>{c.name} ({c.registry_count})</option>)}</select></label>
    <label className="eco-search"><Search size={14}/><input value={extQuery} onChange={e=>setExtQuery(e.target.value)} placeholder="Search extensions…" aria-label="Search extensions"/></label></div>
-   <p className="eco-hint">Browse by category, then install, buy or activate. Prices are never listed here — Zoho's marketplace prices were not opened per extension, so this registry records the pricing model only. Paid and external extensions are never installed from here.</p>
+   <p className="eco-hint">Browse by category, then install, buy or activate. Prices are shown as a pricing model only (free, paid, subscription). Paid and external extensions are never installed from here.</p>
    {extLoading?<p role="status">Loading extensions…</p>:filteredExt.length===0?<p className="eco-empty">No extensions match that search.</p>:<div className="eco-grid">
     {filteredExt.map(e=><article key={e.id} className="eco-card"><header><h3>{e.name}</h3>{e.provider?<span className="eco-provider">by {e.provider}</span>:null}</header><p>{e.summary}</p><footer><span>{e.category}</span><span>{extensionActionLabel(e.action)} · {pricingLabel(e.pricing_model)}</span><span>{installStatusLabel(e.install_status)}</span></footer><button type="button" className="desk-secondary" onClick={()=>setSelectedExt(e)}>Details</button></article>)}
    </div>}
@@ -230,7 +230,7 @@ export default function Marketplace({user,preview}:{user:User;preview:boolean}){
   </section>}
   {tab==='integrations'&&<section aria-label="Integrations">
    <div className="eco-filters"><label>Family<select value={intFamily} onChange={e=>setIntFamily(e.target.value)}><option value="">All integrations</option><option value="priyo_product">Priyo products</option><option value="third_party">Third-party</option></select></label></div>
-   <p className="eco-hint">Every connector runs on the test transport with a canned test action. A live connection needs the supplies listed per integration — and a live qualification run. No integration here is live-connected.</p>
+   <p className="eco-hint">Connectors here run in test mode only, with a sample test action. None is connected to a live service: a live connection needs the details listed for each integration and a successful test.</p>
    <div className="eco-layout"><div className="eco-list" role="list">
     {integrations.map(i=><button key={i.integration} type="button" role="listitem" className={selectedInt?.integration===i.integration?'eco-row selected':'eco-row'} onClick={()=>{setSelectedInt(i);setTestResult('')}}><span><strong>{i.label}</strong><small>{i.family==='priyo_product'?'Priyo product':'Third-party'} · {i.status}{i.live_qualified?' · live qualified':''}</small></span></button>)}
    </div>
@@ -239,10 +239,10 @@ export default function Marketplace({user,preview}:{user:User;preview:boolean}){
     <dl><dt>Status</dt><dd>{selectedInt.status} ({selectedInt.health})</dd><dt>Transport</dt><dd>{selectedInt.transport}</dd><dt>Live qualified</dt><dd>{selectedInt.live_qualified?'Yes':'No'}</dd></dl>
     <h3>What live qualification still needs</h3><ul>{selectedInt.user_supply.map((item,idx)=><li key={idx}>{item}</li>)}</ul>
     <h3>Test actions</h3><div className="eco-actions">{selectedInt.test_actions.map(a=><button key={a.id} type="button" className="desk-secondary" disabled={busy||selectedInt.status!=='connected_test'} onClick={()=>void runTestAction(selectedInt,a.id)}><Zap size={13}/>{a.label}</button>)}</div>
-    {selectedInt.status!=='connected_test'&&<p className="eco-hint">Connect on the test transport first to run a test action.</p>}
+    {selectedInt.status!=='connected_test'&&<p className="eco-hint">Connect in test mode first to run a test action.</p>}
     {testResult&&<p className="eco-result" role="status">{testResult}</p>}
     <h3>Connect</h3><div className="eco-form">
-     <label>Transport<select value={connectTransport} onChange={e=>setConnectTransport(e.target.value)}><option value="test-fake">Test transport</option><option value="live">Live (needs qualification)</option></select></label>
+     <label>Transport<select value={connectTransport} onChange={e=>setConnectTransport(e.target.value)}><option value="test-fake">Test mode</option><option value="live">Live (needs qualification)</option></select></label>
      <label>Account label<input value={connectLabel} onChange={e=>setConnectLabel(e.target.value)} placeholder="e.g. Test Slack"/></label>
      <label>Secret name (never a value)<input value={connectSecret} onChange={e=>setConnectSecret(e.target.value)} placeholder="e.g. SLACK_BOT_TOKEN"/></label>
      <div className="eco-actions"><button type="button" className="desk-primary" disabled={busy} onClick={()=>void connectIntegration(selectedInt)}><Plug size={14}/>Connect</button>
@@ -252,10 +252,10 @@ export default function Marketplace({user,preview}:{user:User;preview:boolean}){
   </section>}
   {tab==='telephony'&&<section aria-label="Telephony providers">
    <div className="eco-filters"><label className="eco-search"><Search size={14}/><input value={telQuery} onChange={e=>{setTelQuery(e.target.value);void loadTelephony(0,e.target.value,telSource)}} placeholder="Search 180 voice providers…" aria-label="Search telephony providers"/></label>
-   <label>Providers<select value={telSource} onChange={e=>{setTelSource(e.target.value);void loadTelephony(0,telQuery,e.target.value)}}><option value="">All providers</option><option value="audit">Named in the audit</option><option value="marketplace">Marketplace registry</option></select></label>
+   <label>Providers<select value={telSource} onChange={e=>{setTelSource(e.target.value);void loadTelephony(0,telQuery,e.target.value)}}><option value="">All providers</option><option value="audit">Shortlisted</option><option value="marketplace">Marketplace registry</option></select></label>
    <span className="eco-hint">{telTotal} providers in the registry</span></div>
-   <p className="eco-hint">Zoho Voice — cloud PBX, call recording, IVR, voicemail — opened in the audit but not installed, because installing would create a real external telephony account. The same rule applies here: installing a provider records your choice; the account itself still needs live qualification, and no provider is contacted. Phone in Priyo is call-log-only today.</p>
-   <div className="eco-grid">{telephony.map(p=><article key={p.id} className="eco-card"><header><h3>{p.name}</h3></header><p>{p.summary}</p>{p.features.length>0&&<p>Features: {p.features.join(' · ')}</p>}<footer><span>{p.source==='audit'?'Named in the audit':'Marketplace registry'}</span><span>Visit site · Provider pricing</span><span>{installStatusLabel(p.install_status)}</span></footer>
+   <p className="eco-hint">Installing a provider records your choice only: no provider is contacted and no account is created. Phone support is call logging only for now.</p>
+   <div className="eco-grid">{telephony.map(p=><article key={p.id} className="eco-card"><header><h3>{p.name}</h3></header><p>{p.summary}</p>{p.features.length>0&&<p>Features: {p.features.join(' · ')}</p>}<footer><span>{p.source==='audit'?'Shortlisted':'Marketplace registry'}</span><span>Visit site · Provider pricing</span><span>{installStatusLabel(p.install_status)}</span></footer>
     {p.install_status==='not_installed'
      ?<button type="button" className="desk-primary" disabled={busy} onClick={()=>setConfirmInstall({kind:'telephony',id:p.id,name:p.name,pricing:'Provider pricing — see provider site'})}><Plus size={14}/>Install</button>
      :<div className="eco-actions"><button type="button" className="desk-secondary" disabled={busy} onClick={()=>void setTelephonyStatus(p,p.install_status==='installed'?'disabled':'installed')}><Power size={14}/>{p.install_status==='installed'?'Disable':'Enable'}</button><a className="desk-secondary" href="#setup">Configure</a><button type="button" className="desk-secondary" disabled={busy} onClick={()=>void uninstallTelephony(p)}><Trash2 size={14}/>Remove</button></div>}
@@ -263,7 +263,7 @@ export default function Marketplace({user,preview}:{user:User;preview:boolean}){
    <div className="eco-actions"><button type="button" className="desk-secondary" disabled={telPage===0} onClick={()=>void loadTelephony(telPage-1)}>Previous</button><span>Page {telPage+1} of {Math.max(1,Math.ceil(telTotal/50))}</span><button type="button" className="desk-secondary" disabled={(telPage+1)*50>=telTotal} onClick={()=>void loadTelephony(telPage+1)}>Next</button></div>
   </section>}
   {tab==='automation'&&<section aria-label="Automation">
-   <p className="eco-hint">Triggers start an automation; actions are what it does. This is the catalogue Flow and Zapier use — 1,000+ apps connect through these triggers and actions. Recipes saved here are drafts: nothing executes until the workflow engine lands (Increment 25).</p>
+   <p className="eco-hint">Triggers start an automation; actions are what it does. Recipes saved here are drafts and do not run yet.</p>
    <div className="eco-columns">
     <div><h3>Triggers</h3><ul className="eco-catalogue">{triggers.map(t=><li key={t.id}><strong>{t.label}</strong><span>{t.source} · {t.status}{t.status!=='available'?` — ${t.provided_by}`:''}</span><small>{t.note}</small></li>)}</ul></div>
     <div><h3>Actions</h3><ul className="eco-catalogue">{actions.map(a=><li key={a.id}><strong>{a.label}</strong><span>{a.kind} · {a.status}{a.status!=='available'?` — ${a.provided_by}`:''}</span><small>{a.note}</small></li>)}</ul></div>
@@ -279,7 +279,7 @@ export default function Marketplace({user,preview}:{user:User;preview:boolean}){
    <h3>Saved recipes</h3>{recipes.length===0?<p className="eco-empty">No recipes yet. Drafts are stored, never executed.</p>:<ul className="eco-recipes">{recipes.map(r=><li key={r.id}><strong>{r.name}</strong><span>{r.trigger_id} → {r.actions.map(a=>a.action_id).join(', ')}</span><span>{r.status} · execution: {r.execution}</span>{r.warnings.length>0&&<small>{r.warnings.join(' ')}</small>}<div className="eco-actions"><button type="button" className="desk-secondary" disabled={busy} onClick={()=>void toggleRecipe(r)}><Power size={13}/>{r.enabled?'Disable':'Enable'}</button><button type="button" className="desk-secondary" disabled={busy} onClick={()=>void testRecipe(r)}>Dry run</button></div></li>)}</ul>}
   </section>}
   {tab==='zia'&&<section aria-label="Assistant">
-   {!ziaStatus?<p role="status">Loading Zia status…</p>:<>
+   {!ziaStatus?(ziaError?<div className="desk-error" role="alert">Assistant status could not be loaded: {ziaError} <button type="button" className="desk-secondary" onClick={()=>void loadZia()}>Try again</button></div>:<p role="status">Loading assistant status…</p>):<>
     <div className="eco-zia-head"><div><h2>Assistant — Priyo intelligence</h2><p>{ziaStatus.enabled?`Enabled on the ${ziaStatus.provider} provider. No live model is involved.`:'Assistant services are off. Enable them to use intelligence, anomaly detection, field predictions, Answer Bot and generative drafts.'}</p></div>
     <button type="button" className="desk-primary" disabled={busy} onClick={()=>void ziaEnable(!ziaStatus.enabled)}><Bot size={14}/>{ziaStatus.enabled?'Disable Assistant':'Enable Assistant'}</button></div>
     <ul className="eco-catalogue">{ziaStatus.capabilities.map(c=><li key={c.id}><strong>{c.label}</strong><span>{ziaCapabilityState(c.status)}{c.provider?` · ${c.provider}`:''}</span><small>{c.detail}{c.note?` ${c.note}`:''}</small></li>)}</ul>

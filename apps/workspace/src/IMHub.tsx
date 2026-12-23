@@ -18,7 +18,7 @@ type ImMessage={id:string;conversation_id:string;channel:string;direction:string
 type ImConversation={id:string;channel:string;sender:string;state:string;unread:number;last_message:ImMessage|null;last_customer_at:string|null;created_at:string}
 const imChannels=['whatsapp','telegram','line','wechat','wecom','messenger','instagram'] as const
 const channelType=(channel:string)=>channel==='whatsapp'?'whatsapp message':channel==='messenger'?'facebook direct-message':channel==='instagram'?'instagram direct-message':channel==='telegram'?'telegram personal-message':channel==='line'?'line message':channel==='wechat'?'wechat message':channel==='wecom'?'wecom message':'discord message'
-const deliveryLabel=(state:string)=>state==='delivered'?'Delivered':state==='read'?'Read':state==='failed'?'Send attempt failed':state==='transport_accepted'?'Sent to test transport':state==='received'?'Received':state==='queued'?'Queued':'Delivery unconfirmed'
+const deliveryLabel=(state:string)=>state==='delivered'?'Delivered':state==='read'?'Read':state==='failed'?'Send attempt failed':state==='transport_accepted'?'Sent in test mode':state==='received'?'Received':state==='queued'?'Queued':'Delivery unconfirmed'
 export default function IMHub({user,preview}:{user:User;preview:boolean}){
  const [channels,setChannels]=useState<ImChannel[]>([]);const [filter,setFilter]=useState('all');const [items,setItems]=useState<ImConversation[]>([]);const [loading,setLoading]=useState(true);const [error,setError]=useState('')
  // deskTypes.channelName has no entries for the new IM channels (and
@@ -51,7 +51,7 @@ export default function IMHub({user,preview}:{user:User;preview:boolean}){
    <p className="channel-filter-hint">Pre-ticket conversations. A conversation that becomes a ticket moves into the normal ticket queue.</p>
   </section>
   <section className="desk-conversation" aria-label="IM conversation">
-   {!chosen?<div className="desk-empty"><MessageCircle size={32}/><h2>Pick a conversation</h2><p>Choose a conversation on the left to read and reply. Replies go out on the test transport, and only inside the channel’s messaging window when it has one.</p></div>:<>
+   {!chosen?<div className="desk-empty"><MessageCircle size={32}/><h2>Pick a conversation</h2><p>Choose a conversation on the left to read and reply. Replies are sent in test mode, and only inside the channel’s messaging window when it has one.</p></div>:<>
    <header className="conversation-heading">
     <div className="conversation-person"><button className="desk-icon conversation-back" aria-label="Back to conversation list" onClick={()=>setSelected('')}><ChevronLeft size={18}/></button><span className={'thread-person-avatar color-'+(chosen.id.charCodeAt(3)%5)}>{initials(chosen.sender)}</span><div><strong>{chosen.sender}</strong><span><Channel type={channelType(chosen.channel)}/>{imLabel(chosen.channel)}{preview&&<span className="conversation-sample">Sample</span>}</span></div></div>
     <div className="conversation-head-actions"><button className="desk-icon" aria-label="Refresh conversation" title="Refresh conversation" onClick={()=>void loadDetail(chosen.id)}><RefreshCw size={16}/></button></div>

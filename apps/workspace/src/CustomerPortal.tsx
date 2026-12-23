@@ -1,5 +1,5 @@
 import {useEffect,useLayoutEffect,useRef,useState} from 'react'
-import {ArrowLeft,Bell,BookOpen,ChevronLeft,ChevronRight,Inbox,LifeBuoy,LogIn,MessageCircle,MessageSquare,Plus,RefreshCw,Search,Send,SlidersHorizontal,Star} from 'lucide-react'
+import {ArrowLeft,Bell,BookOpen,ChevronLeft,ChevronRight,Inbox,LifeBuoy,LogIn,LogOut,MessageCircle,MessageSquare,Plus,RefreshCw,Search,Send,SlidersHorizontal,Star} from 'lucide-react'
 import {api,ApiError,dateTime,setDisplayTimezone} from './types'
 import {initials} from './deskTypes'
 import AttachmentDownload from './AttachmentDownload'
@@ -9,6 +9,7 @@ import PortalCommunity from './PortalCommunity'
 import PanelSplitter,{usePanelWidth} from './PanelSplitter'
 import PortalRegister from './PortalRegister'
 import PortalRecovery from './PortalRecovery'
+import LocalSignIn from './LocalSignIn'
 import {portalTokenFromHash} from './inc28Validation'
 import './portal.css'
 
@@ -28,7 +29,7 @@ const stateLabel=(value:string|null)=>typeof value!=='string'||!value?'Status un
 const notificationLabel=(kind:NotificationItem['kind'])=>kind==='reply'?'New support reply':kind==='resolved'?'Request resolved':kind==='pending'?'Waiting on update':'Request updated'
 
 export default function CustomerPortal(){
- const [user,setUser]=useState<Customer|null>(null),[loading,setLoading]=useState(true),[error,setError]=useState(''),[preview,setPreview]=useState(false),[helpAvailable,setHelpAvailable]=useState(false),[accountOptions,setAccountOptions]=useState<AccountOptions|null>(null)
+ const [user,setUser]=useState<Customer|null>(null),[loading,setLoading]=useState(true),[error,setError]=useState(''),[preview,setPreview]=useState(false),[helpAvailable,setHelpAvailable]=useState(false),[accountOptions,setAccountOptions]=useState<AccountOptions|null>(null),[localSignIn,setLocalSignIn]=useState(false)
  // Zoho rebuild consolidation — increment 28: custom registration /
  // password recovery screens, and confirmation/reset tokens from the
  // portal hash (#portal?verify=… / #portal?reset=…).
@@ -36,7 +37,7 @@ export default function CustomerPortal(){
  const tokens=portalTokenFromHash(location.hash)
  async function connect(){setLoading(true);setError('');try{const me=await api<Customer>('/portal/me');setDisplayTimezone(me.timezone);setUser(me)}catch(e){if(!(e instanceof ApiError&&e.status===401))setError((e as Error).message)}finally{setLoading(false)}}
  useEffect(()=>{
-  void api<{preview:boolean}>('/status').then(v=>setPreview(v.preview)).catch(()=>{})
+  void api<{preview:boolean;sign_in?:string}>('/status').then(v=>{setPreview(v.preview);setLocalSignIn(v.sign_in==='local')}).catch(()=>{})
   void api<{available:boolean}>('/portal/help').then(v=>setHelpAvailable(v.available)).catch(()=>{})
   void connect()
  },[])
@@ -44,11 +45,34 @@ export default function CustomerPortal(){
   if(!loading&&!user&&!preview)void api<AccountOptions>('/portal/account-options').then(setAccountOptions).catch(()=>{})
  },[loading,user,preview])
  async function sample(){try{await api('/preview/customer-session','POST',{});await connect()}catch(e){setError((e as Error).message)}}
- if(user)return <Requests user={user} preview={preview} helpAvailable={helpAvailable} onExpired={message=>{setUser(null);setError(message);setLoading(false)}}/>
- return <div className="desk-signin"><div className="desk-wordmark"><span>P</span>Priyo <b>CX</b></div><section><Inbox size={28}/><h1>Your support requests.</h1><p>Read your conversations and follow up with Priyo Support.</p>{loading?<p role="status">Checking your customer session…</p>:<>{preview?<><p className="desk-sample">Local preview · synthetic customer requests</p><button className="desk-primary" onClick={()=>void sample()}><LogIn size={16}/>Open sample customer requests</button></>:<>{tokens.verify?<PortalRegister token={tokens.verify}/>:tokens.reset?<PortalRecovery token={tokens.reset}/>:portalScreen==='register'?<><PortalRegister/><button className="desk-secondary" onClick={()=>setPortalScreen(null)}>Back to sign in</button></>:portalScreen==='recovery'?<><PortalRecovery/><button className="desk-secondary" onClick={()=>setPortalScreen(null)}>Back to sign in</button></>:<><a className="desk-primary" href="/">Sign in with your customer account</a>{accountOptions?.registration&&<><button className="desk-secondary" onClick={()=>setPortalScreen('register')}>Create a customer account</button><a href="/#signup">Use the classic sign-up page instead</a></>}{accountOptions?.password_reset&&<><button className="desk-secondary" onClick={()=>setPortalScreen('recovery')}>Reset your password</button><a href="/#password_reset">Use the classic password reset page instead</a></>}</>}</>}<button className="desk-secondary" onClick={()=>void connect()}>Check session again</button><nav className="portal-gate-links" aria-label="More ways to get help">{helpAvailable&&<a href="/help">Help center</a>}<a href="#tickets">Agent workspace</a></nav></>}{error&&<p className="desk-error" role="alert">{error}</p>}</section></div>
+ if(user)return <Requests user={user} preview={preview} helpAvailable={helpAvailable} canSignOut={localSignIn} onExpired={message=>{setUser(null);setError(message);setLoading(false)}}/>
+ // Signed out. On Priyo's own core (sign_in 'local') customers sign in right here with their email and password; the
+ // forgotten-password step is part of that form. The older external sign-in pages (Zammad's) are linked only when
+ // the helpdesk still runs on Zammad.
+ const gate=tokens.verify?<PortalRegister token={tokens.verify}/>
+  :tokens.reset?<PortalRecovery token={tokens.reset}/>
+  :portalScreen==='register'?<><PortalRegister/><button className="desk-secondary" onClick={()=>setPortalScreen(null)}>Back to sign in</button></>
+  :portalScreen==='recovery'?<><PortalRecovery/><button className="desk-secondary" onClick={()=>setPortalScreen(null)}>Back to sign in</button></>
+  :localSignIn?<>
+   <LocalSignIn audience="customer" embedded onSignedIn={connect}/>
+   {accountOptions?.registration&&<button className="desk-secondary" onClick={()=>setPortalScreen('register')}>Create a customer account</button>}
+  </>
+  :<>
+   <a className="desk-primary" href="/">Sign in with your customer account</a>
+   {accountOptions?.registration&&<button className="desk-secondary" onClick={()=>setPortalScreen('register')}>Create a customer account</button>}
+   {accountOptions?.password_reset&&<button className="desk-secondary" onClick={()=>setPortalScreen('recovery')}>Reset your password</button>}
+   <button className="desk-secondary" onClick={()=>void connect()}>Check session again</button>
+  </>
+ return <div className="desk-signin portal-gate"><div className="desk-wordmark"><span>P</span>Priyo <b>Helpdesk</b></div><section aria-labelledby="portal-gate-title"><span className="signin-icon" aria-hidden="true"><Inbox size={28}/></span><h1 id="portal-gate-title">Your support requests</h1><p>Read your conversations and follow up with Priyo Support.</p>
+  {loading?<p role="status">Checking your customer session…</p>
+  :preview?<><p className="desk-sample">Local preview · synthetic customer requests</p><button className="desk-primary" onClick={()=>void sample()}><LogIn size={16}/>Open sample customer requests</button></>
+  :<div className="portal-gate-actions">{gate}</div>}
+  {error&&<p className="desk-error" role="alert">{error}</p>}
+  {!loading&&<nav className="portal-gate-links" aria-label="More ways to get help">{helpAvailable&&<a href="/help">Help center</a>}<a href="#tickets">Staff sign-in</a></nav>}
+ </section></div>
 }
 
-function Requests({user,preview,helpAvailable,onExpired}:{user:Customer;preview:boolean;helpAvailable:boolean;onExpired:(message:string)=>void}){
+function Requests({user,preview,helpAvailable,canSignOut=false,onExpired}:{user:Customer;preview:boolean;helpAvailable:boolean;canSignOut?:boolean;onExpired:(message:string)=>void}){
  const [selected,setSelected]=useState<number|null>(selectedRequest),[items,setItems]=useState<SupportRequest[]>([]),[search,setSearch]=useState(''),[query,setQuery]=useState(''),[page,setPage]=useState(1),[next,setNext]=useState<number|null>(null),[loading,setLoading]=useState(true),[error,setError]=useState(''),[revision,setRevision]=useState(0)
  const [creating,setCreating]=useState(location.hash==='#portal?new=1'),[community,setCommunity]=useState(location.hash==='#portal?tab=community'),[createdNotice,setCreatedNotice]=useState<{id:number;message:string}|null>(null)
  const [showNotifs,setShowNotifs]=useState(false),[showPrefs,setShowPrefs]=useState(false),[notifLoading,setNotifLoading]=useState(false),[notifError,setNotifError]=useState(''),[notifs,setNotifs]=useState<NotificationFeed|null>(null),[savingNotif,setSavingNotif]=useState(false),[advisories,setAdvisories]=useState<PublicIncident[]>([])
@@ -78,7 +102,7 @@ function Requests({user,preview,helpAvailable,onExpired}:{user:Customer;preview:
  async function markAllRead(){if(savingNotif)return;setSavingNotif(true);setNotifError('');try{await api('/portal/notifications/read','POST',{mark_all:true});loadNotifs()}catch(e){setNotifError((e as Error).message)}finally{setSavingNotif(false)}}
  async function savePrefs(nextPrefs:NotificationPrefs){if(savingNotif)return;setSavingNotif(true);setNotifError('');try{const saved=await api<NotificationPrefs>('/portal/notifications/preferences','PUT',nextPrefs);setNotifs(old=>old?{...old,preferences:saved}:old);loadNotifs()}catch(e){setNotifError((e as Error).message)}finally{setSavingNotif(false)}}
  const unreadCount=notifs?.unread_count??0
- return <div className={'desk-shell customer-portal '+(selected||creating||community?'portal-has-selection':'')}><a className="skip-workspace" href="#portal-main" onClick={e=>{e.preventDefault();document.getElementById('portal-main')?.focus()}}>Skip to requests</a><nav className="desk-rail" aria-label="Customer navigation"><a className="rail-brand" href="#portal" aria-label="Priyo CX requests">P<span/></a><a className={!community?'active':''} href="#portal" aria-current={!community?'page':undefined} aria-label="Your requests"><Inbox size={20}/></a><a className={community?'active':''} href="#portal?tab=community" aria-current={community?'page':undefined} aria-label="Community Q&A" title="Community Q&A"><MessageSquare size={20}/><span className="rail-tooltip">Community Q&amp;A</span></a>{helpAvailable&&<a href="/help" target="_blank" rel="noopener" aria-label="Help center (opens in a new tab)" title="Help center"><BookOpen size={20}/><span className="rail-tooltip">Help center</span></a>}<div className="rail-bottom"><a href="/priyo/workspace/third-party-notices.txt" target="_blank" rel="noreferrer" aria-label="Source and notices (opens in a new tab)"><LifeBuoy size={19}/></a><span className="rail-user" title={user.name}>{initials(user.name)}</span></div></nav><main ref={portalLayoutRef} className="desk-stage portal-layout" id="portal-main" tabIndex={-1} style={portalDesktop?{gridTemplateColumns:portalEffective+'px 9px minmax(0,1fr)'}:undefined}>
+ return <div className={'desk-shell customer-portal '+(selected||creating||community?'portal-has-selection':'')}><a className="skip-workspace" href="#portal-main" onClick={e=>{e.preventDefault();document.getElementById('portal-main')?.focus()}}>Skip to requests</a><nav className="desk-rail" aria-label="Customer navigation"><a className="rail-brand" href="#portal" aria-label="Priyo Helpdesk requests">P<span/></a><a className={!community?'active':''} href="#portal" aria-current={!community?'page':undefined} aria-label="Your requests"><Inbox size={20}/></a><a className={community?'active':''} href="#portal?tab=community" aria-current={community?'page':undefined} aria-label="Community Q&A" title="Community Q&A"><MessageSquare size={20}/><span className="rail-tooltip">Community Q&amp;A</span></a>{helpAvailable&&<a href="/help" target="_blank" rel="noopener" aria-label="Help center (opens in a new tab)" title="Help center"><BookOpen size={20}/><span className="rail-tooltip">Help center</span></a>}<div className="rail-bottom"><a href="/priyo/workspace/third-party-notices.txt" target="_blank" rel="noreferrer" aria-label="Source and notices (opens in a new tab)"><LifeBuoy size={19}/></a><span className="rail-user" title={user.name}>{initials(user.name)}</span>{canSignOut&&<button type="button" className="rail-signout" aria-label="Sign out" title="Sign out" onClick={()=>{void api('/auth/logout','POST',{}).catch(()=>undefined).finally(()=>{location.hash='portal';location.reload()})}}><LogOut size={18}/></button>}</div></nav><main ref={portalLayoutRef} className="desk-stage portal-layout" id="portal-main" tabIndex={-1} style={portalDesktop?{gridTemplateColumns:portalEffective+'px 9px minmax(0,1fr)'}:undefined}>
   <aside ref={portalQueueRef} id="portal-queue" className="portal-queue" aria-label="Your support requests"><header><h1>Your requests</h1><a className="desk-primary" href="#portal?new=1"><Plus size={16}/>New request</a><button className="desk-icon portal-notif-btn" aria-label={unreadCount?`Case notifications (${unreadCount} unread)`:'Case notifications'} aria-expanded={showNotifs} onClick={()=>setShowNotifs(v=>!v)}><Bell size={17}/>{unreadCount>0&&<span className="portal-notif-badge" aria-hidden="true">{unreadCount>9?'9+':unreadCount}</span>}</button><button className="desk-icon" aria-label="Refresh requests" disabled={loading} onClick={()=>setRevision(n=>n+1)}><RefreshCw size={17}/></button></header>
    {showNotifs?<>
     <div className="portal-notif-toolbar"><strong>Case updates{unreadCount>0?` (${unreadCount})`:''}</strong><div className="portal-notif-actions">{unreadCount>0&&<button className="desk-secondary" disabled={savingNotif} onClick={()=>void markAllRead()}>Mark all read</button>}<button className="desk-icon" aria-label="Notification preferences" aria-expanded={showPrefs} onClick={()=>setShowPrefs(v=>!v)}><SlidersHorizontal size={16}/></button></div></div>

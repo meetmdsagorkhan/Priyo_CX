@@ -97,7 +97,7 @@ export default function KbGallery({groupId}:{groupId:number}){
       <div className="kb29-media-actions"><button onClick={()=>void toggleFavorite(item)} aria-label={item.favorite?'Remove from favorites':'Add to favorites'}><Star size={14} fill={item.favorite?'currentColor':'none'}/></button></div>
      </div>)}
     </div>}
-    <p className="kb29-hint">Files are stored by the bridge for verification (10 MB each). A production file store is a follow-up — see the increment README.</p>
+    <p className="kb29-hint">Files up to 10 MB each are stored with the helpdesk.</p>
    </div>
   </div>
  </div>

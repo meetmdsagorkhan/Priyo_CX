@@ -100,14 +100,14 @@ export default function KbManage({groups,user}:{groups:Group[];user:{manager:boo
    <label>Department<select required aria-label="Category department" value={groupId} onChange={e=>setGroupId(Number(e.target.value))}>{writableGroups.map(g=><option key={g.id} value={g.id}>{g.name}</option>)}</select></label>
    <label>Category name<input required minLength={1} maxLength={120} value={name} onChange={e=>setName(e.target.value)} placeholder="Payments"/></label>
    <label>Parent category<select value={parentId} onChange={e=>setParentId(e.target.value)}><option value="">Top level</option>{items.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
-   <label>Native category id (for publishing)<input inputMode="numeric" value={nativeId} onChange={e=>setNativeId(e.target.value.replace(/[^0-9]/g,''))} placeholder="e.g. 20"/></label>
+   <label>Category id (for publishing)<input inputMode="numeric" value={nativeId} onChange={e=>setNativeId(e.target.value.replace(/[^0-9]/g,''))} placeholder="e.g. 20"/></label>
    <fieldset><legend>Departments</legend>{groups.map(g=><label key={g.id} className="kb21-check"><input type="checkbox" checked={departments.includes(g.id)} onChange={()=>toggleDepartment(g.id)}/>{g.name}</label>)}</fieldset>
   </fieldset><footer><button type="submit" className="desk-primary" disabled={busy}><Plus size={15}/>Create category</button></footer></form>}
   {!shown.length?<div className="desk-empty"><FolderTree size={28}/><h2>No categories yet</h2><p>Create a category to organise articles by topic.</p></div>
   :<div className="knowledge-list kb21-cards">{shown.map((c,index)=><div key={c.id} className="new-customer-intake">
    {renaming===c.id
     ?<span className="kb21-row"><input aria-label="Category name" value={renameValue} onChange={e=>setRenameValue(e.target.value)}/><button className="desk-primary" disabled={busy} onClick={()=>void saveRename(c.id)}>Save</button><button className="desk-secondary" onClick={()=>setRenaming('')}>Cancel</button></span>
-    :<><strong>{c.name}</strong><p>{c.active?'Active':'Inactive'}{c.native_category_id!==null&&c.native_category_id!==undefined?` · Native category ${c.native_category_id}`:' · No native category yet'}{c.parent_id?` · Subcategory`:''}</p></>}
+    :<><strong>{c.name}</strong><p>{c.active?'Active':'Inactive'}{c.native_category_id!==null&&c.native_category_id!==undefined?` · Category ${c.native_category_id}`:' · No category yet'}{c.parent_id?` · Subcategory`:''}</p></>}
    <div className="kb21-row">
     <button className="desk-secondary" disabled={busy||index===0} aria-label="Move category up" onClick={()=>void move(c.id,-1)}><ArrowUp size={14}/></button>
     <button className="desk-secondary" disabled={busy||index===shown.length-1} aria-label="Move category down" onClick={()=>void move(c.id,1)}><ArrowDown size={14}/></button>
@@ -125,7 +125,7 @@ export default function KbManage({groups,user}:{groups:Group[];user:{manager:boo
    <fieldset><legend>Roles</legend>{['agent','manager'].map(role=><label key={role} className="kb21-check"><input type="checkbox" checked={accessRoles.includes(role)} onChange={()=>toggleAccessRole(role)}/>{role}</label>)}</fieldset>
    {access&&<p className="kb21-hint">Last saved {access.updated_at}.</p>}
    <footer><button className="desk-primary" disabled={busy||!user.manager} onClick={()=>void saveAccess()}>Save access</button></footer>
-   <p className="kb21-hint">Access is a bridge-side rule for organising work. Whether an article is public or internal is still decided by its audience at publish time.</p>
+   <p className="kb21-hint">Access decides who works on an article. Whether it is public or internal is still decided by its audience when it is published.</p>
   </section>}
  </div>
 }

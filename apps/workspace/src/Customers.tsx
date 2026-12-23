@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState} from 'react'
-import {Search,Users,Mail,Phone,ArrowUpRight,X,Star,Flag,Trash2,Building2,UserPlus,UserMinus} from 'lucide-react'
+import {Search,Users,Mail,Phone,ArrowUpRight,X,Star,Flag,Trash2,GitMerge,Building2,UserPlus,UserMinus,KeyRound,Copy,ArrowLeft} from 'lucide-react'
 import {api,dateTime} from './types'
 import NewCustomer from './NewCustomer'
 import type {User} from './types'
@@ -11,13 +11,15 @@ import CustomerAccounts from './CustomerAccounts'
 import CustomerDataAdmin from './CustomerDataAdmin'
 import CustomerProfileTabs from './CustomerProfileTabs'
 import CustomerStats from './CustomerStats'
+import CustomerMerge from './CustomerMerge'
+import CustomerLabels from './CustomerLabels'
 import {AZ_LETTERS,VIEW_LABELS,SORT_LABELS,directoryQuery,isDirectorySort,isDirectoryView} from './customerDirectory'
 import type {DirectorySort,DirectoryView} from './customerDirectory'
 import {expiryLine,expiryTone} from './contractValidation'
 
 type CustomerProfile={id:number;firstname:string;lastname:string;name:string;email:string|null;phone:string;note:string;vip:boolean;organization:string|null;active:boolean}
 type ConsentLedger={email_updates:boolean;whatsapp_updates:boolean;sms_updates:boolean;proactive_campaigns:boolean;suppression_reason:string;updated_at:string|null}
-type DirectoryRow=Customer&{followed?:boolean;favorite?:boolean;spam?:boolean;organization?:string|null;active?:boolean;updated_at?:string}
+type DirectoryRow=Customer&{labels?:string[];followed?:boolean;favorite?:boolean;spam?:boolean;organization?:string|null;active?:boolean;updated_at?:string}
 type SavedView={id:string;name:string;view:DirectoryView;sort:DirectorySort;initial:string}
 type ProfileTab='overview'|'history'|'activities'|'interactions'|'tickets'
 const PROFILE_TABS:{key:ProfileTab;label:string}[]=[
@@ -48,17 +50,21 @@ export default function Customers({user,canCreate}:{user:User;canCreate:boolean}
  const [sort,setSort]=useState<DirectorySort>('name')
  const [initial,setInitial]=useState('')
  const [page,setPage]=useState(1)
+ const [label,setLabel]=useState(()=>new URLSearchParams(location.hash.split('?')[1]).get('label')||'')
+ const [labelsInUse,setLabelsInUse]=useState<string[]>([])
+ useEffect(()=>{const read=()=>{const value=new URLSearchParams(location.hash.split('?')[1]).get('label')||'';setLabel(value);setPage(1)};window.addEventListener('hashchange',read);return()=>window.removeEventListener('hashchange',read)},[])
  const [browseMeta,setBrowseMeta]=useState<{next_page:number|null;total_in_scan:number;scan_capped:boolean}|null>(null)
  const [savedViews,setSavedViews]=useState<SavedView[]>([])
  const [viewName,setViewName]=useState('')
  const [viewNotice,setViewNotice]=useState('')
  const [directoryRefresh,setDirectoryRefresh]=useState(0)
+ useEffect(()=>{api<{items:{tag:string;customers?:number}[]}>('/desk/tags').then(r=>setLabelsInUse(r.items.filter(i=>(i.customers??0)>0).map(i=>i.tag))).catch(()=>setLabelsInUse([]))},[directoryRefresh])
  const [profileTab,setProfileTab]=useState<ProfileTab>('overview')
  const [followed,setFollowed]=useState(false)
  const [favorite,setFavorite]=useState(false)
  const [spam,setSpam]=useState(false)
  const [flagBusy,setFlagBusy]=useState(false)
- const [deleteConfirm,setDeleteConfirm]=useState(false)
+ const [deleteConfirm,setDeleteConfirm]=useState(false);const [portal,setPortal]=useState<{busy:boolean;link:string;error:string;copied:boolean}>({busy:false,link:'',error:'',copied:false});const [merging,setMerging]=useState(false)
  const [deleteBusy,setDeleteBusy]=useState(false)
 
  useEffect(()=>{let current=true;setRows([]);setError('');if(query.trim().length<2)return;setLoading(true);const timer=setTimeout(()=>api<{items:Customer[]}>('/desk/customers?q='+encodeURIComponent(query.trim())).then(page=>{if(current)setRows(page.items.map(item=>({...item,followed:false,favorite:false,spam:false})))}).catch(e=>{if(current)setError(e.message)}).finally(()=>{if(current)setLoading(false)}),250);return()=>{current=false;clearTimeout(timer)}},[query])
@@ -66,12 +72,12 @@ export default function Customers({user,canCreate}:{user:User;canCreate:boolean}
  useEffect(()=>{
   if(query.trim().length>=2||mode!=='contacts')return
   let current=true;setLoading(true);setError('')
-  api<{items:DirectoryRow[];next_page:number|null;total_in_scan:number;scan_capped:boolean}>('/desk/customer-directory'+directoryQuery({view,sort,initial,page}))
+  api<{items:DirectoryRow[];next_page:number|null;total_in_scan:number;scan_capped:boolean}>('/desk/customer-directory'+directoryQuery({view,sort,initial,page,label}))
    .then(data=>{if(!current)return;setRows(data.items);setBrowseMeta({next_page:data.next_page,total_in_scan:data.total_in_scan,scan_capped:data.scan_capped})})
    .catch(e=>{if(current)setError((e as Error).message)})
    .finally(()=>{if(current)setLoading(false)})
   return ()=>{current=false}
- },[query,mode,view,sort,initial,page,directoryRefresh])
+ },[query,mode,view,sort,initial,page,label,directoryRefresh])
 
  useEffect(()=>{let current=true;api<{items:SavedView[]}>('/desk/customer-views').then(data=>{if(current)setSavedViews(data.items)}).catch(()=>{/* saved views are optional; the directory works without them */});return()=>{current=false}},[])
 
@@ -145,7 +151,7 @@ export default function Customers({user,canCreate}:{user:User;canCreate:boolean}
 
   try{
    const profile=await api<CustomerProfile>('/desk/customers/'+id)
-   if(activeProfileId.current===id)setSelected(profile)
+   if(activeProfileId.current===id){setSelected(profile);setPortal({busy:false,link:'',error:'',copied:false})}
   }catch(e){
    if(activeProfileId.current===id)setProfileError((e as Error).message)
   }finally{
@@ -154,7 +160,7 @@ export default function Customers({user,canCreate}:{user:User;canCreate:boolean}
  }
 
  function closeProfile(){
-  activeProfileId.current=0;setSelected(null);setConsent(null);setConsentDraft(null);setDeleteConfirm(false);setContracts([]);setContractsError('')
+  activeProfileId.current=0;setSelected(null);setMerging(false);setConsent(null);setConsentDraft(null);setDeleteConfirm(false);setContracts([]);setContractsError('')
  }
 
  async function toggleFlag(kind:'follow'|'favorite'|'spam'){
@@ -261,18 +267,24 @@ export default function Customers({user,canCreate}:{user:User;canCreate:boolean}
 
  return<section className="desk-customers"><header><div><h1>Customers</h1><p>Find a customer and continue their support conversation.</p></div><label className="desk-search"><Search size={16}/><input aria-label="Search customers" placeholder="Search name or email…" value={query} onChange={e=>setQuery(e.target.value)}/></label>{canCreate&&!adding&&<button className="desk-primary" onClick={()=>setAdding(true)}>Add customer</button>}</header>{adding&&<NewCustomer user={user} onClose={()=>setAdding(false)} onSaved={customer=>{setAdding(false);setQuery(customer.email||customer.name)}}/>}{profileLoading&&!selected&&<p className="desk-empty" role="status">Loading customer profile…</p>}{!selected&&profileError&&<p className="desk-error" role="alert">{profileError}</p>}{selected&&<>
 
+  <div className="cx-profile-head"><button type="button" className="desk-secondary" onClick={()=>closeProfile()}><ArrowLeft size={14}/> All customers</button><h2>{selected.name}</h2>{selected.email&&<span>{selected.email}</span>}</div>
   <div className="cx-profile-tabs-bar" role="tablist" aria-label="Customer profile">
    {PROFILE_TABS.map(tab=><button key={tab.key} role="tab" aria-selected={profileTab===tab.key} className={profileTab===tab.key?'selected':''} onClick={()=>setProfileTab(tab.key)}>{tab.label}</button>)}
    <span className="cx-profile-flag-actions">
     <button type="button" className="desk-secondary" disabled={flagBusy||!canCreate} aria-pressed={followed} onClick={()=>void toggleFlag('follow')}>{followed?<UserMinus size={14}/>:<UserPlus size={14}/>} {followed?'Following':'Follow'}</button>
     <button type="button" className="desk-secondary" disabled={flagBusy||!canCreate} aria-pressed={favorite} aria-label={favorite?'Remove from favourites':'Mark as favourite'} title={favorite?'Remove from favourites':'Mark as favourite'} onClick={()=>void toggleFlag('favorite')}><Star size={14} fill={favorite?'currentColor':'none'}/> {favorite?'Favourited':'Favourite'}</button>
     <button type="button" className="desk-secondary" disabled={flagBusy||!canCreate} aria-pressed={spam} onClick={()=>void toggleFlag('spam')}><Flag size={14}/> {spam?'Flagged as spam':'Mark as spam'}</button>
+    {user.manager&&<button type="button" className="desk-secondary" aria-expanded={merging} onClick={()=>setMerging(v=>!v)}><GitMerge size={14}/> Merge</button>}
+    {user.manager&&<button type="button" className="desk-secondary" disabled={portal.busy} title="Make a one-time link for this customer to choose a password for the customer portal" onClick={()=>{const id=selected.id;setPortal({busy:true,link:'',error:'',copied:false});void api<{link:string}>(`/core/customers/${id}/portal-link`,'POST',{}).then(r=>setPortal({busy:false,link:r.link,error:'',copied:false})).catch(e=>setPortal({busy:false,link:'',error:(e as Error).message,copied:false}))}}><KeyRound size={14}/> {portal.busy?'Making link…':'Portal access link'}</button>}
     {user.manager&&<button type="button" className="desk-secondary cx-danger-action" disabled={deleteBusy} onClick={()=>setDeleteConfirm(v=>!v)}><Trash2 size={14}/> Delete</button>}
    </span>
   </div>
+  {portal.error&&<p className="desk-error" role="alert">{portal.error}</p>}{portal.link&&<div className="cx-portal-link" role="status"><p>Give this one-time link to the customer yourself (valid 48 hours, works once). They choose a password, then sign in to the customer portal with their email address.</p><div className="cx-portal-link-row"><input readOnly value={portal.link} aria-label="Portal access link" onFocus={e=>e.currentTarget.select()}/><button type="button" className="desk-secondary" onClick={()=>{void navigator.clipboard?.writeText(portal.link).then(()=>setPortal(p=>({...p,copied:true}))).catch(()=>undefined)}}><Copy size={14}/> {portal.copied?'Copied':'Copy'}</button><button type="button" className="desk-icon" aria-label="Hide link" onClick={()=>setPortal({busy:false,link:'',error:'',copied:false})}><X size={14}/></button></div></div>}
+  {merging&&<CustomerMerge customer={selected} onClose={()=>setMerging(false)} onMerged={(keptId,message)=>{setMerging(false);setDirectoryRefresh(n=>n+1);void openProfile(keptId).then(()=>setProfileNotice(message))}}/>}
   {deleteConfirm&&<div className="desk-error" role="alert"><p>Delete this customer? This cannot be undone, and it is refused while they still have open tickets.</p><button type="button" className="desk-secondary" disabled={deleteBusy} onClick={()=>void deleteCustomer()}>{deleteBusy?'Deleting…':'Delete customer'}</button> <button type="button" className="desk-secondary" onClick={()=>setDeleteConfirm(false)}>Keep customer</button></div>}
   {profileTab==='overview'&&<>
   <CustomerStats customerId={selected.id}/>
+  <CustomerLabels customerId={selected.id} canWrite={canCreate}/>
   <form className="new-customer-intake" onSubmit={e=>void saveProfile(e)} aria-label="Customer 360 profile"><header><div><h2>{selected.name}</h2><p>{selected.email||'No email'}{selected.organization?` · ${selected.organization}`:''}</p></div><button type="button" className="desk-icon" aria-label="Close customer profile" onClick={()=>closeProfile()}><X size={17}/></button></header><fieldset disabled={!canCreate||saving||profileUncertain}><div className="new-ticket-pair"><label>First name<input required maxLength={80} value={selected.firstname} onChange={e=>setSelected({...selected,firstname:e.target.value})}/></label><label>Last name<input maxLength={80} value={selected.lastname} onChange={e=>setSelected({...selected,lastname:e.target.value})}/></label></div><label>Phone<input maxLength={100} value={selected.phone} onChange={e=>setSelected({...selected,phone:e.target.value})}/></label><label>Internal handling notes<span>Visible only to support staff</span><textarea rows={3} maxLength={4000} value={selected.note} onChange={e=>setSelected({...selected,note:e.target.value})}/></label><label className="checkbox"><input type="checkbox" checked={selected.vip} onChange={e=>setSelected({...selected,vip:e.target.checked})}/> VIP priority customer</label></fieldset>{profileError&&<p className="desk-error" role="alert">{profileError}</p>}{profileNotice&&<p className="library-visibility" role="status">{profileNotice}</p>}{profileUncertain&&<div className="new-ticket-recovery" role="alert"><p>This profile save has no confirmed result. It will not be retried automatically.</p><button type="button" className="desk-secondary" disabled={profileLoading} onClick={()=>void checkProfile()}>Check saved profile</button><button type="button" className="new-ticket-restart" onClick={()=>{setProfileUncertain(false);setProfileError('')}}>Dismiss and continue editing</button></div>}<footer><a className="desk-secondary" href={'#tickets?customer='+selected.id+'&view=all'}>View support history<ArrowUpRight size={14}/></a>{canCreate&&<button type="submit" className="desk-primary" disabled={saving||profileUncertain}>{saving?'Saving…':'Save profile'}</button>}</footer></form>
 
 
@@ -317,6 +329,7 @@ export default function Customers({user,canCreate}:{user:User;canCreate:boolean}
    <div className="cx-view-row" role="group" aria-label="Contact views">
     {(Object.keys(VIEW_LABELS) as DirectoryView[]).map(item=><button key={item} type="button" className={view===item?'selected':''} aria-pressed={view===item} onClick={()=>{setView(item);setPage(1)}}>{VIEW_LABELS[item]}</button>)}
    </div>
+   {(labelsInUse.length>0||label)&&<label>Label <select aria-label="Filter contacts by label" value={label} onChange={e=>{setLabel(e.target.value);setPage(1)}}><option value="">Any label</option>{[...new Set([...labelsInUse,...(label?[label]:[])])].map(item=><option key={item} value={item}>{item}</option>)}</select></label>}
    <label>Sort <select aria-label="Sort contacts" value={sort} onChange={e=>{setSort(e.target.value as DirectorySort);setPage(1)}}>{(Object.keys(SORT_LABELS) as DirectorySort[]).map(item=><option key={item} value={item}>{SORT_LABELS[item]}</option>)}</select></label>
    {savedViews.length>0&&<div className="cx-saved-views" aria-label="Saved views">{savedViews.map(saved=><span key={saved.id}><button type="button" onClick={()=>applyView(saved)}>{saved.name}</button><button type="button" aria-label={'Delete saved view '+saved.name} onClick={()=>void removeView(saved.id)}>×</button></span>)}</div>}
    <span className="cx-save-view"><input aria-label="Name for this view" placeholder="Save this view as…" value={viewName} maxLength={80} onChange={e=>setViewName(e.target.value)}/><button type="button" className="desk-secondary" disabled={!viewName.trim()} onClick={()=>void saveCurrentView()}>Save view</button></span>
@@ -333,10 +346,10 @@ export default function Customers({user,canCreate}:{user:User;canCreate:boolean}
    :<DirectoryTable rows={rows} onOpen={id=>void openProfile(id)}/>
   ):(
    loading&&rows.length===0?<div className="desk-empty" role="status">Loading the customer directory…</div>
-   :!rows.length?<div className="desk-empty"><Users size={30}/><h2>No customers in this view</h2><p>{view==='spam'?'No contacts are flagged as spam.':view==='favorites'?'No favourites yet — mark a contact as a favourite from their profile.':view==='mine'?'You are not following any contacts yet.':'No contacts found for this letter or view.'}</p>{initial&&<button type="button" className="desk-secondary" onClick={()=>{setInitial('');setPage(1)}}>Clear letter filter</button>}</div>
+   :!rows.length?<div className="desk-empty"><Users size={30}/><h2>No customers in this view</h2><p>{view==='spam'?'No contacts are flagged as spam.':view==='favorites'?'No favourites yet — mark a contact as a favourite from their profile.':view==='mine'?'You are not following any contacts yet.':'No contacts found for this letter or view.'}</p>{initial&&<button type="button" className="desk-secondary" onClick={()=>{setInitial('');setPage(1)}}>Clear letter filter</button>}{label&&<button type="button" className="desk-secondary" onClick={()=>{setLabel('');setPage(1)}}>Clear label filter</button>}</div>
    :<><DirectoryTable rows={rows} onOpen={id=>void openProfile(id)}/>
     <div className="cx-directory-footer">
-     <span>{browseMeta?`${browseMeta.total_in_scan} shown in this scan`:''}{browseMeta?.scan_capped?' · scan capped at 300 directory entries — use search to find anyone beyond that.':''}</span>
+     <span>{browseMeta?`${browseMeta.total_in_scan} ${browseMeta.total_in_scan===1?'customer':'customers'} shown`:''}{browseMeta?.scan_capped?' · only the first 300 are listed; search to find anyone else.':''}</span>
      {browseMeta?.next_page&&<button type="button" className="desk-secondary" disabled={loading} onClick={()=>setPage(browseMeta.next_page!)}>Next page</button>}
      {page>1&&<button type="button" className="desk-secondary" disabled={loading} onClick={()=>setPage(page-1)}>Previous page</button>}
     </div></>
@@ -347,6 +360,6 @@ export default function Customers({user,canCreate}:{user:User;canCreate:boolean}
 }
 
 function DirectoryTable({rows,onOpen}:{rows:DirectoryRow[];onOpen:(id:number)=>void}){
- return <table className="customer-table"><thead><tr><th>Customer</th><th>Email</th><th>Phone</th><th>Support history</th></tr></thead><tbody>{rows.map(c=><tr key={c.id}><td data-label="Customer"><button type="button" className="text-button customer-name" onClick={()=>onOpen(c.id)}><span className="customer-avatar">{initials(c.name)}</span>{c.name}{c.favorite&&<Star size={13} aria-label="Favourite"/>}{c.spam&&<span className="cx-spam-badge">Flagged as spam</span>}</button></td><td data-label="Email"><Mail size={14}/>{c.email||'—'}</td><td data-label="Phone"><Phone size={14}/>{c.phone||'—'}</td><td data-label="Support history"><a href={'#tickets?customer='+c.id+'&view=all'}>View tickets<ArrowUpRight size={14}/></a></td></tr>)}</tbody></table>
+ return <table className="customer-table"><thead><tr><th>Customer</th><th>Email</th><th>Phone</th><th>Support history</th></tr></thead><tbody>{rows.map(c=><tr key={c.id}><td data-label="Customer"><button type="button" className="text-button customer-name" onClick={()=>onOpen(c.id)}><span className="customer-avatar">{initials(c.name)}</span>{c.name}{c.favorite&&<Star size={13} aria-label="Favourite"/>}{c.spam&&<span className="cx-spam-badge">Flagged as spam</span>}</button>{c.labels&&c.labels.length>0&&<span className="cx-label-chips cx-label-chips-small">{c.labels.map(l=><span key={l} className="cx-label-chip">{l}</span>)}</span>}</td><td data-label="Email"><Mail size={14}/>{c.email||'—'}</td><td data-label="Phone"><Phone size={14}/>{c.phone||'—'}</td><td data-label="Support history"><a href={'#tickets?customer='+c.id+'&view=all'}>View tickets<ArrowUpRight size={14}/></a></td></tr>)}</tbody></table>
 
 }

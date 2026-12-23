@@ -27,7 +27,7 @@ export default function KbDashboard(){
  ]
  return <div className="kb21-section">
   <div className="kb21-section-head"><div><h2>Knowledge dashboard</h2><p>How the help center is doing — articles, views and whether readers found them helpful.</p></div></div>
-  {data.native_unavailable&&<p className="desk-error" role="alert">Native article counts are unavailable right now. Bridge counts below are still current; native numbers are shown as zero rather than guessed.</p>}
+  {data.native_unavailable&&<p className="desk-error" role="alert">Article counts from the knowledge base are unavailable right now. The other counts below are current; the missing ones show as zero rather than a guess.</p>}
   <div className="kb21-stats">{cards.map(card=><div key={card.label} className="kb21-stat"><strong>{card.value}</strong><span>{card.label}</span><small>{card.hint}</small></div>)}</div>
   <h3>Most viewed articles</h3>
   {!data.top_articles.length?<div className="desk-empty"><BarChart3 size={28}/><h2>No article views recorded yet</h2><p>Views are counted when an article is opened. Nothing has been opened since counting started.</p></div>

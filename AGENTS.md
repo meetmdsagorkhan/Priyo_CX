@@ -8,6 +8,7 @@ Read `CONTINUE.md` first when starting or resuming work, including on another co
 - All 34 catalogue modules and 568 original requirements remain targets. Do not silently reduce scope to fit a development laptop.
 - Zoho Desk is the primary interface/workflow reference. The user rejected an operations-first application and wants tickets, conversations, customers, knowledge, operations and reporting together.
 - Continue implementation autonomously within this scope. Do not stop merely to ask whether to continue. Be honest about incomplete or unverified work.
+- **15 December 2026:** the owner decided to replace Zammad with Priyo's own lightweight Python core. Plan: `docs/LIGHTWEIGHT_CORE_PLAN.md` (status: proposed). Until its cut-over, Zammad stays authoritative as described below; owner decided the same day to keep all features (no freeze; the 34-module rule above stands), to include WhatsApp, Facebook Messenger and Telegram at launch, and to keep the name "Priyo Helpdesk".
 - Server capacity will be supplied by the user. Actual hostname, provider credentials and production access are not supplied.
 
 ## Engineering boundaries
@@ -15,16 +16,16 @@ Read `CONTINUE.md` first when starting or resuming work, including on another co
 - Zammad 7.3.0 remains authoritative for identity, roles, groups, customers, tickets, articles and native delivery. Extensions use per-user native cookie sessions and live case/group checks; never put shared privileged tokens in the browser.
 - Private notes and outbound customer messages are distinct. Queued/accepted is not delivered. Ambiguous sends must not automatically retry.
 - Preserve AGPL and dependency notices and the exact extension source download in the production image.
-- Native Compose in `deploy/upstream/` is checksum tracked; modify the Priyo override instead of upstream files.
-- Explicit schema migration is mandatory; current revision is 5. Never delete data-bearing volumes to fix startup.
+- `deploy/compose.priyo.yml` is the whole stack (the Zammad Compose baseline was removed 23 Dec 2026); `third_party/zammad/` keeps the Zammad licence and origin record — do not delete it.
+- Explicit schema migration is mandatory; current revision is 10 on branch `lightweight-core` (core_* tables; revision 8 adds messenger channels and SMTP sign-in; revision 9 adds the Zendesk import tables; revision 10 allows the API channel kind); cx.priyolab.net is on 10 (see `CONTINUE.md`); 6 on `dev` and `deploy-20261214`; `main` is still 5. There is no downgrade path; rollback requires a tested database restore. Never delete data-bearing volumes to fix startup.
 - Local preview data is synthetic and resets on restart. Its fake native service is development-only.
 - Use disposable named projects for Docker integration tests. Never stop unrelated services. No production deployment or customer messaging is authorized by a local test.
 
 ## Validation
 
-`python -m pytest -q`, `python scripts/test_postgres.py`, and `npm --prefix apps/workspace run build` are the normal checks after development dependencies are installed. Build the versioned Docker image before `scripts/smoke_bridge.py` or `scripts/test_native.py`. See `CONTINUE.md` for exact setup and the state of these checks.
+`python -m pytest -q`, `python scripts/test_postgres.py`, `npm --prefix apps/workspace test`, `npm --prefix apps/workspace run build` and `npm --prefix apps/workspace run check:design` are the normal checks (Python 3.13 or later, Node.js 22) after development dependencies are installed. Build the versioned Docker image before `scripts/smoke_bridge.py` or `scripts/test_native.py`. See `CONTINUE.md` for exact setup and the state of these checks.
 
-Keep `CONTINUE.md` and `docs/WORK_LOG.md` current at meaningful checkpoints. Commit coherent changes; push to the configured private origin when cross-computer synchronization is available. A local commit or localhost URL alone is not an office-accessible backup. Never commit `.env`, runtime/customer databases, credentials, backup files or local connection state.
+Keep `CONTINUE.md` and `docs/WORK_LOG.md` current at meaningful checkpoints. Commit coherent changes. Tell the owner before pushing anything to GitHub: each push needs the owner's fresh approval (owner rule, PRD v1.0 §11.1), and it outranks any convenience of cross-computer sync. A local commit or localhost URL alone is not an office-accessible backup. Never commit `.env`, runtime/customer databases, credentials, backup files or local connection state.
 
 ## Approved design system
 

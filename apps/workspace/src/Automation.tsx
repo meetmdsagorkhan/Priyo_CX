@@ -23,6 +23,7 @@ import {
   validateSupervisorInput,validateWorkflowInput,
 } from './automationValidation'
 import type {ActionInput,ConditionInput} from './automationValidation'
+import {priorityLabel} from './ticketCore'
 
 type Option={id:number;name:string}
 type WorkflowRule={id:string;group_id:number;name:string;trigger:string;conditions:{field:string;operator:string;value?:string|null}[];actions:{kind:string;agent_id?:number|null;message?:string;title?:string;due_minutes?:number|null;field?:string;value?:number|string|null;macro_id?:string;function_name?:string}[];active:boolean;created_at:string}
@@ -175,7 +176,7 @@ function StudioTab({overview,onRunDue,canManage}:{overview:Overview|null;onRunDu
         <ul className="automation-list">{overview.recent_runs.map(r=><li key={r.id}><strong>{r.rule_name}</strong><span>{r.action} · <span className={'automation-outcome '+outcomeTone(r.outcome)}>{r.outcome}</span> · {dateTime(r.created_at)}</span></li>)}</ul>}
       </div>
     </div>
-    <p className="automation-note">Automatic runs happen through the ticket-event hook and the schedule worker — nothing here runs in the background on its own. Until the worker is wired (Increment 28), rules fire when an event is posted to the automation hook, and schedules run from this page or on demand.</p>
+    <p className="automation-note">Rules run automatically when a ticket is created or updated. Schedules do not run on their own yet: they run when someone presses “Run due schedules now” on this page.</p>
   </div>
 }
 
@@ -283,7 +284,7 @@ function WorkflowForm({writableGroups,canManage,functions,priorities,onSaved,unc
               <option value="state_id">Status</option><option value="priority_id">Priority</option><option value="owner_id">Owner</option>
             </select>
             {a.field==='priority_id'
-              ?<select aria-label="New priority" value={a.value} onChange={e=>updateAction(i,{value:e.target.value})}><option value="">Choose…</option>{priorities.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select>
+              ?<select aria-label="New priority" value={a.value} onChange={e=>updateAction(i,{value:e.target.value})}><option value="">Choose…</option>{priorities.map(p=><option key={p.id} value={p.id}>{priorityLabel(p.name)}</option>)}</select>
               :a.field==='owner_id'
                 ?<PersonPicker value={Number(a.value)||0} required={false} onChange={v=>updateAction(i,{value:String(v||'')})}/>
                 :<input aria-label="New status id" type="number" min={1} value={a.value} onChange={e=>updateAction(i,{value:e.target.value})} placeholder="Status id"/>}
@@ -369,7 +370,7 @@ function AssignmentTab({writableGroups,canManage,rules,priorities,onSaved,uncert
       </label>
       <label>Match subject containing<input value={keyword} onChange={e=>setKeyword(e.target.value)} maxLength={120} placeholder="Leave empty to match every ticket"/></label>
       <label>Only this priority
-        <select value={priorityId} onChange={e=>setPriorityId(e.target.value)}><option value="">Any priority</option>{priorities.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select>
+        <select value={priorityId} onChange={e=>setPriorityId(e.target.value)}><option value="">Any priority</option>{priorities.map(p=><option key={p.id} value={p.id}>{priorityLabel(p.name)}</option>)}</select>
       </label>
       {mode==='direct'&&<label>Target agent<PersonPicker value={targetOwnerId} required={false} onChange={setTargetOwnerId}/></label>}
       <label>Fallback agent (optional)<PersonPicker value={fallbackOwnerId} required={false} onChange={setFallbackOwnerId}/></label>
@@ -605,7 +606,7 @@ function SupervisorTab({writableGroups,canManage,rules,priorities,onSaved,uncert
       </label>
       {actionKind==='notify_supervisor'&&<label>Supervisor to alert<PersonPicker value={notifyAgentId} required={false} supervisors onChange={setNotifyAgentId}/></label>}
       {actionKind==='escalate_priority'&&<label>Raise priority to
-        <select value={priorityId} onChange={e=>setPriorityId(e.target.value)}><option value="">Choose…</option>{priorities.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select>
+        <select value={priorityId} onChange={e=>setPriorityId(e.target.value)}><option value="">Choose…</option>{priorities.map(p=><option key={p.id} value={p.id}>{priorityLabel(p.name)}</option>)}</select>
       </label>}
       {actionKind==='reassign_fallback'&&<label>Fallback agent<PersonPicker value={fallbackOwnerId} required={false} onChange={setFallbackOwnerId}/></label>}
       <label className="automation-check"><input type="checkbox" checked={active} onChange={e=>setActive(e.target.checked)}/> Switched on</label>

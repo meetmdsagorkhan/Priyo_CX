@@ -46,7 +46,7 @@ export default function KbInsights(){
   {loading&&<p className="desk-empty" role="status">Loading insights…</p>}
   {error&&<p className="desk-error" role="alert">{error}</p>}
   {data&&<>
-   {data.native_unavailable&&<p className="desk-error" role="alert">Native article titles are unavailable right now. Bridge counts below are still current; articles are listed by id rather than dropped.</p>}
+   {data.native_unavailable&&<p className="desk-error" role="alert">Article titles are unavailable right now. The counts below are current; articles are listed by id instead.</p>}
    <div className="kb29-stats">{cards.map(card=><div key={card.label} className="kb29-stat"><strong>{card.value}</strong><span>{card.label}</span><small>{card.hint}</small></div>)}</div>
    <h3>Article views</h3>
    {!data.article_views_series.length||data.article_views_series.every(s=>s.all===0)?<p className="kb29-hint">No article reads recorded in this range yet.</p>

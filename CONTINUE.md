@@ -1,10 +1,478 @@
 # Resume Priyo CX from this checkpoint
 
-## 9 December 2026 — Top-nav redesign round 2 (branch `top-nav-redesign`, PR open into `dev`, NOT merged)
+## 23 December 2026 (latest) — locked scrolling fixed, `9a1cd6a` DEPLOYED
+
+- Owner report: the helpdesk does not scroll. Cause: `.desk-stage` hides overflow, and Setup (all pages) and every
+  Operations page had no scroll area of their own, so anything below the screen was unreachable. An open ticket on a
+  short screen also lost the note/send button and the details tabs below the edge.
+- Fix, CSS only, in `zoho-inc26.css`: those pages scroll inside the frame; at 900px height or less the reply box and
+  details tabs shrink and scroll inside with the button row pinned; at 640px or less the ticket column scrolls.
+- Checks: 35 routes at 5 sizes (1366x640, 1366x500, 1920x1080, 820x1100, 390x780) with no clipped page; real wheel
+  scrolling on Setup and Community; npm test 451, build, check:design. Signed-in customer portal not checked.
+- Deployed with backup `priyo_bridge-20261223T124833Z.dump`, rollback image `rollback-bf4189b`. Checked at the origin:
+  health ready (schema 10), served CSS/JS equal the local build, no bridge/worker errors.
+- **Open:** the public address now answers scripts with a Cloudflare managed challenge (403, `cf-mitigated: challenge`)
+  on every path tried, `/priyo/health/ready` included. It was not added by this repo. Uptime checks, provider webhooks
+  and API clients cannot pass it; the owner should look at the Cloudflare rules for helpdesk.priyospace.com.
+- A new top-level page must have `overflow-y:auto` and `min-height:0`, or it will be cut off the same way.
+
+## 23 December 2026 — new mailboxes start from now, `bf4189b` DEPLOYED
+
+- Before: a newly connected mailbox imported everything already in the folder, marked it read and (acknowledgement is on
+  by default) could answer old senders. Now a **live** mailbox reads only mail that arrives after it was switched on or
+  last saved before its first read (2 minutes' grace). Same protection when the server renumbers the folder, and when
+  the server, username or folder is changed. **Import only** still reads the whole folder; it never sends.
+  No migration. Deployed with backup `priyo_bridge-20261223T115802Z.dump`, rollback image `rollback-542a1a6`.
+- Checks: mail/inbox/channel tests 50 passed, 1 skipped; test_core_mail on PostgreSQL 25 passed; npm test 450; build.
+- Email plan: priyo.com receives on Google Workspace; SendGrid is the sending service (its DKIM records are published;
+  production reaches smtp.sendgrid.net:587). support@ has no login of its own. Mail delivered through a mailing-list
+  style group (List-Id / Precedence: list) is treated as automatic by core/mail.py: use an alias or routing instead.
+
+## 23 December 2026 — Zammad-era documents refreshed (not deployed; docs + small script fixes)
+
+- Rewritten for the local core: docs/OPERATIONS.md (841 → 457 lines, claims checked against code),
+  STAGING-RUNBOOK.md, UPGRADE-RESTORE-REHEARSAL.md and all seven docs/handover files.
+- Facts found while checking: the SLA/automation loop runs inside priyo-bridge (not the worker); customer erasure
+  deletes bridge records only (core account/tickets not erased: open); `settings.py` still defaults
+  `core_backend='zammad'` (compose sets local); `/ops/queue` belongs to the old Zammad webhook path and stays empty.
+- Script fixes: `scripts/priyo backup` runs backup_local_core.sh; `verify_backup.py` checks a .dump against its
+  .sha256; `lock_images.py` keeps the clamav entry; `deploy_local_core.sh` skips the backup on a first install;
+  Zammad-era `scripts/backup.py` removed. Setup › Data backup blurb names the current scripts (needs a deploy to show).
+- Checks: npm test 450, build, check:design, foundation 11, scoped pytest 49 passed.
+
+## 23 December 2026 — Zammad/Vercel files removed; `542a1a6` DEPLOYED
+
+- Owner: "Remove the unused vercel.json and Zammad files. Clean the live site", then "Deploy and push to Bitbucket once
+  tests pass". `deploy/compose.priyo.yml` is now the whole stack (Zammad base and `compose.local-core.yml` removed);
+  rendered production config compared before/after: same apart from the dropped Zammad URL, `PRIYO_DB*` variable
+  names and the `priyo-db-init` config. `third_party/zammad/` keeps the AGPL licence and origin record.
+- Checks: npm test 450, build, foundation 11, scoped pytest 60, test_postgres (5 files) 58 passed, image build +
+  smoke_bridge PASS, Caddyfile validated. test_scanner_profile timed out waiting for ClamAV signatures (config part OK).
+  `test_postgres.py` with no paths runs the whole suite and hits its 15-minute limit: pass test files.
+- Deployed `542a1a6` (backup taken by the script, rollback image `rollback-a5306b8`); the database container was
+  recreated once (renamed variables), volume unchanged. Live: health ready, workspace bundle matches, /help and old
+  addresses redirect, no log errors.
+- Server clean-up: 24 Zammad entries removed from `.env` (all kept values verified unchanged), rollback images trimmed
+  to `rollback-a5306b8` and `rollback-f055f74`, old /tmp bundles removed. Other projects' images and the shared build
+  cache were not touched; the final Zammad archive in ~/backups is kept (owner decision 22 Dec).
+
+## 23 December 2026 — code on Bitbucket; `a5306b8` DEPLOYED
+
+- `d988826` (quiet SLA runs no longer audited) deployed with the docs as `a5306b8` (rollback image `rollback-f055f74`,
+  backup `priyo_bridge-20261223T044036Z.dump`). Live check: 5 new runs in 90 s, audit count unchanged.
+- **Code repository:** private Bitbucket `priyoinc/priyo-helpdesk` (project Priyo System), first pushed 23 Dec with the
+  owner's approval. `main` = the former local `lightweight-core` (production); `deploy-20261214` kept for history.
+  Each later push still needs the owner's approval.
+- **Working folder is now `~/Projects/priyo_system/priyo-helpdesk`** (tracks Bitbucket; `.venv` with Python 3.14 and
+  `node_modules` installed there; npm test 450 pass, build and check:design OK, scoped pytest 290 passed).
+  The old `~/Projects/cx-priyo-support` has no remote; do not work there. The local-only source tarball is in
+  `artifacts/` (git-ignored).
+- The server checkout is still on its branch `lightweight-core`; deploy bundles are now made from `main`
+  (`git fetch /tmp/x.bundle main`), see docs/DEPLOY_PLAN.md §4.
+
+## 23 December 2026 — production data clean-up; `d988826` committed, deployed later the same day
+
+Owner: "clear all test data and records. We are lived now." Production never held test tickets/customers (the E2E ran
+on a local copy). After backup `priyo_bridge-20261223T035452Z.dump` removed: 1 probe chat rating (session deadbeef…),
+4 queued emails (3 used invites, 1 expired reset; queued for lack of a mailbox, they would have gone out with dead
+links once email is connected), 3 used/expired reset tokens. Kept: sagor, nantu, automation accounts; department;
+settings; KB default category; tamper-evident audit rows (incl. the reset-request entry and ~2,900 SLA-run audits from
+22–23 Dec, which reference their run records). Local test data and test credentials in the session scratchpad deleted.
+`d988826` (quiet SLA runs not audited; quiet runs older than 7 days cleared) was blocked at deploy time and waits for
+the owner's go-ahead. Note: no mailbox is connected, so "Forgot password?" emails cannot arrive; to change a password,
+an administrator uses Setup › Staff and departments › "New link" for that person and opens the one-time link (there is
+no change-password form in the account menu yet).
+
+## 23 December 2026 — final review, `f055f74` DEPLOYED
+
+Owner asked for a final review of everything. Live check first: containers healthy, no restarts, no errors in logs,
+nightly backup timer active (priyo-backup.timer, 20:34 UTC) plus a backup per deploy. An independent code review of
+16fc8c3..6926511 found 7 issues, all fixed: contract edit with a linked ticket failed/could relink; contract form stuck on
+"Saving…" on a bad ticket number; "field changes"/"unassigned" rules ran once per ticket ever (now once per saved change,
+key = ticket updated_at); department move unassigning the owner wrote no event; saved-reply placeholders re-read text
+from the ticket title; SLA rule errors missing from the stored sweep; TicketNo used the heavy ticket detail and showed
+"…" forever on failure. Screen sweep: removed the developer note "Not built yet: today_status …" by building the
+today/SLA/response widgets from /desk/reports/analytics (hqToday.ts); "Ticket response time" and "SLA metrics"
+dashboards now available; "Open customer_reply" label. Tests: npm 450; pytest scoped 348; PostgreSQL 54. Rollback image
+rollback-6926511.
+
+## 22 December 2026 — review rounds 3–4, `6926511` DEPLOYED
+
+Round 3 `15dadc7`: dashboard "Satisfied customers 100%" (was "Happiness 100"), chart ranges "23 Nov – 22 Dec 2026", report
+CSV rows in words. Round 4 `6926511`: the live CSP (default-src 'self') blocked one small Manrope subset that Vite
+inlined as data:; fonts are never inlined now (vite.config.ts assetsInlineLimit). Verified on the live sign-in page: new
+bundle, no CSP error. Rollback images: rollback-5801d4c, rollback-15dadc7. Next candidates: portal re-check as a
+customer on the live site (needs the owner to sign in), knowledge approval by a second manager, BOM in CSV for Excel.
+
+## 22 December 2026 — review round 2, `5801d4c` DEPLOYED to helpdesk.priyospace.com
+
+Owner: "Review, fix and deploy. Continue this way" (standing go-ahead for review rounds) and "continue until the
+application is ready for production use … professional, modern and fintech friendly". `a5d80d3` deployed first (backup,
+rollback image `rollback-16fc8c3`), then `5801d4c` (rollback image `rollback-9ee7364`); health 200, bundle matches,
+worker log clean. Round 2 found and fixed: workflow rules for field change / unassigned / SLA breach never ran and staff-
+opened tickets skipped "created" rules (core_events.py, sla_enforcement.py); set_field sent text; incidents/approvals/
+forms/guides/contracts took the internal ticket id instead of the ticket number (ticketNumber.ts, TicketNo.tsx);
+saved-reply placeholders inserted literally; a tab open across a deploy crashed on lazy screens (main.tsx reloads once).
+Tested OK locally: invite agent (one-time link), saved reply insert, workflow rule, task, incident, support plan,
+contract with linked ticket. Tests: npm 444; pytest scoped 310 + PostgreSQL 36 (`scripts/test_postgres.py` on the
+automation/event files). Known gap: workflow rules run once per rule and ticket per trigger (idempotency key).
+
+## 22 December 2026 — tester account and end-to-end run, `a5d80d3` (deployed)
+
+Owner: nantu@priyo.com is the tester/developer; sagor@priyo.com stays manager. Production account nantu@priyo.com
+created (Admin + Agent, department 1; backup `priyo_bridge-20261222T140402Z.dump` first); set-password link given in
+chat. The owner works remotely and could not sign in to the browser pane, and Claude does not type passwords on the live
+site, so the end-to-end run used the exact production build on a fresh local core (127.0.0.1:8300, local tester
+account, synthetic data in the session scratchpad). Journeys passed after fixes: customer create; ticket create
+(phone, email); assign; private note; status/priority; history; previous/next; other tickets; merge; resolve; portal
+link → customer password → portal sign-in → own requests only, no private notes → reply → rating → sign out; SLA policy
+→ "SLA · On track" on a new ticket; knowledge draft; macro form; reports numbers equal the data; 45 routes load with no
+failed calls, script errors or error alerts; 25 routes fit 390 px. Fixed in `a5d80d3` (see its message): customer reply
+reopens a closed ticket; merge/link by ticket number; "Showing only ticket" bar; creation channel shown; portal access
+link for customers (`POST /cx/core/customers/{id}/portal-link`, admins); "New article"; profile header; raw
+status/priority labels; several wording fixes. Checks: npm test 444 pass, build, check:design, tsc; pytest subset 413
+passed 8 skipped (+ `tests/test_e2e_tester_fixes.py` 3). Deploy needs the owner's go-ahead.
+Not tested: real email/messenger sending (no channel connected), file uploads (no scanner locally), approval by a
+second manager, Zendesk import.
+
+## 22 December 2026 — live UI review, `16fc8c3` deployed to helpdesk.priyospace.com
+
+Owner: "Fix and deploy" (customer portal sign-in) and "Please review all the UI and fix these design issues. We are in
+live now!". Reviewed every route at desktop (1440) and phone (390) width with an automated sweep (overflow, unlabelled
+controls, error alerts) plus screenshots of the key screens, and a full customer flow on local synthetic data
+(set-password link → portal sign-in → own requests → sign out). Fixed in `16fc8c3`:
+- Portal: customers sign in with the shared sign-in card (`LocalSignIn audience="customer" embedded`); the dead links to
+  retired Zammad pages are gone; new Sign out button in the portal rail (there was none). A set-password link opened in
+  a tab that already shows the helpdesk now shows the password form (hashchange).
+- Top bar menus (More, quick add, account) close on navigation and on an outside click.
+- Setup pages fit a phone (text, button rows, website-chat settings; business-hours table scrolls in its box).
+- Page background reaches the bottom of every screen; Activities/Automation full width; notices box wider.
+- 'API channel' label in all channel charts; internal words (native, bridge, test transport, increment numbers,
+  analytics endpoint) removed from screen text, guarded by `tests/ui-review-live.test.mjs`; the automation note now
+  says schedules do not run on their own yet (true: rules run on ticket events, schedules only on "Run due schedules
+  now"); notices header and source manifest no longer say "Development build"; plain role descriptions.
+Checks: npm test 439 pass, build, check:design, tsc; pytest subset (desk/ticket/inbox/portal/setup/people/contract/
+source/auth) 336 passed 8 skipped; tests/test_foundation.py 14 passed. Deployed ~13:40 UTC with
+`scripts/deploy_local_core.sh` (backup first; rollback image `priyo-cx/bridge:rollback-b010e88`); live health ready,
+served bundle hashes equal the local build, live portal shows the new sign-in card.
+Not verified on production: a customer sign-in (no customer accounts exist yet) and phone screenshots of production.
+Still open from the go-live: sagor's set-password link (expires ~11:35 UTC 24 Dec), owner to keep a copy of the new
+`BRIDGE_CORE_SECRET_KEY`, remove the cx.priyolab.net DNS record.
+
+## 22 December 2026 — production go-live at helpdesk.priyospace.com
+
+Owner: management confirmed production at **https://helpdesk.priyospace.com/priyo/workspace/** on the same server;
+clean the dev application and test data first. Owner choices (asked before anything was removed): archive then remove
+Zammad; fresh empty database with new keys; switch cx.priyolab.net off; keep only the final archive. Done ~11:30 UTC:
+1. Final archive `~/backups/priyo_cx-final-20261222/` (mode 700, SHA256SUMS): Helpdesk dump (44 tables), Zammad
+   `zammad_production` dump (133 tables), Zammad file storage and its own backups, the old `.env` and nginx site.
+2. Zammad: 10 containers, 5 volumes (postgresql, elasticsearch, redis, zammad-backup, zammad-storage) and images removed.
+3. Helpdesk database volume recreated empty (revision 10); new `BRIDGE_DB_PASS`, `BRIDGE_DB_ADMIN_PASS`,
+   `BRIDGE_WEBHOOK_SECRET`, `BRIDGE_OPERATOR_TOKEN`, `BRIDGE_CORE_SECRET_KEY`; `PRIYO_DOMAIN`/`ZAMMAD_FQDN` =
+   helpdesk.priyospace.com. Owner should keep a copy of the new `BRIDGE_CORE_SECRET_KEY` off the server.
+4. Host nginx: new site `helpdesk.priyospace.com` (same proxy to 127.0.0.1:8480), Let's Encrypt certificate via
+   certbot (auto-renew); cx.priyolab.net site and certificate deleted (its DNS record still points at the server).
+5. Admins nantu@priyo.com and sagor@priyo.com (admin + agent, full access to "Customer support"); one-time 48 h
+   set-password links given to the owner in chat, not stored. Plus the built-in automation account.
+6. Deleted: older `~/backups/priyo_cx-*` folders and nightly dumps, `~/priyo_cx.bak-20261214/15`, old deploy logs,
+   old `priyo-cx/bridge` rollback images. Other services' backups/containers untouched.
+Checked: health ready over HTTPS, HTTP→HTTPS redirect, sign-in page, nightly backup service run OK on the new database.
+No tickets, channels or sending mailbox yet: those are set up in Setup by the owner (support@priyo.com stays on Zendesk
+until the cut-over decision). Code unchanged (`b010e88` + docs).
+
+Same day ~12:25 UTC, owner: remove nantu@priyo.com; sagor@priyo.com is the superuser and manager of the desk with full
+access. Backup `priyo_bridge-20261222T122452Z.dump` first; nantu's account (no tickets, messages or history) deleted
+with its roles, department access and unused setup link. sagor@priyo.com already had every right: Admin (which makes
+him a manager) + Agent, full access to the only department. Only staff now: sagor@priyo.com (+ automation account).
+sagor's set-password link was still unused at that time (expires ~11:35 UTC 24 Dec).
+
+## 22 December 2026 — ticket detail round, deployed
+
+Owner: "Deploy it". `b010e88` **deployed 22 Dec ~11:25 UTC** with `scripts/deploy_local_core.sh` (backup first, no
+migration). Health ready; history endpoint answers 401 signed out. Rollback image `priyo-cx/bridge:rollback-aea0ac8`.
+Same day the owner announced the production go-live at helpdesk.priyospace.com on the same server, with the dev
+application and test data cleaned first; the clean-up scope is being confirmed with the owner before anything is removed.
+
+
+Owner: "Ticket detail next". Compared the ticket detail screen with the reference helpdesk and built the gaps:
+- **History tab** beside Conversation: who changed status, owner, priority, department, subject or customer, merges,
+  messages added (kind only, never the text) and delivery outcomes, newest first. Core: `GET /api/v1/ticket_history/{id}`
+  (Zammad's shape, agents with read access only; added to `core/calls.py`); bridge: `GET /cx/desk/tickets/{id}/history`.
+- **Message filter** in the conversation: All / Replies / Private notes, with counts; resets when another ticket opens.
+- **Previous/next arrows** in the conversation header, through the current page of the list ("2/3").
+- **Other tickets from this customer** in the side panel (latest five, open in place; same department access as the list).
+Tests: `services/bridge/tests/test_ticket_history.py` (also on PostgreSQL), node test in `ticket-list.test.mjs`.
+Checked in the browser on synthetic data (desktop and phone). No schema change.
+
+## 22 December 2026 — ticket list rounds 1–2, deployed
+
+Owner: "Deploy both rounds". `aea0ac8` **deployed 22 Dec ~10:07 UTC** with `scripts/deploy_local_core.sh` (backup
+`priyo_bridge-20261222T100700Z.dump`, 44 tables; no migration, still revision 10). Health ready, local core, no
+tracebacks; `/cx/desk/tickets/counts` answers 401 signed out; served TicketDesk bundle matches the local build.
+Rollback: `git checkout ce017ae` in `~/priyo_cx`, `docker tag priyo-cx/bridge:rollback-ce017ae priyo-cx/bridge:0.3.0`,
+compose `up -d` with `compose.local-core.yml`. Not yet checked signed in on production (no production password used).
+
+
+Owner asked to match the reference helpdesk's interface; first screen chosen: the ticket list. Layout and behaviour
+only, Priyo's own look (no copied branding). Done:
+- Cards: channel icon, owner (or "Unassigned"), priority label (Low/High), "Waiting …" since the customer's last
+  unanswered message, alongside the existing due and label chips.
+- Checkboxes on cards (on hover/focus, always on touch screens) so bulk actions work in the card list, not only in
+  table layout; compact two-column bulk bar there with tags and spam under "More actions".
+- Table: column chooser (Customer, Status, Owner, Priority, Channel, Due, Waiting, Created, Updated, Tags, Department;
+  show/hide and order, kept per browser), click a column heading to sort (Due, Waiting, Created, Updated), readable
+  priority and status names (were "3 high", "pending reminder"), view and sort controls no longer stretch.
+- Paging shows the range ("1–30", "last page"); phone + table layout no longer shows a blank screen.
+- Backend: the list summary now includes the channel and last customer/agent contact times.
+Checked in the browser on synthetic local data (desktop and phone width, a bulk priority change, column choice
+surviving a reload, header sorting).
+Round 2 (same day): ticket counts beside the standard views (`GET /cx/desk/tickets/counts`, same
+department access as the list; unknown counts show no number) and a quick preview from the table layout (eye button
+on each row: facts and latest six messages, private notes marked, read only — it does not mark the ticket read;
+"Open ticket" goes to the conversation). Checked in the browser on synthetic data, desktop and phone width.
+
+## 21 December 2026 — full review, fixes, application guide and deploy plan — deployed
+
+Owner: "Yes, please" (deploy). `ce017ae` **deployed 21 Dec ~15:52 UTC** with `scripts/deploy_local_core.sh` (git
+bundle `00ff820..lightweight-core`, no schema change, revision 10; the database container was recreated for its new
+memory settings). Backup `~/backups/priyo_cx-nightly/priyo_bridge-20261221T155206Z.dump` (44 tables, checksum
+beside it); previous image `priyo-cx/bridge:rollback-previous-202612211552`. Rollback: `git checkout 00ff820` in
+`~/priyo_cx`, `docker tag priyo-cx/bridge:rollback-previous-202612211552 priyo-cx/bridge:0.3.0`, compose `up -d`
+(with compose.local-core.yml) without `--build`, restart the edge. Checked: health ready (revision 10, local core),
+title "Priyo Helpdesk", no tracebacks, the live source download no longer contains operator notes, the server
+address or staff emails. The Zammad containers were not touched (still running; deploy plan §7). Not checked: a
+signed-in walkthrough on production, the real client address reaching the sign-in rate limit behind nginx.
+**Nightly backup installed** (owner: "Yes, please", 21 Dec ~16:45 UTC): `priyo-backup.timer` enabled from
+`deploy/systemd/` (runs ~20:30 UTC = 02:30 Dhaka, keeps 14 days in `~/backups/priyo_cx-nightly`); a manual run of
+the service succeeded (44 tables, checksum OK). Owner (21 Dec): keep backups on the server for now; they will prepare Google Drive and say when (then set
+`OFFSITE_COMMAND`, e.g. rclone to Drive). Still open: no off-server copy yet, no
+uptime monitor, Zammad containers still running.
+
+
+Owner: "review the full application and complete if anything pending … improve … provide the full application
+documentation and deploy plan". Committed on `lightweight-core` as `ce017ae`.
+- New documents: `docs/APPLICATION_GUIDE.md` (what the application does, screens, roles, integrations, channel
+  status, what is not finished) and `docs/DEPLOY_PLAN.md` (install, deploy, backup/restore, rollback, Zammad
+  retirement, Zendesk cut-over, monitoring, open items).
+- Security: the public source download (`/priyo/workspace/source.tar.gz`, no sign-in) contained this file and the
+  work log, with the server address, SSH user and staff emails. `scripts/package_source.py` now leaves out
+  CONTINUE.md, docs/WORK_LOG.md and docs/CONVERSATION_CHECKPOINT.md. Fixed on production by the deploy above. A `From:` like `%@%` could attach an incoming email to any ticket (fixed). The sign-in rate limit and
+  lockout saw the host proxy's address for every visitor behind nginx (Caddy now trusts the proxy and passes the
+  real address).
+- Robustness: unreadable secrets (wrong key) give a clear "cannot be read" error instead of 503s/crash loops in the
+  mail worker; a non-ASCII recipient no longer drops the whole message; import-only mailboxes are never used to
+  send; deleting a ticket with sent email works; a colleague in the customer's organisation adding a message is
+  recorded as themselves; label filter works across all pages; Setup lists show an error with Try again.
+- Product name "Priyo Helpdesk" everywhere in the UI; leftover Zammad/"native"/"Zia"/"zoho_desk" wording removed;
+  Administration links go to Setup on the local core.
+- Deploy: `deploy/compose.local-core.yml` (Zammad services no longer start; key required; database 1 GB and protected
+  from the OOM killer), `scripts/deploy_local_core.sh`, `scripts/backup_local_core.sh` with a systemd timer in
+  `deploy/systemd/` (backup + restore rehearsed on a throwaway database; not installed on the server).
+- **Production finding:** the ten Zammad containers are still running on the server (~4.5 GB memory) although
+  production uses the local core since 15 Dec. Stopping them is §7 of the deploy plan and needs approval.
+
+## 21 December 2026 (later still) — round 2.11 deployed to cx.priyolab.net
+
+Round 2.11 (duplicate suggestions, "My teams' tickets", rating on the ticket, label colours and descriptions) and a
+clearer message for an administrator without the Agent role: commit `00ff820`, **deployed 21 Dec ~10:10 UTC** (git
+bundle `e44c858..lightweight-core`, no schema change, still revision 10). Backup
+`~/backups/priyo_cx-20261221-r211/priyo_bridge.dump` (44 tables); previous image tagged
+`priyo-cx/bridge:0.3.0-pre-r211-20261221`. Rollback: `git checkout e44c858` in `~/priyo_cx`, `docker tag
+priyo-cx/bridge:0.3.0-pre-r211-20261221 priyo-cx/bridge:0.3.0`, compose `up -d` without `--build`, restart the edge.
+During this deploy the server cut SSH connections that started background jobs (`nohup … &`) and some rapid
+reconnects; running the compose script in the foreground in one connection worked. Full SQLite suite 956 passed; changed files pass on PostgreSQL. On production, sagor@priyo.com
+was given the Agent role and full access to "Customer support" (21 Dec, direct database change); three unused
+set-password links for that account stay valid until 23 Dec.
+
+## 21 December 2026 (later) — why staff could not sign in on cx.priyolab.net
+
+No staff account there has ever had a password: the 15 Dec invitation links (48 h) expired unused, and "Forgot password" cannot send email because no sending mailbox is set up (Setup › Channels › Email is empty), although it said a link was on its way. Fix (deployed 21 Dec as `e44c858`, git bundle `81555dd..lightweight-core`, no schema change; backup `~/backups/priyo_cx-20261221-forgot/priyo_bridge.dump`, image `priyo-cx/bridge:0.3.0-pre-forgot-20261221`; rollback: `git checkout 81555dd`, retag that image, compose `up -d` without build, restart the edge): "Forgot password" now says plainly that no email can go out and to ask an administrator for a set-password link; it answers every address the same way and queues nothing. Both staff set their passwords on 21 Dec (08:49 and 08:50 UTC) with fresh links; two more unused links were made at 09:03 UTC (not by this session) and expire after 48 h. Over public HTTPS, "Forgot password" now answers 503 with the new message. To let staff in later: `docker exec priyo-cx-priyo-bridge-1 python -m priyo_bridge.core.admin invite --email <address>` on the server prints a 48-hour, one-time link. Full SQLite suite 952 passed; the full PostgreSQL run hit its own 15-minute limit, and the changed test files pass on PostgreSQL (36).
+
+## 21 December 2026 — rounds 2.9 and 2.10 deployed to cx.priyolab.net (schema revision 10)
+
+Owner: "Deploy now". Deployed `81555dd` by git bundle `2ab4a14..lightweight-core` (nothing pushed). Migration 9 → 10 ran ("Bridge schema revision 10 is ready"); `ck_core_channel_kind` now allows `api`. Bridge and worker healthy, edge restarted.
+- Backup: `~/backups/priyo_cx-20261221-api/priyo_bridge.dump` (verified, 44 tables); image `priyo-cx/bridge:0.3.0-pre-api-20261221`.
+- **Rollback** (revision 10 cannot be downgraded): stop bridge and worker, restore that dump into `priyo_bridge`, `git checkout 2ab4a14` in `~/priyo_cx`, `docker tag priyo-cx/bridge:0.3.0-pre-api-20261221 priyo-cx/bridge:0.3.0`, compose `up -d` without build, restart the edge.
+- Checked over public HTTPS: `/priyo/health/ready` reports revision 10; new endpoints answer 401 signed out; `/priyo/cx/api/v1/` reaches the bridge with the Authorization header (a made-up token gets "Unknown or revoked API token"); channel receive addresses reach the bridge (unknown key 404); the served build has the Inboxes/Teams/Satisfaction tabs; no errors after a background tick (the new-customer webhook step set its starting point and sent nothing).
+- Still off and unverified on production: webhooks (switch off), any API channel connection (none made), a signed-in walkthrough, real webhook or API-channel traffic.
+
+## 20 December 2026 (late) — round 2.8 deployed to cx.priyolab.net
+
+Owner: "Deploy 2.8 now". Deployed `2ab4a14` by git bundle `00dbb0a..lightweight-core` (nothing pushed). No schema change (still revision 9). Bridge and worker healthy, edge restarted, the served build has the notification settings, `/priyo/cx/desk/me/notification-preferences` answers 401 signed out, no errors after a background tick.
+- Backup: `~/backups/priyo_cx-20261220-notify/priyo_bridge.dump` (verified, 44 tables); image `priyo-cx/bridge:0.3.0-pre-notify-20261220`.
+- Rollback: `git checkout 00dbb0a` in `~/priyo_cx`, `docker tag priyo-cx/bridge:0.3.0-pre-notify-20261220 priyo-cx/bridge:0.3.0`, compose `up -d` without build, restart the edge. No database restore needed (same revision); agents' notification choices saved since then stay as unused records.
+- Notification emails stay off until an administrator turns on Setup › Channels › Advanced › Agent notifications. Not verified on production: a signed-in walkthrough, real browser pop-ups, any email.
+
+## 20 December 2026 (evening) — Zendesk import and unified inbox rounds 1–2.7 deployed to cx.priyolab.net
+
+Owner: "Continue with round 2.7 and deploy all the changes on cx.priyolab.net".
+- Deployed `00dbb0a` (git bundle `317165a..lightweight-core`, nothing pushed to GitHub). Migration 8 → 9 ran ("Bridge schema revision 9 is ready"); bridge and worker healthy; edge restarted; the served build contains the new screens; new endpoints answer (401 signed out); no errors in the bridge log after a background tick.
+- Backup just before: `~/backups/priyo_cx-20261220-inbox/priyo_bridge.dump` (verified with `pg_restore --list`, 42 tables), image `priyo-cx/bridge:0.3.0-pre-inbox-20261220`.
+- **Rollback** (revision 9 cannot be downgraded): stop bridge and worker, restore that dump into `priyo_bridge`, `git checkout 317165a` in `~/priyo_cx`, `docker tag priyo-cx/bridge:0.3.0-pre-inbox-20261220 priyo-cx/bridge:0.3.0`, compose `up -d` without build, restart the edge.
+- **Not verified on production:** a signed-in walkthrough (no production sign-in here), live updates through host nginx (`/priyo/cx/desk/stream` unbuffered), any email/messenger delivery. Everything new ships switched off where it sends or routes: website chat extras, transcript/follow-up/satisfaction emails, signed visitors, "Give new tickets only to agents who are Available". On by default: automatic Away after 15 idle minutes (display and website chat only unless the routing switch is turned on).
+- After deploy, the owner may want to set Setup › Channels › Advanced › Contacts › country calling code 880 (round 2.1).
+
+## 20 December 2026 — Chatwoot-style unified inbox, round 1 (not deployed)
+
+Owner: "We already build system as like Zammad. Now we need to build Chatwoot with that system. Could you please review and complete the full application?" Review, gap list and build order: **`docs/UNIFIED_INBOX_PLAN.md`**.
+- Round 1 built (no schema change; still revision 9): background work on the local core through a built-in automation account (SLA escalation, routing of email/messenger/portal tickets, automation rules — none of these ran in production before, because the loop needed a Zammad token); event processing from `core_ticket_events`; bell notifications (assigned, customer replied, mentioned, snooze ended; Mentions and My tickets tabs); @mentions in private notes; snooze with timed wake-up; live desk updates over server-sent events (`/cx/desk/stream`, hints only).
+- New setting: Setup › Channels › Advanced › Background work (every 20 s). New switch `BRIDGE_BACKGROUND_WORK` (default on; the test suite turns it off and runs ticks itself).
+- Host nginx in front of the edge must not buffer `/priyo/cx/desk/stream`; the bridge sends `X-Accel-Buffering: no`, which nginx honours. Check after deploy that live updates arrive.
+- Checks: 9 new event tests (routing test needs PostgreSQL and passes there), 3 new workspace tests; full pytest, Postgres suite, workspace 400, build, design check; local browser: a note added elsewhere appears in the open conversation within 5 s; snooze 1 hour, Pending shows "Snoozed until … Wake now"; the server's own loop woke it within one cycle and it reappeared in Open; mention search in note mode.
+- Not deployed. The Zendesk import (revision 9, commit `0a46c13`) is also still waiting for deploy approval; deploying this deploys both (backup first; migration 8 → 9).
+- Round 2.1 built (no schema change): WhatsApp senders join the one customer with that phone number (Setup › Channels › Advanced › Contacts: on by default; country calling code default none — set 880 for Bangladesh after deploy); customer merge on the profile (managers; stricter privacy choices kept); ticket merge fixed on the local core. 7 new Python tests, 1 workspace test; full pytest 901 passed; browser: merged a duplicate customer, 3 tickets on the kept one, phone filled, duplicate gone from search. The confirmation buttons' layout was changed after the browser check and not looked at again.
+- Round 2.2 built (no schema change): Setup › Channels › Inbox settings per mailbox/messenger (agents, assignment in turn with open-ticket limit, greeting, business hours, away message; all off by default); teams with members and turn-taking, "Give to a team" in the conversation; ticket header link opens the ticket in the workspace instead of Zammad. 8 new Python tests (assignment test needs PostgreSQL and passes there), 4 workspace tests; browser: saved inbox settings (summary line correct, unsaveable settings explained), made a team with a member, gave a ticket to it — moved and assigned, kept after reload. Automatic messages were not sent to a real provider.
+- Round 2.3 built (no schema change): one set of ticket labels (core tags from the Zendesk import now show, filter, count and can be edited in the desk; core search `tag:`), labels on customers (profile, directory filter, kept on merge), Reports › Labels with CSV. 4 new Python tests, 3 workspace tests; browser: imported tags shown on a ticket, labels added to a customer, report counts right, directory filtered from the report link.
+- Round 2.4 built (no schema change): "/" saved replies in the ticket composer, emoji, each agent's own signature (Setup › Personal; added by the server to email/web/messenger replies), quoting the customer's last message in email replies. 3 Python tests, 3 workspace tests; browser: signature saved with preview, "/car" replaced by a saved reply with Enter (not sent), emoji inserted at the caret. Not shown in the browser: an email reply with signature and quote (no mailbox in local data; server tests cover it).
+- Round 2.5 built (no schema change): website chat greeting/business hours/away message, typing both ways, files in chat (scanned), ended chats filed as tickets with transcript and missed-reply emails, signed visitors (HMAC, secret made in Setup), and a satisfaction email with a 1–5 rating page when a ticket is resolved. All off by default. 6 Python tests, 3 workspace tests; browser: settings saved, greeting in the widget, typing both ways, chat ended, transcript refused honestly without a mailbox, chat filed as a closed ticket with the transcript. Email delivery not verified (no mailbox locally).
+- Round 2.6 built (no schema change): custom attribute values on tickets (checked by type, field permissions honoured, "Still needed" for required ones) and macros that also snooze, assign (me/agent/nobody/team), add/remove labels, set attributes and reply to the customer over the ticket's channel; macros can be edited. Reply runs first so a refused reply changes nothing. 5 Python tests, 3 workspace tests; browser: macro made and edited in the editor, refused honestly without a mailbox, applied (snoozed, assigned, labelled, attribute set), attribute edited in the ticket panel. The reply itself was not sent in the browser (no mailbox locally); the tests cover it.
+- Round 2.7 built (no schema change): one agent status from the top bar (Available / Busy / On a break / Offline), automatic Away after idle minutes (default 15; Setup › Channels › Advanced › Agent status) and back on use, optional "Give new tickets only to agents who are Available" (off by default), and Agents now on Reports › Live pulse. 4 Python tests, 3 workspace tests; browser: status menu, Busy on the board with open tickets, Away from an idle heartbeat and back on use.
+- Round 2.8 built (no schema change): per-agent notification choices (bell / email / browser pop-up) in Setup › Personal › Notifications; emails for mentions, customer messages, ended snoozes and new unowned tickets behind a new helpdesk switch (off by default); browser pop-ups while Priyo is in the background; bell items labelled. 4 Python tests, 3 workspace tests; browser: settings saved and read back, a pop-up from the live connection (stand-in Notification, the pane blocks real ones), none while Priyo is in front. Deployed 20 Dec (see above).
+- Round 2.9 part 1 built (no schema change): outgoing webhooks sent by the worker from `core_jobs` (signed, fixed delivery ids, uncertain never retried, private addresses refused, switch off by default), personal API tokens in Setup › Personal, and Priyo's API over HTTP at `/priyo/cx/api/v1/` with token sign-in only. 4 Python tests, 2 workspace tests; browser: token made, used over HTTP (200), refused without it (401) and after revoking (401); subscription made with a one-time secret, ping refused while switched off. Deployed 21 Dec.
+- Round 2.9 part 2 built (**schema revision 10**): the API channel. Priyo's own systems post signed customer messages to a receive address, and agent replies go to their callback address, signed (`docs/API_CHANNEL.md`). Revision 10 widens `ck_core_channel_kind` on PostgreSQL; old SQLite preview folders keep the old check, so use a new one. 5 Python tests and 1 migration test, workspace test updated. Browser (new local data folder): connection added with its one-time secret and switched on; a signed message from a script opened a ticket under the "API channel" source with the "API channel reply" composer. No reply was sent to a real outside address (the tests cover sending). Deployed 21 Dec (see the top).
+- Round 2.9 part 3 built (no schema change): the four remaining webhook events are sent (ticket resolved, customer created, service level breached, knowledge article published), and API tokens are rate limited per minute (Setup › Channels › Advanced, default 120). 5 Python tests. Browser: the webhook form lists all eight events with none marked "not sent yet", and the new setting shows. No real webhook sent. Deployed 21 Dec.
+- Round 2.10 built (no schema change): Reports › Inboxes (tickets per mailbox/connection, others per channel), Teams (per team plus "No team") and Satisfaction (average, stars, per department/agent/channel, latest comments), each with a period and CSV. Local core only. 3 Python tests, 2 workspace tests. Browser (local data): Inboxes listed the API connection with its ticket, the Teams and Satisfaction empty states showed, and a filled Satisfaction page was checked with one made-up rating (deleted afterwards). The group tables were narrowed after they overflowed at 1024 px. Deployed 21 Dec.
+- Next: every round in `docs/UNIFIED_INBOX_PLAN.md` is built. What is left there needs an owner decision (campaign sending D8, AI provider) or real provider accounts (SMS/LINE). Rounds 2.9–2.10 are deployed (21 Dec, see the top).
+
+## 17 December 2026 — Zendesk import on Priyo's own core (schema revision 9), built; deploy waiting for approval
+
+Owner: "Build the Zendesk import next."
+- **Setup › Import** (administrators, local core only): Zendesk address, the sign-in email of the agent who owns the API token, the API token (stored encrypted with `BRIDGE_CORE_SECRET_KEY`, never returned), optional start date ("which history" — the owner's open question — is this setting), the department for imported tickets, a department for each Zendesk group (listed by "Check connection"), copy internal notes, copy files, and "keep bringing in new and changed tickets every N minutes until the cut-over". Speed settings: requests per minute (60), export pages per minute (10), seconds of import per worker round (20), tries per ticket (3). Nothing is in code or `.env`; nothing runs until an administrator presses Start.
+- **Read-only and silent:** `core/zendesk.py` sends GET requests only (any other method raises) and only to the saved `https://<name>.zendesk.com`; files only from Zendesk's own hosts, signed in only to the saved one. Records go straight into the core tables: no outbox row, acknowledgement, assignment notice or automation. Imported replies show no delivery status.
+- **Mapping:** Zendesk organisations → organisations (by name); end-users → customers (deduplicated by lower-cased email; a requester the people export has not reached is fetched); Zendesk agents → existing staff with the same email, never new staff (unmatched agents keep their name on their comments as "Name (Zendesk)"); status new/open/pending/hold/solved/closed → new/open/open/open/closed/closed (pending and hold also tagged `zendesk-pending`/`zendesk-hold`); priority low/normal/high/urgent → 1/2/3/3 (+ tag `urgent`); tags kept plus `zendesk`; owner only when the matched agent can work in the target department; original times kept; HTML cleaned with the desk's allow-list; files within the attachment size limit stored with virus scan pending. The Zendesk number is in the ticket's `zendesk_id` field and searchable as "Zendesk #1234".
+- **Resumable:** positions in Zendesk's incremental exports are saved after each page; each ticket with all its comments and files is written in one transaction; HTTP 429 waits `Retry-After`; a refused token stops the import with the reason; a ticket that keeps failing is listed (Setup › Import › Tickets that failed) and can be tried again. Re-runs and catch-ups never make a second copy (`core_import_links`). The address and start date are fixed once records were copied.
+- Worker: the import runs inside the local-core worker round after email and messengers, at most "import work per round" seconds, and keeps the worker heartbeat fresh.
+- Schema **revision 9** adds `core_import_sources` and `core_import_links` (new tables only). Forward-only: a rollback after migrating needs the database restore.
+- Commit `0a46c13`. Checks: 9 new import tests against a fake Zendesk (full import, no second copy, catch-up, rate limit, failed ticket and retry, refused token, GET-only client and address rules, admin only) plus the 8 → 9 upgrade test; pytest 885 passed / 11 skipped; Postgres suite 872 passed; workspace 397, build and design check clean; local browser run against the fake Zendesk (save, check lists groups, start, progress, finished: 3 tickets, 6 messages, 1 file; the imported ticket reads correctly in the desk; local database upgraded 8 → 9).
+- **Deploy (not done yet; needs the owner's go-ahead in chat):** git bundle of `lightweight-core` from `317165a`; backup `~/backups/priyo_cx-20261217-import/priyo_bridge.dump` checked with `pg_restore --list`; `docker tag priyo-cx/bridge:0.3.0 priyo-cx/bridge:0.3.0-pre-import-20261217`; fast-forward `~/priyo_cx`; the usual compose `up -d --build` (runs migrate 8 → 9); restart the edge. **Rollback:** stop bridge and worker, restore that dump into `priyo_bridge`, `git checkout 317165a`, tag the pre-import image back to `priyo-cx/bridge:0.3.0`, compose `up -d` without build, restart the edge.
+- **Not verified:** a real Zendesk (needs the owner's Zendesk address and an API token, entered in Setup › Import); the speed against a large account (at the default 60 requests a minute, about 3,600 tickets an hour, since each ticket needs one comments request; raise it within the Zendesk plan's limit). Not imported: Zendesk custom fields, satisfaction ratings, macros, views, triggers, help-centre articles, side conversations, call recordings; inline images that are only links inside the HTML stay links to Zendesk.
+
+## 16 December 2026 (later) — Website live chat on Priyo's own core, deployed
+
+Owner: "Build the live-chat visitor widget and deploy it."
+- The support widget's chat and the agent's Tickets › Live chat screen used Zammad's chat socket. The bridge now serves the same `/ws` events itself (`services/bridge/priyo_bridge/chat_socket.py`); chats are the bridge's own chat records (`live_chat.py`), so the chat report, visitor ratings and chat-to-ticket conversion read the same rows. No schema change (still revision 8); a small index row `chat-live-index` lists open chats (and each agent's chats ended in the last hours) so polling never scans history, and it is rebuilt from the records every 30 s.
+- **Off until switched on:** Setup › Channels › Website chat (switch plus limits: waiting visitors, chats per agent, minutes before an unaccepted chat whose visitor left is ended, open widgets, hours ended chats stay listed). The widget must also be published in Support widget with the websites listed; cx.priyolab.net itself is always allowed (for testing in `/priyo/workspace/widget.html`).
+- Rules: agents use their own signed-in session (re-checked every 2 minutes, needs `chat.agent`); visitors are anonymous, the random chat id in the widget tab is the only key; only same-origin sockets are accepted; a message is echoed to its writer only after it is stored, nothing is resent automatically, a refused agent message (outbound guard, not your chat) says why; accepted chats are ended only by the agent or the visitor.
+- Widget: optional name and email before starting, "Leave the queue" and "End chat", clear "everyone is busy" / "not available" answers. Conversion to a ticket uses the email the visitor gave and reuses an existing customer with that email. Fixed on the way: a status change in the operator console hid the agent from visitors; the visitor's own message bubble was white on near-white.
+- Proxy: Caddy sends `/ws` to the bridge when `BRIDGE_CORE_BACKEND=local`. Image adds `websockets==17.4`; uvicorn runs with `--ws websockets --ws-max-size 65536` (uvicorn prints a deprecation notice for this implementation name; harmless, switch to `websockets-sansio` in a later image).
+- Deployed at `5952b4e` (git bundle, nothing pushed). Backup before: `~/backups/priyo_cx-20261216-chat/priyo_bridge.dump` (verified), image `priyo-cx/bridge:0.3.0-pre-chat-20261216-chat`. Rollback: tag that image back to `priyo-cx/bridge:0.3.0`, `git checkout a5ccdad` in `~/priyo_cx`, compose `up -d` without build, restart the edge (no database restore needed: no schema change).
+- Checks: chat socket tests 13 (repeated runs stable); pytest 876 passed / 11 skipped; Postgres suite 863 passed; workspace 397, build and design check clean; local browser run of a full chat (visitor queue, accept, Bangla text and HTML shown as text, visitor reply, visitor ends, rating, reload keeps the ended chat, ticket created). Live: health ready, `/ws` answers through the edge, other origins refused, website chat reports switched off.
+- **Not verified on production yet:** a real chat on cx.priyolab.net (needs the owner to switch website chat on and be available), the widget on a real Priyo website, many simultaneous visitors. Not built: file attachments in chat, typing indicators, chat routing to departments (one queue for all agents), email copy of the transcript to the visitor.
+
+## 16 December 2026 — Setup › Channels deployed (schema revision 8)
+
+Owner: "We should build configuration of all types of messenger including email SMTP. Nothing should be hard coded" and "When needed we will enable by providing the configuration inputs."
+- **Setup › Channels** (local core only): Email (IMAP and/or SMTP; separate SMTP sign-in for relay services; server presets are only a shortcut), Messengers (WhatsApp Cloud API, Facebook Messenger, Instagram, Telegram), the Send log for every channel, and Advanced settings. Every connection starts **switched off** and cannot be switched on while a required field is missing. Forms are drawn from the server's field definitions (`core/channels.py` KINDS) and tunables (`core/config.py`).
+- No channel value is in code or `.env`: tokens and app secrets are encrypted with `BRIDGE_CORE_SECRET_KEY` and never returned; retries, back-off, time-outs, attachment size, mailbox interval, acknowledgement/assignment texts, Meta Graph address and version, Telegram API address are settings with validated defaults.
+- Inbound: one webhook address per connection (`/priyo/cx/channels/hooks/<key>`), shown with Meta's verify token in Setup; requests need the provider signature. "Register webhook" sets Telegram's webhook, and for Meta sets the app callback (when App ID is entered) and subscribes the WABA/Page.
+- Outbound: desk composer gets a "<Messenger> reply" mode; replies are queued and sent by the worker with the email rule (uncertain is never resent without an operator); the 24-hour window (Messenger 7 days with the Human Agent tag) is checked before queueing; files cannot be sent on messengers yet (refused with a message).
+- Deployed to cx.priyolab.net at `2223cfa` (git bundle, nothing pushed); migration 7 → 8 ran. Backup before: `~/backups/priyo_cx-20261216/priyo_bridge.dump` (verified), image `priyo-cx/bridge:0.3.0-pre-channels-20261216`. Rollback needs that database restore plus the image tag (revision 8 cannot be downgraded).
+- Checks: pytest 863 passed / 11 skipped; Postgres suite 849 passed; 7 → 8 upgrade tested on SQLite and on a throwaway Postgres; workspace 397 passed, build and design check clean; browser check of Setup › Channels (add WhatsApp with made-up values: saved switched off, missing field listed, switch-on blocked, webhook address shown).
+- **Not verified with a real provider:** no real WhatsApp/Meta/Telegram account or mailbox has been connected; first real use is the owner's configuration. Not built: sending files on messengers, WhatsApp template messages (needed to write first or after 24 hours), SMS/LINE/X/Discord/WeChat providers.
+
+## 15 December 2026 (night) — lightweight core deployed to cx.priyolab.net in local mode (read this for production)
+
+Owner asked to build the full application and deploy it for testing on cx.priyolab.net (owner works remotely and cannot test locally). **Production now runs on Priyo's own core, not Zammad.**
+- VM `~/priyo_cx` is on branch **`lightweight-core`** at `287d9fa` (fast-forward from `deploy-20261214@097279a`, moved as a git bundle; nothing pushed to GitHub). `.env` gained `BRIDGE_CORE_BACKEND=local` and `BRIDGE_CORE_SECRET_KEY` (generated on the VM, never printed; losing it means re-entering mailbox passwords and two-step set-ups). Schema migrated 6 → 7.
+- Started with the same compose command as 14 Dec (upstream + priyo + behind-proxy, `--profile attachment-scan`), then `docker restart priyo-cx-priyo-edge-1`.
+- Edge in local mode: `/` and every old Zammad address redirect to `/priyo/workspace/`; `/help` is the core's public help centre. Zammad's containers still run (untouched, unused) for a quick switch back; stopping them is the owner's decision.
+- Accounts carried over from Zammad (0 tickets there): nantu@priyo.com (admin + agent, full access to department 1 "Customer support"), sagor@priyo.com (admin), none2das@gmail.com (customer). Each got a one-time set-password link (48 h) given to the owner in chat; new links: Setup › Helpdesk › Staff › New link, or `docker exec priyo-cx-priyo-bridge-1 python -m priyo_bridge.core.admin invite --email …`.
+- Checked over public HTTPS: `/priyo/health/ready` = `{"schema_revision":7,"core_backend":"local"}`, `/priyo/cx/status` `sign_in: local`, redirects as above, `/help/en-us` 200, sign-in screen renders; bridge and worker healthy, no errors in their logs.
+- **Backups taken just before:** `~/backups/priyo_cx-20261215/` (`priyo_bridge.dump`, `zammad.dump`, both verified with `pg_restore --list`), folder copy `~/priyo_cx.bak-20261215`, image tag `priyo-cx/bridge:0.3.0-pre-core-20261215`.
+- **Switch back to Zammad (keeps the new code):** set `BRIDGE_CORE_BACKEND=zammad` in `.env`, run the compose `up -d` (no build), restart the edge. Data made in the core stays in the core tables, unused.
+- **Full rollback to the 14 Dec code:** needs the database restore, because revision 7 cannot be downgraded: stop bridge/worker, restore `priyo_bridge.dump` into `priyo_bridge`, `git checkout deploy-20261214`, `docker tag priyo-cx/bridge:0.3.0-pre-core-20261215 priyo-cx/bridge:0.3.0`, compose `up -d` without build, restart the edge.
+- **Owner to configure in Setup › Helpdesk:** email (use a test mailbox such as cx@priyo.com with a Google app password; never support@priyo.com before cut-over), staff and departments, saved replies, two-step sign-in.
+- **Not built yet:** WhatsApp/Messenger/Telegram live connections (Phase 4b), the live-chat visitor widget (was Zammad's), Zendesk history import, load test against targets, restore rehearsal.
+
+## 15 December 2026 — lightweight core, Phases 0–2 (branch `lightweight-core`)
+
+This folder is now a git checkout (history from `deploy-20261214`); work happens on branch `lightweight-core`, local only, not pushed. Owner: build the lightweight application first, set up email afterwards.
+- `priyo_bridge/core/`: `models.py` (core_* tables, schema revision 7), `calls.py` (catalogue of all 40 Zammad call shapes, by phase), `transport.py` (answers them in-process; unbuilt = 501, unknown = 404).
+- Settings: `BRIDGE_CORE_BACKEND=zammad|local` (default zammad, unchanged behaviour); `BRIDGE_FROZEN_MODULES` (JSON list of module names; core modules refused).
+- `tests/test_core_contract.py` fails if any module adds an uncatalogued Zammad call.
+- Owner decisions (15 Dec): keep all features, nothing frozen; WhatsApp/Messenger/Telegram at launch (plan §7a, Phase 4b; Meta verification should start early); name stays "Priyo Helpdesk".
+- **Phase 1 built (accounts):** `core/accounts.py` answers 17 of 39 Zammad calls (users, roles, groups, organisations, signshow, password reset) with Zammad's access rules; `core/auth.py` = `/cx/auth/*` (login, logout, forgot/reset, change password, two-step set-up/confirm/disable; 404 unless local); `core/security.py` (scrypt passwords, SHA-256-hashed tokens, TOTP, AES-GCM secrets with `BRIDGE_CORE_SECRET_KEY`); `core/sessions.py` (`priyo_session` cookie, 8 h idle / 7 days); `core/admin.py` (create-admin, invite, service-token, unlock — prints one-time set-password links, never passwords). Workspace: `LocalSignIn.tsx` shown when `/cx/status` says `sign_in: local`; "Sign out" in the account menu. New dependency: `cryptography==46.0.3` (+ cffi, pycparser in the lock).
+- **Phase 2 built (tickets):** `core/tickets.py` — the desk queue, search, ticket detail, notes, replies, state/priority/owner changes, portal list/create/reply and attachments all run with no Zammad (31 of 40 calls built; the rest are Phase 4). Owner id 1 = system user = unassigned; ticket number = 10000 + id; files stored in Postgres by SHA-256 (`core_files`); ticket updates lock the row. Details: plan, "Progress log".
+- **Next: Phase 3 (email)** — outbox worker for SMTP, IMAP polling with threading/loops/bounces; test only with a test mailbox (never support@priyo.com before cut-over). Saved-reply and two-step-sign-in screens are still missing.
+- Try it locally: `.venv/bin/python scripts/run_local_core.py --sample --data /some/folder` after `npm --prefix apps/workspace run build`, open the printed link on http://127.0.0.1:8200.
+- Emails (invites, resets) are queued in `core_outbox` and not sent until Phase 3 (email); until then use the printed links.
+- Next: Phase 2 — tickets (tickets/search, tickets CRUD, ticket_articles, attachments, ticket_overview, states, search, text_modules).
+
+## 15 December 2026 — decision: replace Zammad with an own lightweight Python core
+
+Owner asked for a lightweight, faster application of our own in Python. Plan written: `docs/LIGHTWEIGHT_CORE_PLAN.md` (keep the React workspace and the FastAPI bridge; the local core answers the same Zammad calls in-process; Postgres-only stack; ~8–9 weeks). Phase 0 is built (above). Open owner decisions are in section 14 of the plan. support@priyo.com is live on Zendesk (owner, 15 Dec) — do not connect it to Priyo CX before cut-over; use a test mailbox such as cx@priyo.com. Email on production is still unconfigured: waiting for that test mailbox's Google app password (the placeholder notification channel was switched off on 14 Dec so password resets work).
+
+
+## 14 December 2026 (night) — prod VM cleanup and hardening (51.222.28.107)
+
+Owner-approved host work on the shared VM (affects every app on it, not only Priyo CX):
+- **Removed:** PostHog (12 volumes ~5.7 GB, `~/posthog`, its compose files and two secrets files incl. `~/.env`, nginx site and certificate for posthog.priyo.com); Coolify (`/data/coolify`, its volumes and those of the Taiga, Leantime and OpenProject apps it deployed; database copies kept in `~/backups/coolify-20261214/`); Coolify's root SSH key (backup `/root/.ssh/authorized_keys.bak-20261214`); 30 empty anonymous volumes; build cache; old `/tmp` bundles. Disk 31 GB → 22 GB including a new swap file.
+- **Added:** 4 GB `/swapfile` (swappiness 10); journald cap 500 MB; weekly btmp rotation; fail2ban sshd jail (office IP 119.40.89.182 exempt); host firewall `priyo-firewall.service` loading `/etc/nftables-priyo.nft` (own `inet priyo_fw` table, input hook only: SSH/HTTP/HTTPS in, Docker and container traffic untouched). Do NOT use Debian's `nftables.service`: its config flushes Docker's rules.
+- **Hardened:** SSH keys only (`/etc/ssh/sshd_config.d/05-priyo-no-passwords.conf`, `10-priyo-hardening.conf`), root login off, `debian` account password locked; nginx TLS 1.2/1.3 only and `server_tokens off` (backup `/etc/nginx/nginx.conf.bak-20261214`); LLMNR off; network sysctls (`/etc/sysctl.d/99-priyo-hardening.conf`); secret files and dumps mode 600.
+- **Docker Swarm left** (unused). Doing so broke Docker's embedded DNS until `systemctl restart docker` — about 4 minutes of cx.priyolab.net downtime. Then Docker 29.2.1 → 29.10.2 and a reboot onto kernel 6.1.0-58 (was 6.1.0-50, 158 days up); everything restarted on its own.
+- Verified from outside: only 22/80/443 reachable; cx.priyolab.net and logging.priyo.com respond; all 18 containers up. deied, ipay-client, ipay-wallet-api and ledger-api were already down before this work (no containers).
+
+
+## 14 December 2026 (late) — UI, UX and performance round (deployed to cx.priyolab.net)
+
+Owner asked to make the app more professional and modern and faster, then approved deploying it. Commit `bf3558d` on `deploy-20261214`, **deployed** to cx.priyolab.net (VM `~/priyo_cx`, bridge image `d1326b8f6dec`; bridge and worker healthy, migrate exit 0, 14 containers up, public HTTPS serves the 46 kB entry and the new code). **Not pushed to GitHub.** Rollback of this round only: `docker tag priyo-cx/bridge:0.3.0-pre-ui-20261214 priyo-cx/bridge:0.3.0`, `git checkout 83ce484` in `~/priyo_cx`, then the compose `up -d` without `--build` (no schema change; edge untouched). Not verified on production: a signed-in walkthrough.
+- **Performance:** every section in `App.tsx` is a `React.lazy` chunk behind `<Suspense>` with a loading state; the ticket desk is prefetched at sign-in. Entry JS 930 kB → 46 kB (231 → 14 kB gzip); the shared vendor chunk is 233 kB (73 kB gzip); each section loads when first opened. CSS that components import themselves is imported first in `App.tsx`, so the built stylesheet is byte-identical apart from one new loading rule (checked).
+- **Copy:** build numbers (inc-NN), competitor comparisons and audit jargon removed from Setup, Marketplace and the chat operator console; `tests/ui-polish.test.mjs` fails if they come back in visible strings.
+- **Top bar:** six labelled modules (Tickets, Customers, Knowledge, Reports, Operations, Setup) + More; secondary modules live in More at every width and appear in the bar only while open.
+- **Controls:** round avatars everywhere, no empty cover band in the customer card, the queue wait warning is a short amber pill (full text in its tooltip), stat cards hide flat sparklines and "No change" lines, the queue toolbar is two rows.
+- **Keyboard:** Ctrl/Cmd+K (and /) opens a command palette with Go to / Create commands plus search; arrow keys move through results; J/K move through the queue. Helpers in `src/commandPalette.ts`.
+- Checks: frontend 397/397, tsc, build, check:design clean; browser check at 1440/1280/1024/768/375 and dark mode on the synthetic preview. Bridge unchanged.
+- Not done from the recommendations: Knowledge reader/manager split, HQ vs Reports merge, Customers A–Z strip, mobile bottom tab bar, Priyo ticket topics and KB content, custom date picker.
+
+
+## 14 December 2026 (evening) — merged and deployed to cx.priyolab.net (read this for production)
+
+**Production VM** `51.222.28.107` (`ssh ubuntu@...`, a shared host: Priyo Pay logging stack, Coolify and other sites also run there; host nginx owns 80/443 and forwards to the Priyo edge on `127.0.0.1:8480`). Site: **https://cx.priyolab.net**. Code: `~/priyo_cx` on branch **`deploy-20261214`** (head = the merge commit `c4567cc` plus this docs commit). Started with `docker compose --profile attachment-scan --project-directory ~/priyo_cx --env-file .env -f deploy/upstream/compose.yml -f deploy/compose.priyo.yml -f deploy/compose.behind-proxy.yml up -d --build` (equivalent to `scripts/priyo up`, whose preflight refuses on this host because under 10 GiB RAM is free). Schema migration ran: revision 6. Zammad data at deploy: 0 tickets, 3 users.
+
+**What the branch is:** `dev@7f8662d9` (PR #13) + this session's commit (review fixes, profile-timezone due dates, outbound reply safety guard) + the VM's functional commits cherry-picked (chat-to-ticket receipt; CSRF on five desk writes and chat-transcript ticket access; behind-proxy deploy; container caps, worker back-off, narrower scans; "Priyo Helpdesk" wording; session cache and capacity for 10-15 agents) + a `-s ours` merge of the VM branch `review-fixes-20261208` recording what was deliberately **not** taken: the navy/yellow (and red) Priyo brand, Zammad screens restyled at the edge, "CX polish" on the old layout, the VM's UTC-only timezone test fix and its lazy-loaded `App.tsx`. Owner decision: **keep the evergreen design**. Re-applying lazy section loading on the redesign shell is an open, separate change.
+
+**Verified:** merged code — frontend 390/390, `tsc`/build/`check:design` clean, bridge pytest 790 passed / 11 skipped. On the VM: migrate exit 0, bridge + worker healthy, all 14 priyo-cx containers up, logging stack untouched; through the edge and over public HTTPS: `/`, `/priyo/cx/status`, `/priyo/workspace/`, Zammad CSS/logo/favicon 200; `/priyo/cx/desk/outbound-guard/terms` and `/desk/workforce/workload` 401 (exist, need sign-in); old `/desk/capacity/workload` 404; the served bundle contains the guard and the new wording. The edge needed a restart (about 4 s) because Caddy's admin API is off and the brand-only routes were removed from the Caddyfile. Browsers that cached the VM's Priyo-themed Zammad stylesheet may keep it until their cache expires (Zammad admin screens only).
+
+**Not verified:** a signed-in browser walkthrough on production, `test_postgres.py`, Docker `smoke_bridge.py`, native Zammad probe, load. Go-live gates G1-G11 remain unsigned; this is a deployment, not acceptance.
+
+**Rollback** (data volumes are untouched; schema did not change):
+- Code and image: `cd ~/priyo_cx && git checkout review-fixes-20261208`, `docker tag priyo-cx/bridge:0.3.0-pre-20261214 priyo-cx/bridge:0.3.0`, then the compose `up -d` above without `--build`, and `docker restart priyo-cx-priyo-edge-1`.
+- Full copy of the old folder (with `.env` and git): `~/priyo_cx.bak-20261214`.
+- Database dumps taken just before deploy: `~/backups/priyo_cx-20261214/` (`priyo_bridge.dump`, `zammad.dump`, `zammad-storage.tgz`; both dumps verified readable with `pg_restore --list`).
+
+**Not on GitHub yet:** `deploy-20261214` exists on the VM and in a local clone only. Push it and open a PR into `dev` only with the owner's approval.
+
+**Setup after deploy:** supervisors should open Setup › Privacy › *Customer reply safety* and enter the partner, provider and internal names customers must never see (the list is empty until then; card numbers, CVCs, codes and requests for secrets are already checked).
+
+
+## 14 December 2026 — PRD v1.0 review checkpoint
+
+**Current baseline (from the owner's PRD v1.0, 10 Dec 2026):** PR #13 (Zoho-following redesign + full dark mode + draggable panels) merged into `dev` at `7f8662d9`. `main` is still `d67df1c1` and is not touched. Version 0.3.0, extension schema **6** on `dev`. The two 9 December entries below are **superseded**: PR #12 (top nav) merged and its SLA/routing `_tombstone` 500 was fixed; PR #11 merged. PRD v1.0 is the team handover; its section 10.1 proposals are working defaults, not owner decisions. Go-live is unsigned; 0 of 568 requirements formally accepted.
+
+**This working folder** (`~/Projects/cx-priyo-support`) is **not a git clone**: its code matches the post-dark-round state (PanelSplitter, 37 + 37 dark tokens, `_tombstone` fixed), but it cannot be proven equal to `dev@7f8662d9`. Before committing, copy these changes into a real clone of `dev` on a new short branch; push only with the owner's approval. The PRD's `~/workspace/priyo-cx-team/...` paths do not exist on this machine.
+
+**Fixes made in this review (not yet committed or pushed):**
+- R16 closed: Reports › Agent availability called `/desk/capacity/workload` (404). Now `/desk/workforce/workload` in `StaticReports.tsx` and `analyticsHelpers.ts`; new regression test in `tests/inc24-analytics.test.mjs` checks every report/widget source against the bridge's real GET routes.
+- Timezone-dependent test fixed: `inc16-tickets.test.mjs` "due bands" passed only in UTC (CI) and failed in Asia/Dhaka. Owner decision (14 Dec 2026): "Due today" follows the agent's **Zammad profile timezone** (`/me` → `preferences.timezone`; the bridge already falls back to the organisation timezone), not the browser. `dueBandMatch(due, band, now, timeZone)` compares `calendarDay()` in that zone; an unknown zone falls back to the browser day. TicketDesk passes `user.timezone`. Tests pass in UTC, Dhaka, Los Angeles and UTC+14.
+- `AGENTS.md`: schema revision 5 → 6; `npm test` and `check:design` added to the normal checks; push rule aligned with the owner's no-push-without-approval rule.
+
+**PRD v1.0 corrections found against the code (update the PRD at its next review):**
+- R5 is stale: `tests/test_foundation.py::test_every_original_catalogue_bullet_is_traceable` **passes**. Register: 568 = 208 partial / 360 unverified / 0 verified.
+- R7 / 7.3 are stale: `privacy.py` `POST /erasure-requests/{id}/execute` erases bridge-held customer records (consent, CSAT, community, surveys, custom-object rows and their audit rows), needs a second supervisor and verifies by absence. Still open: erasure of native Zammad identity/tickets.
+- R6: publication is implemented through the native KB API (`knowledge_publish.py`), not a 501; live confirmation against Zammad 7.3.0 is still owed.
+- R13 partly closed: `create_task` exists; there is no `add_tag` action kind.
+- R15 confirmed still open: `native.py` reads only direct `group_ids`.
+- Section 4.6 says "Built and verified" while listing publication as possibly 501; section 5.5 still describes the rail; the repo is called public in the PRD but private in older docs (check which is true: docs contain the owner's account names and the Zoho test org).
+- Roadmap gap: no milestone works the 360 unverified requirements toward acceptance, though G11 requires every required ID linked to evidence.
+
+**Checks run here on 14 Dec 2026 (Python 3.14, Node 22, before the fixes):** bridge pytest 771 passed / 11 skipped / 1 failed (the e2e wrapper repeating the frontend failure); frontend 380/381 (the timezone test); build and `check:design` passed. Docker smoke, `test_postgres.py` and native Zammad were not run. Results after the fixes are in `docs/WORK_LOG.md`.
+
+
+## 9 December 2026 — Top-nav redesign round 2 (SUPERSEDED: merged as PR #12; SLA delete bug fixed)
 
 User asked for the left icon-only rail to become a top horizontal bar with labels (Zoho Desk-like), a small search, the ticket-views toggle removed, a decluttered queue toolbar, one settings entry (avatar), and discoverable admin (team/SLA/rules). Implemented in `apps/workspace/src/` (`TopBar.tsx` rewrite, `App.tsx` rail removal, `TicketDesk.tsx`/`TicketViews.tsx` toolbar, new `ui-topnav.css` last in `main.tsx`, `SetupHome.tsx` admin shortcuts) plus `tests/e2e/ui_contracts.py` evergreen-shell contract updated. Verified locally: bridge pytest **766 passed / 13 skipped / 0 failed**; frontend `npm test` **332 passed / 0 failed**; `tsc`, `npm run build`, `check:design` clean. Playwright probe vs local preview (`:8100`/`:5173`) at 1920/1440/1280/768/390: no page overflow, no rail/toggle/gear, compact search, drawer opens/closes at 768, admin pages load; SLA policy + routing rule + team created in sample data (then delete attempted). Evidence: `~/workspace/priyo-cx-team/top-nav-redesign/` (probe.py, probe.json, screenshots). Two pre-existing bugs fixed along the way because they blocked the acceptance: (1) crossing into ≤1100px left the customer panel open as a fixed modal that inerted the workspace (`TicketDesk.tsx`/`LiveChatPanel.tsx` now close it on the breakpoint crossing); (2) `.desk-stage` was not a flex column, so the desk overflowed by the 52px top bar and clipped the health strip/composer (fixed in `ui-topnav.css`, tickets route only). One pre-existing crash fixed: Setup › People crashed on seeded roles (`item.data.name` on flat records; `SetupPeople.tsx` now reads either shape). Still open / not fixed (backend, out of scope): SLA/routing delete returns 500 — `_tombstone` is called in `sla_routing.py:434,479,549` but defined only in `automation.py`/`contracts.py`, never imported; two probe SLA policies + one probe routing rule remain in the local preview only. Do NOT merge `dev` to `main`.
 
-## 8 December 2026 — Vercel preview fix (branch `vercel-preview-fix`, PR #8 open)
+## 8 December 2026 — Vercel preview fix (branch `vercel-preview-fix`, PR #8; historical entry, see 14 Dec)
 
 The dev Vercel deployment failed to start (pydantic Settings validation:
 `BRIDGE_DATABASE_URL`, `BRIDGE_WEBHOOK_SECRET`, `BRIDGE_OPERATOR_TOKEN`
@@ -206,7 +674,7 @@ cd Priyo_CX
 Create a fresh local environment (do not copy the old machine's venv):
 
 ```bash
-python3 -m venv .venv
+python3.14 -m venv .venv   # any Python 3.13 or later; plain python3 may be older
 .venv/bin/python -m pip install -r services/bridge/requirements-dev.txt
 npm --prefix apps/workspace ci
 .venv/bin/python -m pytest -q

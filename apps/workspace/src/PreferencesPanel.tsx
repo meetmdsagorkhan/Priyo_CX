@@ -13,7 +13,7 @@ import type {User} from './types'
 import type {HqPreferences} from './hqTypes'
 import {DEFAULT_PREFERENCES,agentLine,applyPreferences,normalizePreferences} from './hqTypes'
 
-export default function PreferencesPanel({open,onClose,user}:{open:boolean;onClose:()=>void;user:User}){
+export default function PreferencesPanel({open,onClose,user,localSignIn=false}:{open:boolean;onClose:()=>void;user:User;localSignIn?:boolean}){
  const [prefs,setPrefs]=useState<HqPreferences>(DEFAULT_PREFERENCES);const [loading,setLoading]=useState(false);const [error,setError]=useState('');const [notice,setNotice]=useState('');const [saving,setSaving]=useState(false)
  useEffect(()=>{if(!open)return;setLoading(true);setError('');void api<HqPreferences>('/hq/preferences').then(data=>setPrefs(normalizePreferences(data))).catch(e=>setError((e as Error).message)).finally(()=>setLoading(false))},[open])
  useEffect(()=>{const onKey=(e:KeyboardEvent)=>{if(e.key==='Escape')onClose()};if(open)window.addEventListener('keydown',onKey);return()=>window.removeEventListener('keydown',onKey)},[open,onClose])
@@ -44,7 +44,7 @@ export default function PreferencesPanel({open,onClose,user}:{open:boolean;onClo
    <button type="button" className={prefs.default_scope==='workspace'?'selected':''} aria-pressed={prefs.default_scope==='workspace'} disabled={saving} onClick={()=>set('default_scope','workspace')}>Whole workspace</button>
    <button type="button" className={prefs.default_scope==='mine'?'selected':''} aria-pressed={prefs.default_scope==='mine'} disabled={saving} onClick={()=>set('default_scope','mine')}>Only me</button>
   </div></section>
-  <footer><span>Profile and access are managed by your administrator.</span><a href="/#manage">Administration</a></footer>
+  <footer><span>Profile and access are managed by your administrator.</span>{user.manager&&<a href={localSignIn?'#setup':'/#manage'} onClick={onClose}>{localSignIn?'Setup':'Administration'}</a>}</footer>
   </>}
  </div>
 }

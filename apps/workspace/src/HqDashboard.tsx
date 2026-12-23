@@ -23,12 +23,14 @@ import type {TrendPoint} from './chartMath'
 import type {Catalogue,Dashboard,DashboardData} from './hqTypes'
 import {agentDisplayName,dailyVolumeSeries} from './hqTypes'
 import type {AnalyticsResponse} from './analyticsHelpers'
+import TicketNo from './TicketNo'
+import {duration,metPercent,todayByHour,todayByStatus} from './hqToday'
 
 const REFRESH_MS=30000
-const channelNames:Record<string,string>={email:'Email',whatsapp:'WhatsApp',facebook:'Facebook & Messenger',telegram:'Telegram',sms:'SMS',phone:'Phone',web:'Web',x:'X',chat:'Live chat'}
+const channelNames:Record<string,string>={email:'Email',whatsapp:'WhatsApp',facebook:'Facebook & Messenger',telegram:'Telegram',sms:'SMS',phone:'Phone',web:'Web',x:'X',chat:'Live chat',api:'API channel'}
 const channelColors:Record<string,string>={email:CHART_COLORS.primary,whatsapp:CHART_COLORS.success,facebook:CHART_COLORS.email,telegram:CHART_COLORS.info,sms:CHART_COLORS.warning,phone:CHART_COLORS.avatar,web:CHART_COLORS.muted,x:CHART_COLORS.error,chat:CHART_COLORS.success}
 const timeCategoryNames:Record<string,string>={investigation:'Investigation',customer_call:'Customer call',escalation:'Escalation',resolution:'Resolution'}
-const kpiLabels:Record<string,string>={total:'Total tickets',open:'Open tickets',unassigned:'Unassigned tickets',high_priority:'High-priority tickets',closed:'Closed tickets',happiness:'Happiness'}
+const kpiLabels:Record<string,string>={total:'Total tickets',open:'Open tickets',unassigned:'Unassigned tickets',high_priority:'High-priority tickets',closed:'Closed tickets',happiness:'Satisfied customers'}
 const kpiHrefs:Record<string,string>={total:'#tickets?view=all',open:'#tickets?view=open',unassigned:'#tickets?view=unassigned',high_priority:'#tickets?view=high_priority',closed:'#tickets?view=closed',happiness:'#reports'}
 
 export default function HqDashboard({user,groups}:{user:User;groups:Group[]}){
@@ -71,19 +73,18 @@ export default function HqDashboard({user,groups}:{user:User;groups:Group[]}){
    <h3>Widgets</h3><div className="hq-gallery-grid">{catalogue.widgets.map(widget=>{const added=selected.components.some(c=>c.type==='widget'&&c.component===widget.slug);return <div key={widget.slug} className="hq-gallery-card"><strong>{widget.name}</strong><span>{widget.hint}</span>{widget.available?<button className="desk-secondary" disabled={busy||added} onClick={()=>void addComponent('widget',widget.slug)}>{added?'Added':'Add to dashboard'}</button>:<span className="hq-unavailable">{widget.needs}</span>}</div>})}</div>
   </div>}
   {!data?<div className="desk-empty" role="status"><ChartNoAxesCombined size={30}/>{loading?'Reading dashboard data…':'Dashboard data is unavailable. Try refreshing.'}</div>:<>
-   <div className="report-scope">{scope==='mine'?`Your queue, ${user.name}`:'Tickets visible to your Zammad account'}<LiveStatus state={liveState} updatedAt={lastGood} error={error||undefined}/></div>
+   <div className="report-scope">{scope==='mine'?`Your queue, ${user.name}`:'Tickets visible to your account'}<LiveStatus state={liveState} updatedAt={lastGood} error={error||undefined}/></div>
    {data.counts&&isError(data.counts)&&<div className="report-unavailable" role="status"><strong>Ticket counts — Unavailable</strong><p>{(data.counts as {error:string}).error}</p><button type="button" className="desk-secondary" disabled={loading} onClick={()=>void loadData()}>Retry</button></div>}
    {selected&&<div className="hq-components">
     {selected.components.filter(c=>c.type==='kpi').length>0&&<div className="stat-grid" aria-label="Dashboard headline metrics">{selected.components.filter(c=>c.type==='kpi').map(c=>{
-      if(c.component==='happiness'){const rate=data.csat&&!isError(data.csat)?(data.csat as Record<string,unknown>).satisfied_percent:null;return <div key={c.id} className="hq-kpi"><StatCard label="Happiness" value={typeof rate==='number'?rate:0} delta={0} spark={[]} href="#reports"/>{typeof rate!=='number'&&<span className="hq-kpi-note">No ratings yet</span>}{customising&&<ComponentControls onRemove={()=>void removeComponent(c.id)} onMove={dir=>void moveComponent(c.id,dir)}/>}</div>}
+      if(c.component==='happiness'){const rate=data.csat&&!isError(data.csat)?(data.csat as Record<string,unknown>).satisfied_percent:null;return <div key={c.id} className="hq-kpi"><StatCard label="Satisfied customers" value={typeof rate==='number'?rate:0} suffix="%" empty={typeof rate==='number'?undefined:'—'} delta={0} spark={[]} href="#reports"/>{typeof rate!=='number'&&<span className="hq-kpi-note">No ratings yet</span>}{customising&&<ComponentControls onRemove={()=>void removeComponent(c.id)} onMove={dir=>void moveComponent(c.id,dir)}/>}</div>}
       const value=counts?counts[c.component]??null:null
       if(value===null)return <div key={c.id} className="hq-kpi hq-kpi-empty"><strong>{kpiLabels[c.component]||c.component}</strong><span className="hq-kpi-dash">—</span><span className="hq-kpi-note">{scope==='mine'?'Team number — switch scope to Whole workspace':'Unavailable'}</span>{customising&&<ComponentControls onRemove={()=>void removeComponent(c.id)} onMove={dir=>void moveComponent(c.id,dir)}/>}</div>
       return <div key={c.id} className="hq-kpi"><StatCard label={kpiLabels[c.component]||c.component} value={value} delta={seriesDelta(trend,c.component)} spark={spark(c.component)} href={kpiHrefs[c.component]}/>{customising&&<ComponentControls onRemove={()=>void removeComponent(c.id)} onMove={dir=>void moveComponent(c.id,dir)}/>}</div>
     })}</div>}
     {selected.components.filter(c=>c.type==='widget').map(c=><WidgetBlock key={c.id} component={c} data={data} history={history} historyError={historyError} lastGood={lastGood} channelNames={channelNames} channelColors={channelColors} loading={loading} onRetry={()=>void loadData()} customising={customising} onRemove={()=>void removeComponent(c.id)} onMove={dir=>void moveComponent(c.id,dir)}/>)}
    </div>}
-   {data.unavailable.length>0&&<p className="hq-unavailable-note">Not built yet: {data.unavailable.map(u=>`${u.component} — ${u.reason}`).join('; ')}</p>}
-   <p className="report-explanation">Counts reflect native account access. The volume chart shows tickets created and closed each day for the last 30 days, from the analytics endpoint. Headline cards compare each count with when you opened this page; their sparklines and change lines are session-only, recorded while this page is open.</p>
+   <p className="report-explanation">Counts include only tickets your account can see. The volume chart shows tickets created and closed each day for the last 30 days. Headline cards compare each count with when you opened this page; their sparklines and change lines are session-only, recorded while this page is open.</p>
   </>}
  </section>
 }
@@ -117,7 +118,7 @@ function WidgetBlock({component,data,history,historyError,lastGood,channelNames,
   if(isError(data.csat))return <WidgetError title="Customer satisfaction (CSAT)" error={(data.csat as {error:string}).error} loading={loading} onRetry={onRetry}>{controls}</WidgetError>
   const csat=data.csat as {total_responses:number;average_rating:number|null;satisfied_percent:number|null;distribution:Record<string,number>;recent:{ticket_id:number;rating:number;comment:string;created_at:string}[]}
   return <div className="hq-widget"><BarList title="Customer satisfaction (CSAT)" subtitle={csat.average_rating!==null?`Avg ${csat.average_rating} / 5 · ${csat.satisfied_percent}% satisfied · ${csat.total_responses} responses`:`${csat.total_responses} responses · No ratings yet`} rows={[5,4,3,2,1].map(star=>({label:`${star} star${star===1?'':'s'}`,value:csat.distribution[String(star)]??0,color:star>=4?CHART_COLORS.success:star===3?CHART_COLORS.warning:CHART_COLORS.error}))} footnote="Satisfaction responses in accessible departments."/>
-  {csat.recent.filter(r=>r.comment).length>0&&<div className="report-table"><div className="report-table-heading"><strong>Recent satisfaction comments</strong><span>{csat.total_responses} responses</span><span>Latest first</span></div>{csat.recent.filter(r=>r.comment).slice(0,5).map(r=><div className="report-row" key={r.ticket_id}><a href={'#tickets?ticket='+r.ticket_id}>#{r.ticket_id} · {r.rating}/5<ArrowUpRight size={14}/></a><span>{r.comment}</span><time>{dateTime(r.created_at)}</time></div>)}</div>}{controls}</div>
+  {csat.recent.filter(r=>r.comment).length>0&&<div className="report-table"><div className="report-table-heading"><strong>Recent satisfaction comments</strong><span>{csat.total_responses} responses</span><span>Latest first</span></div>{csat.recent.filter(r=>r.comment).slice(0,5).map(r=><div className="report-row" key={r.ticket_id}><a href={'#tickets?ticket='+r.ticket_id}>#<TicketNo id={r.ticket_id}/> · {r.rating}/5<ArrowUpRight size={14}/></a><span>{r.comment}</span><time>{dateTime(r.created_at)}</time></div>)}</div>}{controls}</div>
  }
  if(component.component==='time'){
   if(isError(data.time))return <WidgetError title="Time & effort" error={(data.time as {error:string}).error} loading={loading} onRetry={onRetry}>{controls}</WidgetError>
@@ -136,6 +137,45 @@ function WidgetBlock({component,data,history,historyError,lastGood,channelNames,
   const draftRows=Object.entries(kb.drafts_by_status).map(([status,count])=>({label:status.replaceAll('_',' '),value:count,color:status==='published'?CHART_COLORS.success:status==='approved'?CHART_COLORS.info:CHART_COLORS.warning}))
   return <div className="hq-widget"><BarList title="Knowledge base" subtitle={`${kb.published} published articles`} rows={draftRows.length?draftRows:[{label:'No drafts',value:0,color:CHART_COLORS.muted}]} footnote="Drafts by status in accessible departments."/>
   {kb.categories.length>0&&<BarList title="Top article categories" rows={kb.categories.map(c=>({label:c.label,value:c.value,color:CHART_COLORS.primary}))} footnote="Published articles, top 6 categories."/>}{controls}</div>
+ }
+ if(['today_status','today_trends','sla','response'].includes(component.component)){
+  const titles:Record<string,string>={today_status:"Today's tickets by status",today_trends:"Today's tickets by hour",sla:'SLA performance — last 30 days',response:'Response and resolution times — last 30 days'}
+  const title=titles[component.component]
+  if(historyError)return <WidgetError title={title} error={historyError} loading={loading} onRetry={onRetry}>{controls}</WidgetError>
+  if(!history)return <div className="hq-widget"><div className="chart-card" role="status"><p>Reading the last 30 days…</p></div>{controls}</div>
+  const now=new Date()
+  const capped=history.sample_capped?'Drawn from the first 1,000 tickets in the window.':undefined
+  if(component.component==='today_status'){
+   const rows=todayByStatus(history.rows,now)
+   const colors:Record<string,string>={new:CHART_COLORS.info,open:CHART_COLORS.primary,closed:CHART_COLORS.success,'pending reminder':CHART_COLORS.warning,'pending close':CHART_COLORS.warning}
+   const total=rows.reduce((n,r)=>n+r.value,0)
+   return <div className="hq-widget"><BarList title={title} subtitle={total?`${total} ${total===1?'ticket':'tickets'} created today, by current status`:'No tickets created today yet'} rows={rows.length?rows.map(r=>({id:r.key,label:r.label,value:r.value,color:colors[r.key]||CHART_COLORS.muted})):[{label:'Created today',value:0,color:CHART_COLORS.muted}]} footnote={capped}/>{controls}</div>
+  }
+  if(component.component==='today_trends'){
+   const hourly=todayByHour(history.rows,now)
+   if(hourly.values.length<2){const n=hourly.values[0]??0;return <div className="hq-widget"><BarList title={title} subtitle="The hourly chart starts after the first hour of the day" rows={[{label:'Created so far today',value:n,color:CHART_COLORS.primary}]}/>{controls}</div>}
+   return <div className="hq-widget"><AreaChart title={title} series={[{name:'Created',color:CHART_COLORS.primary,values:hourly.values}]} labels={hourly.labels}/>{controls}</div>
+  }
+  if(component.component==='sla'){
+   const fr=history.sla.first_response||{},res=history.sla.resolution||{}
+   if(!history.sla.policies)return <div className="hq-widget"><div className="desk-empty"><LayoutDashboard size={28}/><h2>No SLA policy yet</h2><p>Add one in Operations › SLA policies; met and breached targets appear here.</p><a className="desk-secondary" href="#operations/sla">SLA policies</a></div>{controls}</div>
+   const frPct=metPercent(fr),resPct=metPercent(res)
+   return <div className="hq-widget"><BarList title={title} subtitle={`First response ${frPct===null?'—':frPct+'% met'} · Resolution ${resPct===null?'—':resPct+'% met'}`} rows={[
+    {id:'fr-met',label:'First response met',value:fr.met||0,color:CHART_COLORS.success},
+    {id:'fr-breached',label:'First response breached',value:fr.breached||0,color:CHART_COLORS.error},
+    {id:'fr-waiting',label:'Waiting for first response',value:fr.waiting||0,color:CHART_COLORS.warning},
+    {id:'res-met',label:'Resolution met',value:res.met||0,color:CHART_COLORS.success},
+    {id:'res-breached',label:'Resolution breached',value:res.breached||0,color:CHART_COLORS.error},
+    {id:'res-within',label:'Resolution still within target',value:res.within||0,color:CHART_COLORS.info},
+   ]} footnote={capped}/>{controls}</div>
+  }
+  const r=history.response.minutes,z=history.resolution.minutes
+  return <div className="hq-widget"><BarList title={title} subtitle={`${history.response.recorded} first ${history.response.recorded===1?'response':'responses'} · ${history.resolution.recorded} ${history.resolution.recorded===1?'resolution':'resolutions'} recorded`} rows={[
+   {id:'fr-median',label:'First response, median',value:Math.round(r.median??0),detail:duration(r.median),color:CHART_COLORS.primary},
+   {id:'fr-p90',label:'First response, 90% within',value:Math.round(r.p90??0),detail:duration(r.p90),color:CHART_COLORS.info},
+   {id:'res-median',label:'Resolution, median',value:Math.round(z.median??0),detail:duration(z.median),color:CHART_COLORS.success},
+   {id:'res-p90',label:'Resolution, 90% within',value:Math.round(z.p90??0),detail:duration(z.p90),color:CHART_COLORS.warning},
+  ]} footnote={capped??'Calendar time from creation. Bars compare minutes.'}/>{controls}</div>
  }
  return <div className="hq-widget"><div className="desk-empty"><LayoutDashboard size={28}/><h2>Unknown widget</h2><p>This component is not recognised: {component.component}.</p></div>{controls}</div>
 }

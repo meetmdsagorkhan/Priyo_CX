@@ -7,6 +7,9 @@
 // Radar-equivalent realtime view) and Deep dive (advanced analytics).
 // Route and nav wiring stay in App.tsx; this file only switches tabs.
 
+import LabelReport from './LabelReport'
+import GroupReport from './GroupReport'
+import SatisfactionReport from './SatisfactionReport'
 import { useEffect, useRef, useState } from 'react'
 import { RefreshCw, ChartNoAxesCombined, ArrowUpRight, Download, Pause, Play } from 'lucide-react'
 import { api, dateTime } from './types'
@@ -21,13 +24,14 @@ import Pulse from './Pulse'
 import DeepDive from './DeepDive'
 import { agentDisplayName, dailyVolumeSeries } from './hqTypes'
 import type { AnalyticsResponse, QueueHealth } from './analyticsHelpers'
+import TicketNo from './TicketNo'
 
 type Summary = { counts: Record<string, number>; scope: string; as_of: string }
 type CsatReport = { total_responses: number; average_rating: number | null; satisfied_percent: number | null; distribution: Record<string, number>; recent: { ticket_id: number; rating: number; comment: string; created_at: string }[]; scope: string }
 type ChannelReport = { channels: Record<string, number>; as_of: string }
 type Leaderboard = { agents: { agent_id: number; xp: number; level: number; qa_average: number | null; qa_count: number; guided_resolutions: number; badges: string[] }[]; policy: string }
 type TimeReport = { total_minutes: number; billable_minutes: number; by_category: Record<string, number> }
-const channelNames: Record<string, string> = { email: 'Email', whatsapp: 'WhatsApp', facebook: 'Facebook & Messenger', telegram: 'Telegram', sms: 'SMS', phone: 'Phone', web: 'Web', x: 'X', chat: 'Live chat' }
+const channelNames: Record<string, string> = { email: 'Email', whatsapp: 'WhatsApp', facebook: 'Facebook & Messenger', telegram: 'Telegram', sms: 'SMS', phone: 'Phone', web: 'Web', x: 'X', chat: 'Live chat', api: 'API channel' }
 const channelColors: Record<string, string> = { email: CHART_COLORS.primary, whatsapp: CHART_COLORS.success, facebook: CHART_COLORS.email, telegram: CHART_COLORS.info, sms: CHART_COLORS.warning, phone: CHART_COLORS.avatar, web: CHART_COLORS.muted, x: CHART_COLORS.error, chat: CHART_COLORS.success }
 const timeCategoryNames: Record<string, string> = { investigation: 'Investigation', customer_call: 'Customer call', escalation: 'Escalation', resolution: 'Resolution' }
 /** Live refresh interval. Counts are cheap native searches; 30 seconds
@@ -42,6 +46,10 @@ const TABS = [
   { id: 'reports', label: 'Reports' },
   { id: 'pulse', label: 'Live pulse' },
   { id: 'deep-dive', label: 'Deep dive' },
+  { id: 'labels', label: 'Labels' },
+  { id: 'inboxes', label: 'Inboxes' },
+  { id: 'teams', label: 'Teams' },
+  { id: 'satisfaction', label: 'Satisfaction' },
 ] as const
 type TabId = (typeof TABS)[number]['id']
 
@@ -138,12 +146,13 @@ export default function Reports({ preview }: { preview: boolean }) {
   function exportCsv() {
     if (!data) return
     const lines = [['Section', 'Metric', 'Value'].map(csvCell).join(',')]
-    for (const [k, v] of Object.entries(data.counts)) lines.push(['Queue', k, v].map(csvCell).join(','))
+    const queueNames: Record<string, string> = { open: 'New and open tickets', unassigned: 'Unassigned new and open', high_priority: 'High-priority new and open', closed: 'Closed tickets', overdue: 'Overdue', due_today: 'Due today', on_hold: 'On hold' }
+    for (const [k, v] of Object.entries(data.counts)) lines.push(['Queue', queueNames[k] || k.replace(/_/g, ' ').replace(/^./, c => c.toUpperCase()), v ?? ''].map(csvCell).join(','))
     if (channels) for (const [k, v] of Object.entries(channels.channels)) lines.push(['Open by channel', channelNames[k] || k, v].map(csvCell).join(','))
     if (csat) {
-      lines.push(['CSAT', 'Total responses', csat.total_responses].map(csvCell).join(','))
-      if (csat.average_rating !== null) lines.push(['CSAT', 'Average rating', csat.average_rating].map(csvCell).join(','))
-      if (csat.satisfied_percent !== null) lines.push(['CSAT', 'Satisfied %', csat.satisfied_percent].map(csvCell).join(','))
+      lines.push(['Customer satisfaction', 'Total responses', csat.total_responses].map(csvCell).join(','))
+      if (csat.average_rating !== null) lines.push(['Customer satisfaction', 'Average rating (out of 5)', csat.average_rating].map(csvCell).join(','))
+      if (csat.satisfied_percent !== null) lines.push(['Customer satisfaction', 'Satisfied %', csat.satisfied_percent].map(csvCell).join(','))
     }
     if (timeReport) {
       lines.push(['Time & effort', 'Total minutes', timeReport.total_minutes].map(csvCell).join(','))
@@ -178,7 +187,7 @@ export default function Reports({ preview }: { preview: boolean }) {
       <header>
         <div>
           <h1>Reports &amp; analytics</h1>
-          <p>{preview ? 'Synthetic workload for interface review.' : 'Current workload from native ticket records.'}</p>
+          <p>{preview ? 'Synthetic workload for interface review.' : 'Current workload across the tickets you can see.'}</p>
           {preview && <span className="desk-sample">Sample workload · synthetic records</span>}
         </div>
         <div className="queue-display-actions">
@@ -200,6 +209,10 @@ export default function Reports({ preview }: { preview: boolean }) {
       {tab === 'reports' && <StaticReports preview={preview} />}
       {tab === 'pulse' && <Pulse preview={preview} />}
       {tab === 'deep-dive' && <DeepDive preview={preview} />}
+      {tab === 'labels' && <LabelReport preview={preview} />}
+      {tab === 'inboxes' && <GroupReport mode="inboxes" preview={preview} />}
+      {tab === 'teams' && <GroupReport mode="teams" preview={preview} />}
+      {tab === 'satisfaction' && <SatisfactionReport preview={preview} />}
 
       {tab === 'overview' && (
         <>
@@ -258,11 +271,11 @@ export default function Reports({ preview }: { preview: boolean }) {
                 {timeReport && <BarList title="Time & effort" subtitle={`${timeReport.total_minutes.toLocaleString()} min total · ${timeReport.billable_minutes.toLocaleString()} min billable`} rows={[{ label: 'Total logged time', value: timeReport.total_minutes, color: CHART_COLORS.primary }, { label: 'Billable time', value: timeReport.billable_minutes, color: CHART_COLORS.success }, ...Object.entries(timeReport.by_category).map(([cat, mins]) => ({ label: timeCategoryNames[cat] || cat, value: mins, color: CHART_COLORS.info }))]} footnote="Minutes logged in accessible departments." />}
               </div>
               {timeError && <div className="desk-error" role="alert">Time &amp; effort report unavailable: {timeError}</div>}
-              {csat && csat.recent.filter((r) => r.comment).length > 0 && <div className="report-table"><div className="report-table-heading"><strong>Recent satisfaction comments</strong><span>{csat.total_responses} responses</span><span>Latest first</span></div>{csat.recent.filter((r) => r.comment).slice(0, 5).map((r) => <div className="report-row" key={r.ticket_id}><a href={'#tickets?ticket=' + r.ticket_id}>#{r.ticket_id} · {r.rating}/5<ArrowUpRight size={14} /></a><span>{r.comment}</span><time>{dateTime(r.created_at)}</time></div>)}</div>}
+              {csat && csat.recent.filter((r) => r.comment).length > 0 && <div className="report-table"><div className="report-table-heading"><strong>Recent satisfaction comments</strong><span>{csat.total_responses} responses</span><span>Latest first</span></div>{csat.recent.filter((r) => r.comment).slice(0, 5).map((r) => <div className="report-row" key={r.ticket_id}><a href={'#tickets?ticket=' + r.ticket_id}>#<TicketNo id={r.ticket_id}/> · {r.rating}/5<ArrowUpRight size={14} /></a><span>{r.comment}</span><time>{dateTime(r.created_at)}</time></div>)}</div>}
               {reportSectionState(!!csat, csatError) === 'unavailable' && <div className="report-unavailable" role="status"><strong>Customer satisfaction (CSAT) — Unavailable</strong><p>Scope: satisfaction responses in accessible departments. {csatError}</p><button type="button" className="desk-secondary" disabled={loading} onClick={() => void load()}>Retry reports</button></div>}
               {board && board.agents.length > 0 && <BarList title="Quality recognition" subtitle="Agent XP and level, with QA averages where reviews exist" rows={board.agents.slice(0, 10).map((a) => ({ id: `agent-${a.agent_id}`, label: `${agentDisplayName(a.agent_id, agentNames)}${a.badges.length ? ` · ${a.badges.join(', ')}` : ''}`, value: a.xp, detail: `${a.xp} XP · Lv ${a.level} · ${a.qa_average !== null ? `QA ${a.qa_average}% (${a.qa_count})` : `${a.guided_resolutions} guided`}`, color: CHART_COLORS.primary }))} footnote={board.policy} />}
               {reportSectionState(!!board, boardError) === 'unavailable' && <div className="report-unavailable" role="status"><strong>Quality recognition — Unavailable</strong><p>Scope: agent XP, level and QA averages. {boardError}</p><button type="button" className="desk-secondary" disabled={loading} onClick={() => void load()}>Retry reports</button></div>}
-              <p className="report-explanation">These measures overlap. High-priority and unassigned tickets can also be part of the open workload. Counts reflect native account access and are read sequentially. The volume chart shows tickets created and closed each day for the last 30 days — real multi-day history from the analytics endpoint, not a recording made while this page was open. The headline cards compare each count with when you opened this page, using the counts recorded since the page opened.</p>
+              <p className="report-explanation">These measures overlap. High-priority and unassigned tickets can also be part of the open workload. Counts include only tickets your account can see. The volume chart shows tickets created and closed each day for the last 30 days — saved history, not just what happened since this page opened. The headline cards compare each count with when you opened this page, using the counts recorded since the page opened.</p>
             </>
           )}
         </>
