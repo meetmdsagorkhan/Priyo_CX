@@ -66,15 +66,23 @@ def saved_reply(id: int, reply_id: int, user=Depends(identity)):
         'user.fullname': user.name,
     }
     plain = body_text({'body': content, 'content_type': 'text/html'})
+    broken = '#{' in re.sub(r'#\{[^{}]*\}', '', plain)  # an unclosed placeholder in the saved reply itself
     # Explicit scalar substitution only; no arbitrary template evaluation.
     unresolved = set()
     def replace(match):
         name = match.group(1)
         if name in values:
             return values[name]
+        if name in simple:  # "ticket #{number}": the # is text before a simple placeholder
+            return '#' + simple[name]
         unresolved.add(name)
         return match.group(0)
-    plain = re.sub(r'#\{([^{}]*)\}', replace, plain)
-    insertable = bool(plain.strip()) and len(plain) <= 40000 and not unresolved and '#{' not in plain
+    # The simple placeholders macros use, shown in Setup next to the saved-reply form.
+    simple = {'customer_name': values['ticket.customer.fullname'], 'customer_first_name': values['ticket.customer.firstname'],
+              'agent_name': values['user.fullname'], 'number': values['ticket.number'], 'title': values['ticket.title']}
+    # One pass for both forms, so text a placeholder brings in (a ticket title, a name) is never read again.
+    plain = re.sub(r'#\{([^{}]*)\}|\{(customer_name|customer_first_name|agent_name|number|title)\}',
+                   lambda m: replace(m) if m.group(1) is not None else simple[m.group(2)], plain)
+    insertable = bool(plain.strip()) and len(plain) <= 40000 and not unresolved and not broken
     return {'id': row['id'], 'name': row['name'], 'body': plain, 'insertable': insertable,
             'unresolved': sorted(unresolved), 'format': 'plain_text'}

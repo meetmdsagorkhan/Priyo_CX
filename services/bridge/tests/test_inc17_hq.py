@@ -91,14 +91,14 @@ def test_dashboard_list_has_catalogue_and_prebuilt(desk):
     body = res.json()
     assert len(body['catalogue']['prebuilt']) == 10
     assert len(body['catalogue']['kpi_cards']) == 6
-    assert len(body['catalogue']['widgets']) == 9
+    assert len(body['catalogue']['widgets']) == 10
     slugs = [d['slug'] for d in body['catalogue']['prebuilt']]
     assert slugs == ['overview', 'knowledge', 'agents_performance', 'all_tickets', 'ticket_insights', 'ticket_categories', 'response_time', 'agent_load', 'sla_metrics', 'open_tickets']
     unavailable = [d for d in body['dashboards'] if d.get('available') is False]
-    assert {d['slug'] for d in unavailable} == {'response_time', 'sla_metrics'}
+    assert unavailable == []  # every prebuilt dashboard has its data (22 Dec 2026)
     overview = next(d for d in body['dashboards'] if d.get('slug') == 'overview')
     assert overview['read_only'] is True
-    assert [c['component'] for c in overview['components']] == ['total', 'open', 'closed', 'happiness', 'channels', 'trend']
+    assert [c['component'] for c in overview['components']] == ['total', 'open', 'closed', 'happiness', 'today_status', 'channels', 'trend']
 
 
 def test_dashboard_create_copy_update_delete(desk):
@@ -109,8 +109,8 @@ def test_dashboard_create_copy_update_delete(desk):
     assert created.json()['components'] == []
     copied = c.post('/cx/hq/dashboards', json={'name': 'Overview copy', 'scope': 'mine', 'copy_from': 'prebuilt:overview'}, headers=h)
     assert copied.status_code == 201, copied.text
-    assert len(copied.json()['components']) == 6
-    assert c.post('/cx/hq/dashboards', json={'name': 'Too soon', 'copy_from': 'prebuilt:response_time'}, headers=h).status_code == 422
+    assert len(copied.json()['components']) == 7
+    assert c.post('/cx/hq/dashboards', json={'name': 'Response copy', 'copy_from': 'prebuilt:response_time'}, headers=h).status_code == 201
     assert c.post('/cx/hq/dashboards', json={'name': 'Nope', 'copy_from': 'prebuilt:missing'}, headers=h).status_code == 404
     renamed = c.put(f'/cx/hq/dashboards/{dash_id}', json={'name': 'Morning triage 2', 'scope': 'mine'}, headers=h)
     assert renamed.status_code == 200 and renamed.json()['name'] == 'Morning triage 2'
@@ -130,7 +130,7 @@ def test_dashboard_components_add_remove_move(desk):
     assert added.status_code == 201, added.text
     first_id = added.json()['component']['id']
     assert c.post(f'/cx/hq/dashboards/{dash_id}/components', json={'type': 'kpi', 'component': 'open'}, headers=h).status_code == 409
-    assert c.post(f'/cx/hq/dashboards/{dash_id}/components', json={'type': 'widget', 'component': 'sla'}, headers=h).status_code == 422
+    assert c.post(f'/cx/hq/dashboards/{dash_id}/components', json={'type': 'widget', 'component': 'not_a_widget'}, headers=h).status_code in (404, 422)
     assert c.post(f'/cx/hq/dashboards/{dash_id}/components', json={'type': 'widget', 'component': 'channels'}, headers=h).status_code == 201
     assert c.post('/cx/hq/dashboards/prebuilt:overview/components', json={'type': 'kpi', 'component': 'open'}, headers=h).status_code == 422
     second = c.get(f'/cx/hq/dashboards/{dash_id}', headers=h).json()['components']
@@ -151,18 +151,17 @@ def test_dashboard_data_workspace_and_mine(desk):
         db.add(WorkspaceRecord(id='d' * 32, kind='knowledge_drafts', group_id=1, ticket_id=None, author_id=3, data={'title': 'Draft', 'status': 'draft'}))
     data = c.get('/cx/hq/dashboards/prebuilt:overview/data?scope=workspace', headers=h).json()
     assert data['counts'] == {'total': 5, 'open': 5, 'unassigned': 5, 'high_priority': 5, 'closed': 5, 'pending': None}
-    assert data['channels']['channels'] == {key: 5 for key in ('email', 'whatsapp', 'facebook', 'telegram', 'sms', 'phone', 'web', 'x', 'chat')}
+    assert data['channels']['channels'] == {key: 5 for key in ('email', 'whatsapp', 'facebook', 'telegram', 'sms', 'phone', 'web', 'x', 'chat')} | {'api': 0}  # the fake has no API channel type
     assert data['csat']['total_responses'] == 2
     assert data['csat']['satisfied_percent'] == 50.0
     assert data['knowledge']['published'] == 1
     assert data['knowledge']['drafts_by_status'] == {'draft': 1}
     assert data['knowledge']['categories'] == [{'label': 'General', 'value': 1}]
-    assert {u['component'] for u in data['unavailable']} == {'today_status', 'today_trends', 'sla'}
+    assert data['unavailable'] == []
     mine = c.get('/cx/hq/dashboards/prebuilt:overview/data?scope=mine', headers=h).json()
     assert mine['counts']['unassigned'] is None and mine['counts']['high_priority'] is None
     assert mine['counts']['total'] == 5 and mine['counts']['open'] == 5
-    assert c.get('/cx/hq/dashboards/prebuilt:response_time/data', headers=h).status_code == 422
-    assert c.get('/cx/hq/dashboards/prebuilt:response_time', headers=h).status_code == 422
+    assert c.get('/cx/hq/dashboards/prebuilt:response_time/data', headers=h).status_code == 200
 
 
 def test_dashboard_data_section_failure_is_isolated(desk):

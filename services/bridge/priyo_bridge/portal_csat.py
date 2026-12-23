@@ -113,3 +113,15 @@ def csat_report(request: Request, user=Depends(identity)):
         'recent': recent,
         'scope': 'Your readable support groups',
     }
+
+
+@router.get('/desk/tickets/{ticket_id}/satisfaction')
+def ticket_satisfaction(ticket_id: int, request: Request, user=Depends(identity)):
+    """The customer's rating and comment on one ticket, for the ticket panel (round 2.11). Anyone who may read the
+    ticket may see it; ``rating`` is null until the customer answers."""
+    user.ticket(ticket_id)
+    with request.app.state.sessions() as db:
+        row = db.get(CustomerSatisfaction, ticket_id)
+        if row is None:
+            return {'rating': None, 'comment': '', 'created_at': None}
+        return {'rating': row.rating, 'comment': row.comment or '', 'created_at': timestamp(row.created_at)}

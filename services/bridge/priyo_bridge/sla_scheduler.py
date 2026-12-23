@@ -71,7 +71,7 @@ async def run_scheduled_tick(app):
     sessions = app.state.sessions
     transport = getattr(app.state, 'native_transport', None)
     identity = await asyncio.to_thread(
-        build_service_identity, config, actor=SLA_SWEEP_ACTOR, transport=transport)
+        build_service_identity, config, actor=SLA_SWEEP_ACTOR, transport=transport, sessions=sessions)
     if identity is None:
         log.warning('sla_scheduler_no_service_identity '
                     'Configure BRIDGE_SERVICE_API_TOKEN to run background sweeps.')
@@ -88,7 +88,35 @@ async def run_scheduled_tick(app):
         except Exception:  # noqa: BLE001 - a failed routing sweep is retried next tick
             log.exception('sla_scheduler_routing_sweep_failed')
             routing = {'error': 'sweep_failed'}
-        return {'ran': True, 'sla': sla, 'routing': routing}
+        summary = {'ran': True, 'sla': sla, 'routing': routing}
+        if config.core_backend == 'local':
+            # The core fires no webhooks: follow its own event history instead (core_events.py).
+            from . import agent_status, core_events
+            try:  # round 2.7: idle agents Away first, so the events below do not assign to them
+                summary['away'] = await asyncio.to_thread(agent_status.sweep, sessions)
+            except Exception:  # noqa: BLE001 - one phase must not stop the others
+                log.exception('core_background_away_failed')
+                summary['away'] = {'error': 'failed'}
+            for name, work in (('events', core_events.process_events), ('snooze', core_events.wake_snoozed)):
+                try:
+                    summary[name] = await asyncio.to_thread(work, sessions, replace(identity, actor=WEBHOOK_ROUTER_ACTOR))
+                except Exception:  # noqa: BLE001 - one phase must not stop the others
+                    log.exception('core_background_%s_failed', name)
+                    summary[name] = {'error': 'failed'}
+            from . import chat_followup, csat_email, webhooks_out
+            for name, work, kwargs in (('chats', chat_followup.file_closed, {}),
+                                       ('new_customers', webhooks_out.enqueue_new_customers, {}),
+                                       ('csat', csat_email.send_due, {'public_origin': config.public_origin})):
+                try:
+                    summary[name] = await asyncio.to_thread(work, sessions, **kwargs)
+                except Exception:  # noqa: BLE001 - one phase must not stop the others
+                    log.exception('core_background_%s_failed', name)
+                    summary[name] = {'error': 'failed'}
+            try:
+                summary['pruned'] = await asyncio.to_thread(core_events.prune_notifications, sessions)
+            except Exception:  # noqa: BLE001
+                log.exception('core_background_prune_failed')
+        return summary
     finally:
         identity.client.close()
 
@@ -96,8 +124,21 @@ async def run_scheduled_tick(app):
 async def sla_sweep_loop(app, interval_seconds):
     """Tick forever until cancelled by the lifespan teardown."""
     while True:
-        await asyncio.sleep(interval_seconds)
-        await run_scheduled_tick(app)
+        await asyncio.sleep(interval_seconds or _local_interval(app))
+        try:
+            await run_scheduled_tick(app)
+        except Exception:  # noqa: BLE001 - a failed tick is retried on the next one
+            log.exception('sla_scheduler_tick_failed')
+
+
+def _local_interval(app):
+    """Local core: Setup › Channels › Advanced › Background work (read every tick, so a change applies at once)."""
+    from .core import config as tunables
+    try:
+        with app.state.sessions() as db:
+            return tunables.get(db, 'background_tick_seconds')
+    except Exception:  # noqa: BLE001 - e.g. before migration
+        return 60
 
 
 def start_sla_sweep_loop(app):
@@ -107,7 +148,10 @@ def start_sla_sweep_loop(app):
     or zero means no task is created at all.
     """
     interval = sla_sweep_interval_seconds()
-    if interval <= 0:
+    local = app.state.config.core_backend == 'local' and getattr(app.state, 'native_transport', None) is not None
+    if interval <= 0 and not local:
+        return None
+    if local and getattr(app.state.config, 'background_work', True) is False:
         return None
     task = asyncio.create_task(sla_sweep_loop(app, interval))
     app.state.sla_sweep_task = task

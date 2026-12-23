@@ -240,7 +240,7 @@ def execute_erasure(req_id: str, payload: ErasureExecute, request: Request, user
                      'bridge_erased': erased,
                      'native_erasure_required': True,
                      'native_erasure': 'pending_native_admin',
-                     'native_note': 'Native Zammad identity, tickets and articles were NOT deleted by the bridge. A native admin must delete/anonymise the Zammad user to complete erasure.'})
+                     'native_note': 'Priyo Helpdesk identity, tickets and articles were NOT deleted by the bridge. A native admin must delete/anonymise the Priyo Helpdesk user to complete erasure.'})
         row.data = data
         row.updated_at = utcnow()
         row.version += 1

@@ -6,6 +6,10 @@ fastapi==0.165.0
 # with requirements.lock (opentelemetry-api==1.45.2).
 opentelemetry-api==1.45.2
 uvicorn==0.54.0
+# WebSocket support for uvicorn: the website live chat (/ws) on the lightweight core. BSD-3-Clause.
+websockets==17.4
 SQLAlchemy==2.1.9
 psycopg[binary]==3.3.9
 pydantic-settings==2.16.3
+# Lightweight core: encrypts two-step sign-in secrets and mail passwords at rest (AES-GCM).
+cryptography==46.0.3

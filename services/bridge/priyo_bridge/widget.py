@@ -119,7 +119,13 @@ def config(request: Request):
     settings, _ = stored_settings(request)
     if not settings.enabled:
         return {'enabled': False}
-    return settings.model_dump(exclude={'origins'}) | {'preview': request.app.state.config.preview}
+    public = settings.model_dump(exclude={'origins'}) | {'preview': request.app.state.config.preview}
+    if request.app.state.config.core_backend == 'local' and not request.app.state.config.preview:
+        # Priyo's own core has one website chat, switched on in Setup › Channels › Website chat.
+        from .core import config as tunables
+        with request.app.state.sessions() as db:
+            public['chat_topic'] = 1 if tunables.get(db, 'livechat_enabled') else None
+    return public
 
 
 @router.get('/knowledge')

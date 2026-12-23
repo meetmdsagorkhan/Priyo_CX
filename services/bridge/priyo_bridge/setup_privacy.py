@@ -338,7 +338,7 @@ def get_anonymization(request: Request, group_id: int = Query(gt=0), user=Depend
     policy = saved['data'] if saved else {'fields': [], 'method': 'mask', 'apply_to_backups': False}
     return {'policy': policy, 'jobs': jobs,
             'note': 'Anonymization runs per customer through the erasure flow (privacy.py). '
-                    'Native Zammad records still need a native admin.'}
+                    'Priyo Helpdesk records still need a native admin.'}
 
 
 @router.put('/anonymization', dependencies=[Depends(mutation)])

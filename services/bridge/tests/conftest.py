@@ -1,6 +1,9 @@
 import os
 import secrets
 import pytest
+
+# Background ticks run explicitly in the tests that check them, never on a timer.
+os.environ.setdefault('BRIDGE_BACKGROUND_WORK', 'false')
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
 from fastapi.testclient import TestClient
@@ -8,6 +11,17 @@ from priyo_bridge.api import create_app
 from priyo_bridge.db import connect
 from priyo_bridge.migrate import migrate
 from priyo_bridge.settings import Settings
+from priyo_bridge import native as native_module
+
+
+@pytest.fixture(autouse=True)
+def _no_session_cache(monkeypatch):
+    # Tests change an account's roles between requests under one cookie; the verified-session cache would hide that.
+    # test_session_cache.py switches it back on.
+    monkeypatch.setattr(native_module, 'SESSION_CACHE_SECONDS', 0)
+    native_module.forget_sessions()
+    yield
+    native_module.forget_sessions()
 
 
 def _postgres_admin_engine(url, lock_timeout_seconds=30):

@@ -62,11 +62,11 @@ import secrets
 from datetime import timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from sqlalchemy import select
+from sqlalchemy import delete, select
 
-from .db import WorkspaceRecord, utcnow
+from .db import WorkspaceAudit, WorkspaceRecord, utcnow
 from .inbox import queue_parameters, result, ticket_articles
-from .native import identity, manager
+from .native import identity, manager, mutation
 from .sla_routing import (
     _load_holidays, _load_pause_windows_for, _policy_for,
     compute_ticket_sla,
@@ -225,6 +225,7 @@ def run_sla_sweep(sessions, user, *, now=None, group_ids=None):
     # Write phase: one transaction for the escalation rows, the run
     # record and their audit rows.
     run_id = secrets.token_hex(16)
+    breached_now = []
     with sessions.begin() as db:
         for action in actions:
             record_id = _escalation_id(
@@ -253,6 +254,9 @@ def run_sla_sweep(sessions, user, *, now=None, group_ids=None):
                  'deadline': action['deadline']})
             if action['sla_status'] == 'breached':
                 escalated += 1
+                breached_now.append(action['ticket_id'])
+                from .webhooks_out import enqueue_sla_breach  # round 2.9: only while webhooks are switched on
+                enqueue_sla_breach(db, record_id, action, timestamp(utcnow()).isoformat())
             else:
                 watched += 1
         run = WorkspaceRecord(
@@ -265,9 +269,34 @@ def run_sla_sweep(sessions, user, *, now=None, group_ids=None):
                   'errors': errors, 'truncated': truncated})
         db.add(run)
         db.flush()
-        record_audit(db, run, user, 'sla.sweep_completed',
-                     {'checked': checked, 'escalated': escalated,
-                      'watched': watched, 'errors': len(errors)})
+        # A quiet run (nothing breached or near breach, no errors) is kept in the 7-day run list only; the
+        # tamper-evident audit chain records runs that did something, not one row every half minute.
+        if escalated or watched or errors:
+            record_audit(db, run, user, 'sla.sweep_completed',
+                         {'checked': checked, 'escalated': escalated,
+                          'watched': watched, 'errors': len(errors)})
+        # Quiet run records older than 7 days are cleared. Runs with an audit entry stay: the audit chain is
+        # never touched.
+        cutoff = utcnow() - timedelta(days=7)
+        audited = select(WorkspaceAudit.record_id).where(WorkspaceAudit.record_id == WorkspaceRecord.id)
+        db.execute(delete(WorkspaceRecord).where(WorkspaceRecord.kind == 'sla_sweep_runs',
+                                                 WorkspaceRecord.created_at < cutoff, ~audited.exists())
+                   .execution_options(synchronize_session=False))
+    # "When an SLA clock is breached" workflow rules: once per new breach, after the escalation is saved.
+    if breached_now:
+        from .automation import dispatch_event
+        by_id = {t['id']: t for t in tickets}
+        for ticket_id in dict.fromkeys(breached_now):
+            try:
+                with sessions.begin() as db:
+                    dispatch_event(db, user, event='sla_breach', ticket=by_id[ticket_id], actor_id=user.id)
+            except Exception as exc:  # noqa: BLE001 - one ticket's rule must not stop the others
+                errors.append({'ticket_id': ticket_id, 'error': ('sla_breach rules: ' + str(getattr(exc, 'detail', exc)))[:200]})
+        if any(str(e.get('error', '')).startswith('sla_breach rules:') for e in errors):
+            with sessions.begin() as db:  # the run record above was saved before the rules ran
+                saved = db.get(WorkspaceRecord, run_id)
+                if saved is not None:
+                    saved.data = {**(saved.data or {}), 'errors': list(errors)}
     return {'run_id': run_id, 'started_at': started.isoformat(),
             'groups': groups, 'checked': checked, 'escalated': escalated,
             'watched': watched, 'skipped_duplicate': skipped_duplicate,
@@ -275,7 +304,7 @@ def run_sla_sweep(sessions, user, *, now=None, group_ids=None):
             'truncated': truncated}
 
 
-@router.post('/sla-sweep', dependencies=[Depends(manager)])
+@router.post('/sla-sweep', dependencies=[Depends(manager), Depends(mutation)])
 def sla_sweep(request: Request, user=Depends(identity)):
     """Run the SLA enforcement sweep for the caller's departments.
 
@@ -306,7 +335,7 @@ def list_escalations(request: Request, limit: int = 100, user=Depends(manager)):
         for r in rows if (r.data or {}).get('state') != 'resolved']}
 
 
-@router.post('/sla-escalations/{escalation_id}/resolve', dependencies=[Depends(manager)])
+@router.post('/sla-escalations/{escalation_id}/resolve', dependencies=[Depends(manager), Depends(mutation)])
 def resolve_escalation(escalation_id: str, request: Request, user=Depends(identity)):
     """A supervisor clears an escalation with a note.
 

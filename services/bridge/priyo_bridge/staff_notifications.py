@@ -15,9 +15,7 @@ router = APIRouter(prefix='/cx/desk')
 
 @router.get('/notifications')
 def staff_notifications(request: Request, user=Depends(identity)):
-    readable = {gid for gid, rights in user.groups.items() if {'full', 'change', 'read'}.intersection(rights)}
-    if not readable:
-        return {'items': [], 'count': 0}
+    readable = {gid for gid, rights in user.groups.items() if {'full', 'change', 'read'}.intersection(rights)} or {-1}
 
     with request.app.state.sessions() as db:
         approvals = list(db.scalars(
@@ -62,7 +60,23 @@ def staff_notifications(request: Request, user=Depends(identity)):
             )
         ))
 
+        # Local core: assignments, customer replies, @mentions and snooze wake-ups (core_events.py, inbox mentions).
+        agent_rows = list(db.scalars(
+            select(WorkspaceRecord).where(
+                WorkspaceRecord.kind == 'agent_notifications',
+                WorkspaceRecord.author_id == user.id,
+            ).order_by(WorkspaceRecord.created_at.desc()).limit(200)
+        ))
+
     items = []
+    for row in agent_rows:
+        data = row.data or {}
+        items.append({
+            'id': row.id, 'kind': data.get('type') or 'notice', 'title': data.get('title') or 'Ticket update',
+            'ticket_id': row.ticket_id,
+            'href': f'#tickets?ticket={row.ticket_id}' if row.ticket_id else '#tickets',
+            'updated_at': timestamp(row.created_at),
+        })
     for row in approvals:
         data = row.data or {}
         if data.get('status') == 'pending' and user.id in (data.get('approver_ids') or []):

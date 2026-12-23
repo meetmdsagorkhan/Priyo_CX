@@ -139,11 +139,24 @@ def merge_ticket(id: int, payload: MergePayload, request: Request, user=Depends(
                     f"by {user.name}. The merged ticket is linked as a duplicate; "
                     f"its own conversation stays on ticket #{target.get('number')}."
                 )
-                _post_note(user, id, note)
-                response = user.client.put(
-                    f'/api/v1/tickets/{payload.target_ticket_id}',
-                    params={'expand': 'true'}, json={'state_id': state_id})
-                result(response)
+                local = request.app.state.config.core_backend == 'local'
+                if local:
+                    # Priyo's own core refuses "merged" in a plain update; it is set here, after the checks above
+                    # (both tickets read with write rights), in one transaction with nothing else.
+                    from .core.directory import DirectoryError
+                    from .core.tickets import mark_merged
+                    _post_note(user, id, note)
+                    try:
+                        with request.app.state.sessions.begin() as core_db:
+                            mark_merged(core_db, payload.target_ticket_id, id, user.id)
+                    except DirectoryError as exc:
+                        raise HTTPException(exc.status, exc.message) from None
+                else:
+                    _post_note(user, id, note)
+                    response = user.client.put(
+                        f'/api/v1/tickets/{payload.target_ticket_id}',
+                        params={'expand': 'true'}, json={'state_id': state_id})
+                    result(response)
     except httpx.HTTPError:
         raise HTTPException(409, 'The merge was not confirmed. Check both tickets before trying again.') from None
     with request.app.state.sessions.begin() as db:

@@ -128,7 +128,19 @@ def validate_overlay_fields(data: dict) -> dict:
     return cleaned
 
 
+def _with_core_tags(fields: dict, core: list) -> dict:
+    """Round 2.3: the ticket's tags are the overlay's plus the core's (labels.py)."""
+    if core:
+        fields = {**fields, 'tags': list(dict.fromkeys(list(fields.get('tags') or []) + core))}
+    return fields
+
+
 def get_ticket_fields(db, ticket_id: int) -> dict:
+    from .labels import core_tags
+    return _with_core_tags(_overlay_fields(db, ticket_id), core_tags(db, [ticket_id]).get(ticket_id, []))
+
+
+def _overlay_fields(db, ticket_id: int) -> dict:
     row = db.get(WorkspaceRecord, fields_row_id(ticket_id))
     if row is None or row.kind != 'ticket_fields':
         return empty_fields()
@@ -156,7 +168,10 @@ def ticket_field_overlays(db, ticket_ids) -> dict[int, dict]:
         )
     ))
     for row in rows:
-        result[row.ticket_id] = get_ticket_fields(db, row.ticket_id)
+        result[row.ticket_id] = _overlay_fields(db, row.ticket_id)
+    from .labels import core_tags
+    for ticket_id, tags in core_tags(db, ids).items():
+        result[ticket_id] = _with_core_tags(result[ticket_id], tags)
     return result
 
 
@@ -185,6 +200,9 @@ def upsert_ticket_fields(db, *, ticket_id: int, group_id: int,
         row.updated_at = now
         row.version += 1
     db.flush()
+    if 'tags' in fields:
+        from .labels import set_core_tags
+        set_core_tags(db, ticket_id, fields['tags'])  # one list in both stores (only when the core has the ticket)
     return get_ticket_fields(db, ticket_id)
 
 
@@ -203,12 +221,15 @@ def tag_ticket_ids(db, tag: str, *, limit: int = 30, offset: int = 0) -> list[in
         tags = (row.data or {}).get('tags') or []
         if isinstance(tags, list) and wanted in tags and row.ticket_id:
             ids.append(row.ticket_id)
+    from .labels import core_tag_ticket_ids
+    ids = list(dict.fromkeys(ids + core_tag_ticket_ids(db, wanted)))
     return ids[offset:offset + limit]
 
 
 def list_tags(db) -> list[dict]:
     """Every tag in use with its ticket count, most-used first."""
-    counts: dict[str, int] = {}
+    from .labels import all_customer_labels, core_tag_pairs
+    tickets: dict[str, set] = {}
     rows = list(db.scalars(
         select(WorkspaceRecord).where(WorkspaceRecord.kind == 'ticket_fields')
     ))
@@ -217,9 +238,19 @@ def list_tags(db) -> list[dict]:
         if isinstance(tags, list):
             for tag in tags:
                 if isinstance(tag, str) and tag:
-                    counts[tag] = counts.get(tag, 0) + 1
-    return [{'tag': tag, 'count': count}
-            for tag, count in sorted(counts.items(), key=lambda item: (-item[1], item[0]))]
+                    tickets.setdefault(tag, set()).add(row.ticket_id)
+    for ticket_id, tag in core_tag_pairs(db):
+        tickets.setdefault(tag, set()).add(ticket_id)  # a ticket with the tag in both stores counts once
+    customers: dict[str, int] = {}
+    for labels in all_customer_labels(db).values():
+        for label in labels:
+            customers[label] = customers.get(label, 0) + 1
+    names = set(tickets) | set(customers)
+    from .labels import label_styles
+    styles = label_styles(db)
+    return [{'tag': tag, 'count': len(tickets.get(tag, ())), 'customers': customers.get(tag, 0),
+             'color': (styles.get(tag) or {}).get('color'), 'description': (styles.get(tag) or {}).get('description', '')}
+            for tag in sorted(names, key=lambda t: (-len(tickets.get(t, ())), -customers.get(t, 0), t))]
 
 
 class TicketFieldsPayload(StrictModel):
@@ -292,6 +323,8 @@ class RenameTagPayload(StrictModel):
 
 @router.post('/tags/{tag}/rename', dependencies=[Depends(mutation)])
 def rename_tag(tag: str, payload: RenameTagPayload, request: Request, user=Depends(identity)):
+    """Rename a label on every ticket (both stores) and customer; renaming onto an existing label merges them."""
+    from .labels import move_label_style, rename_core_tag, rename_customer_label
     try:
         old = normalize_tag(tag)
         new = normalize_tag(payload.new_tag)
@@ -299,38 +332,35 @@ def rename_tag(tag: str, payload: RenameTagPayload, request: Request, user=Depen
         raise HTTPException(422, str(error)) from None
     if old == new:
         raise HTTPException(422, 'Choose a different tag name.')
-    renamed_in = 0
+    touched = set()
     with request.app.state.sessions.begin() as db:
-        rows = list(db.scalars(
-            select(WorkspaceRecord).where(WorkspaceRecord.kind == 'ticket_fields')
-        ))
-        for row in rows:
+        for row in db.scalars(select(WorkspaceRecord).where(WorkspaceRecord.kind == 'ticket_fields')):
             tags = (row.data or {}).get('tags') or []
             if not isinstance(tags, list) or old not in tags:
                 continue
             data = dict(row.data or {})
-            data['tags'] = [new if t == old else t for t in tags]
-            # Renaming onto an existing tag merges them; de-duplicate.
-            data['tags'] = list(dict.fromkeys(data['tags']))
+            data['tags'] = list(dict.fromkeys(new if t == old else t for t in tags))
             row.data = data
             row.updated_at = utcnow()
             row.version += 1
-            renamed_in += 1
-    return {'tag': old, 'new_tag': new, 'renamed_in': renamed_in}
+            touched.add(row.ticket_id)
+        touched.update(rename_core_tag(db, old, new))
+        customers = rename_customer_label(db, old, new)
+        move_label_style(db, old, new)
+    return {'tag': old, 'new_tag': new, 'renamed_in': len(touched), 'customers': customers}
 
 
 @router.post('/tags/{tag}/delete', dependencies=[Depends(mutation)])
 def delete_tag(tag: str, request: Request, user=Depends(identity)):
+    """Remove a label from every ticket (both stores) and customer."""
+    from .labels import delete_core_tag, delete_customer_label, delete_label_style
     try:
         wanted = normalize_tag(tag)
     except ValueError as error:
         raise HTTPException(422, str(error)) from None
-    removed_from = 0
+    touched = set()
     with request.app.state.sessions.begin() as db:
-        rows = list(db.scalars(
-            select(WorkspaceRecord).where(WorkspaceRecord.kind == 'ticket_fields')
-        ))
-        for row in rows:
+        for row in db.scalars(select(WorkspaceRecord).where(WorkspaceRecord.kind == 'ticket_fields')):
             tags = (row.data or {}).get('tags') or []
             if not isinstance(tags, list) or wanted not in tags:
                 continue
@@ -339,5 +369,8 @@ def delete_tag(tag: str, request: Request, user=Depends(identity)):
             row.data = data
             row.updated_at = utcnow()
             row.version += 1
-            removed_from += 1
-    return {'tag': wanted, 'removed_from': removed_from}
+            touched.add(row.ticket_id)
+        touched.update(delete_core_tag(db, wanted))
+        customers = delete_customer_label(db, wanted)
+        delete_label_style(db, wanted)
+    return {'tag': wanted, 'removed_from': len(touched), 'customers': customers}

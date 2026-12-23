@@ -50,7 +50,7 @@ from sqlalchemy import select, update
 from .db import WorkspaceRecord, utcnow
 from .domain import StrictModel
 from .inbox import checked
-from .native import identity
+from .native import identity, mutation
 from .workspace import timestamp
 
 router = APIRouter(prefix='/cx/desk')
@@ -106,7 +106,7 @@ class PresencePayload(StrictModel):
         return self
 
 
-@router.post('/tickets/{id}/presence')
+@router.post('/tickets/{id}/presence', dependencies=[Depends(mutation)])
 def heartbeat(id: int, payload: PresencePayload, request: Request, user=Depends(identity)):
     """Record (or refresh) that the caller is on this ticket."""
     checked(user, id)
@@ -164,7 +164,7 @@ def present(id: int, request: Request, user=Depends(identity)):
     return {'ticket_id': id, 'present': others}
 
 
-@router.delete('/tickets/{id}/presence')
+@router.delete('/tickets/{id}/presence', dependencies=[Depends(mutation)])
 def leave(id: int, request: Request, user=Depends(identity)):
     """Remove the caller's presence when they leave the ticket."""
     checked(user, id)

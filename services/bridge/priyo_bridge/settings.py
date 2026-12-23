@@ -1,6 +1,11 @@
 from functools import lru_cache
+from typing import Literal
 from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+# Modules the desk cannot run without; they can never be frozen.
+ALWAYS_ON = frozenset({'api', 'native', 'workspace', 'inbox', 'ticket_actions', 'ticket_queues', 'customers', 'settings', 'db', 'core'})
 
 
 class Settings(BaseSettings):
@@ -32,6 +37,21 @@ class Settings(BaseSettings):
     # No live provider is configured until the user chooses one and
     # supplies credentials handling + a data-handling policy.
     ai_provider: str = 'deterministic'
+    # Lightweight core (docs/LIGHTWEIGHT_CORE_PLAN.md). 'zammad' (default)
+    # keeps today's behaviour: every native call goes to Zammad over HTTP.
+    # 'local' answers the same calls in-process from Priyo's own tables
+    # (priyo_bridge.core). There is no mixed mode.
+    core_backend: Literal['zammad', 'local'] = 'zammad'
+    # Local core: run background work (routing, rules, SLA, snooze, notifications) in the bridge.
+    # Always on in deployments; the test suite turns it off and runs ticks itself.
+    background_work: bool = True
+    # Modules switched off (plan section 4): their routes are not served.
+    # Names are bridge module names, e.g. ['gamification', 'campaigns'].
+    frozen_modules: list[str] = Field(default_factory=list)
+    # Lightweight core: key for secrets kept in the database (two-step
+    # sign-in secrets, later mail passwords). At least 32 random
+    # characters; losing it means everyone sets up two-step sign-in again.
+    core_secret_key: SecretStr | None = None
 
     @field_validator('organization_timezone')
     @classmethod
@@ -41,6 +61,25 @@ class Settings(BaseSettings):
             ZoneInfo(value)
         except ZoneInfoNotFoundError:
             raise ValueError('Use a valid IANA timezone.')
+        return value
+
+    @field_validator('frozen_modules')
+    @classmethod
+    def known_modules(cls, value):
+        from pathlib import Path
+        here = Path(__file__).parent
+        unknown = [name for name in value if not name.isidentifier() or not (here / f'{name}.py').is_file()]
+        if unknown:
+            raise ValueError(f'Unknown bridge modules: {", ".join(unknown)}')
+        if set(value) & ALWAYS_ON:
+            raise ValueError('The core modules cannot be frozen.')
+        return value
+
+    @field_validator('core_secret_key')
+    @classmethod
+    def strong_core_key(cls, value):
+        if value is not None and value.get_secret_value() and (len(value.get_secret_value()) < 32 or 'GENERATE_' in value.get_secret_value()):
+            raise ValueError('Provide a unique generated core secret key of at least 32 characters.')
         return value
 
     @field_validator('ai_provider')

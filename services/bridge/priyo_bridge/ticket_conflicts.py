@@ -187,5 +187,13 @@ def post_write_mismatches(attempted, after):
     """Field names whose re-read value differs from what was requested."""
     if not isinstance(after, dict):
         return list(attempted)
-    return [field for field, value in attempted.items()
-            if after.get(field) != value]
+    def same(field, value):
+        if field == 'pending_time':  # a time comes back in another spelling of the same instant
+            from datetime import datetime
+            try:
+                parse = lambda v: datetime.fromisoformat(str(v).replace('Z', '+00:00'))  # noqa: E731
+                return parse(after.get(field)) == parse(value)
+            except (TypeError, ValueError):
+                return False
+        return after.get(field) == value
+    return [field for field, value in attempted.items() if not same(field, value)]

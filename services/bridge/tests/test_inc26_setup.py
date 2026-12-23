@@ -129,7 +129,7 @@ def test_company_singleton_and_validation(setup_env):
     assert bad.status_code == 422
     saved = put(client, h, '/cx/desk/setup/org/company',
                 {'group_id': G, 'name': 'Priyo Ltd', 'employee_count': 42,
-                 'primary_contact_email': 'sagor@priyo.com', 'phone': '+880', 'currency': 'BDT',
+                 'primary_contact_email': 'owner@priyo.example', 'phone': '+880', 'currency': 'BDT',
                  'locale': 'bn-BD', 'website': '', 'address': 'Dhaka'})
     assert saved.status_code == 200 and saved.json()['name'] == 'Priyo Ltd'
     assert client.get(f'/cx/desk/setup/org/company?group_id={G}').json()['employee_count'] == 42
@@ -415,7 +415,7 @@ def test_dev_connections_functions_webhooks_mobile(setup_env):
     assert hook.status_code == 201
     dry = post(client, h, f"/cx/desk/setup/dev/webhooks/subscriptions/{hook.json()['id']}/test",
                {'group_id': G})
-    assert dry.status_code == 200 and dry.json()['test'] == 'dry_run_only' and dry.json()['delivered'] is False
+    assert dry.status_code == 200 and dry.json()['test'] == 'refused' and dry.json()['delivered'] is False  # round 2.9: real pings, local core only
     inbound = client.get(f'/cx/desk/setup/dev/webhooks/inbound?group_id={G}').json()
     assert any(r['channel'] == 'whatsapp' for r in inbound['receivers'])
     bad_mobile = put(client, h, '/cx/desk/setup/dev/mobile',
@@ -532,7 +532,7 @@ def test_every_setup_action_is_audited(setup_env):
          {'group_id': G, 'name': 'Audited', 'sku': '', 'category': '', 'description': '', 'active': True})
     put(client, h, '/cx/desk/setup/org/company',
         {'group_id': G, 'name': 'Priyo', 'employee_count': 1,
-         'primary_contact_email': 'sagor@priyo.com', 'phone': '', 'currency': 'BDT',
+         'primary_contact_email': 'owner@priyo.example', 'phone': '', 'currency': 'BDT',
          'locale': 'bn-BD', 'website': '', 'address': ''})
     with sessions() as db:
         actions = {row.action for row in db.scalars(select(WorkspaceAudit))}

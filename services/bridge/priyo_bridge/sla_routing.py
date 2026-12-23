@@ -276,7 +276,7 @@ def compute_ticket_sla(*, policy, holidays, pause_windows, ticket, articles, now
             'native_mirror': {
                 'native_sla': 'single',
                 'timers': timers,
-                'note': 'Mirror this policy to one native Zammad SLA with the same timers and calendar.',
+                'note': 'Mirror this policy to one Priyo Helpdesk SLA with the same timers and calendar.',
             },
             # Escalation is a flag, not an executed action: Phase 5 does
             # not automatically reassign or move a breached ticket.
@@ -649,6 +649,8 @@ def _routing_candidates(db, user, group_id, required_skills):
             continue
         if start <= now <= end:
             on_leave.add(data['agent_id'])
+    from .agent_status import not_available  # round 2.7: status, when the switch is on
+    on_leave |= not_available(db)
     counts = _open_counts(user, group_id)
     required = {s.strip().casefold() for s in (required_skills or []) if s.strip()}
     candidates = []
@@ -734,7 +736,7 @@ def _audit_allocation(db, row, user, action, detail):
     record_audit(db, row, user, action, detail)
 
 
-def _find_allocation(db, ticket_id, rule_id, ticket_updated_at):
+def _find_allocation(db, ticket_id, rule_id, ticket_updated_at, outcomes=('assigned', 'fallback_owner')):
     rows = list(db.scalars(
         select(WorkspaceRecord)
         .where(WorkspaceRecord.kind == 'routing_allocations',
@@ -744,7 +746,7 @@ def _find_allocation(db, ticket_id, rule_id, ticket_updated_at):
         data = row.data or {}
         if (data.get('rule_id') == rule_id
                 and data.get('ticket_updated_at') == ticket_updated_at
-                and data.get('outcome') in ('assigned', 'fallback_owner')):
+                and data.get('outcome') in outcomes):
             return row
     return None
 
@@ -866,14 +868,22 @@ def route_ticket_for(sessions, user, ticket_id, *, trigger='manual'):
                     reason = 'no_available_agent'
                 else:
                     # Fallback queue: no native change. The ticket
-                    # stays visible in the unassigned queue.
-                    allocation = _create_allocation(
-                        db, user, ticket_id=ticket_id, group_id=group_id, rule=matched,
-                        mode=mode, outcome='fallback_queued', owner_id=None,
-                        ticket_updated_at=fresh.get('updated_at'),
-                        reason='no_available_agent', trigger=trigger)
-                    _audit_allocation(db, allocation, user, 'routing.fallback',
-                                      {'rule_id': matched.id, 'reason': 'no_available_agent'})
+                    # stays visible in the unassigned queue. The sweep
+                    # retries it every tick in case an agent frees up;
+                    # the same rule on the same ticket state is already
+                    # recorded, so reuse that row instead of adding a
+                    # row and an audit entry per tick.
+                    allocation = _find_allocation(
+                        db, ticket_id, matched.id, fresh.get('updated_at'),
+                        outcomes=('fallback_queued',))
+                    if allocation is None:
+                        allocation = _create_allocation(
+                            db, user, ticket_id=ticket_id, group_id=group_id, rule=matched,
+                            mode=mode, outcome='fallback_queued', owner_id=None,
+                            ticket_updated_at=fresh.get('updated_at'),
+                            reason='no_available_agent', trigger=trigger)
+                        _audit_allocation(db, allocation, user, 'routing.fallback',
+                                          {'rule_id': matched.id, 'reason': 'no_available_agent'})
                     return {'matched': rule_data['name'], 'applied': False,
                             'fallback': True, 'queue': 'unassigned',
                             'reason': 'no_available_agent',

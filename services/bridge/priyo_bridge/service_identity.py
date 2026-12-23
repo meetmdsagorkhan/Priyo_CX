@@ -108,7 +108,7 @@ def resolve_webhook_actor(sessions, channel):
     return webhook_actor_for_record(record)
 
 
-def build_service_identity(config, *, actor=WEBHOOK_ROUTER_ACTOR, transport=None):
+def build_service_identity(config, *, actor=WEBHOOK_ROUTER_ACTOR, transport=None, sessions=None, role='bridge'):
     """Build a native Identity for the configured service user.
 
     Returns None when no service token is configured (the normal
@@ -123,6 +123,10 @@ def build_service_identity(config, *, actor=WEBHOOK_ROUTER_ACTOR, transport=None
     """
     token = config.service_api_token
     secret = token.get_secret_value() if token is not None else ''
+    if not secret and sessions is not None and config.core_backend == 'local':
+        # Local core: the built-in automation account, with a token that never leaves this process.
+        from .core.service_account import mint_token
+        secret = mint_token(sessions, role)  # one row, replaced on every tick: nothing to leak or go stale
     if not secret:
         return None
     client = httpx.Client(

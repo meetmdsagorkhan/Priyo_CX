@@ -308,7 +308,7 @@ def test_history_merges_audit_ticket_and_csat(customers_env):
     kinds = [item['kind'] for item in data['items']]
     assert 'audit' in kinds and 'ticket_created' in kinds and 'csat' in kinds
     assert data['items'][0]['at'] >= data['items'][-1]['at']
-    assert 'native Zammad' in data['note']
+    assert 'Priyo Helpdesk' in data['note']
 
 
 def test_interactions_show_last_exchange(customers_env):

@@ -8,7 +8,7 @@ Honest boundaries, stated on every response that needs one:
 * Sandbox is a *request record* — Priyo has no second environment to
   copy data into. Refresh/reset record the request and its status.
 * Backup jobs record schedule + verification status. The real bundle
-  tooling is scripts/backup.py + scripts/verify_backup.py (operator
+  tooling is scripts/backup_local_core.sh + scripts/verify_backup.py (operator
   runs); the bridge never shells out to them.
 * Migration jobs are preview-only. ``migrations.py`` already refuses
   live imports with 501; this module adds the mapping profiles and job
@@ -77,7 +77,7 @@ def get_sandbox(request: Request, group_id: int = Query(gt=0), user=Depends(iden
     state = saved['data'] if saved else {'status': 'not_created', 'last_refresh': None, 'note': ''}
     return {**state,
             'note': 'Priyo has no second environment. A sandbox request records the ask; '
-                    'provisioning a copy of Zammad + bridge data is an operator job, not an in-app action.'}
+                    'provisioning a copy of Priyo Helpdesk + bridge data is an operator job, not an in-app action.'}
 
 
 @router.post('/sandbox/refresh', dependencies=[Depends(mutation)])
@@ -109,7 +109,7 @@ def list_backups(request: Request, group_id: int = Query(gt=0), user=Depends(ide
     user.group(group_id)
     with request.app.state.sessions() as db:
         return {'items': list_kind(db, 'setup_backups', group_id),
-                'tooling': 'scripts/backup.py + scripts/verify_backup.py (operator runs; the bridge never shells out)',
+                'tooling': 'scripts/backup_local_core.sh + scripts/verify_backup.py (operator runs; the bridge never shells out)',
                 'restore_drill': 'No restore drill has been completed yet — see the drill record below.'}
 
 

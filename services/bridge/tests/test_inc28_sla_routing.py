@@ -231,7 +231,7 @@ def test_sla_sweep_escalates_breaches_and_is_idempotent(inc28):
     state['ticket']['created_at'] = WED_0900_DHAKA
     state['ticket']['updated_at'] = WED_0900_DHAKA
     state['articles'] = []
-    first = client.post('/cx/desk/sla-sweep', headers=headers)
+    first = client.post('/cx/desk/sla-sweep', headers=headers, json={})
     assert first.status_code == 200, first.text
     body = first.json()
     assert body['checked'] == 1
@@ -239,7 +239,7 @@ def test_sla_sweep_escalates_breaches_and_is_idempotent(inc28):
     assert body['escalated'] == 3
     assert body['watched'] == 0
     assert body['errors'] == []
-    second = client.post('/cx/desk/sla-sweep', headers=headers).json()
+    second = client.post('/cx/desk/sla-sweep', headers=headers, json={}).json()
     assert second['escalated'] == 0
     assert second['skipped_duplicate'] == 3
     listed = client.get('/cx/desk/sla-escalations', headers=headers).json()
@@ -249,7 +249,7 @@ def test_sla_sweep_escalates_breaches_and_is_idempotent(inc28):
     assert all(item['state'] == 'open' for item in listed['items'])
     # No customer message was sent: the sweep writes records + audit only.
     assert len(_audits(sessions, 'sla.escalated')) == 3
-    assert len(_audits(sessions, 'sla.sweep_completed')) == 2
+    assert len(_audits(sessions, 'sla.sweep_completed')) == 1  # the second, quiet run is not audited
     runs = client.get('/cx/desk/sla-sweeps', headers=headers).json()
     assert len(runs['items']) == 2
     assert runs['items'][0]['checked'] == 1
@@ -262,14 +262,14 @@ def test_sla_sweep_supervisor_resolve_sticks(inc28):
     state['ticket']['created_at'] = WED_0900_DHAKA
     state['ticket']['updated_at'] = WED_0900_DHAKA
     state['articles'] = []
-    client.post('/cx/desk/sla-sweep', headers=headers)
+    client.post('/cx/desk/sla-sweep', headers=headers, json={})
     listed = client.get('/cx/desk/sla-escalations', headers=headers).json()
     first_response = next(i for i in listed['items'] if i['clock'] == 'first_response')
     resolved = client.post(
-        f"/cx/desk/sla-escalations/{first_response['id']}/resolve", headers=headers)
+        f"/cx/desk/sla-escalations/{first_response['id']}/resolve", headers=headers, json={})
     assert resolved.status_code == 200, resolved.text
     assert resolved.json()['state'] == 'resolved'
-    third = client.post('/cx/desk/sla-sweep', headers=headers).json()
+    third = client.post('/cx/desk/sla-sweep', headers=headers, json={}).json()
     assert third['escalated'] == 0
     assert third['skipped_resolved'] == 1
     assert third['skipped_duplicate'] == 2
@@ -280,18 +280,18 @@ def test_sla_sweep_skips_closed_tickets_and_no_policy(inc28):
     client, headers, state, as_user, sessions, engine = inc28
     as_user(3)
     # No policy at all: nothing to escalate, but the run is recorded.
-    body = client.post('/cx/desk/sla-sweep', headers=headers).json()
+    body = client.post('/cx/desk/sla-sweep', headers=headers, json={}).json()
     assert body['checked'] == 0 and body['escalated'] == 0
     _sla_policy(client, headers)
     state['ticket']['state'] = 'closed'
-    body = client.post('/cx/desk/sla-sweep', headers=headers).json()
+    body = client.post('/cx/desk/sla-sweep', headers=headers, json={}).json()
     assert body['checked'] == 0 and body['escalated'] == 0
 
 
 def test_sla_sweep_is_manager_only(inc28):
     client, headers, state, as_user, sessions, engine = inc28
     as_user(7)
-    assert client.post('/cx/desk/sla-sweep', headers=headers).status_code == 403
+    assert client.post('/cx/desk/sla-sweep', headers=headers, json={}).status_code == 403
     assert client.get('/cx/desk/sla-escalations', headers=headers).status_code == 403
 
 
@@ -376,7 +376,7 @@ def test_routing_sweep_catches_up_unassigned_tickets(inc28):
     _routing_rule(client, headers)
     _capacity(sessions, 7, [], 5)
     state['ticket']['owner_id'] = 1
-    body = client.post('/cx/desk/routing-sweep', headers=headers).json()
+    body = client.post('/cx/desk/routing-sweep', headers=headers, json={}).json()
     assert body['checked'] == 1
     assert body['routed'] == 1
     assert body['skipped'] == 0
@@ -394,7 +394,7 @@ def test_routing_sweep_skips_assigned_tickets(inc28):
     _routing_rule(client, headers)
     _capacity(sessions, 7, [], 5)
     # Ticket 101 is owned by agent 7 in the fixture.
-    body = client.post('/cx/desk/routing-sweep', headers=headers).json()
+    body = client.post('/cx/desk/routing-sweep', headers=headers, json={}).json()
     assert body['checked'] == 1
     assert body['routed'] == 0
     assert body['skipped'] == 1
@@ -432,7 +432,7 @@ def test_presence_leave_and_expiry_prune(inc28):
     client, headers, state, as_user, sessions, engine = inc28
     as_user(7)
     client.post('/cx/desk/tickets/101/presence', headers=headers, json={'mode': 'viewing'})
-    left = client.delete('/cx/desk/tickets/101/presence', headers=headers)
+    left = client.request('DELETE', '/cx/desk/tickets/101/presence', headers=headers, json={})
     assert left.status_code == 200, left.text
     as_user(3)
     assert client.get('/cx/desk/tickets/101/presence', headers=headers).json()['present'] == []

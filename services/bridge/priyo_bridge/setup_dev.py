@@ -12,9 +12,10 @@ Boundaries, stated plainly:
   executed by the bridge — there is no Deluge/serverless runtime, and
   the test-run endpoint refuses with 501. Scheduled execution belongs
   to inc-25's Schedules.
-* Webhook test pings are dry-run validations, never live sends: a test
-  ping to an arbitrary URL would be an outbound call to an operator
-  system, which needs an approved destination.
+* Outgoing webhooks (round 2.9) are really sent, by the worker, only when
+  Setup › Channels › Advanced › Webhooks is switched on (webhooks_out.py).
+  A test ping is queued like any delivery and shows in the delivery log;
+  it is never sent from the web request.
 * Extensions here list what is INSTALLED (the register/toggle store
   from migrations.py). The marketplace browse/install surface is
   inc-27's registry — this module does not duplicate it.
@@ -69,6 +70,7 @@ class WebhookSubscriptionPayload(StrictModel):
     events: list[str] = Field(default_factory=list, max_length=20)
     secret_ref: str = Field(default='', max_length=120)
     active: bool = True
+    include_text: bool = False  # round 2.9: message text in comment.added (off: ids only)
 
 
 class MobilePayload(StrictModel):
@@ -223,46 +225,134 @@ def delete_function(function_id: str, request: Request, group_id: int = Query(gt
 
 # --- Webhooks -------------------------------------------------------------------
 
-@router.get('/webhooks/subscriptions')
-def list_webhook_subscriptions(request: Request, group_id: int = Query(gt=0), user=Depends(identity)):
-    user.group(group_id)
-    with request.app.state.sessions() as db:
-        return {'items': list_kind(db, 'setup_webhook_subscriptions', group_id),
-                'events': WEBHOOK_EVENTS}
+def _webhooks_state(request, db):
+    from . import webhooks_out
+    local = request.app.state.config.core_backend == 'local'
+    return {'sent_events': list(webhooks_out.SENT_EVENTS), 'local_core': local,
+            'switched_on': bool(local and webhooks_out.enabled(db)),
+            'secret_key_configured': bool(_master_key(request))}
 
 
-@router.post('/webhooks/subscriptions', status_code=201, dependencies=[Depends(mutation)])
-def create_webhook_subscription(payload: WebhookSubscriptionPayload, request: Request, user=Depends(manager)):
-    user.group(payload.group_id, write=True)
+def _master_key(request):
+    config = request.app.state.config
+    return config.core_secret_key.get_secret_value() if getattr(config, 'core_secret_key', None) else ''
+
+
+def _check_webhook(payload):
     _check_secret_ref(payload.secret_ref)
     if not payload.url.startswith('https://'):
         raise HTTPException(422, 'Webhook URLs must be https://.')
     for event in payload.events:
         if event not in WEBHOOK_EVENTS:
             raise HTTPException(422, f'Unknown webhook event: {event}.')
+
+
+@router.get('/webhooks/subscriptions')
+def list_webhook_subscriptions(request: Request, group_id: int = Query(gt=0), user=Depends(identity)):
+    from .webhooks_out import public_view
+    user.group(group_id)
+    with request.app.state.sessions() as db:
+        return {'items': [public_view(i) for i in list_kind(db, 'setup_webhook_subscriptions', group_id)],
+                'events': WEBHOOK_EVENTS, **_webhooks_state(request, db)}
+
+
+@router.post('/webhooks/subscriptions', status_code=201, dependencies=[Depends(mutation)])
+def create_webhook_subscription(payload: WebhookSubscriptionPayload, request: Request, user=Depends(manager)):
+    from .webhooks_out import new_secret, public_view
+    user.group(payload.group_id, write=True)
+    _check_webhook(payload)
+    plain, stored = new_secret(_master_key(request))
     with request.app.state.sessions.begin() as db:
         data = payload.model_dump(exclude={'group_id'})
         data['deliveries'] = 0
-        return create_named(db, 'setup_webhook_subscriptions', payload.group_id, user, payload.name,
-                            data, 'setup.webhook_subscription_created')
+        if stored:
+            data['signing_secret_enc'] = stored
+        created = create_named(db, 'setup_webhook_subscriptions', payload.group_id, user, payload.name,
+                               data, 'setup.webhook_subscription_created')
+    return {**public_view(created), 'signing_secret': plain}  # shown this once
+
+
+@router.put('/webhooks/subscriptions/{sub_id}', dependencies=[Depends(mutation)])
+def update_webhook_subscription(sub_id: str, payload: WebhookSubscriptionPayload, request: Request, user=Depends(manager)):
+    from .webhooks_out import public_view
+    user.group(payload.group_id, write=True)
+    _check_webhook(payload)
+    with request.app.state.sessions.begin() as db:
+        row = get_named(db, 'setup_webhook_subscriptions', sub_id, payload.group_id, user, write=True)
+        data = {**(row.data or {}), **payload.model_dump(exclude={'group_id'})}
+        return public_view(update_named(db, 'setup_webhook_subscriptions', sub_id, payload.group_id, user, data,
+                                        'setup.webhook_subscription_updated'))
+
+
+@router.post('/webhooks/subscriptions/{sub_id}/secret', dependencies=[Depends(mutation)])
+def new_webhook_secret(sub_id: str, payload: DevGroupPayload, request: Request, user=Depends(manager)):
+    """A new signing secret, shown once; the old one stops working at once."""
+    from .webhooks_out import new_secret
+    user.group(payload.group_id, write=True)
+    plain, stored = new_secret(_master_key(request))
+    if not stored:
+        raise HTTPException(409, 'The server has no core secret key (BRIDGE_CORE_SECRET_KEY), so no signing secret can be stored.')
+    with request.app.state.sessions.begin() as db:
+        row = get_named(db, 'setup_webhook_subscriptions', sub_id, payload.group_id, user, write=True)
+        update_named(db, 'setup_webhook_subscriptions', sub_id, payload.group_id, user,
+                     {**(row.data or {}), 'signing_secret_enc': stored}, 'setup.webhook_secret_replaced')
+    return {'subscription_id': sub_id, 'signing_secret': plain}
+
+
+@router.get('/webhooks/subscriptions/{sub_id}/deliveries')
+def webhook_deliveries(sub_id: str, request: Request, group_id: int = Query(gt=0), user=Depends(identity)):
+    from .webhooks_out import deliveries
+    user.group(group_id)
+    with request.app.state.sessions() as db:
+        get_named(db, 'setup_webhook_subscriptions', sub_id, group_id, user)
+        return {'items': deliveries(db, sub_id)}
+
+
+@router.post('/webhooks/deliveries/{delivery_id}/resend', dependencies=[Depends(mutation)])
+def resend_webhook_delivery(delivery_id: str, payload: DevGroupPayload, request: Request, user=Depends(manager)):
+    from .webhooks_out import DELIVERY, enabled, resend
+    from .workspace import audit
+    user.group(payload.group_id, write=True)
+    with request.app.state.sessions.begin() as db:
+        row = db.get(WorkspaceRecord, delivery_id)
+        if row is None or row.kind != DELIVERY or row.group_id != payload.group_id:
+            raise HTTPException(404, 'Delivery not found.')
+        if (row.data or {}).get('status') not in ('failed', 'uncertain'):
+            raise HTTPException(409, 'Only a failed or uncertain delivery can be sent again.')
+        if not enabled(db):
+            raise HTTPException(409, 'Webhooks are switched off (Setup › Channels › Advanced › Webhooks).')
+        resend(db, row)
+        audit(db, row, user, 'setup.webhook_delivery_resent', {'delivery_id': delivery_id})
+    return {'delivery_id': delivery_id, 'status': 'queued'}
 
 
 @router.post('/webhooks/subscriptions/{sub_id}/test', dependencies=[Depends(mutation)])
 def test_webhook_subscription(sub_id: str, payload: DevGroupPayload, request: Request, user=Depends(manager)):
     group_id = payload.group_id
-    """Dry-run validation only — no live ping is sent.
+    """Queue a ping (event "ping"); the worker sends it and the delivery log shows the answer.
 
-    A test ping would call an operator system. The check validates the
-    URL, events and secret reference and records that a live test is
-    still owed; it never claims a delivery happened.
+    Without the helpdesk switch, or outside the local core, nothing is queued and the answer says why.
+    Queued is not delivered: the result is only in the delivery log.
     """
+    from .webhooks_out import enabled, queue_ping
     user.group(group_id, write=True)
-    with request.app.state.sessions() as db:
+    with request.app.state.sessions.begin() as db:
         row = get_named(db, 'setup_webhook_subscriptions', sub_id, group_id, user)
-    data = row.data or {}
+        data = row.data or {}
+        if request.app.state.config.core_backend != 'local':
+            reason = 'Webhooks are sent only by Priyo\'s own core.'
+        elif not enabled(db):
+            reason = 'Webhooks are switched off (Setup › Channels › Advanced › Webhooks).'
+        elif not data.get('active'):
+            reason = 'This subscription is switched off.'
+        elif not data.get('signing_secret_enc'):
+            reason = 'This subscription has no signing secret yet: create one first.'
+        else:
+            reason = ''
+        delivery_id = None if reason else queue_ping(db, row)
     return {'subscription_id': sub_id, 'url': data.get('url'), 'events': data.get('events'),
-            'test': 'dry_run_only', 'delivered': False,
-            'note': 'No ping was sent. A live delivery test needs an operator-approved destination.'}
+            'test': 'refused' if reason else 'queued', 'delivered': False, 'delivery_id': delivery_id,
+            'note': reason or 'A ping was queued. Its answer appears in the delivery log within a few seconds.'}
 
 
 @router.post('/webhooks/subscriptions/{sub_id}/delete', dependencies=[Depends(mutation)])

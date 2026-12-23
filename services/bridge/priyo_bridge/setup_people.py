@@ -33,6 +33,7 @@ class TeamPayload(StrictModel):
     description: str = Field(default='', max_length=500)
     sources: list[str] = Field(default_factory=list, max_length=20)
     member_ids: list[int] = Field(default_factory=list, max_length=200)
+    auto_assign: bool = False  # give tickets handed to the team to its members in turn (inbox_assignment)
 
 
 class RolePayload(StrictModel):
@@ -59,9 +60,9 @@ class DataSharingPayload(StrictModel):
 
 
 SEEDED_ROLES = [
-    {'id': 'role-ceo', 'name': 'CEO', 'parent_id': '', 'description': 'Organisation head — seeded default, enforced natively.'},
-    {'id': 'role-manager', 'name': 'Manager', 'parent_id': 'role-ceo', 'description': 'Support supervisor — seeded default, enforced natively.'},
-    {'id': 'role-agent', 'name': 'Agent', 'parent_id': 'role-manager', 'description': 'Support agent — seeded default, enforced natively.'},
+    {'id': 'role-ceo', 'name': 'CEO', 'parent_id': '', 'description': 'Organisation head (built-in role).'},
+    {'id': 'role-manager', 'name': 'Manager', 'parent_id': 'role-ceo', 'description': 'Support supervisor (built-in role).'},
+    {'id': 'role-agent', 'name': 'Agent', 'parent_id': 'role-manager', 'description': 'Support agent (built-in role).'},
 ]
 
 
@@ -92,7 +93,7 @@ def list_agents(request: Request, q: str = Query(min_length=2, max_length=100), 
             'roles': [r.get('name') for r in row.get('roles', []) if isinstance(r, dict)],
         })
     return {'items': agents, 'native_owned': True,
-            'note': 'Agents are managed in native Zammad (/manage). Priyo lists them read-only.'}
+            'note': 'Agents are managed in Priyo Helpdesk (/manage). Priyo lists them read-only.'}
 
 
 # --- Teams -----------------------------------------------------------------
@@ -167,7 +168,7 @@ def list_roles(request: Request, group_id: int = Query(gt=0), user=Depends(ident
     stored_ids = {item['id'] for item in stored}
     items = stored + [r for r in SEEDED_ROLES if r['id'] not in stored_ids]
     return {'items': items, 'native_owned': True,
-            'note': 'Role enforcement is native Zammad. This catalogue is for display and '
+            'note': 'Role enforcement is Priyo Helpdesk. This catalogue is for display and '
                     'assignment; create or change a native role in /manage.'}
 
 

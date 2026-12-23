@@ -399,3 +399,50 @@ def test_conversion_id_fits_varchar_32_and_stays_deterministic():
     assert len(conversion_id) <= 32
     assert _conversion_id(session_id) == conversion_id  # deterministic
     assert _conversion_id('b' * 32) != conversion_id  # distinct per session
+
+
+def test_an_unconfirmed_conversion_never_creates_a_second_ticket(desk):
+    """A timeout on the ticket POST may still have made the ticket: a retry must not post another."""
+    c, h, state, as_user, *_ = desk
+    session_id = _chat(c, h, state, as_user)
+    body = {'group_id': 1, 'customer_id': 30, 'visitor_name': 'Synthetic Customer'}
+    state['timeout'] = True
+    assert c.post(f'/cx/chat/sessions/{session_id}/convert-to-ticket', headers=h, json=body).status_code == 409
+    assert len(state['created']) == 1
+    assert f'[priyo-chat-session:{session_id}]' in state['created'][0]['article']['body']
+    state['timeout'] = False
+    again = c.post(f'/cx/chat/sessions/{session_id}/convert-to-ticket', headers=h, json=body)
+    assert again.status_code == 409, again.text
+    assert len(state['created']) == 1
+    assert c.get(f'/cx/chat/sessions/{session_id}/conversion', headers=h).json()['converted'] is False
+
+
+def test_a_ticket_an_unconfirmed_conversion_made_is_adopted(desk, monkeypatch):
+    from priyo_bridge import chat_ops
+
+    c, h, state, as_user, *_ = desk
+    session_id = _chat(c, h, state, as_user)
+    body = {'group_id': 1, 'customer_id': 30, 'visitor_name': 'Synthetic Customer'}
+    state['timeout'] = True
+    assert c.post(f'/cx/chat/sessions/{session_id}/convert-to-ticket', headers=h, json=body).status_code == 409
+    state['timeout'] = False
+    found = {'id': 201, 'number': '100201', 'customer_id': 30, 'group_id': 1}
+    monkeypatch.setattr(chat_ops, '_recover_converted_ticket', lambda user, sid, marker: found)
+    adopted = c.post(f'/cx/chat/sessions/{session_id}/convert-to-ticket', headers=h, json=body)
+    assert adopted.status_code == 200, adopted.text
+    assert adopted.json()['ticket_id'] == 201 and adopted.json()['duplicate'] is True
+    assert len(state['created']) == 1
+    status = c.get(f'/cx/chat/sessions/{session_id}/conversion', headers=h).json()
+    assert status['converted'] is True and status['ticket_id'] == 201
+
+
+def test_a_conversion_refused_before_the_ticket_post_can_be_retried(desk):
+    c, h, state, as_user, *_ = desk
+    session_id = _chat(c, h, state, as_user)
+    missing = c.post(f'/cx/chat/sessions/{session_id}/convert-to-ticket', headers=h,
+                     json={'group_id': 1, 'visitor_name': 'No Email'})
+    assert missing.status_code == 422
+    retried = c.post(f'/cx/chat/sessions/{session_id}/convert-to-ticket', headers=h,
+                     json={'group_id': 1, 'customer_id': 30, 'visitor_name': 'Synthetic Customer'})
+    assert retried.status_code == 200, retried.text
+    assert len(state['created']) == 1

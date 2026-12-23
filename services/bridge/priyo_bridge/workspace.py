@@ -115,7 +115,10 @@ def save_update(db, row, user, version, data, action):
 
 @router.get('/status')
 def status(request: Request):
-    return {'name': 'Priyo CX', 'preview': request.app.state.config.preview, 'modules': list(MODELS)}
+    config = request.app.state.config
+    # sign_in tells the workspace which sign-in screen to show: Priyo's own form (local core) or Zammad's page.
+    return {'name': 'Priyo CX', 'preview': config.preview, 'modules': list(MODELS),
+            'sign_in': 'local' if config.core_backend == 'local' and not config.preview else 'zammad'}
 
 
 @router.get('/me')

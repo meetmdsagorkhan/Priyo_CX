@@ -4,7 +4,7 @@ import httpx
 import pytest
 from sqlalchemy import select
 from priyo_bridge.db import CustomerCreation, NativeAction, WorkspaceRecord, SchemaRevision
-from priyo_bridge.migrate import migrate
+from priyo_bridge.migrate import REVISION, migrate
 
 
 # Role -> permission names, mirroring Zammad 7.3.0 db/seeds/permissions.rb.
@@ -232,7 +232,7 @@ def test_revision_three_preserves_workspace_records(desk):
     NativeAction.__table__.drop(engine);migrate(engine)
     with sessions() as db:
         assert db.get(WorkspaceRecord,'preserved').data['title']=='Preserve me'
-        assert list(db.scalars(select(SchemaRevision.version)))==[6]
+        assert list(db.scalars(select(SchemaRevision.version)))==[REVISION]
         assert db.get(NativeAction,'unused') is None
 
 
@@ -277,7 +277,7 @@ def test_reports_use_native_counts_and_reject_invalid_results(desk):
     c,h,state,as_user,*_=desk
     response=c.get('/cx/desk/reports')
     assert response.status_code==200 and response.json()['counts']==state['counts']
-    assert response.json()['scope']=='Tickets visible to your Zammad account'
+    assert response.json()['scope']=='Tickets visible to your account'
     state['counts']['closed']='8'
     assert c.get('/cx/desk/reports').status_code==503
     as_user(9);assert c.get('/cx/desk/reports').status_code==403
@@ -603,7 +603,7 @@ def test_revision_four_preserves_native_receipts_and_customer_migration(desk):
     CustomerCreation.__table__.drop(engine);migrate(engine);migrate(engine)
     with sessions() as db:
         assert db.get(NativeAction,'preserved-native').article_id==4
-        assert list(db.scalars(select(SchemaRevision.version)))==[6]
+        assert list(db.scalars(select(SchemaRevision.version)))==[REVISION]
         assert db.get(CustomerCreation,'missing') is None
 
 
@@ -1593,13 +1593,13 @@ def test_desk_customer_profile_read_and_update(desk):
     assert c.get('/cx/desk/customers/30').status_code == 403
 
 
-def test_desk_channel_reports_returns_all_nine_sources(desk):
+def test_desk_channel_reports_returns_all_sources(desk):
     c, h, state, as_user, *_ = desk
     as_user(3)
     res = c.get('/cx/desk/reports/channels')
     assert res.status_code == 200
     channels = res.json()['channels']
-    assert set(channels) == {'email', 'whatsapp', 'facebook', 'telegram', 'sms', 'phone', 'web', 'x', 'chat'}
+    assert set(channels) == {'email', 'whatsapp', 'facebook', 'telegram', 'sms', 'phone', 'web', 'x', 'chat', 'api'}
     as_user(9)
     assert c.get('/cx/desk/reports/channels').status_code == 403
 

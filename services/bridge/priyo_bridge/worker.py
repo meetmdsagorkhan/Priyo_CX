@@ -1,4 +1,10 @@
-"""Durable metadata projection worker. No external side effects are dispatched here."""
+"""Durable metadata projection worker.
+
+With BRIDGE_CORE_BACKEND=zammad it dispatches no external side effects.
+With BRIDGE_CORE_BACKEND=local it also runs the core's mail round
+(core/mail.py): the outbox is sent and mailboxes are read here, never in
+a web request.
+"""
 import logging
 import os
 import secrets
@@ -68,6 +74,46 @@ def run_once(session_factory, config):
     return True
 
 
+# Seconds between polls of an empty queue, doubling up to the maximum. The maximum stays well under the 60-second
+# heartbeat deadline the container health check allows.
+IDLE_SLEEP_MIN = 1
+IDLE_SLEEP_MAX = 5
+
+
+MAIL_EVERY = 5  # seconds between outbox rounds (email and messengers); how often mailboxes are read is a setting
+
+
+def _mail_round(config, sessions):
+    if config.core_backend != 'local':
+        return None
+    from .core.mail import MailRound
+    key = config.core_secret_key.get_secret_value() if config.core_secret_key else ''
+    return OutboxRound(MailRound(sessions, key), sessions, key)
+
+
+def _beat():
+    Path('/tmp/priyo-worker-heartbeat').touch()
+
+
+class OutboxRound:
+    """One worker round of the local core: email, messengers (sending and filing received messages), webhooks, then the history import."""
+
+    def __init__(self, mail, sessions, key):
+        self.mail, self.sessions, self.key = mail, sessions, key
+
+    def run(self):
+        from .core import channels
+        result = self.mail.run()
+        channels.recover_stale(self.sessions)
+        result['messengers'] = channels.send_due(self.sessions, self.key)
+        result['messenger_filed'] = channels.file_pending(self.sessions, self.key)
+        from .core import zendesk
+        from . import webhooks_out
+        result['webhooks'] = webhooks_out.send_due(self.sessions, self.key)  # nothing unless switched on
+        result['import'] = zendesk.run_round(self.sessions, self.key, beat=_beat)  # bounded by Setup › Channels › Advanced › Import
+        return result
+
+
 def main():
     config = settings()
     engine, sessions = connect(config.database_url.get_secret_value())
@@ -80,13 +126,23 @@ def main():
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGINT, stop)
     logging.basicConfig(level=logging.INFO, format='%(levelname)s %(message)s')
+    idle = IDLE_SLEEP_MIN
+    mail_round, next_mail = _mail_round(config, sessions), 0.0
     try:
         while running:
+            if mail_round is not None and time.monotonic() >= next_mail:
+                next_mail = time.monotonic() + MAIL_EVERY
+                try:
+                    mail_round.run()
+                except Exception:
+                    log.exception('core_mail_round_failed')
             try:
                 worked = run_once(sessions, config)
                 Path('/tmp/priyo-worker-heartbeat').touch()
+                # Each empty poll is a write transaction; on a quiet queue back off instead of polling every second.
+                idle = IDLE_SLEEP_MIN if worked else min(idle * 2, IDLE_SLEEP_MAX)
                 if not worked:
-                    time.sleep(1)
+                    time.sleep(idle)
             except Exception:
                 log.error('worker_storage_unavailable')
                 time.sleep(3)

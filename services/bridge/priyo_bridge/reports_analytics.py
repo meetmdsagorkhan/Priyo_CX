@@ -103,7 +103,7 @@ QUEUE_PAGES = 5
 QUEUE_PAGE_SIZE = 100
 MAX_QUEUE_ROWS = QUEUE_PAGES * QUEUE_PAGE_SIZE
 DHAKA = ZoneInfo('Asia/Dhaka')
-SCOPE = 'Tickets visible to your Zammad account'
+SCOPE = 'Tickets visible to your account'
 
 KB_VIEW_KIND = 'kb_article_views'
 KB_VOTE_KIND = 'kb_article_votes'
@@ -573,7 +573,7 @@ def customer_growth(days: int = Query(default=30, ge=1, le=MAX_DAYS), user=Depen
         'daily': [daily[day] for day in _day_range(start_day, end_day)],
         'totals': totals,
         'sample_capped': capped,
-        'scope': 'Users visible to your Zammad account',
+        'scope': 'Users visible to your account',
         'as_of': utcnow(),
     }
 
@@ -728,13 +728,13 @@ def chat_analytics(request: Request, days: int = Query(default=30, ge=1, le=MAX_
         ],
         'ratings': ratings,
         'feedback': feedback[:5],
-        'scope': 'Native chat sessions visible to your Zammad account',
+        'scope': 'Native chat sessions visible to your account',
         'as_of': utcnow(),
         'notes': [
             'Volume, first response and missed chats are read from the native chat sessions at request time — there is no sync step and nothing to lag behind live activity.',
             'Missed means closed without an agent ever being assigned (no agent user on the session).',
             'Handle time runs from the first agent message to the session last update, the closest native record to a close time; native chat has no close timestamp.',
-            'Ratings are recorded by Priyo itself: the visitor rates the chat after it closes, and the rating lands in the bridge at that moment. Native Zammad has no visitor rating, so an unrated chat has no rating to show.',
+            'Ratings are recorded by Priyo itself: the visitor rates the chat after it closes, and the rating lands in the bridge at that moment. The helpdesk has no built-in visitor rating, so an unrated chat has no rating to show.',
         ],
     }
 
