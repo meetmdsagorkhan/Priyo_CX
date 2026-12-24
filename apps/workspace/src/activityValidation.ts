@@ -1,3 +1,5 @@
+import {formatDate, isoToWallInput, parseInstant, wallInputToIso} from './datetime'
+
 // Activities — pure validation / formatting helpers (Zoho rebuild, inc 20).
 // Unit-tested by apps/workspace/tests/inc20-activities.test.mjs.
 // No DOM, no fetch: the bridge is the authority for the same rules.
@@ -47,35 +49,24 @@ export function formatDuration(totalSeconds: number): string {
 
 /** Convert a datetime-local input value to an ISO instant (UTC).
 
- * `new Date('2026-12-10T14:30')` reads the value in the browser's
- * local timezone, so toISOString() is the same moment in UTC — the
- * form the bridge requires (timezone-aware). Returns null for blank
- * or unparseable input. */
+ * The value is wall time in the display timezone (user's zone, Dhaka
+ * by default), converted to the UTC instant the bridge requires —
+ * never the browser's timezone (A2-B-2). Null for blank/invalid. */
 export function toIsoWithOffset(localValue: string): string | null {
-  if (!localValue.trim()) return null
-  const parsed = new Date(localValue)
-  return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString()
+  return wallInputToIso(localValue.trim())
 }
 
 /** Prefill a datetime-local input from a stored UTC ISO instant, shown
  * in the workspace timezone (Asia/Dhaka), as YYYY-MM-DDTHH:mm. */
-export function toLocalInput(iso: string | null | undefined, timeZone = 'Asia/Dhaka'): string {
-  if (!iso) return ''
-  const date = new Date(iso)
-  if (Number.isNaN(date.getTime())) return ''
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone, year: 'numeric', month: '2-digit', day: '2-digit',
-    hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
-  }).formatToParts(date)
-  const get = (type: string) => parts.find(p => p.type === type)?.value ?? ''
-  return `${get('year')}-${get('month')}-${get('day')}T${get('hour')}:${get('minute')}`
+export function toLocalInput(iso: string | null | undefined, timeZone?: string): string {
+  return isoToWallInput(iso, timeZone)
 }
 
 /** Calendar-day label for an event group, e.g. "Thu 10 Dec 2026". */
 export function dayLabel(day: string): string {
-  const date = new Date(day + 'T00:00:00')
-  if (Number.isNaN(date.getTime())) return day
-  return new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }).format(date)
+  const date = parseInstant(day + 'T00:00:00Z')
+  if (!date) return day
+  return new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }).format(date)
 }
 
 /** Due badge wording for a task due_status. */
@@ -83,10 +74,7 @@ export function dueLabel(dueStatus: string, dueAt: string | null): string {
   if (dueStatus === 'overdue') return 'Overdue'
   if (dueStatus === 'due_today') return 'Due today'
   if (dueStatus === 'upcoming' && dueAt) {
-    const date = new Date(dueAt)
-    if (!Number.isNaN(date.getTime())) {
-      return 'Due ' + new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' }).format(date)
-    }
+    if (parseInstant(dueAt)) return 'Due ' + formatDate(dueAt)
   }
   return 'No due date'
 }

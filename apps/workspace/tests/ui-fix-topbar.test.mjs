@@ -37,8 +37,8 @@ test('D4: search, Add, notifications and the avatar stay reachable in the bar', 
 test('D14: below 640px the search collapses to an icon and lower-priority actions move behind a More menu', () => {
 	assert.match(css, /@media\s*\(max-width:\s*640px\)/)
 	assert.ok(css.includes('.hq-topbar-apps'), 'modules control not marked for collapsing')
-	assert.ok(css.includes('.hq-topbar-more'), 'More menu control missing')
-	assert.ok(topBar.includes("aria-label=\"More top bar actions\""), 'More menu button missing')
+	assert.ok(!css.includes('.hq-topbar-more'), 'second More menu must be gone — one More meaning')
+	assert.ok(!topBar.includes('More top bar actions'), 'second More menu must be gone')
 	assert.ok(topBar.includes('All Priyo Helpdesk modules'), 'All modules missing from the More menu')
 	// Search, Add, notifications and the avatar stay visible at phone width.
 	assert.ok(topBar.includes('hq-search-trigger'), 'search trigger missing')

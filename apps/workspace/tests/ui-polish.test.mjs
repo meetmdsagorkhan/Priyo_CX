@@ -83,7 +83,8 @@ test('performance: sections are lazy chunks behind Suspense; the desk is prefetc
 
 test('top bar: only everyday modules in the bar; the rest stay in More', async () => {
   const [topBar, css] = await Promise.all([read('TopBar.tsx'), read('ui-topnav.css')])
-  assert.ok(css.includes('.topnav-link.topnav-secondary:not(.active){display:none}'))
+  assert.ok(css.includes('.topnav-link.topnav-secondary{display:none}'))
+  assert.ok(topBar.includes('items.filter(item=>!item.secondary)'), 'bar renders primary modules only, so it never shifts')
   for (const key of ['hq', 'feeds', 'contracts', 'social', 'activities', 'marketplace', 'action-items']) {
     assert.match(topBar, new RegExp(`key:'${key}'[^\\n]*secondary:true`), `${key} should be a More-menu module`)
   }

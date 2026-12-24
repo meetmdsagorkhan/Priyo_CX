@@ -55,12 +55,14 @@
 .hq-topbar .hq-search-trigger{flex:0 1 168px;max-width:168px}
 
 /* === Top-nav collapse: labels shorten, never clip or overlap === */
-/* Decluttered top bar (UI round, 14 Dec 2026): only the six everyday
-   modules sit in the bar. The secondary modules (Headquarters, Team
-   Feeds, Contracts, Social, Activities, Marketplace, Action items) live
-   in the labelled "More" menu at every width; the one you are on is
-   shown in the bar, labelled, so you can always see where you are. */
-.topnav-link.topnav-secondary:not(.active){display:none}
+/* Fixed top bar (audit D24): only the everyday modules sit in the bar,
+   always in the same order. Secondary modules live in the one labelled
+   "More" menu at every width and never insert into the bar, so visiting
+   one never shifts Operations/Setup or clips the bar. The More button
+   shows the active state while a secondary module is current. */
+.topnav-link.topnav-secondary{display:none}
+.topnav-more-button.active{background:var(--cx-color-selected);color:var(--cx-color-primary);font-weight:600}
+.topnav-more-links a[aria-current="page"]{background:var(--cx-color-selected);color:var(--cx-color-primary)}
 /* <=1100px: every module is icon-only in the scrollable nav; the brand
    keeps its mark, the search trigger becomes an icon. */
 @media(max-width:1100px){
@@ -93,9 +95,8 @@
  .desk-menu-open .desk-views{left:0}
 }
 
-/* === Queue toolbar: one tabs row, one compact view/sort row === */
+/* === Queue toolbar: one compact view/sort row (D4) === */
 .inbox-queue-controls{padding:12px 14px 0}
-.inbox-queue-controls .inbox-queue-tabs{margin-top:0}
 .inc16-views-section{font-size:11px;font-weight:600;color:var(--cx-color-muted);padding:8px 10px 2px;margin:0;text-transform:uppercase;letter-spacing:.04em}
 /* Queue-local search: an icon that expands to a small field at the end
    of the view/sort row. It searches only the current ticket view; the

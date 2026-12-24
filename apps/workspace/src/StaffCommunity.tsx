@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { AlertTriangle, ArrowLeft, ArrowUpRight, BarChart3, Check, ChevronRight, Eye, Flag, LayoutGrid, List, LoaderCircle, MessageSquare, Pin, Recycle, RefreshCw, RotateCcw, Search, Send, Share2, ShieldAlert, ThumbsUp, Trash2, Plus, X, Paperclip, ImagePlus } from 'lucide-react'
+import {EmptyState,LoadingState} from './States'
+import {fileSize} from './chatFiles'
+import { AlertTriangle, ArrowLeft, ArrowUpRight, BarChart3, Check, ChevronRight, Eye, Flag, LayoutGrid, List,  MessageSquare, Pin, Recycle, RefreshCw, RotateCcw, Search, Send, Share2, ShieldAlert, ThumbsUp, Trash2, Plus, X, Paperclip, ImagePlus } from 'lucide-react'
 import { ApiError, api, dateTime } from './types'
 import type { Group, User } from './types'
 import { escalateLockKey, isUncertainWriteError } from './adminValidation'
@@ -12,6 +14,7 @@ import {
 } from './communityTypes'
 import {sanitizeRichHtml} from './knowledgeDraft'
 import TicketNo from './TicketNo'
+import {personName,presentDateTime,text} from './present'
 const words=(v:string|null|undefined)=>v?v.replace(/_/g,' ').replace(/^./,c=>c.toUpperCase()):''
 import type {
  CommunityDashboard, CommunityForum, CommunityTopic, ModerationQueue, NewTopicInput,
@@ -77,6 +80,7 @@ export default function StaffCommunity({ user, groups, initialTopicId }: { user:
  const [recycleLoading, setRecycleLoading] = useState(false)
 
  const [newOpen, setNewOpen] = useState(false)
+ useEffect(()=>{const open=()=>{if(window.location.hash.includes('?new=1')){setTab('topics');setNewOpen(true)}};open();window.addEventListener('hashchange',open);return()=>window.removeEventListener('hashchange',open)},[])
  const [form, setForm] = useState<NewTopicInput>(emptyNewTopic())
  const [formFiles, setFormFiles] = useState<File[]>([])
  const [formImage, setFormImage] = useState<File | null>(null)
@@ -482,7 +486,7 @@ export default function StaffCommunity({ user, groups, initialTopicId }: { user:
   {error && <div className="desk-error" role="alert"><AlertTriangle size={15} /> {error} <button type="button" onClick={() => void refreshAll()}>Retry</button></div>}
 
   {tab === 'dashboard' && <section aria-label="Community dashboard">
-   {dashboardLoading && !dashboard ? <div className="desk-empty" role="status"><LoaderCircle size={24} className="spin" /><h2>Loading dashboard…</h2></div> : dashboard ? <>
+   {dashboardLoading && !dashboard ? <LoadingState><h2>Loading dashboard…</h2></LoadingState> : dashboard ? <>
     <div className="cx-stat-grid">
      {([['Topics', dashboard.totals.topics], ['Open', dashboard.totals.open], ['Answered', dashboard.totals.answered], ['Replies', dashboard.totals.replies], ['Views', dashboard.totals.views], ['Likes', dashboard.totals.votes], ['Ticket requests', dashboard.totals.ticket_requested], ['Open reports', dashboard.totals.open_reports], ['Suppressed', dashboard.totals.suppressed_topics], ['Blocked members', dashboard.totals.active_blocks]] as [string, number][]).map(([label, value]) => (
       <div key={label} className="cx-stat-card"><strong>{value.toLocaleString()}</strong><span>{label}</span></div>
@@ -513,14 +517,14 @@ export default function StaffCommunity({ user, groups, initialTopicId }: { user:
 
   {tab === 'forums' && <section aria-label="Community forums">
    <div className="cx-forum-grid">
-    {forums.length === 0 ? <div className="desk-empty"><LayoutGrid size={28} /><h2>No forums yet</h2><p>Forums group topics by area — billing, product help, announcements. Create the first one below.</p></div> : forums.map(f => (
+    {forums.length === 0 ? <EmptyState><LayoutGrid size={28} /><h2>No forums yet</h2><p>Forums group topics by area — billing, product help, announcements. Create the first one below.</p></EmptyState> : forums.map(f => (
      <article key={f.id} className="cx-forum-card">
       <h2>{f.name}</h2>
       <p>{f.description || 'No description.'}</p>
       <p className="cx-forum-meta">{f.category || 'Not set'} · {f.topics} topics · {f.replies} replies · {f.views} views</p>
       <footer>
        <button type="button" className="desk-secondary" onClick={() => { setForumFilter(f.id); setTab('topics') }}>View topics</button>
-       {user.manager && <button type="button" className="desk-secondary" disabled={modBusy} onClick={() => void deleteForum(f.id)}><Trash2 size={13} />Delete</button>}
+       {user.manager && <button type="button" className="desk-secondary cx-danger-action" disabled={modBusy} onClick={() => void deleteForum(f.id)}><Trash2 size={13} />Delete</button>}
       </footer>
      </article>
     ))}
@@ -539,13 +543,13 @@ export default function StaffCommunity({ user, groups, initialTopicId }: { user:
 
   {tab === 'moderation' && <section className="cx-moderation" aria-label="Community moderation">
    {!user.manager ? <p className="composer-channel-note" role="status">Moderation is supervisor-only. Ask a supervisor to review reports, suppressions and blocks.</p>
-    : moderationLoading && !moderation ? <div className="desk-empty" role="status"><LoaderCircle size={24} className="spin" /><h2>Loading moderation queue…</h2></div>
+    : moderationLoading && !moderation ? <LoadingState><h2>Loading moderation queue…</h2></LoadingState>
     : moderation ? <>
      <section aria-label="Open reports">
       <h2>Open reports ({moderation.open_reports.length})</h2>
       {moderation.open_reports.length === 0 ? <p className="composer-channel-note">Nothing waiting — reports from customers and staff appear here.</p> : moderation.open_reports.map(report => (
        <article key={report.id} className="new-customer-intake">
-        <header><div><h3>{report.target === 'topic' ? 'Topic' : 'Reply'} report</h3><p>{report.reason}</p></div><span>Reported by {report.reporter_staff ? 'staff' : 'customer'} #{report.reporter_id} · {dateTime(report.created_at)}</span></header>
+        <header><div><h3>{report.target === 'topic' ? 'Topic' : 'Reply'} report</h3><p>{report.reason}</p></div><span>Reported by {personName(report.reporter_name, report.reporter_staff ? 'a staff member' : 'a customer')} · {presentDateTime(report.created_at)}</span></header>
         <fieldset disabled={modBusy}>
          <label>Decision<select aria-label="Moderation decision" value={resolveAction[report.id] || ''} onChange={e => setResolveAction(old => ({ ...old, [report.id]: e.target.value }))}>
           <option value="">Choose…</option>
@@ -556,21 +560,21 @@ export default function StaffCommunity({ user, groups, initialTopicId }: { user:
          </select></label>
          <label>Notes (optional)<input maxLength={1000} value={resolveNotes[report.id] || ''} onChange={e => setResolveNotes(old => ({ ...old, [report.id]: e.target.value }))} /></label>
         </fieldset>
-        <footer><span>Target {report.target_id}</span><button type="button" className="desk-primary" disabled={modBusy || !resolveAction[report.id]} onClick={() => void resolveReport(report.id, report.target)}>Resolve report</button></footer>
+        <footer><span>{report.target === 'topic' ? 'Topic' : 'Reply'}: {text(report.target_title, 'Title unavailable')}{report.target_author_name ? ` · by ${report.target_author_name}` : ''}</span><button type="button" className="desk-primary" disabled={modBusy || !resolveAction[report.id]} onClick={() => void resolveReport(report.id, report.target)}>Resolve report</button></footer>
        </article>
       ))}
      </section>
      <section aria-label="Suppressed content">
       <h2>Hidden from the portal</h2>
       {moderation.suppressed_topics.length === 0 && moderation.suppressed_replies.length === 0 ? <p className="composer-channel-note">Nothing suppressed.</p> : <>
-       {moderation.suppressed_topics.map((row: Record<string, unknown>) => <p key={String(row.id)} className="cx-mod-row">Topic: {String(row.title || row.id)} <button type="button" className="desk-secondary" disabled={modBusy} onClick={() => void moderate('restore', 'topic', String(row.id))}><RotateCcw size={13} />Restore</button></p>)}
-       {moderation.suppressed_replies.map((row: Record<string, unknown>) => <p key={String(row.id)} className="cx-mod-row">Reply: {String(row.body || row.id)} <button type="button" className="desk-secondary" disabled={modBusy} onClick={() => void moderate('restore', 'reply', String(row.id))}><RotateCcw size={13} />Restore</button></p>)}
+       {moderation.suppressed_topics.map((row: Record<string, unknown>) => <p key={String(row.id)} className="cx-mod-row">Topic: {text(row.title, 'Untitled topic')}{row.author_name ? ` · by ${String(row.author_name)}` : ''} <button type="button" className="desk-secondary" disabled={modBusy} onClick={() => void moderate('restore', 'topic', String(row.id))}><RotateCcw size={13} />Restore</button></p>)}
+       {moderation.suppressed_replies.map((row: Record<string, unknown>) => <p key={String(row.id)} className="cx-mod-row">Reply: {text(row.body, 'Reply text unavailable')}{row.author_name ? ` · by ${String(row.author_name)}` : ''} <button type="button" className="desk-secondary" disabled={modBusy} onClick={() => void moderate('restore', 'reply', String(row.id))}><RotateCcw size={13} />Restore</button></p>)}
       </>}
      </section>
      <section aria-label="Blocked members">
       <h2>Blocked members ({moderation.active_blocks.length})</h2>
       {moderation.active_blocks.length === 0 ? <p className="composer-channel-note">Nobody is blocked.</p> : moderation.active_blocks.map((row: Record<string, unknown>) => (
-       <p key={String(row.id)} className="cx-mod-row">Member #{String(row.user_id)} — {String(row.reason || '')} <button type="button" className="desk-secondary" disabled={modBusy} onClick={async () => { setModBusy(true); try { await api(`/desk/community/users/${String(row.user_id)}/unblock`, 'POST', {}); setNotice('Member unblocked.'); await loadModeration() } catch (err) { setError((err as Error).message) } finally { setModBusy(false) } }}>Unblock</button></p>
+       <p key={String(row.id)} className="cx-mod-row">{personName(row.user_name, 'A member')} — {text(row.reason, 'No reason recorded')} <button type="button" className="desk-secondary" disabled={modBusy} onClick={async () => { setModBusy(true); try { await api(`/desk/community/users/${String(row.user_id)}/unblock`, 'POST', {}); setNotice('Member unblocked.'); await loadModeration() } catch (err) { setError((err as Error).message) } finally { setModBusy(false) } }}>Unblock</button></p>
       ))}
      </section>
     </> : <p className="composer-channel-note">Moderation queue unavailable.</p>}
@@ -578,21 +582,21 @@ export default function StaffCommunity({ user, groups, initialTopicId }: { user:
 
   {tab === 'recycle' && <section className="cx-recycle" aria-label="Community recycle bin">
    {!user.manager ? <p className="composer-channel-note" role="status">The recycle bin is supervisor-only.</p>
-    : recycleLoading && !recycle ? <div className="desk-empty" role="status"><LoaderCircle size={24} className="spin" /><h2>Loading recycle bin…</h2></div>
+    : recycleLoading && !recycle ? <LoadingState><h2>Loading recycle bin…</h2></LoadingState>
     : recycle ? <>
      <p className="composer-channel-note">Deleted topics and replies wait here until restored or deleted permanently. Permanent deletion removes a topic together with its replies and cannot be undone.</p>
      <button type="button" className="desk-secondary" disabled={modBusy || (recycle.topics.length === 0 && recycle.replies.length === 0)} onClick={() => void emptyBin()}><Trash2 size={13} />Empty recycle bin</button>
      <h2>Topics ({recycle.topics.length})</h2>
      {recycle.topics.length === 0 ? <p className="composer-channel-note">No deleted topics.</p> : recycle.topics.map(row => (
-      <p key={String(row.id)} className="cx-mod-row">{String(row.title || row.id)} · {String(row.replies)} replies · deleted {String(row.deleted_at || '')}
+      <p key={String(row.id)} className="cx-mod-row">{text(row.title, 'Untitled topic')} · {String(row.replies)} replies · deleted {presentDateTime(row.deleted_at, 'date unavailable')}{row.deleted_by_name ? ` by ${String(row.deleted_by_name)}` : ''}
        <span><button type="button" className="desk-secondary" disabled={modBusy} onClick={() => void recycleAction('restore', 'topic', String(row.id))}><RotateCcw size={13} />Restore</button>
-       <button type="button" className="desk-secondary" disabled={modBusy} onClick={() => void recycleAction('permanent', 'topic', String(row.id))}>Delete permanently</button></span></p>
+       <button type="button" className="desk-secondary cx-danger-action" disabled={modBusy} onClick={() => void recycleAction('permanent', 'topic', String(row.id))}>Delete permanently</button></span></p>
      ))}
      <h2>Replies ({recycle.replies.length})</h2>
      {recycle.replies.length === 0 ? <p className="composer-channel-note">No deleted replies.</p> : recycle.replies.map(row => (
-      <p key={String(row.id)} className="cx-mod-row">{String(row.body || row.id)} · on “{String(row.topic_title || '')}”
+      <p key={String(row.id)} className="cx-mod-row">{text(row.body, 'Reply text unavailable')} · on “{text(row.topic_title, 'Untitled topic')}” · deleted {presentDateTime(row.deleted_at, 'date unavailable')}{row.deleted_by_name ? ` by ${String(row.deleted_by_name)}` : ''}
        <span><button type="button" className="desk-secondary" disabled={modBusy} onClick={() => void recycleAction('restore', 'reply', String(row.id))}><RotateCcw size={13} />Restore</button>
-       <button type="button" className="desk-secondary" disabled={modBusy} onClick={() => void recycleAction('permanent', 'reply', String(row.id))}>Delete permanently</button></span></p>
+       <button type="button" className="desk-secondary cx-danger-action" disabled={modBusy} onClick={() => void recycleAction('permanent', 'reply', String(row.id))}>Delete permanently</button></span></p>
      ))}
     </> : <p className="composer-channel-note">Recycle bin unavailable.</p>}
   </section>}
@@ -635,13 +639,13 @@ export default function StaffCommunity({ user, groups, initialTopicId }: { user:
       <label>Meta description<textarea rows={2} maxLength={160} value={form.seoDescription} onChange={e => setForm(old => ({ ...old, seoDescription: e.target.value }))} placeholder="One or two sentences for search results." /></label>
      </details>
      <label>Notify by email (up to 5, comma-separated)<input maxLength={500} value={form.emailTo} onChange={e => setForm(old => ({ ...old, emailTo: e.target.value }))} placeholder="colleague@priyo.com" /></label>
-     <p className="composer-channel-note">Email addresses are stored with the topic. Delivery uses the workspace notification path when a post is published — no separate mail is sent from this form.</p>
+     <p className="composer-channel-note">Email addresses are stored with the topic. People who asked for email updates are emailed when this is published.</p>
      <div className="cx-check-row">
       <label className="portal-question-check"><input type="checkbox" checked={form.follow} onChange={e => setForm(old => ({ ...old, follow: e.target.checked }))} />Follow</label>
       <label className="portal-question-check"><input type="checkbox" checked={form.sticky} onChange={e => setForm(old => ({ ...old, sticky: e.target.checked }))} />Pin this topic (pinned first)</label>
      </div>
      <label>Attachments (up to 3 files, 20 MB each — scanned before saving)<span className="cx-file-row"><Paperclip size={14} /><input type="file" multiple aria-label="Attach files to topic" onChange={e => { pickFiles(formFiles, Array.from(e.target.files ?? []), setFormError, setFormFiles); e.target.value = '' }} /></span></label>
-     {formFiles.length > 0 && <ul className="cx-file-list">{formFiles.map((file, i) => <li key={i}>{file.name} <button type="button" className="desk-icon" aria-label={'Remove ' + file.name} onClick={() => setFormFiles(files => files.filter((_, j) => i !== j))}><X size={14} /></button></li>)}</ul>}
+     {formFiles.length > 0 && <ul className="cx-file-list">{formFiles.map((file, i) => <li key={i}>{file.name} <button type="button" className="desk-icon" aria-label={'Remove ' + file.name} title={'Remove ' + file.name} onClick={() => setFormFiles(files => files.filter((_, j) => i !== j))}><X size={14} /></button></li>)}</ul>}
      <label>Featured image (JPEG, PNG or GIF, max 1 MB)<span className="cx-file-row"><ImagePlus size={14} /><input type="file" accept=".jpg,.jpeg,.png,.gif" aria-label="Featured image" onChange={e => { const file = e.target.files?.[0]; if (file) { const problem = validateFeaturedImage(file); if (problem) setFormError(problem); else { setFormImage(file); setFormError('') } } e.target.value = '' }} /></span></label>
      {formImage && <p className="composer-channel-note">Featured image: {formImage.name} <button type="button" className="desk-secondary" onClick={() => setFormImage(null)}>Remove</button></p>}
     </fieldset>
@@ -657,13 +661,11 @@ export default function StaffCommunity({ user, groups, initialTopicId }: { user:
 
    <div className={'knowledge-columns ' + (selected ? 'article-open' : '')}>
     <section className="knowledge-list" aria-label="Community topics" aria-busy={loading}>
-     {loading && visibleTopics.length === 0 ? <div className="desk-empty" role="status"><LoaderCircle size={24} className="spin" /><h2>Loading topics…</h2><p>Checking customer community threads.</p></div>
-      : visibleTopics.length === 0 ? <div className="desk-empty">
-       <MessageSquare size={28} />
+     {loading && visibleTopics.length === 0 ? <LoadingState><h2>Loading topics…</h2><p>Checking customer community threads.</p></LoadingState>
+      : visibleTopics.length === 0 ? <EmptyState><MessageSquare size={28} />
        <h2>{search || typeFilter !== 'all' || statusFilter !== 'all' || forumFilter ? 'No matching topics' : 'No community topics yet'}</h2>
        <p>{search || typeFilter !== 'all' || statusFilter !== 'all' || forumFilter ? 'Try another keyword or clear your filters.' : 'Customer questions posted in the portal will appear here.'}</p>
-       {(search || typeFilter !== 'all' || statusFilter !== 'all' || forumFilter) && <button type="button" className="desk-secondary" onClick={() => { setSearch(''); setQuery(''); setTypeFilter('all'); setStatusFilter('all'); setForumFilter(null) }}>Clear filters</button>}
-      </div>
+       {(search || typeFilter !== 'all' || statusFilter !== 'all' || forumFilter) && <button type="button" className="desk-secondary" onClick={() => { setSearch(''); setQuery(''); setTypeFilter('all'); setStatusFilter('all'); setForumFilter(null) }}>Clear filters</button>}</EmptyState>
       : density === 'table' ? <table className="cx-topic-table">
        <thead><tr><th>Topic</th><th>Type</th><th>Status</th>{showCounts && <><th>Views</th><th>Comments</th><th>Likes</th></>}<th>Updated</th></tr></thead>
        <tbody>{visibleTopics.map(t => <tr key={t.id} className={selected?.id === t.id ? 'selected' : ''} onClick={() => setSelectedId(t.id)}>
@@ -685,8 +687,8 @@ export default function StaffCommunity({ user, groups, initialTopicId }: { user:
     </section>
 
     <article className="knowledge-reader" aria-label="Community topic detail">
-     {!selected ? <div className="desk-empty"><MessageSquare size={30} /><h2>Select a community topic</h2><p>Review customer replies, post a public support answer, or escalate to a ticket.</p></div>
-      : detailLoading && !detail ? <div className="desk-empty" role="status"><LoaderCircle size={24} className="spin" /><h2>Loading topic…</h2></div>
+     {!selected ? <EmptyState><MessageSquare size={30} /><h2>Select a community topic</h2><p>Review customer replies, post a public support answer, or escalate to a ticket.</p></EmptyState>
+      : detailLoading && !detail ? <LoadingState><h2>Loading topic…</h2></LoadingState>
       : <>
        <button type="button" className="knowledge-back" onClick={() => { setSelectedId(null); requestAnimationFrame(() => searchInputRef.current?.focus()) }}><ArrowLeft size={14} />Back to topics</button>
        <div className="knowledge-meta">{selected.category || 'Not set'} · {selected.type} · {selected.status} · {selected.author_name} · {forumName(selected.forum_id)} · <ThumbsUp size={12} /> {selected.votes} · {dateTime(selected.created_at)}</div>
@@ -703,7 +705,7 @@ export default function StaffCommunity({ user, groups, initialTopicId }: { user:
         <button type="button" className="desk-secondary" onClick={() => void shareTopic()}><Share2 size={13} />Share</button>
         {user.manager && <>
          <button type="button" className="desk-secondary" disabled={modBusy} onClick={() => void moderate(selected.moderation === 'suppressed' ? 'restore' : 'suppress', 'topic', selected.id)}><Flag size={13} />{selected.moderation === 'suppressed' ? 'Restore' : 'Suppress'}</button>
-         <button type="button" className="desk-secondary" disabled={modBusy} onClick={() => void moderate('delete', 'topic', selected.id)}><Trash2 size={13} />Delete</button>
+         <button type="button" className="desk-secondary cx-danger-action" disabled={modBusy} onClick={() => void moderate('delete', 'topic', selected.id)}><Trash2 size={13} />Delete</button>
         </>}
         <button type="button" className="desk-secondary" onClick={() => { setReportTarget({ kind: 'topic', id: selected.id }); setReportReason('') }}><Flag size={13} />Report</button>
        </div>
@@ -723,7 +725,7 @@ export default function StaffCommunity({ user, groups, initialTopicId }: { user:
         <div className="cx-richtext-preview" dangerouslySetInnerHTML={{ __html: renderTopicBody(selected.body, sanitizeRichHtml) }} />
         {selected.attachments.length > 0 && <section aria-label="Topic attachments">
          <h3>Attachments ({selected.attachments.length})</h3>
-         <ul className="cx-file-list">{selected.attachments.map(a => <li key={a.filename}><a href={`/priyo/cx/desk/community/${selected.id}/attachments/${encodeURIComponent(a.filename)}`}><Paperclip size={13} />{a.filename}</a> <small>({Math.round(a.size / 1024)} KB, scanned)</small></li>)}</ul>
+         <ul className="cx-file-list">{selected.attachments.map(a => <li key={a.filename}><a href={`/priyo/cx/desk/community/${selected.id}/attachments/${encodeURIComponent(a.filename)}`}><Paperclip size={13} />{a.filename}</a> <small>({fileSize(a.size)}, scanned)</small></li>)}</ul>
         </section>}
         {selected.email_to.length > 0 && <p className="composer-channel-note">Emailed to: {selected.email_to.join(', ')}</p>}
         {selected.seo.title_tag && <p className="composer-channel-note">SEO title: {selected.seo.title_tag}{selected.seo.use_in_title ? ' (used in the page title)' : ''}</p>}
@@ -735,12 +737,12 @@ export default function StaffCommunity({ user, groups, initialTopicId }: { user:
          {selected.replies.length === 0 ? <p className="composer-channel-note">No replies yet. Post the first support answer below.</p> : selected.replies.map(r => <div key={r.id} className="new-ticket-customer">
           <strong>{r.author_name}{r.staff ? ' (Support)' : ''}</strong>{selected.accepted_reply_id === r.id && <span> · <Check size={12} /> Accepted solution</span>}{r.moderation === 'suppressed' && <span> · Suppressed</span>} · <small>{dateTime(r.created_at)}</small>
           <div className="cx-richtext-preview" dangerouslySetInnerHTML={{ __html: renderTopicBody(r.body, sanitizeRichHtml) }} />
-          {r.attachments.length > 0 && <ul className="cx-file-list">{r.attachments.map(a => <li key={a.filename}><Paperclip size={13} />{a.filename} <small>({Math.round(a.size / 1024)} KB, scanned)</small></li>)}</ul>}
+          {r.attachments.length > 0 && <ul className="cx-file-list">{r.attachments.map(a => <li key={a.filename}><Paperclip size={13} />{a.filename} <small>({fileSize(a.size)}, scanned)</small></li>)}</ul>}
           <p>
            <button type="button" className="desk-secondary" onClick={() => { setReportTarget({ kind: 'reply', id: r.id }); setReportReason('') }}><Flag size={12} />Report</button>
            {user.manager && <>
             <button type="button" className="desk-secondary" disabled={modBusy} onClick={() => void moderate(r.moderation === 'suppressed' ? 'restore' : 'suppress', 'reply', r.id)}>{r.moderation === 'suppressed' ? 'Restore' : 'Suppress'}</button>
-            <button type="button" className="desk-secondary" disabled={modBusy} onClick={() => void moderate('delete', 'reply', r.id)}><Trash2 size={12} />Delete</button>
+            <button type="button" className="desk-secondary cx-danger-action" disabled={modBusy} onClick={() => void moderate('delete', 'reply', r.id)}><Trash2 size={12} />Delete</button>
            </>}
           </p>
           {reportTarget?.kind === 'reply' && reportTarget.id === r.id && <form onSubmit={e => void submitReport(e)} aria-label="Report reply">
@@ -756,7 +758,7 @@ export default function StaffCommunity({ user, groups, initialTopicId }: { user:
          <fieldset disabled={replyBusy || replyUncertain}>
           <RichEditor id="cx-staff-reply" label="Public reply" value={replyDraft} onChange={setReplyDraft} placeholder="Share a clear answer for the community…" />
           <label>Attachments (up to 3 files, 20 MB each — scanned before saving)<span className="cx-file-row"><Paperclip size={14} /><input type="file" multiple aria-label="Attach files to reply" onChange={e => { pickFiles(replyFiles, Array.from(e.target.files ?? []), setReplyError, setReplyFiles); e.target.value = '' }} /></span></label>
-          {replyFiles.length > 0 && <ul className="cx-file-list">{replyFiles.map((file, i) => <li key={i}>{file.name} <button type="button" className="desk-icon" aria-label={'Remove ' + file.name} onClick={() => setReplyFiles(files => files.filter((_, j) => i !== j))}><X size={14} /></button></li>)}</ul>}
+          {replyFiles.length > 0 && <ul className="cx-file-list">{replyFiles.map((file, i) => <li key={i}>{file.name} <button type="button" className="desk-icon" aria-label={'Remove ' + file.name} title={'Remove ' + file.name} onClick={() => setReplyFiles(files => files.filter((_, j) => i !== j))}><X size={14} /></button></li>)}</ul>}
          </fieldset>
          {replyError && <p className="desk-error" role="alert">{replyError}</p>}
          {replyUncertain && <div className="new-ticket-recovery" role="alert">

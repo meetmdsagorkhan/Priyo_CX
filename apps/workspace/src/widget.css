@@ -8,7 +8,7 @@ html:has(body > #root > .support-widget), body:has(> #root > .support-widget), #
 .widget-primary:hover:not(:disabled) {filter:brightness(.94)}
 .widget-primary:disabled {opacity:.52;cursor:default}
 .widget-secondary {background:transparent;color:inherit;border:1px solid color-mix(in srgb,currentColor 35%,transparent)}
-.widget-launcher {border-radius:50%;box-shadow:0 4px 14px #162b243b;max-width:100%;}
+.widget-launcher {border-radius:50%;box-shadow:0 4px 14px color-mix(in srgb,var(--widget-text) 23%,transparent);max-width:100%;}
 .widget-launcher svg {flex-shrink:0}
 .widget-panel {height:100%;background:var(--widget-background);border:1px solid color-mix(in srgb,var(--widget-text) 20%,transparent);border-radius:var(--widget-radius);overflow:hidden;display:flex;flex-direction:column}
 .widget-panel[hidden],.widget-content [hidden] {display:none}
@@ -154,3 +154,72 @@ html:has(body > #root > .support-widget), body:has(> #root > .support-widget), #
 .widget-transcript input{width:100%;min-height:40px;padding:8px 10px;font:inherit;border:1px solid color-mix(in srgb,currentColor 50%,transparent);border-radius:7px;color:inherit;background:var(--widget-background)}
 .widget-known{margin:0 0 8px;font-weight:600}
 @media (prefers-reduced-motion:reduce){.widget-peer-typing .widget-typing i{animation:none}}
+
+/* Audit wave 1 (D60-D64): search-first home, real-component preview,
+   guest ticket + thread, footer, sub-navigation. All colour from the
+   configured --widget-* variables (derived in dark), DESIGN.md radii. */
+.widget-panel>header .widget-close{margin-left:2px}
+.widget-preview-banner{margin:0;padding:8px 14px;font-size:.86em;font-weight:650;background:color-mix(in srgb,var(--widget-accent) 14%,var(--widget-background));border-bottom:1px solid color-mix(in srgb,var(--widget-text) 18%,transparent)}
+.widget-subnav{display:flex;align-items:center;gap:6px;padding:8px 10px;border-bottom:1px solid color-mix(in srgb,var(--widget-text) 18%,transparent)}
+.widget-subnav nav{display:flex;gap:4px;flex:1;min-width:0;padding:0;border:0}
+.widget-subnav nav button{flex:1;flex-direction:row;min-height:38px;font-size:.82em}
+.widget-back{display:inline-flex;align-items:center;gap:4px;background:transparent;border:0;color:inherit;font:inherit;font-weight:650;cursor:pointer;padding:6px 4px;white-space:nowrap}
+.widget-home{display:grid;gap:14px;align-content:start}
+.widget-home-search{margin:0}
+.widget-home-search label{display:grid;gap:6px;font-weight:650}
+.widget-search-row{display:flex;align-items:center;gap:8px;border:1px solid color-mix(in srgb,currentColor 45%,transparent);border-radius:999px;padding:0 14px;background:var(--widget-background)}
+.widget-search-row input{flex:1;min-width:0;border:0;background:transparent;color:inherit;font:inherit;font-size:max(16px,1em);min-height:46px;outline:none}
+.widget-search-row:focus-within{outline:2px solid var(--widget-accent);outline-offset:2px}
+.widget-home-actions{display:grid;gap:8px}
+.widget-home-action{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:14px;border-radius:12px;border:1px solid color-mix(in srgb,var(--widget-text) 20%,transparent);background:color-mix(in srgb,var(--widget-text) 4%,var(--widget-background));color:inherit;font:inherit;font-weight:650;cursor:pointer;min-height:52px}
+.widget-home-action:hover{border-color:var(--widget-accent);background:color-mix(in srgb,var(--widget-accent) 10%,var(--widget-background))}
+.widget-home-action svg{color:var(--widget-accent);flex-shrink:0}
+.widget-home-note{margin:0;font-size:.9em;opacity:.85}
+.widget-inline-link{background:none;border:0;color:inherit;text-decoration:underline;text-underline-offset:3px;cursor:pointer;font:inherit;padding:0}
+.widget-footer{display:flex;justify-content:space-between;gap:8px;padding:9px 14px;border-top:1px solid color-mix(in srgb,var(--widget-text) 16%,transparent);font-size:.8em;opacity:.75}
+.widget-content form :is(input:not([type=checkbox]),textarea){width:100%;min-width:0;padding:9px 10px;min-height:44px;font:inherit;font-size:max(16px,1em);border:1px solid color-mix(in srgb,currentColor 50%,transparent);border-radius:7px;color:inherit;background:var(--widget-background)}
+.widget-honeypot{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
+.widget-ticket h2,.widget-thread h2{margin:10px 0 4px;font-size:1.08em;overflow-wrap:anywhere}
+.widget-ticket>p{margin:0 0 10px;opacity:.88}
+.widget-preview-note{padding:9px 11px;border-radius:8px;background:color-mix(in srgb,var(--widget-accent) 12%,var(--widget-background));font-size:.9em}
+.widget-ticket-list{display:grid;gap:6px;margin-bottom:12px}
+.widget-ticket-list h2{margin:0}
+.widget-ticket-row{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:10px 12px;border-radius:9px;border:1px solid color-mix(in srgb,var(--widget-text) 22%,transparent);background:transparent;color:inherit;font:inherit;cursor:pointer;text-align:left;min-height:44px}
+.widget-ticket-row span:first-child{overflow-wrap:anywhere;font-weight:600}
+.widget-ticket-row span:last-child{white-space:nowrap;text-decoration:underline;text-underline-offset:3px;font-size:.88em}
+.widget-thread{display:grid;gap:10px;align-content:start;justify-items:start}
+.widget-thread-state{margin:0;font-size:.9em;opacity:.85;text-transform:capitalize}
+.widget-thread .widget-messages{width:100%}
+.widget-thread form{width:100%}
+.widget-notice{display:grid;gap:10px;justify-items:start}
+.widget-config .widget-config-preview{height:560px;max-height:78vh}
+.widget-config-preview .support-widget{height:100%}
+.widget-readiness{display:grid;gap:8px;margin:14px 0}
+.widget-readiness h2{margin:0}
+.widget-readiness ul{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.widget-readiness li{display:flex;gap:9px;align-items:flex-start;padding:9px 11px;border:1px solid var(--cx-color-border);border-radius:9px;background:var(--cx-color-surface)}
+.widget-readiness li strong{display:block}
+.widget-readiness li span{color:var(--cx-color-muted);font-size:.92em}
+.widget-readiness .widget-ready-ok{color:var(--cx-color-success-text);flex-shrink:0;margin-top:2px}
+.widget-readiness .widget-ready-warn{color:var(--cx-color-warning-text);flex-shrink:0;margin-top:2px}
+.widget-detections{display:grid;gap:6px;margin:10px 0}
+.widget-detections li{overflow-wrap:anywhere}
+.widget-preview-toggle{display:flex;gap:6px;align-items:center;margin:10px 0}
+.widget-preview-toggle button[aria-pressed='true']{font-weight:750;text-decoration:underline;text-underline-offset:3px}
+@media(max-width:480px){
+ .widget-panel{border-radius:0}
+ .support-widget.widget-expanded{height:100dvh}
+ .widget-subnav nav button{font-size:.76em}
+}
+
+.widget-home{min-height:100%;display:flex;flex-direction:column}
+.widget-home-action span{display:grid;gap:2px}
+.widget-home-action small{font-weight:400;opacity:.78;font-size:.88em}
+.widget-home-card{margin-top:auto;padding:13px 14px;border-radius:12px;border:1px solid color-mix(in srgb,var(--widget-text) 16%,transparent);background:color-mix(in srgb,var(--widget-accent) 7%,var(--widget-background))}
+.widget-home-card p{margin:4px 0 0;opacity:.88}
+.widget-content{display:flex;flex-direction:column}
+.widget-content>*{flex:1}
+.widget-lang-picker select{min-height:36px;border:1px solid var(--widget-accent);border-radius:8px;background:var(--widget-background);color:var(--widget-text);font:inherit;font-size:13px}
+
+/* R2: LoadingState inside the widget (ui-wave4.css is desk-only). */
+.support-widget .cx-loading{display:flex;align-items:center;gap:8px;padding:6px 0;color:var(--widget-text,inherit);font-size:.95em}

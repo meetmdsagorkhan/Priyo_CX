@@ -2,10 +2,12 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import ts from 'typescript'
+import {inlineDatetime} from './load-module.mjs'
 
 async function load(file, from, to) {
   const source = await readFile(new URL('../src/' + file, import.meta.url), 'utf8')
-  const body = source.slice(from ? source.indexOf(from) : 0, to ? source.indexOf(to) : undefined)
+  const sliced = source.slice(from ? source.indexOf(from) : 0, to ? source.indexOf(to) : undefined)
+  const body = await inlineDatetime(source.includes("from './datetime'") ? "import {} from './datetime'\n" + sliced : sliced)
   const js = ts.transpileModule(body, {compilerOptions: {module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022}}).outputText
   return import('data:text/javascript;base64,' + Buffer.from(js).toString('base64'))
 }

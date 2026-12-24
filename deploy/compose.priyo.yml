@@ -1,4 +1,5 @@
-# Priyo Helpdesk: the whole stack (database, migration, application, worker, web edge, optional virus scanner).
+# Priyo Helpdesk: the whole stack (database, migration, application, worker, web edge, virus scanner).
+# The scanner is part of the default stack: attachments fail closed without it, so it is never opt-in.
 # Paths are resolved from the project root. On a host whose own proxy terminates HTTPS, layer
 # deploy/compose.behind-proxy.yml after this file; scripts/deploy_local_core.sh picks the files from .env.
 
@@ -34,7 +35,6 @@ services:
       options: {max-size: "20m", max-file: "5"}
 
   priyo-clamd:
-    profiles: [attachment-scan]
     image: clamav/clamav:1.5@sha256:64e30c0bf976198024deb3dc6d5cfe2485fb969c0f73549ba0fdb364b9469614
     restart: unless-stopped
     environment:
@@ -117,7 +117,11 @@ services:
       BRIDGE_OPERATOR_TOKEN: ${BRIDGE_OPERATOR_TOKEN:?Generate BRIDGE_OPERATOR_TOKEN}
       BRIDGE_PUBLIC_ORIGIN: https://${PRIYO_DOMAIN:?Set PRIYO_DOMAIN}
       BRIDGE_MANAGER_ROLE_IDS: ${BRIDGE_MANAGER_ROLE_IDS:-[]}
-      BRIDGE_CLAMD_HOST: ${BRIDGE_CLAMD_HOST:-}
+      # Caddy in front overwrites X-Real-IP with the visitor address
+      # it saw (deploy/Caddyfile) and the bridge port is not
+      # published, so the header may be trusted for rate limits.
+      BRIDGE_TRUSTED_PROXY: "true"
+      BRIDGE_CLAMD_HOST: ${BRIDGE_CLAMD_HOST:-priyo-clamd}
       BRIDGE_CLAMD_PORT: ${BRIDGE_CLAMD_PORT:-3310}
       <<: *core-environment
     depends_on:
@@ -137,6 +141,8 @@ services:
     depends_on:
       priyo-migrate:
         condition: service_completed_successfully
+      priyo-clamd:
+        condition: service_started
     restart: unless-stopped
     read_only: true
     tmpfs: [/tmp]
@@ -163,6 +169,8 @@ services:
     depends_on:
       priyo-migrate:
         condition: service_completed_successfully
+      priyo-clamd:
+        condition: service_started
     restart: unless-stopped
     read_only: true
     tmpfs: [/tmp]

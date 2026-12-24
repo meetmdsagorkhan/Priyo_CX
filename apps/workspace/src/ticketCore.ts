@@ -1,3 +1,4 @@
+import {parseInstant,zonedDateKey} from './datetime'
 /* Tickets core — pure helpers and shared types (unit-tested).
    Everything here is computable without a DOM or a network call:
    due-date buckets, tag normalisation, queue sorting/grouping, and the
@@ -8,7 +9,7 @@ export type Classification = 'question' | 'problem' | 'feature' | 'others'
 export type TicketLanguage = 'en' | 'bn'
 export type TicketChannelKey =
   | 'email' | 'whatsapp' | 'facebook' | 'messenger' | 'telegram'
-  | 'sms' | 'phone' | 'web' | 'chat' | 'x' | 'api'
+  | 'sms' | 'phone' | 'web' | 'widget' | 'chat' | 'x' | 'api'
 
 export type TicketFields = {
   due_date: string | null
@@ -53,6 +54,7 @@ export const LANGUAGES: { key: TicketLanguage; label: string }[] = [
 
 export const TICKET_CHANNELS: { key: TicketChannelKey; label: string }[] = [
   { key: 'web', label: 'Web' },
+  { key: 'widget', label: 'Widget' },
   { key: 'email', label: 'Email' },
   { key: 'phone', label: 'Phone' },
   { key: 'chat', label: 'Live chat' },
@@ -110,8 +112,8 @@ export const DUE_BUCKETS: DueBucket[] = [
     date (ISO string or null) and a "now" that tests can fix. */
 export function dueBucket(dueDate: string | null | undefined, now = new Date()): DueBucket {
   if (!dueDate) return 'no_due_date'
-  const due = new Date(dueDate)
-  if (Number.isNaN(due.getTime())) return 'no_due_date'
+  const due = parseInstant(dueDate)
+  if (!due) return 'no_due_date'
   const seconds = (due.getTime() - now.getTime()) / 1000
   if (seconds < 0) return 'overdue'
   if (seconds <= 3600) return 'due_within_1h'
@@ -122,8 +124,8 @@ export function dueBucket(dueDate: string | null | undefined, now = new Date()):
 /** Short countdown label for a due date, e.g. "2h 15m left", "overdue 3h", "tomorrow". */
 export function countdownLabel(dueDate: string | null | undefined, now = new Date()): string {
   if (!dueDate) return 'No due date'
-  const due = new Date(dueDate)
-  if (Number.isNaN(due.getTime())) return 'No due date'
+  const due = parseInstant(dueDate)
+  if (!due) return 'No due date'
   const diffMs = due.getTime() - now.getTime()
   const absMinutes = Math.floor(Math.abs(diffMs) / 60000)
   const hours = Math.floor(absMinutes / 60)
@@ -153,7 +155,7 @@ export function sortTickets<T extends {
       if (da === null && db === null) return 0
       if (da === null) return 1
       if (db === null) return -1
-      return (new Date(da).getTime() - new Date(db).getTime()) * factor
+      return ((parseInstant(da)?.getTime()??0) - (parseInstant(db)?.getTime()??0)) * factor
     })
   }
   if (sort === 'waiting') {
@@ -162,11 +164,11 @@ export function sortTickets<T extends {
       const wa = waiting(a)
       const wb = waiting(b)
       if (wa !== wb) return wa ? -1 : 1
-      return (new Date(a.created_at).getTime() - new Date(b.created_at).getTime()) * factor
+      return ((parseInstant(a.created_at)?.getTime()??0) - (parseInstant(b.created_at)?.getTime()??0)) * factor
     })
   }
   const key = sort === 'created' ? 'created_at' : 'updated_at'
-  return copy.sort((a, b) => (new Date(a[key]).getTime() - new Date(b[key]).getTime()) * factor)
+  return copy.sort((a, b) => ((parseInstant(a[key])?.getTime()??0) - (parseInstant(b[key])?.getTime()??0)) * factor)
 }
 
 export type WorkMode = 'status' | 'handshake' | 'countdown' | 'priority'
@@ -267,8 +269,8 @@ export const DUE_BANDS: { key: DueBand; label: string }[] = [
     back to the browser's local day. */
 export function dueBandMatch(dueDate: string | null | undefined, band: DueBand, now = new Date(), timeZone?: string): boolean {
   if (!dueDate) return false
-  const due = new Date(dueDate)
-  if (Number.isNaN(due.getTime())) return false
+  const due = parseInstant(dueDate)
+  if (!due) return false
   const diffMs = due.getTime() - now.getTime()
   if (band === 'overdue') return diffMs < 0
   if (diffMs < 0) return false
@@ -278,17 +280,9 @@ export function dueBandMatch(dueDate: string | null | undefined, band: DueBand, 
   return diffMs <= 30 * 24 * 3600 * 1000
 }
 
-/** YYYY-MM-DD of a moment in an IANA timezone; browser-local day when
-    the zone is missing or not recognised by Intl. */
+/** YYYY-MM-DD of a moment in an IANA timezone; the display timezone
+    (user's zone, Dhaka by default) when the zone is missing/invalid —
+    never the browser's day. */
 export function calendarDay(moment: Date, timeZone?: string): string {
-  if (timeZone) {
-    try {
-      // en-CA formats dates as YYYY-MM-DD.
-      return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(moment)
-    } catch {
-      // RangeError: unknown zone — fall through to the browser's day.
-    }
-  }
-  const pad = (n: number) => String(n).padStart(2, '0')
-  return `${moment.getFullYear()}-${pad(moment.getMonth() + 1)}-${pad(moment.getDate())}`
+  return zonedDateKey(moment, timeZone)
 }

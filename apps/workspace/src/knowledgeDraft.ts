@@ -7,13 +7,19 @@ export function parseRelatedIds(value: string): number[] {
   return [...new Set(ids)].sort((a, b) => a - b)
 }
 
-export function draftStatusLabel(status: DraftStatus): string {
+export function draftStatusLabel(status: DraftStatus, audience: 'public' | 'internal' = 'public'): string {
+  // Audience-aware (A2-D-3): an internal article is never described as
+  // published to the help centre, because it is not there.
   return status === 'draft'
     ? 'Awaiting editorial approval.'
     : status === 'approved'
-      ? 'Approved — ready to publish to the help center.'
+      ? audience === 'internal'
+        ? 'Approved — ready to publish for staff only.'
+        : 'Approved — ready to publish to the help centre.'
       : status === 'published'
-        ? 'Published to the native help center.'
+        ? audience === 'internal'
+          ? 'Published for staff only — not in the help centre.'
+          : 'Published to the help centre.'
         : 'Revoked — no longer visible to agents or customers.'
 }
 

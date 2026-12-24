@@ -17,7 +17,9 @@ test('related article ids are parsed, deduplicated and sorted', () => {
 test('draft status copy never implies publication before it happens', () => {
   assert.equal(draftStatusLabel('draft'), 'Awaiting editorial approval.')
   assert.match(draftStatusLabel('approved'), /ready to publish/)
-  assert.match(draftStatusLabel('published'), /Published to the native help center/)
+  assert.match(draftStatusLabel('published'), /Published to the help centre/)
+  assert.match(draftStatusLabel('published', 'internal'), /staff only — not in the help centre/)
+  assert.match(draftStatusLabel('approved', 'internal'), /publish for staff only/)
   assert.match(draftStatusLabel('revoked'), /no longer visible/)
 })
 
@@ -38,9 +40,10 @@ test('translations resolve by locale code', () => {
 test('knowledge screen publishes and revokes through real endpoints, with no dead publish text', async () => {
   const source = await readFile(new URL('../src/Knowledge.tsx', import.meta.url), 'utf8')
   assert.doesNotMatch(source, /not yet implemented/i)
-  assert.match(source, /\/drafts\/\$\{id\}\/publish/)
+  assert.match(source, /\/drafts\/\$\{draft\.id\}\/publish/)
   assert.match(source, /\/drafts\/\$\{id\}\/revoke/)
-  assert.match(source, /Publish to help center/)
+  assert.match(source, /Publish to help centre/)
+  assert.match(source, /Publish for staff only/)
   assert.match(source, /Revoke article/)
   assert.match(source, /Approve draft/)
   assert.match(source, /Bengali title/)

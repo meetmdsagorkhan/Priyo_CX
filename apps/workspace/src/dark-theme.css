@@ -38,9 +38,6 @@ html[data-theme="dark"] * {
 /* §2.4 — shadows. Green-tinted shadows are invisible on dark; the
    dark rules use black with the spec's opacities. Geometry follows
    §2.4 for the canonical shadows and is preserved elsewhere. */
-html[data-theme="dark"] .inbox-queue-tabs button.active {
-  box-shadow: 0 1px 3px rgba(0, 0, 0, .35);
-}
 html[data-theme="dark"] .thread-tools nav {
   box-shadow: 0 4px 16px rgba(0, 0, 0, .45);
 }

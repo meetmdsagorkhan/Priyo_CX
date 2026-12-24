@@ -85,7 +85,10 @@ export type CommunityTopicSummary = {
 export type ModerationReport = {
  id: string; target: 'topic' | 'reply'; target_id: string; target_author_id: number;
  reason: string; reporter_staff: boolean; reporter_id: number; status: 'open' | 'resolved';
- decision: string | null; resolved_by: number | null; created_at: string
+ decision: string | null; resolved_by: number | null; created_at: string;
+ // Human labels resolved by the bridge (D22): UI shows these, never raw ids.
+ reporter_name?: string | null; target_author_name?: string | null;
+ target_title?: string | null
 }
 export type ModerationQueue = {
  open_reports: ModerationReport[]; resolved_reports: ModerationReport[];

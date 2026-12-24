@@ -2,13 +2,14 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import ts from 'typescript'
+import {inlineDatetime} from './load-module.mjs'
 
 async function read(relative) {
   return readFile(new URL(relative, import.meta.url), 'utf8')
 }
 
 async function loadTs(relative) {
-  const src = await read(relative)
+  const src = await inlineDatetime(await read(relative))
   const js = ts.transpileModule(src, {
     compilerOptions: {module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022},
   }).outputText
@@ -188,7 +189,7 @@ test('VisitorChat has a welcome card, queue card, bubbles and Enter-to-send', ()
   assert.ok(visitorChat.includes('widget-offline'), 'offline card exists')
   assert.ok(visitorChat.includes('widget-message-visitor') && visitorChat.includes('widget-message-agent'), 'bubbles split by sender')
   assert.ok(visitorChat.includes('widget-send'), 'circular send button exists')
-  assert.ok(visitorChat.includes('Enter to send'), 'Enter-to-send hint exists')
+  assert.ok(visitorChat.includes('t.enterHint'), 'Enter-to-send hint exists (widgetI18n)')
   assert.ok(visitorChat.includes('onSwitchMode'), 'visitor can switch to ticket or knowledge')
 })
 

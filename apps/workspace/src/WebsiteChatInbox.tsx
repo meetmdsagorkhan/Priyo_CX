@@ -1,9 +1,10 @@
 // Round 2.5 — the website chat as an inbox (Setup › Channels › Website chat): greeting, business hours and away
 // message, filing ended chats as tickets with transcript and missed-reply emails, and signed visitors (HMAC).
 import {useEffect,useState} from 'react'
+import {LoadingState} from './States'
 import {BadgeCheck,Clock,Copy,KeyRound,MessageCircle,Ticket} from 'lucide-react'
 import {api} from './types'
-import {Empty,Field,SetupNote,Toggle} from './SetupShared'
+import {Field,SetupNote,Toggle} from './SetupShared'
 import {DAY_LABEL,inboxProblem} from './SetupInboxes'
 import type {InboxSettings} from './SetupInboxes'
 
@@ -34,7 +35,7 @@ export default function WebsiteChatInbox(){
  async function load(){const r=await api<{settings:WebsiteChatSettings;groups:{id:number;name:string}[];timezones:string[];mailbox:string|null}>('/core/website-chat');setS(r.settings);setGroups(r.groups);setTimezones(r.timezones);setMailbox(r.mailbox)}
  useEffect(()=>{load().catch(e=>setLoadError((e as Error).message||'Could not load the website chat settings.'))},[])
  if(loadError)return<p className="cx-setup-error" role="alert">{loadError} <button type="button" onClick={()=>{setLoadError('');load().catch(e=>setLoadError((e as Error).message))}}>Try again</button></p>
- if(!s)return<Empty message="Loading website chat settings…"/>
+ if(!s)return<LoadingState label="Loading website chat settings…"/>
  const set=<K extends keyof WebsiteChatSettings>(k:K,v:WebsiteChatSettings[K])=>setS(x=>x&&({...x,[k]:v}))
  const setDay=(day:string,slot:Slot)=>set('hours',{...s.hours,[day]:slot})
  const problem=websiteChatProblem(s)

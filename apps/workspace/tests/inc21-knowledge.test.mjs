@@ -64,7 +64,7 @@ test('knowledge screen has every increment-21 section and reader tab', async () 
     '/desk/knowledge/articles/${id}/comments', '/desk/knowledge/articles/${id}/attachments',
     '/desk/knowledge/articles/${id}/feedback', '/desk/knowledge/articles/${id}/history',
     '/desk/knowledge/articles/${id}/insights', '/desk/knowledge/categories',
-    '/desk/knowledge/drafts/${id}/approve', '/desk/knowledge/drafts/${id}/publish',
+    '/desk/knowledge/drafts/${id}/approve', '/desk/knowledge/drafts/${draft.id}/publish',
     '/desk/knowledge/drafts/${id}/revoke', '/desk/knowledge/drafts/${id}/recycle',
     '/desk/knowledge/${id}/recycle', '/desk/knowledge/${id}/edit-draft',
   ]) {
@@ -76,7 +76,7 @@ test('knowledge screen has every increment-21 section and reader tab', async () 
   assert.match(source, /add_as_feedback/)
   assert.match(source, /visible_to/)
   assert.match(source, /Move to recycle bin/)
-  assert.match(source, /\/drafts\/\$\{id\}\/publish/)
+  assert.match(source, /\/drafts\/\$\{draft\.id\}\/publish/)
   assert.match(source, /\/drafts\/\$\{id\}\/revoke/)
   assert.match(source, /\/drafts\/\$\{id\}\/approve/)
   assert.match(source, /Review due/)

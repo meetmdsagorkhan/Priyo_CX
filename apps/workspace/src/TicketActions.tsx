@@ -11,7 +11,7 @@ import { api } from './types'
  * Spam closes the ticket through the normal approval gate.
  */
 
-export default function TicketActions({ ticketId, ticketNumber, canWrite, isManager, isSpam, onRefresh, onNotice, onSelectTicket, isClosed, onCloseTicket, onReopenTicket, onOpenLinkedCases }: {
+export default function TicketActions({ ticketId, ticketNumber, canWrite, isManager, isSpam, onRefresh, onNotice, onSelectTicket, isClosed, onCloseTicket, onReopenTicket, onOpenLinkedCases, onDeleted }: {
   ticketId: number
   ticketNumber: string
   canWrite: boolean
@@ -25,6 +25,10 @@ export default function TicketActions({ ticketId, ticketNumber, canWrite, isMana
   onReopenTicket?: () => void
   /** Opens the inspector at the Linked cases section (merge/split/link forms). */
   onOpenLinkedCases?: () => void
+  /** Selection-clearing contract (D51): called at once after a delete/recycle
+   * so the desk clears the selected ticket and conversation instead of
+   * reloading the deleted id. The server also returns clear_selection. */
+  onDeleted?: (ticketId: number) => void
 }) {
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -110,14 +114,19 @@ export default function TicketActions({ ticketId, ticketNumber, canWrite, isMana
 
   async function remove() {
     const res = await run('Delete', `/desk/tickets/${ticketId}/delete`)
-    if (res) { onNotice(`Ticket #${ticketNumber} was deleted.`); onRefresh() }
+    if (res) {
+      onNotice(res.status === 'recycled'
+        ? `Ticket #${ticketNumber} was moved to the recycle bin. It can be restored from there.`
+        : `Ticket #${ticketNumber} was deleted.`)
+      if (onDeleted) onDeleted(ticketId); else onRefresh()
+    }
     setConfirmDelete(false)
   }
 
   if (!canWrite) return null
   return (
     <div className="thread-tools" ref={wrap}>
-      <button ref={button} type="button" aria-label="Ticket actions" aria-haspopup="menu" aria-expanded={open} disabled={busy} onClick={() => setOpen((v) => !v)}>
+      <button ref={button} type="button" aria-label="Ticket actions" title="Ticket actions" aria-haspopup="menu" aria-expanded={open} disabled={busy} onClick={() => setOpen((v) => !v)}>
         <MoreHorizontal size={19} />
       </button>
       {open && (
@@ -162,8 +171,8 @@ export default function TicketActions({ ticketId, ticketNumber, canWrite, isMana
           {error && <p className="desk-error" role="alert">{error}</p>}
           {confirmDelete && (
             <div className="inc16-confirm-delete" role="alert">
-              <p>Delete ticket #{ticketNumber}? This cannot be undone.</p>
-              <button type="button" className="desk-primary" disabled={busy} onClick={() => void remove()}>Delete</button>
+              <p>Move ticket #{ticketNumber} to the recycle bin? It leaves every queue and count, and can be restored from the bin. Deleting for good is only possible from the bin.</p>
+              <button type="button" className="desk-primary" disabled={busy} onClick={() => void remove()}>Move to recycle bin</button>
               <button type="button" className="desk-secondary" disabled={busy} onClick={() => setConfirmDelete(false)}>Keep ticket</button>
             </div>
           )}

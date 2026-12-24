@@ -2,7 +2,7 @@
  * Priyo's own layout for the Zoho Desk community capabilities; no Zoho
  * wording, colours or layouts are copied. Every colour is a
  * var(--cx-color-*) design token. Load via `import './zoho-inc18.css'`
- * in main.tsx at push time (see increment README). */
+ * in main.tsx (see increment README). */
 
 .cx-community-tabs{display:flex;flex-wrap:wrap;gap:var(--cx-space-2);margin:var(--cx-space-4) 0}
 .cx-community-tabs button{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:8px 12px;border:1px solid var(--cx-color-divider);border-radius:7px;background:var(--cx-color-surface);color:var(--cx-color-body);font-size:13px;font-weight:550}

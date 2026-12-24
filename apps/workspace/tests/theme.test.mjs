@@ -24,7 +24,7 @@ async function transpileToDir(dir, names) {
 		const src = await readFile(new URL(`../src/${name}.ts`, import.meta.url), 'utf8')
 		let js = ts.transpileModule(src, {compilerOptions: {module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022}}).outputText
 		// Node ESM needs the extension on a relative specifier.
-		js = js.replaceAll(`from './types'`, `from './types.mjs'`).replaceAll(`from "./types"`, `from "./types.mjs"`)
+		js = js.replaceAll(`from './types'`, `from './types.mjs'`).replaceAll(`from "./types"`, `from "./types.mjs"`).replaceAll(`from './datetime'`, `from './datetime.mjs'`).replaceAll(`from "./datetime"`, `from "./datetime.mjs"`)
 		writeFileSync(join(dir, name + '.mjs'), js)
 	}
 }
@@ -64,7 +64,7 @@ globalThis.fetch = async (url, init = {}) => {
 }
 
 const hqDir = mkdtempSync(join(tmpdir(), 'priyo-hqtypes-'))
-await transpileToDir(hqDir, ['types', 'hqTypes'])
+await transpileToDir(hqDir, ['datetime', 'types', 'hqTypes'])
 const {
 	DEFAULT_PREFERENCES,
 	normalizeAppearance,
@@ -422,7 +422,12 @@ test('both preference surfaces drive the one shared appearance value', () => {
 	assert.ok(!preferencesPanel.includes('Night darkens'), 'no Night copy survives')
 	assert.match(setupPersonal, /import \{getAppearance,setAppearance\} from '\.\/hqTypes'/)
 	assert.match(setupPersonal, /Applies immediately across the workspace\. You can also change it in Preferences\./)
-	assert.match(setupPersonal, /const \{theme: _legacyTheme, \.\.\.record\} = r/, 'a stored workstation theme is stripped, never sent back')
+	// A2-C-2: only the five editable fields are picked on load and sent on
+	// save; server-owned agent_id / legacy theme are never sent back.
+	assert.match(setupPersonal, /Pick only the editable fields/, 'workstation load picks editable fields only')
+	assert.ok(!setupPersonal.includes('...r}'), 'no spread of the server record into state')
+	assert.match(setupPersonal, /useState\(\{default_queue:/, 'workstation state holds only editable fields (no theme/agent_id)')
+	assert.match(setupPersonal, /'PUT', \{group_id: groupId, default_queue: workstation\.default_queue/, 'save payload is the explicit editable field list')
 	assert.match(setupPersonal, /<option value="auto">Auto<\/option>/, 'System is renamed Auto in both places')
 })
 

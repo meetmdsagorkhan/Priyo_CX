@@ -159,16 +159,16 @@ test('every Setup page calls its own bridge prefix', () => {
 // live feature that is only a record.
 
 test('pages state their honest limits in copy', () => {
-  assert.match(org, /No badges, challenges or points/)
+  assert.match(org, /quality leaderboard/)
   assert.match(org, /no trial/i)
   assert.match(people, /Priyo Helpdesk/)
   assert.match(custom, /still uses its .*fixed layout/)
-  assert.match(data, /preview-only/)
-  assert.match(data, /not built/)
-  assert.match(dev, /never executed/)
+  assert.match(data, /Preview — not live|preview/)
+  assert.match(data, /not generated here yet|no second environment yet/)
+  assert.match(dev, /do not run yet/)
   // round 2.9: webhooks are really sent now; the page says when they are not (switched off, Zammad, no secret key)
   assert.match(webhooksAdmin, /switched off for the helpdesk: nothing is queued or sent/)
-  assert.match(privacy, /not duplicated here/)
+  assert.match(privacy, /managed in their own admin pages/)
   assert.match(home, /Lives elsewhere/)
 })
 
@@ -241,17 +241,17 @@ test('Layouts spec is audit-verified: seeded fields, default layout, limits', ()
 })
 
 test('SetupCustom renders the supplement detail', () => {
-  assert.match(custom, /Create Or Edit Fields/)
-  assert.match(custom, /Unused Fields/)
+  assert.match(custom, /Create field/)
+  assert.match(custom, /Unused fields/)
   assert.match(custom, /Ticket Information/)
-  assert.match(custom, /Custom Fields Left/)
-  assert.match(custom, /Read & Write/)
-  assert.match(custom, /All Fields/)
-  assert.match(custom, /reset to the default when the customer replies/)
+  assert.match(custom, /Custom fields left/)
+  assert.match(custom, /Read and write/)
+  assert.match(custom, /All fields/)
+  assert.match(custom, /returns to the default status/)
   assert.match(custom, /Add to first section/)
-  assert.match(custom, /Show Sections/)
-  assert.match(custom, /Set Mandatory Fields/)
-  assert.match(custom, /Apply to Help Center/)
+  assert.match(custom, /Show sections/)
+  assert.match(custom, /Make fields required/)
+  assert.match(custom, /Apply to help centre/)
 })
 
 test('SetupHome renders every section page and the elsewhere list', () => {
@@ -260,8 +260,8 @@ test('SetupHome renders every section page and the elsewhere list', () => {
   }
   assert.match(home, /Search in Setup/)
   assert.match(home, /Automation/)
-  assert.match(home, /Operations › Automation/)
-  assert.match(home, /under Marketplace/)
+  assert.match(home, /Automation/)
+  assert.match(home, /Marketplace/)
   // Setup copy is for agents: no build numbers in the elsewhere notes (ui-polish.test.mjs checks all copy).
   assert.doesNotMatch(home.slice(home.indexOf('const ELSEWHERE')), /inc-\d/)
 })

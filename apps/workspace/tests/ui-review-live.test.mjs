@@ -59,10 +59,14 @@ test('customer profile: name at the top, a way back, and a portal access link', 
   assert.ok(!c.includes('shown in this scan'))
 })
 
-test('knowledge: "New article" from the published list; authors are told a second manager approves', () => {
+test('knowledge: "New article" from the published list; second manager normally approves, sole manager may self-approve (D53)', () => {
   const k = src('Knowledge.tsx')
   assert.ok(k.includes("'New article'"))
-  assert.ok(k.includes('Another manager approves your draft'))
+  // A2-D-2: self-approve is offered only when no second manager exists.
+  assert.ok(k.includes('Another manager must approve your draft'))
+  assert.ok(k.includes('d.other_managers_exist===false'))
+  assert.ok(k.includes('Self-approve (sole manager)'))
+  assert.ok(k.includes('recorded in the audit log'))
   assert.ok(!k.includes('<p>Native article'))
 })
 

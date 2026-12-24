@@ -1,14 +1,16 @@
+import {formatDateTime} from './datetime'
 // Increment 24 — Static reports, report builder, scheduled reports.
 //
 // The nine static reports from the audit, each a real view over a
 // bridge endpoint (see analyticsHelpers.STATIC_REPORTS), plus a report
 // builder (pick a module, fields, filters and groupings) and stored
-// report schedules. Scheduled reports are stored intent only: the
-// bridge has no mail sender, so a schedule cannot email a report yet
-// and the UI says so plainly — any schedule can still be run now as a
+// report schedules. Scheduled reports fire in the background tick
+// (Wave 3): the CSV is stored under Exports and emailed when a mailbox
+// can send; any schedule can also be run now as a
 // CSV download.
 
 import { useEffect, useState } from 'react'
+import {EmptyState,LoadingState} from './States'
 import { ArrowLeft, CalendarClock, Download, FileText, Plus, Trash2 } from 'lucide-react'
 import { api, dateTime } from './types'
 import { AreaChart, BarList, CHART_COLORS, DonutChart } from './charts'
@@ -20,7 +22,7 @@ import type {
   KbFeedback, Leaderboard, QueueHealth, ReportSchedule, TimeReport, Workload,
 } from './analyticsHelpers'
 
-const channelNames: Record<string, string> = { email: 'Email', whatsapp: 'WhatsApp', facebook: 'Facebook & Messenger', telegram: 'Telegram', sms: 'SMS', phone: 'Phone', web: 'Web', x: 'X', chat: 'Live chat', api: 'API channel' }
+const channelNames: Record<string, string> = { email: 'Email', whatsapp: 'WhatsApp', facebook: 'Facebook', messenger: 'Messenger', instagram: 'Instagram', telegram: 'Telegram', sms: 'SMS', phone: 'Phone', web: 'Web', x: 'X', chat: 'Live chat', api: 'API channel', widget: 'Support widget', team: 'Created by team', other: 'Other' }
 const channelColors: Record<string, string> = { email: CHART_COLORS.primary, whatsapp: CHART_COLORS.success, facebook: CHART_COLORS.email, telegram: CHART_COLORS.info, sms: CHART_COLORS.warning, phone: CHART_COLORS.avatar, web: CHART_COLORS.muted, x: CHART_COLORS.error, chat: CHART_COLORS.success }
 const timeCategoryNames: Record<string, string> = { investigation: 'Investigation', customer_call: 'Customer call', escalation: 'Escalation', resolution: 'Resolution' }
 
@@ -58,7 +60,7 @@ function Availability({ groups }: { groups: GroupItem[] }) {
       .finally(() => { if (!cancelled) setLoading(false) })
     return () => { cancelled = true }
   }, [groupId])
-  if (groups.length === 0) return <p className="analytics-empty">No support department is visible to your account.</p>
+  if (groups.length === 0) return <EmptyState compact>No support department is visible to your account.</EmptyState>
   return (
     <div>
       <label className="analytics-range">
@@ -67,16 +69,16 @@ function Availability({ groups }: { groups: GroupItem[] }) {
           {groups.map((group) => <option key={group.id} value={group.id}>{group.name}</option>)}
         </select>
       </label>
-      {loading && <p className="analytics-empty" role="status">Reading availability…</p>}
+      {loading && <LoadingState>Reading availability…</LoadingState>}
       {error && <p className="desk-error" role="alert">{error}</p>}
-      {workload && workload.agents.length === 0 && <p className="analytics-empty">No capacity profiles exist for this department yet — availability is set under Operations → Coverage.</p>}
+      {workload && workload.agents.length === 0 && <EmptyState compact>No capacity profiles exist for this department yet — availability is set under Operations → Coverage.</EmptyState>}
       {workload && workload.agents.length > 0 && (
         <table className="analytics-table">
           <thead><tr><th>Agent</th><th>Open tickets</th><th>Cap</th><th>On leave</th><th>Available</th></tr></thead>
           <tbody>
             {workload.agents.map((agent) => (
               <tr key={agent.agent_id}>
-                <td>Agent #{agent.agent_id}</td>
+                <td>Team member</td>
                 <td>{agent.open_tickets}</td>
                 <td>{agent.max_open_tickets}</td>
                 <td>{agent.on_leave ? 'Yes' : 'No'}</td>
@@ -95,7 +97,7 @@ function ReportBody({ id, bundle }: { id: string; bundle: Bundle }) {
   const { analytics, csat, board, time, channels, kb, growth, groups } = bundle
   if (id === 'agent-availability') return <Availability groups={groups} />
   if (id === 'agent-performance') {
-    if (!board && !analytics) return <p className="analytics-empty">Agent performance is unavailable right now.</p>
+    if (!board && !analytics) return <EmptyState compact>Agent performance is unavailable right now.</EmptyState>
     const perAgent: { label: string; value: number; detail: string }[] = []
     if (analytics) {
       const byOwner = new Map<number, number[]>()
@@ -108,34 +110,34 @@ function ReportBody({ id, bundle }: { id: string; bundle: Bundle }) {
           byOwner.set(row.owner_id, list)
         }
       }
-      for (const [owner, values] of [...byOwner.entries()].sort((a, b) => b[1].length - a[1].length).slice(0, 10)) {
+      for (const [, values] of [...byOwner.entries()].sort((a, b) => b[1].length - a[1].length).slice(0, 10)) {
         const summary = minutesSummary(values)
-        perAgent.push({ label: `Agent #${owner}`, value: summary.median ?? 0, detail: `Median first response ${formatMinutes(summary.median)} · ${values.length} tickets` })
+        perAgent.push({ label: 'Team member', value: summary.median ?? 0, detail: `Median first response ${formatMinutes(summary.median)} · ${values.length} tickets` })
       }
     }
     return (
       <div className="chart-grid">
         {board && board.agents.length > 0 && (
-          <BarList title="Quality recognition" subtitle="Agent XP and level, with QA averages where reviews exist" rows={board.agents.slice(0, 10).map((a) => ({ label: `Agent #${a.agent_id}`, value: a.xp, detail: `${a.xp} XP · Lv ${a.level} · ${a.qa_average !== null ? `QA ${a.qa_average}% (${a.qa_count})` : `${a.guided_resolutions} guided`}`, color: CHART_COLORS.primary }))} footnote={board.policy} />
+          <BarList title="Quality recognition" subtitle="Agent XP and level, with QA averages where reviews exist" rows={board.agents.slice(0, 10).map((a) => ({ label: 'Team member', value: a.xp, detail: `${a.xp} XP · Lv ${a.level} · ${a.qa_average !== null ? `QA ${a.qa_average}% (${a.qa_count})` : `${a.guided_resolutions} guided`}`, color: CHART_COLORS.primary }))} footnote={board.policy} />
         )}
         {perAgent.length > 0 && (
           <BarList title="Median first response per agent" subtitle="From the sampled window; lower is faster" rows={perAgent.map((row) => ({ ...row, color: CHART_COLORS.info }))} footnote="Only tickets with a recorded first response are counted." />
         )}
-        {perAgent.length === 0 && <p className="analytics-empty">No sampled ticket has a recorded first response yet.</p>}
+        {perAgent.length === 0 && <EmptyState compact>No sampled ticket has a recorded first response yet.</EmptyState>}
       </div>
     )
   }
   if (id === 'incoming-threads') {
-    if (!analytics) return <p className="analytics-empty">Incoming threads is unavailable right now.</p>
+    if (!analytics) return <EmptyState compact>Incoming threads is unavailable right now.</EmptyState>
     return (
       <div className="chart-grid">
         <AreaChart title="New tickets per day" series={[{ name: 'Created', color: CHART_COLORS.primary, values: analytics.daily.map((day) => day.created) }]} labels={analytics.daily.map((day) => day.date)} />
-        {channels && <DonutChart title="Open workload by channel" totalLabel="open tickets" segments={Object.entries(channels.channels).map(([key, count]) => ({ label: channelNames[key] || key, value: count, color: channelColors[key] || CHART_COLORS.muted }))} />}
+        {channels && <DonutChart title="Open workload by channel" totalLabel="open or pending tickets" segments={Object.entries(channels.channels).map(([key, count]) => ({ label: channelNames[key] || key, value: count, color: channelColors[key] || CHART_COLORS.muted }))} />}
       </div>
     )
   }
   if (id === 'lifecycle') {
-    if (!analytics) return <p className="analytics-empty">Lifecycle is unavailable right now.</p>
+    if (!analytics) return <EmptyState compact>Lifecycle is unavailable right now.</EmptyState>
     return (
       <div className="chart-grid">
         <AreaChart title="Created and closed per day" series={[{ name: 'Created', color: CHART_COLORS.primary, values: analytics.daily.map((day) => day.created) }, { name: 'Closed', color: CHART_COLORS.muted, values: analytics.daily.map((day) => day.closed) }]} labels={analytics.daily.map((day) => day.date)} />
@@ -144,8 +146,8 @@ function ReportBody({ id, bundle }: { id: string; bundle: Bundle }) {
     )
   }
   if (id === 'reopened') {
-    if (!analytics) return <p className="analytics-empty">Reopened tickets is unavailable right now.</p>
-    if (analytics.reopened.total === 0) return <p className="analytics-empty">No sampled ticket was closed and reopened in this window.</p>
+    if (!analytics) return <EmptyState compact>Reopened tickets is unavailable right now.</EmptyState>
+    if (analytics.reopened.total === 0) return <EmptyState compact>No sampled ticket was closed and reopened in this window.</EmptyState>
     return (
       <div>
         <p className="analytics-note">{analytics.reopened.total} reopened ticket{analytics.reopened.total === 1 ? '' : 's'} in the sampled window — open now, with a recorded last close.</p>
@@ -165,7 +167,7 @@ function ReportBody({ id, bundle }: { id: string; bundle: Bundle }) {
     )
   }
   if (id === 'resolution-time' || id === 'response-time') {
-    if (!analytics) return <p className="analytics-empty">This report is unavailable right now.</p>
+    if (!analytics) return <EmptyState compact>This report is unavailable right now.</EmptyState>
     const block = id === 'response-time' ? analytics.response : analytics.resolution
     const title = id === 'response-time' ? 'First response' : 'Resolution'
     const buckets = Object.entries(block.buckets).map(([key, value]) => ({
@@ -186,8 +188,8 @@ function ReportBody({ id, bundle }: { id: string; bundle: Bundle }) {
     )
   }
   if (id === 'sla-tickets') {
-    if (!analytics) return <p className="analytics-empty">SLA tickets is unavailable right now.</p>
-    if (analytics.sla.policies === 0) return <p className="analytics-empty">No SLA policy exists for the sampled departments yet — create one under Operations → SLA policies and this report fills in.</p>
+    if (!analytics) return <EmptyState compact>SLA tickets is unavailable right now.</EmptyState>
+    if (analytics.sla.policies === 0) return <EmptyState compact>No SLA policy exists for the sampled departments yet — create one under Operations → SLA policies and this report fills in.</EmptyState>
     return (
       <div>
         <p className="analytics-note">
@@ -195,7 +197,7 @@ function ReportBody({ id, bundle }: { id: string; bundle: Bundle }) {
           Resolution — met {analytics.sla.resolution['met'] ?? 0}, breached {analytics.sla.resolution['breached'] ?? 0}, within target {analytics.sla.resolution['within'] ?? 0}.
         </p>
         {analytics.sla_rows.length === 0 ? (
-          <p className="analytics-empty">No sampled tickets to list.</p>
+          <EmptyState compact>No sampled tickets to list.</EmptyState>
         ) : (
           <table className="analytics-table">
             <thead><tr><th>Ticket</th><th>Title</th><th>Policy</th><th>First response</th><th>Resolution</th></tr></thead>
@@ -216,13 +218,13 @@ function ReportBody({ id, bundle }: { id: string; bundle: Bundle }) {
     )
   }
   if (id === 'ticket-stages') {
-    if (!analytics) return <p className="analytics-empty">Ticket stages is unavailable right now.</p>
+    if (!analytics) return <EmptyState compact>Ticket stages is unavailable right now.</EmptyState>
     return (
       <BarList title="Tickets by stage" subtitle={`${analytics.tickets_considered} tickets created in the last ${analytics.window_days} days`} rows={Object.entries(analytics.stages).map(([stage, count]) => ({ label: stage, value: count, color: stage === 'closed' ? CHART_COLORS.muted : CHART_COLORS.primary }))} footnote="Stages of the sampled tickets, not the whole queue." />
     )
   }
   void csat; void time; void kb; void growth
-  return <p className="analytics-empty">Unknown report.</p>
+  return <EmptyState compact>Unknown report.</EmptyState>
 }
 
 type BuilderModule = 'tickets' | 'satisfaction' | 'time' | 'knowledge' | 'customers'
@@ -316,7 +318,7 @@ function Builder({ bundle }: { bundle: Bundle }) {
         <button className="desk-primary" onClick={() => setRan(true)}>Run report</button>
       </div>
 
-      {ran && exportRows.length === 0 && <p className="analytics-empty">Nothing to show for this module yet — the underlying report is empty or unavailable.</p>}
+      {ran && exportRows.length === 0 && <EmptyState compact>Nothing to show for this module yet — the underlying report is empty or unavailable.</EmptyState>}
       {ran && groupedRows && (
         <div>
           <h3>Grouped by {grouping === 'day' ? 'day created' : grouping}</h3>
@@ -361,14 +363,18 @@ function Schedules({ initialReportId }: { initialReportId?: string }) {
   const [dayOfWeek, setDayOfWeek] = useState(0)
   const [dayOfMonth, setDayOfMonth] = useState(1)
   const [recipients, setRecipients] = useState('')
+  const [allowExternal, setAllowExternal] = useState(false)
   const [formError, setFormError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [exportsList, setExportsList] = useState<Array<{ id: string; filename: string; rows: number; delivery: string; generated_at: string }>>([])
 
   async function refresh() {
     setLoading(true)
     try {
       const data = await api<{ items: ReportSchedule[] }>('/desk/reports/schedules')
       setSchedules(data.items)
+      const exportsData = await api<{ items: typeof exportsList }>('/desk/reports/exports')
+      setExportsList(exportsData.items)
       setError('')
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not load scheduled reports.')
@@ -389,13 +395,27 @@ function Schedules({ initialReportId }: { initialReportId?: string }) {
         day_of_week: cadence === 'weekly' ? dayOfWeek : null,
         day_of_month: cadence === 'monthly' ? dayOfMonth : null,
         recipients: recipients.split(',').map((address) => address.trim()).filter(Boolean),
+        allow_external_recipients: allowExternal,
       }
       await api('/desk/reports/schedules', 'POST', body)
       setName('')
       setRecipients('')
+      setAllowExternal(false)
       await refresh()
     } catch (e) {
       setFormError(e instanceof Error ? e.message : 'Could not save the schedule.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function runNow(id: string) {
+    setBusy(true)
+    try {
+      await api(`/desk/reports/schedules/${id}/run-now`, 'POST', {})
+      await refresh()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not run the schedule.')
     } finally {
       setBusy(false)
     }
@@ -416,28 +436,47 @@ function Schedules({ initialReportId }: { initialReportId?: string }) {
   return (
     <div>
       <p className="analytics-note">
-        <CalendarClock size={14} /> Scheduled reports are saved here and run on their cadence.
-        <strong> Scheduled reports are not emailed yet</strong> — a schedule stores the intent and the report is run now as a CSV download instead.
+        <CalendarClock size={14} /> Scheduled reports run on their cadence at 09:00 (Dhaka).
+        Each run stores a CSV export below and emails the recipients when a sending mailbox is connected.
       </p>
-      {loading && <p className="analytics-empty" role="status">Reading schedules…</p>}
+      {loading && <LoadingState>Reading schedules…</LoadingState>}
       {error && <p className="desk-error" role="alert">{error}</p>}
       {schedules.length > 0 && (
         <table className="analytics-table">
-          <thead><tr><th>Name</th><th>Report</th><th>Cadence</th><th>Recipients</th><th></th></tr></thead>
+          <thead><tr><th>Name</th><th>Report</th><th>Cadence</th><th>Next run</th><th>Recipients</th><th></th></tr></thead>
           <tbody>
             {schedules.map((schedule) => (
               <tr key={schedule.id}>
                 <td>{schedule.data.name}</td>
                 <td>{STATIC_REPORTS.find((r) => r.id === schedule.data.report_id)?.title ?? schedule.data.report_id}</td>
                 <td>{schedule.data.cadence}{schedule.data.cadence === 'weekly' ? ` (day ${schedule.data.day_of_week})` : schedule.data.cadence === 'monthly' ? ` (day ${schedule.data.day_of_month})` : ''}</td>
+                <td>{schedule.data.next_run_at ? formatDateTime(schedule.data.next_run_at,{labelled:true}) : '—'}</td>
                 <td>{schedule.data.recipients.join(', ')}</td>
-                <td><button className="desk-secondary" disabled={busy} onClick={() => void remove(schedule.id)} aria-label={'Delete ' + schedule.data.name}><Trash2 size={14} /></button></td>
+                <td><button className="desk-secondary" disabled={busy} onClick={() => void runNow(schedule.id)}>Run now</button>{' '}
+                <button className="desk-secondary" disabled={busy} onClick={() => void remove(schedule.id)} aria-label={'Delete ' + schedule.data.name}><Trash2 size={14} /></button></td>
               </tr>
             ))}
           </tbody>
         </table>
       )}
-      {schedules.length === 0 && !loading && <p className="analytics-empty">No scheduled reports yet.</p>}
+      {schedules.length === 0 && !loading && <EmptyState compact>No scheduled reports yet.</EmptyState>}
+      {exportsList.length > 0 && (
+        <>
+          <h3>Exports</h3>
+          <table className="analytics-table">
+            <thead><tr><th>File</th><th>Rows</th><th>Delivery</th><th>Generated</th><th></th></tr></thead>
+            <tbody>
+              {exportsList.map((item) => (
+                <tr key={item.id}>
+                  <td>{item.filename}</td><td>{item.rows}</td><td>{item.delivery}</td>
+                  <td>{formatDateTime(item.generated_at,{labelled:true})}</td>
+                  <td><a className="desk-secondary" href={`/priyo/cx/desk/reports/exports/${item.id}.csv`}>Download CSV</a></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      )}
 
       <form className="analytics-form" onSubmit={(e) => { e.preventDefault(); void create() }}>
         <h3>New scheduled report</h3>
@@ -458,14 +497,15 @@ function Schedules({ initialReportId }: { initialReportId?: string }) {
           {cadence === 'weekly' && (
             <label>Day of week
               <select value={dayOfWeek} onChange={(e) => setDayOfWeek(Number(e.target.value))}>
-                {['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'].map((day, index) => <option key={day} value={index}>{day}</option>)}
+                {['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'].map((day, index) => <option key={day} value={index}>{day}</option>)}
               </select>
             </label>
           )}
           {cadence === 'monthly' && (
             <label>Day of month<input type="number" min={1} max={28} value={dayOfMonth} onChange={(e) => setDayOfMonth(Number(e.target.value))} /></label>
           )}
-          <label>Recipients (comma-separated email addresses)<input required value={recipients} onChange={(e) => setRecipients(e.target.value)} placeholder="lead@priyo.com" /></label>
+          <label>Recipients (comma-separated staff email addresses)<input required value={recipients} onChange={(e) => setRecipients(e.target.value)} placeholder="lead@priyo.com" /></label>
+          <label className="analytics-check"><input type="checkbox" checked={allowExternal} onChange={(e) => setAllowExternal(e.target.checked)} /> I approve sending this report to recipients who are not staff (recorded in the audit log)</label>
         </fieldset>
         {formError && <p className="desk-error" role="alert">{formError}</p>}
         <button type="submit" className="desk-primary" disabled={busy}><Plus size={15} /> {busy ? 'Saving…' : 'Save schedule'}</button>
@@ -553,7 +593,7 @@ export default function StaticReports({ preview }: { preview: boolean }) {
       </header>
 
       {loading ? (
-        <div className="desk-empty" role="status">Reading reports…</div>
+        <LoadingState>Reading reports…</LoadingState>
       ) : view === 'builder' ? (
         <section aria-label="Report builder">
           <button className="desk-secondary" onClick={() => setView('list')}><ArrowLeft size={14} /> Back to reports</button>
@@ -581,7 +621,7 @@ export default function StaticReports({ preview }: { preview: boolean }) {
         <section aria-label="All reports">
           <h3 className="analytics-section-title">Report library</h3>
           <table className="analytics-table">
-            <thead><tr><th>Report</th><th>Description</th><th>Last run</th><th>Updated</th><th><span className="sr-only">Actions</span></th></tr></thead>
+            <thead><tr><th>Report</th><th>Description</th><th>Last run</th><th>Data as of</th><th><span className="sr-only">Actions</span></th></tr></thead>
             <tbody>
               {STATIC_REPORTS.map((item) => (
                 <tr key={item.id}>

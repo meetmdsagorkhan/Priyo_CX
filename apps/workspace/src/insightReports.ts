@@ -5,7 +5,7 @@ export type RatingGroup={key:string|number|null;name:string;responses:number;ave
 export type RatingComment={ticket_id:number;number:string|null;rating:number;comment:string;agent:string|null;created_at:string}
 export type SatisfactionReport={days:number;from:string;to:string;responses:number;average:number|null;satisfied_percent:number|null;distribution:Record<string,number>;by_department:RatingGroup[];by_agent:RatingGroup[];by_channel:RatingGroup[];comments:RatingComment[]}
 
-function cell(value:string|number){const text=String(value);const safe=/^[=+\-@\t\r]/.test(text)?"'"+text:text;return '"'+safe.replace(/"/g,'""')+'"'}
+function cell(value:string|number){const text=String(value);const safe=typeof value==='number'?text:/^\s*[=+\-@＝＋－＠]/.test(text)?"'"+text:text;return '"'+safe.replace(/"/g,'""')+'"'}
 const table=(rows:(string|number)[][])=>rows.map(r=>r.map(cell).join(',')).join('\r\n')
 
 export function groupCsv(rows:GroupRow[],mode:'inboxes'|'teams'):string{

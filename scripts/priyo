@@ -20,7 +20,7 @@ def die(message):
 
 def compose(arguments, env_file=ENV, **kwargs):
     config = dict(line.split('=', 1) for line in Path(env_file).read_text().splitlines() if line and not line.startswith('#') and '=' in line) if Path(env_file).exists() else {}
-    profiles = ['--profile', 'attachment-scan'] if config.get('BRIDGE_CLAMD_HOST') == 'priyo-clamd' else []
+    profiles = []  # scanner is in the default stack (no profile)
     # A host whose own proxy already terminates HTTPS on 80/443 (deploy/compose.behind-proxy.yml).
     extra = ['-f', str(ROOT / 'deploy/compose.behind-proxy.yml')] if config.get('PRIYO_BEHIND_PROXY') == 'true' else []
     command = ['docker', 'compose', *profiles, '--project-directory', str(ROOT), '--env-file', str(env_file), '-f', str(ROOT / 'deploy/compose.priyo.yml'), *extra, *arguments]

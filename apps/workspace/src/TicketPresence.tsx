@@ -56,6 +56,6 @@ export default function TicketPresence({ticketId, agentId, mode='viewing'}:{
    <ul>{present.map(person=><li key={person.agent_id}>{presenceLine(person)}</li>)}</ul>
    <p>Your changes are still yours to make — if someone else saves first, you will be asked to refresh before saving.</p>
   </div>
-  <button type="button" className="desk-icon" aria-label="Dismiss presence warning" onClick={()=>setDismissed(true)}><X size={15}/></button>
+  <button type="button" className="desk-icon" aria-label="Dismiss presence warning" title="Dismiss presence warning" onClick={()=>setDismissed(true)}><X size={15}/></button>
  </div>
 }

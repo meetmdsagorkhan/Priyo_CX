@@ -27,7 +27,7 @@ Server addresses, accounts and the dated history of each deploy are kept in the 
 | `priyo-bridge` | same | the application on port 8100 (internal only), including the SLA/automation background loop; health `/health/ready` | — |
 | `priyo-worker` | same | outbox, mail fetch, messengers, webhooks, import; heartbeat health check | — |
 | `priyo-edge` | Caddy 2.10 (pinned) | forwards `/priyo/*`, `/help` and `/ws` to the bridge (which serves the workspace) and redirects other addresses to it; behind a host proxy it listens on `127.0.0.1:8480` | — |
-| `priyo-clamd` | ClamAV 1.5 (pinned, profile `attachment-scan`) | scans every file; signatures updated 12×/day | volume `priyo-clamav-data` |
+| `priyo-clamd` | ClamAV 1.5 (pinned, default stack) | scans every file; signatures updated 12×/day | volume `priyo-clamav-data` |
 
 Compose files:
 

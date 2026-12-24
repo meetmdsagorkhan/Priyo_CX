@@ -154,8 +154,8 @@ function Followers({ ticketId, canWrite, userId }: { ticketId: number; canWrite:
         <div className="case-links-list">
           {items.map((f) => (
             <div key={f.agent_id} className="case-link-row">
-              <span>Agent #{f.agent_id}{f.agent_id === userId ? ' (you)' : ''}</span>
-              {canWrite && <button type="button" className="desk-icon" aria-label={`Remove follower ${f.agent_id}`} disabled={busy} onClick={() => void remove(f.agent_id)}><X size={13} /></button>}
+              <span>{f.agent_id === userId ? 'You' : 'Team member'}</span>
+              {canWrite && <button type="button" className="desk-icon" aria-label={`Remove follower ${f.agent_id}`} title={`Remove follower ${f.agent_id}`} disabled={busy} onClick={() => void remove(f.agent_id)}><X size={13} /></button>}
             </div>
           ))}
         </div>

@@ -19,7 +19,8 @@ const {
  filterCommunityTopics,
 }=await import('data:text/javascript;base64,'+Buffer.from(validationJs).toString('base64'))
 
-const typesSrc=await readFile(new URL('../src/types.ts',import.meta.url),'utf8')
+import {inlineDatetime} from './load-module.mjs'
+const typesSrc=await inlineDatetime(await readFile(new URL('../src/types.ts',import.meta.url),'utf8'))
 const typesJs=ts.transpileModule(typesSrc,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText
 const {api,ApiError}=await import('data:text/javascript;base64,'+Buffer.from(typesJs).toString('base64'))
 

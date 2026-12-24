@@ -134,7 +134,7 @@ Remove the staging project and its volumes (staging data only). First confirm th
 
 ```bash
 P=priyo-staging
-C="docker compose -p $P --project-directory . --env-file .env -f deploy/compose.priyo.yml --profile attachment-scan"
+C="docker compose -p $P --project-directory . --env-file .env -f deploy/compose.priyo.yml"
 docker ps -a --filter label=com.docker.compose.project=$P --format '{{.Names}}'
 docker volume ls --filter label=com.docker.compose.project=$P --format '{{.Name}}'
 $C down --volumes                   # removes only this project's containers, network and volumes

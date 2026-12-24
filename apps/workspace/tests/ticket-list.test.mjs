@@ -53,7 +53,7 @@ test('customer waiting: only when the customer spoke last on an open ticket', as
 test('ticket list wiring: card checkboxes, shared bulk bar, chosen columns, readable labels', async()=>{
  const desk=await read('../src/TicketDesk.tsx')
  assert.match(desk,/className="ticket-card-check" aria-label=\{`Select ticket #\$\{t\.number\}`\}/)
- assert.match(desk,/\{bulkControls\(false\)\}<table/)
+ assert.match(desk,/\{bulkControls\(false\)\}<div className=\"ticket-table-scroll\"/)
  assert.match(desk,/\{bulkControls\(true\)\}/)
  assert.match(desk,/tableColumns\.map\(key=><td key=\{key\}>\{tableCell\(t,key\)\}<\/td>\)/)
  assert.match(desk,/aria-label="Choose table columns"/)
@@ -72,7 +72,7 @@ test('quick preview: read only, labelled dialog, private notes marked, loading a
  assert.doesNotMatch(preview,/\/read'/)  // previewing must not mark the ticket read
  assert.doesNotMatch(preview,/'POST'|'PUT'|'DELETE'/)  // and changes nothing
  assert.match(preview,/Private note/)
- assert.match(preview,/role="status">Loading ticket…/)
+ assert.match(preview,/<LoadingState label="Loading ticket…"\//)
  assert.match(preview,/could not be loaded[\s\S]*Try again/)
  const desk=await read('../src/TicketDesk.tsx')
  assert.match(desk,/aria-label=\{`Preview ticket #\$\{t\.number\}`\}/)
@@ -102,7 +102,7 @@ test('ticket detail: conversation and history tabs, message filter, list stepper
  assert.match(desk,/<CustomerOtherTickets customerId=\{conversation\.customer\.id\}/)
  const history=await read('../src/TicketHistory.tsx')
  assert.match(history,/'\/desk\/tickets\/'\+ticketId\+'\/history'/)
- assert.match(history,/role="status">Loading history…/)
+ assert.match(history,/<LoadingState compact label="Loading history…"\//)
  assert.match(history,/No changes recorded for this ticket yet\./)
  assert.match(history,/could not be loaded[\s\S]*Try again/)
  assert.doesNotMatch(history,/'POST'|'PUT'|'DELETE'/)

@@ -2,13 +2,14 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import ts from 'typescript'
+import {inlineDatetime} from './load-module.mjs'
 
 async function read(relative) {
   return readFile(new URL(relative, import.meta.url), 'utf8')
 }
 
 async function loadTs(relative) {
-  const src = await read(relative)
+  const src = await inlineDatetime(await read(relative))
   const js = ts.transpileModule(src, {
     compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
   }).outputText

@@ -77,7 +77,7 @@ export function lastDays(days: number): string[] {
 /** CSV cell escaping (same rule as Reports.tsx: quote, double quotes, defuse formulas). */
 export function csvCell(value: string | number): string {
   const text = String(value)
-  const safe = /^[=+\-@\t\r]/.test(text) ? "'" + text : text
+  const safe = typeof value === 'number' ? text : /^\s*[=+\-@＝＋－＠]/.test(text) ? "'" + text : text
   return '"' + safe.replace(/"/g, '""') + '"'
 }
 
@@ -157,7 +157,7 @@ export type ChatAnalytics = {
 
 export type Workload = { group_id: number; agents: { agent_id: number; open_tickets: number; max_open_tickets: number; overloaded: boolean; on_leave: boolean; available_for_routing: boolean }[] }
 
-export type ReportSchedule = { id: string; kind: string; group_id: number; ticket_id: number | null; author_id: number; data: { report_id: string; name: string; cadence: string; day_of_week: number | null; day_of_month: number | null; recipients: string[]; delivery: string }; version: number; created_at: string; updated_at: string }
+export type ReportSchedule = { id: string; kind: string; group_id: number; ticket_id: number | null; author_id: number; data: { report_id: string; name: string; cadence: string; day_of_week: number | null; day_of_month: number | null; recipients: string[]; delivery: string; next_run_at?: string; last_run_at?: string }; version: number; created_at: string; updated_at: string }
 
 // --- Catalogues -----------------------------------------------------------
 

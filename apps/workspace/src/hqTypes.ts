@@ -309,20 +309,21 @@ export const CENTRE_TABS: {key: CentreTab; label: string; disabled?: string}[] =
   {key: 'approval', label: 'Approvals'},
   {key: 'incident', label: 'Incidents'},
   {key: 'reminder', label: 'Reminders'},
-  {key: 'delivery', label: 'Email failures', disabled: 'No email-failure feed exists yet — failed sends are shown on each ticket.'},
+  {key: 'delivery', label: 'Email failures'},
 ]
 /** The short line under a notification's title. */
 export const CENTRE_KIND_LABELS: Record<string, string> = {
   approval: 'Approval needed', incident: 'Incident coordination', reminder: 'Follow-up reminder',
   assigned: 'Assigned to you', mention: 'Mention', customer_reply: 'Customer message', snooze_ended: 'Snooze ended',
-  new_ticket: 'New ticket', contract_expiry: 'Contract', automation_alert: 'Automation', activity_reminder: 'Activity',
+  new_ticket: 'New ticket', status_changed: 'Status changed', email_failed: 'Email failed',
+  contract_expiry: 'Contract', automation_alert: 'Automation', activity_reminder: 'Activity',
 }
 export function centreKindLabel(kind: string): string { return CENTRE_KIND_LABELS[kind] || 'Notification' }
 
 export function centreTabItems(items: CentreItem[], tab: CentreTab): CentreItem[] {
   if (tab === 'all') return items
-  if (tab === 'delivery') return []
-  if (tab === 'tickets') return items.filter(item => ['assigned', 'customer_reply', 'snooze_ended', 'new_ticket'].includes(item.kind))
+  if (tab === 'delivery') return items.filter(item => item.kind === 'email_failed')
+  if (tab === 'tickets') return items.filter(item => ['assigned', 'customer_reply', 'snooze_ended', 'new_ticket', 'status_changed', 'email_failed'].includes(item.kind))
   return items.filter(item => item.kind === tab)
 }
 
@@ -335,19 +336,18 @@ export function centreTabItems(items: CentreItem[], tab: CentreTab): CentreItem[
 export type QuickAddAction = {key: string; shortcut: string; label: string; hint: string; href: string}
 export const QUICK_ADD_ACTIONS: QuickAddAction[] = [
   {key: 'ticket', shortcut: 'T', label: 'New ticket', hint: 'Open a ticket for a customer', href: '#tickets/new'},
-  {key: 'article', shortcut: 'K', label: 'New article', hint: 'Start a knowledge draft', href: '#knowledge'},
-  {key: 'customer', shortcut: 'C', label: 'New customer', hint: 'Add a customer to the directory', href: '#customers'},
-  {key: 'topic', shortcut: 'F', label: 'New community topic', hint: 'Post to the community forum', href: '#operations/community'},
-  {key: 'dashboard', shortcut: 'D', label: 'New dashboard', hint: 'Build a dashboard', href: '#hq'},
-  {key: 'feed', shortcut: 'P', label: 'New feed post', hint: 'Share an update with your team', href: '#feeds'},
+  {key: 'article', shortcut: 'K', label: 'New article', hint: 'Start a knowledge draft', href: '#knowledge?new=1'},
+  {key: 'customer', shortcut: 'C', label: 'New customer', hint: 'Add a customer to the directory', href: '#customers?new=1'},
+  {key: 'topic', shortcut: 'F', label: 'New community topic', hint: 'Post to the community forum', href: '#operations/community?new=1'},
+  {key: 'dashboard', shortcut: 'D', label: 'New dashboard', hint: 'Build a dashboard', href: '#hq?new=1'},
+  {key: 'feed', shortcut: 'P', label: 'New feed post', hint: 'Share an update with your team', href: '#feeds?new=1'},
 ]
 
 /**
  * App launcher modules. Only modules that exist in dev (or in this
- * increment) are listed; Contracts and Social are added at push time
- * when their increments land (see PUSH-WIRING.md).
+ * increment) are listed; Contracts and Social are listed with a Preview label until they are live.
  */
-export type LauncherModule = {key: string; label: string; hint: string; href: string; icon: 'tickets' | 'customers' | 'knowledge' | 'reports' | 'operations' | 'hq' | 'feeds' | 'community' | 'widget' | 'admin' | 'portal' | 'contracts' | 'social' | 'activities' | 'setup' | 'marketplace'}
+export type LauncherModule = {key: string; label: string; hint: string; href: string; preview?: boolean; icon: 'tickets' | 'customers' | 'knowledge' | 'reports' | 'operations' | 'hq' | 'feeds' | 'community' | 'widget' | 'admin' | 'portal' | 'contracts' | 'social' | 'activities' | 'setup' | 'marketplace'}
 export const LAUNCHER_MODULES: LauncherModule[] = [
   {key: 'tickets', label: 'Tickets', hint: 'The unified inbox', href: '#tickets', icon: 'tickets'},
   {key: 'customers', label: 'Customers', hint: 'Customer directory and profiles', href: '#customers', icon: 'customers'},
@@ -358,9 +358,9 @@ export const LAUNCHER_MODULES: LauncherModule[] = [
   {key: 'operations', label: 'Operations', hint: 'Incidents, approvals, quality and coverage', href: '#operations/incidents', icon: 'operations'},
   {key: 'community', label: 'Community Q&A', hint: 'Staff questions and answers', href: '#operations/community', icon: 'community'},
   {key: 'contracts', label: 'Contracts', hint: 'Support plans and renewal dates', href: '#contracts', icon: 'contracts'},
-  {key: 'social', label: 'Social', hint: 'Social inboxes and brand mentions', href: '#social', icon: 'social'},
+  {key: 'social', label: 'Social', hint: 'Preview — not live. Social inboxes in test mode', href: '#social', icon: 'social', preview: true},
   {key: 'activities', label: 'Activities', hint: 'Calls, meetings, tasks and reminders', href: '#activities', icon: 'activities'},
-  {key: 'marketplace', label: 'Marketplace', hint: 'Connections, add-ons and integrations', href: '#marketplace', icon: 'marketplace'},
+  {key: 'marketplace', label: 'Marketplace', hint: 'Preview — not live. Look at add-ons; nothing connects yet', href: '#marketplace', icon: 'marketplace', preview: true},
   {key: 'setup', label: 'Setup', hint: 'Organisation, people, data and privacy', href: '#setup', icon: 'setup'},
   {key: 'portal', label: 'Help centre', hint: 'The customer-facing portal', href: '#portal', icon: 'portal'},
 ]

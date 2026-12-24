@@ -1,4 +1,7 @@
+import {formatDate,formatDateTime} from './datetime'
 import { useEffect, useState } from 'react'
+import {LoadingState} from './States'
+import {fileSize} from './chatFiles'
 import { FileText, Clock, Paperclip, CloudOff, ChevronUp, ChevronDown } from 'lucide-react'
 import { ApiError, api } from './types'
 import TimeEntries from './TimeEntries'
@@ -18,8 +21,9 @@ type ResolutionItem = {
 
 type AttachmentItem = {
   id: number; article_id: number; filename: string; size: number
-  created_at: string; download_url: string
+  created_at: string; download_url: string; visibility?: 'private' | 'public'
 }
+type ScannerState = { configured: boolean; detail: string }
 
 function ResolutionTab({ ticketId, canWrite, onSaved, onLatest }: {
   ticketId: number; canWrite: boolean; onSaved: (message: string) => void
@@ -75,10 +79,10 @@ function ResolutionTab({ ticketId, canWrite, onSaved, onLatest }: {
   return (
     <div className="inc16-subtab">
       <h4>Resolution</h4>
-      {loading ? <p role="status">Loading resolutions…</p> : latest ? (
+      {loading ? <LoadingState label="Loading resolutions…"/> : latest ? (
         <div className="inc16-resolution-latest">
           <p>{latest.body}</p>
-          <small>Saved {new Date(latest.created_at).toLocaleString()} · {latest.notify === 'sent' ? 'Customer emailed' : latest.notify === 'skipped_no_email' ? 'Customer not emailed (no email conversation)' : latest.notify === 'failed' ? 'Email to customer failed' : 'Customer not notified'}{latest.article_draft_id ? ' · Knowledge draft created' : ''}</small>
+          <small>Saved {formatDateTime(latest.created_at,{labelled:true})} · {latest.notify === 'sent' ? 'Customer emailed' : latest.notify === 'skipped_no_email' ? 'Customer not emailed (no email conversation)' : latest.notify === 'failed' ? 'Email to customer failed' : 'Customer not notified'}{latest.article_draft_id ? ' · Knowledge draft created' : ''}</small>
         </div>
       ) : <p className="composer-channel-note">No resolution written yet. Write what was done and what the customer should do next.</p>}
       {items.length > 1 && <p className="composer-channel-note">{items.length} resolutions saved — the latest is shown above.</p>}
@@ -107,11 +111,12 @@ function AttachmentsTab({ ticketId, canWrite, onSaved }: {
   const [files, setFiles] = useState<File[]>([])
   const [busy, setBusy] = useState(false)
   const [cloudNote, setCloudNote] = useState('')
+  const [scanner, setScanner] = useState<ScannerState | null>(null)
 
   function load() {
     setLoading(true)
-    void api<{ items: AttachmentItem[]; cloud_note: string }>(`/desk/tickets/${ticketId}/attachments`)
-      .then((d) => { setItems(d.items); setCloudNote(d.cloud_note) })
+    void api<{ items: AttachmentItem[]; cloud_note: string; attachment_scanner?: ScannerState }>(`/desk/tickets/${ticketId}/attachments`)
+      .then((d) => { setItems(d.items); setCloudNote(d.cloud_note); setScanner(d.attachment_scanner ?? null) })
       .catch((e) => setError((e as Error).message))
       .finally(() => setLoading(false))
   }
@@ -139,24 +144,29 @@ function AttachmentsTab({ ticketId, canWrite, onSaved }: {
   return (
     <div className="inc16-subtab">
       <h4>Attachments ({items.length})</h4>
-      {loading ? <p role="status">Loading attachments…</p> : items.length === 0 ? (
+      {loading ? <LoadingState label="Loading attachments…"/> : items.length === 0 ? (
         <p className="composer-channel-note">This ticket has no attachments yet. Attach files from your computer, or from cloud storage once it is connected.</p>
       ) : (
         <ul className="inc16-attachment-list">
           {items.map((a) => (
             <li key={`${a.article_id}:${a.id}`}>
-              <AttachmentDownload url={a.download_url} filename={a.filename} />
-              <small>{a.size != null ? `${Math.round(a.size / 1024)} KB` : ''} · {new Date(a.created_at).toLocaleDateString()}</small>
+              <AttachmentDownload url={a.download_url} filename={a.filename} size={a.size}
+                onRemove={canWrite ? async () => { await api(`/desk/tickets/${ticketId}/articles/${a.article_id}/attachments/${a.id}/delete`, 'POST', {}) } : undefined}
+                onRemoved={() => { load(); onSaved(`Removed ${a.filename} from the ticket.`) }} />
+              <small>{a.size != null ? `${fileSize(a.size)}` : ''} · {formatDate(a.created_at)} · {a.visibility === 'public' ? 'Customer can see this file' : 'Private — staff only'}</small>
             </li>
           ))}
         </ul>
       )}
       {error && <p className="desk-error" role="alert">{error}</p>}
-      {canWrite && (
+      {canWrite && scanner && !scanner.configured && (
+        <p className="desk-error" role="alert">Attachments cannot be added right now. {scanner.detail} Files already on the ticket stay listed above; downloading one also needs scanning.</p>
+      )}
+      {canWrite && (!scanner || scanner.configured) && (
         <>
-          <AttachmentPicker files={files} disabled={busy} onChange={setFiles} onError={setError} visibilityHint="Files are attached with a private note — the customer will not see them." />
+          <AttachmentPicker files={files} disabled={busy} onChange={setFiles} onError={setError} visibilityHint="Choose files, then save them here. They are saved as a private note — the customer will not see them, and they are not sent with a reply or note from the composer above." />
           <div className="inc16-subtab-actions">
-            <button type="button" className="desk-secondary" disabled={!files.length || busy} onClick={() => void attach()}>{busy ? 'Attaching…' : 'Attach files'}</button>
+            <button type="button" className="desk-primary" disabled={!files.length || busy} onClick={() => void attach()}>{busy ? 'Saving…' : files.length ? `Save ${files.length} file${files.length === 1 ? '' : 's'} as private note` : 'Save attachments as private note'}</button>
             <button type="button" className="desk-secondary" disabled title={cloudNote} aria-disabled="true"><CloudOff size={14} /> Attach from cloud — not connected</button>
           </div>
           <p className="composer-channel-note">{cloudNote}</p>
@@ -187,7 +197,7 @@ export default function TicketDetailTabs({ ticketId, canWrite, onSaved, open, on
         <button role="tab" aria-selected={tab === 'time'} className={tab === 'time' ? 'active' : ''} onClick={() => chooseTab('time')}><Clock size={14} /> Time entry</button>
         <button role="tab" aria-selected={tab === 'attachments'} className={tab === 'attachments' ? 'active' : ''} onClick={() => chooseTab('attachments')}><Paperclip size={14} /> Attachments</button>
         {!open && latestResolution && <span className="detail-dock-summary">{`Resolution: ${latestResolution.slice(0, 80)}${latestResolution.length > 80 ? '…' : ''}`}</span>}
-        <button type="button" className="desk-icon detail-dock-toggle" aria-label={open ? 'Collapse ticket details' : 'Expand ticket details'} aria-expanded={open} onClick={() => onToggle(!open)}>{open ? <ChevronDown size={16} /> : <ChevronUp size={16} />}</button>
+        <button type="button" className="desk-icon detail-dock-toggle" aria-label={open ? 'Collapse ticket details' : 'Expand ticket details'} title={open ? 'Collapse ticket details' : 'Expand ticket details'} aria-expanded={open} onClick={() => onToggle(!open)}>{open ? <ChevronDown size={16} /> : <ChevronUp size={16} />}</button>
       </div>
       <div className="inc16-detail-panel">
       {tab === 'resolution' && <ResolutionTab ticketId={ticketId} canWrite={canWrite} onSaved={onSaved} onLatest={setLatestResolution} />}

@@ -16,9 +16,9 @@ export function statusLabel(v:Pick<StatusView,'status'|'auto_away'>):string{
 }
 
 /** The CSS state for the coloured dot (the label always says it in words too). */
-export function statusTone(v:Pick<StatusView,'status'|'auto_away'>):'on'|'busy'|'off'{
+export function statusTone(v:Pick<StatusView,'status'|'auto_away'>):'on'|'busy'|'break'|'off'{
  if(v.auto_away)return 'off'
- return v.status==='available'?'on':v.status==='offline'?'off':'busy'
+ return v.status==='available'?'on':v.status==='offline'?'off':v.status==='break'?'break':'busy'
 }
 
 /** Whole seconds since the agent last used the page (a hidden tab counts as not being used). */

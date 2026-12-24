@@ -1,5 +1,35 @@
 # Work log
 
+## 24 December 2026 — Audit-fix Waves 3+4 (core + UI polish), local only
+
+Routing/automation/SLA/duplicates/CSAT/scheduled reports/email quality; RBAC Lead/Viewer/custom roles,
+2FA recovery, session revoke, erasure closed, backup/restore drill, 1k-ticket performance 17–58 ms;
+branded public help centre + Bangla portal/help/widget; UI polish D1–D19/D32/D33/D47/D65, one
+loading/empty system, 90-entry screenshot matrix 0 h-scroll/0 overflow. Tester defects D-T1..D-T12
+(leaks, export bypass, CSV formula, rate-limit, bulk atomicity, Viewer semantics, LIKE, matrix, mobile
+search, loaders, tooltips) fixed and retested. Checks: pytest 1188/0/15 batched, npm 562/562.
+See CONTINUE.md for external blockers.
+
+## 24 December 2026 — Audit-fix Wave 2 (channels), local only
+
+Channel connections rebuilt: Google/Microsoft OAuth, forwarding address, SendGrid API, SMTP Advanced,
+WhatsApp Embedded Signup, Messenger/Instagram Page picker, on a common connection platform (vault,
+signed webhook gateway, delivery log, send-test, not-live until both tests pass). Old manual settings
+demoted to Advanced, never connected. Fake-verified only; nothing live with a real account. Independent
+tester broke all 8 areas first pass; gap fixes + retest 7 PASS/1 PARTIAL; final malformed-payload and
+disconnect/secret-hygiene fixes done. Checks: pytest 1084/15 skipped, npm 533/533. See CONTINUE.md
+for provider-approval blockers.
+
+## 23 December 2026 — Audit-fix Wave 1 (Critical/P0), local only
+
+Completed the Critical/P0 items from the 23 Dec helpdesk audit in this tree (not deployed, not pushed):
+token scopes/expiry/revoke, Urgent + real Pending, conflict banner, real merge, recycle bin, sole-manager
+publish, reversed-text editor fix, counts/notifications/public-reply honesty, Setup anchoring 58/58,
+placeholder Preview labels, raw-internal purge, fixed nav, scheduler + seeded SLA, widget guest route +
+diagnostics + preview=production proven locally. Schema revision 11. Checks: pytest 1010 passed/15 skipped,
+npm 497/497, build/tsc/check:design clean. See CONTINUE.md for blockers (Cloudflare widget exemption,
+live token server-side revoke).
+
 ## 23 December 2026 — Locked scrolling fixed
 
 Setup and Operations pages could not be scrolled, and an open ticket was cut off on short screens. Fixed in

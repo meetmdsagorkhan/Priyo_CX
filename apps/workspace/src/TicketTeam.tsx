@@ -27,7 +27,7 @@ export default function TicketTeam({ticketId,groupId,canWrite,onChanged,onNotice
   setBusy(true);setError('');setUncertain(false)
   try{
    const r=await api<{team:{name:string}|null;owner_id:number;moved_department?:boolean}>(`/desk/tickets/${ticketId}/team`,'POST',{team_id:teamId})
-   if(r.team){let owner:string|null=null;if(r.owner_id>1){owner=await api<{name:string}>('/people/'+r.owner_id).then(p=>p.name).catch(()=>'Agent #'+r.owner_id)}onNotice(teamOutcome(r.team.name,owner,!!r.moved_department))}
+   if(r.team){let owner:string|null=null;if(r.owner_id>1){owner=await api<{name:string}>('/people/'+r.owner_id).then(p=>p.name).catch(()=>'the assigned agent')}onNotice(teamOutcome(r.team.name,owner,!!r.moved_department))}
    else onNotice('The ticket no longer has a team.')
    await load();onChanged()
   }catch(e){

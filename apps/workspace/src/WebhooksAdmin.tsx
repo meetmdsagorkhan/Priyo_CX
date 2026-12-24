@@ -1,10 +1,12 @@
+import {formatDateTime} from './datetime'
 // Round 2.9 — Setup › Developer space › Webhooks: subscriptions that Priyo really sends (by the worker) when
 // Setup › Channels › Advanced › Webhooks is on. Signing secret shown once; delivery log with "Send again" for
 // failed or uncertain deliveries. Queued is never shown as delivered.
 import {useCallback,useEffect,useState} from 'react'
+import {EmptyState,LoadingState} from './States'
 import {Copy,Plus,RefreshCw,Send,Trash2} from 'lucide-react'
 import {api} from './types'
-import {Empty,Field,setupDelete} from './SetupShared'
+import {Field,setupDelete} from './SetupShared'
 import {deliveryText,draftPayload,draftProblem,emptyDraft,eventLabel} from './webhookHelpers'
 import type {Delivery,Draft,Subscription,SubscriptionList} from './webhookHelpers'
 
@@ -34,7 +36,7 @@ export default function WebhooksAdmin({groupId,canManage}:{groupId:number;canMan
  const resend=(d:Delivery)=>run(async()=>{await api(`/desk/setup/dev/webhooks/deliveries/${d.id}/resend`,'POST',{group_id:groupId});setNotice('Queued again with the same delivery id.');if(open)await loadLog(open)})
 
  if(error&&!list)return<p className="cx-setup-error" role="alert">{error} <button type="button" className="desk-secondary" onClick={()=>void load()}>Try again</button></p>
- if(!list)return<p className="cx-setup-empty" role="status">Loading webhooks…</p>
+ if(!list)return<LoadingState>Loading webhooks…</LoadingState>
  const sent=new Set(list.sent_events)
  return<div className="webhooks-admin">
   {!list.local_core?<p className="cx-setup-note">Webhooks are sent only by Priyo's own core; this server uses Zammad, so nothing is sent.</p>
@@ -46,7 +48,7 @@ export default function WebhooksAdmin({groupId,canManage}:{groupId:number;canMan
    <code>{secret.value}</code>
    <span>Store it in the receiving system. Each request carries <code>X-Priyo-Signature: sha256=HMAC(secret, timestamp + "." + body)</code> and <code>X-Priyo-Timestamp</code>; drop duplicates by <code>X-Priyo-Delivery</code>.</span>
    <span className="cx-setup-row-actions"><button type="button" className="desk-secondary" onClick={()=>void navigator.clipboard?.writeText(secret.value)}><Copy size={14}/> Copy</button><button type="button" className="desk-secondary" onClick={()=>setSecret(null)}>I have stored it</button></span></div>:null}
-  {list.items.length===0?<Empty message="No outgoing webhooks yet."/>:<ul className="cx-setup-list webhook-list">{list.items.map(s=><li key={s.id}>
+  {list.items.length===0?<EmptyState compact title="No outgoing webhooks yet."/>:<ul className="cx-setup-list webhook-list">{list.items.map(s=><li key={s.id}>
    <div className="webhook-head"><strong>{s.data.name}</strong><span className="webhook-state" data-on={s.data.active&&list.switched_on?'yes':'no'}>{!s.data.active?'Off':list.switched_on?'On':'On, but webhooks are switched off'}</span>
     <span className="webhook-url">{s.data.url}</span>
     <span className="webhook-events">{s.data.events.map(eventLabel).join(' · ')}{s.data.include_text?' · with text and contact details':''}{s.data.has_secret?'':' · no signing secret yet'}</span></div>
@@ -55,10 +57,10 @@ export default function WebhooksAdmin({groupId,canManage}:{groupId:number;canMan
     <button type="button" className="desk-secondary" aria-expanded={open===s.id} onClick={()=>setOpen(o=>o===s.id?null:s.id)}>Delivery log</button>
     <button type="button" className="desk-secondary" disabled={!canManage||busy} onClick={()=>{setEditing(s.id);setDraft({name:s.data.name,url:s.data.url,events:s.data.events,active:s.data.active,include_text:!!s.data.include_text})}}>Edit</button>
     <button type="button" className="desk-secondary" disabled={!canManage||busy||!list.secret_key_configured} onClick={()=>void newSecret(s)}><RefreshCw size={14}/> {s.data.has_secret?'New secret':'Make secret'}</button>
-    <button type="button" className="desk-icon" disabled={!canManage||busy} onClick={()=>void remove(s)} aria-label={`Delete ${s.data.name}`}><Trash2 size={14}/></button></span>
-   {open===s.id?<div className="webhook-log">{logError?<p className="cx-setup-error" role="alert">{logError}</p>:log===null?<p className="cx-setup-empty" role="status">Reading the delivery log…</p>:log.length===0?<p className="cx-setup-empty">Nothing sent to this address in the last 14 days.</p>:
+    <button type="button" className="desk-icon" disabled={!canManage||busy} onClick={()=>void remove(s)} aria-label={`Delete ${s.data.name}`} title={`Delete ${s.data.name}`}><Trash2 size={14}/></button></span>
+   {open===s.id?<div className="webhook-log">{logError?<p className="cx-setup-error" role="alert">{logError}</p>:log===null?<LoadingState>Reading the delivery log…</LoadingState>:log.length===0?<EmptyState compact>Nothing sent to this address in the last 14 days.</EmptyState>:
     <table className="customer-table"><thead><tr><th scope="col">When</th><th scope="col">Event</th><th scope="col">Result</th><th scope="col"><span className="sr-only">Actions</span></th></tr></thead>
-     <tbody>{log.map(d=><tr key={d.id} data-status={d.status}><td>{d.last_try_at||d.created_at?new Date(d.last_try_at||d.created_at!).toLocaleString():'—'}</td><td>{eventLabel(d.event)}{d.ticket_id?<> · <a href={'#tickets?ticket='+d.ticket_id}>ticket</a></>:null}</td><td>{deliveryText(d)}</td>
+     <tbody>{log.map(d=><tr key={d.id} data-status={d.status}><td>{d.last_try_at||d.created_at?formatDateTime(d.last_try_at||d.created_at!,{labelled:true}):'—'}</td><td>{eventLabel(d.event)}{d.ticket_id?<> · <a href={'#tickets?ticket='+d.ticket_id}>ticket</a></>:null}</td><td>{deliveryText(d)}</td>
       <td>{(d.status==='failed'||d.status==='uncertain')&&canManage?<button type="button" className="desk-secondary" disabled={busy} onClick={()=>void resend(d)}>Send again</button>:null}</td></tr>)}</tbody></table>}</div>:null}
   </li>)}</ul>}
   {draft?<form className="cx-setup-form webhook-form" onSubmit={e=>{e.preventDefault();if(!draftProblem(draft))void save()}}>

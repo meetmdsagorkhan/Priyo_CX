@@ -1,4 +1,5 @@
 import {useEffect,useRef,useState} from 'react'
+import {EmptyState,LoadingState} from './States'
 import {ExternalLink,LockKeyhole,X} from 'lucide-react'
 import {api,dateTime} from './types'
 import type {Conversation} from './deskTypes'
@@ -30,11 +31,11 @@ export default function TicketPreview({ticketId,onClose,onOpen}:{ticketId:number
   <div className="ticket-preview-scrim" onClick={onClose} aria-hidden="true"/>
   <aside ref={panel} className="ticket-preview" role="dialog" aria-modal="true" aria-labelledby="ticket-preview-title">
    <header>
-    <div><small>{t?'#'+t.number:'Ticket'}</small><h2 id="ticket-preview-title">{t?.title??'Loading ticket…'}</h2></div>
-    <button type="button" className="desk-icon ticket-preview-close" aria-label="Close preview" onClick={onClose}><X size={16}/></button>
+    <div><small>{t?'#'+t.number:'Ticket'}</small><h2 id="ticket-preview-title">{t?.title??'Ticket preview'}</h2></div>
+    <button type="button" className="desk-icon ticket-preview-close" aria-label="Close preview" title="Close preview" onClick={onClose}><X size={16}/></button>
    </header>
    {error?<div className="desk-error" role="alert">This ticket could not be loaded: {error} <button type="button" className="desk-secondary" onClick={()=>setAttempt(n=>n+1)}>Try again</button></div>
-   :!data?<p className="ticket-preview-loading" role="status">Loading ticket…</p>
+   :!data?<LoadingState label="Loading ticket…"/>
    :<>
     <dl className="ticket-preview-facts">
      <div><dt>Customer</dt><dd>{t?.customer||data.customer?.name||'—'}</dd></div>
@@ -46,7 +47,7 @@ export default function TicketPreview({ticketId,onClose,onOpen}:{ticketId:number
     </dl>
     <section className="ticket-preview-messages" aria-label="Latest messages">
      <h3>Latest messages{messages.length>SHOWN?` (last ${SHOWN} of ${messages.length})`:''}</h3>
-     {latest.length===0?<p className="ticket-preview-empty">No messages yet.</p>:<ol>{latest.map(m=>{
+     {latest.length===0?<EmptyState compact>No messages yet.</EmptyState>:<ol>{latest.map(m=>{
       const text=(m.body.includes('<')?htmlToPlainText(m.body):m.body).trim()
       const priv=m.internal||m.visibility==='private'
       return <li key={m.id} className={priv?'is-private':m.sender==='Customer'?'is-customer':'is-agent'}>

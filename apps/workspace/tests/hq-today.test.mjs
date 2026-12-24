@@ -2,12 +2,13 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import ts from 'typescript'
+import {inlineDatetime} from './load-module.mjs'
 
-const source = await readFile(new URL('../src/hqToday.ts', import.meta.url), 'utf8')
+const source = await inlineDatetime(await readFile(new URL('../src/hqToday.ts', import.meta.url), 'utf8'))
 const js = ts.transpileModule(source, {compilerOptions: {module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022}}).outputText
 const m = await import('data:text/javascript;base64,' + Buffer.from(js).toString('base64'))
-const now = new Date(2026, 11, 22, 15, 30)  // local time, 15:30
-const at = (d, h) => new Date(2026, 11, d, h, 5).toISOString()
+const now = new Date('2026-12-22T09:30:00Z')  // 15:30 in Asia/Dhaka
+const at = (d, h) => new Date(Date.UTC(2026, 11, d, h - 6, 5)).toISOString()  // h = Dhaka hour
 
 test("today's tickets by status: only today, in workflow order, as words", () => {
   const rows = [{state: 'closed', created_at: at(22, 9)}, {state: 'new', created_at: at(22, 10)}, {state: 'new', created_at: at(22, 14)},

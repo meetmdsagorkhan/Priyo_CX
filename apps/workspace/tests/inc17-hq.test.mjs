@@ -16,12 +16,12 @@ import ts from 'typescript'
 
 async function loadHqTypes() {
 	const dir = mkdtempSync(join(tmpdir(), 'priyo-hqtypes-'))
-	for (const name of ['types', 'hqTypes']) {
+	for (const name of ['datetime', 'types', 'hqTypes']) {
 		const src = await readFile(new URL(`../src/${name}.ts`, import.meta.url), 'utf8')
 		let js = ts.transpileModule(src, {compilerOptions: {module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022}}).outputText
 		// Node ESM needs the extension on a relative specifier; the
 		// source './types' would not resolve from the temp dir.
-		if (name === 'hqTypes') js = js.replaceAll(`from './types'`, `from './types.mjs'`).replaceAll(`from "./types"`, `from "./types.mjs"`)
+		js = js.replaceAll(`from './types'`, `from './types.mjs'`).replaceAll(`from "./types"`, `from "./types.mjs"`).replaceAll(`from './datetime'`, `from './datetime.mjs'`).replaceAll(`from "./datetime"`, `from "./datetime.mjs"`)
 		writeFileSync(join(dir, name + '.mjs'), js)
 	}
 	return import(join(dir, 'hqTypes.mjs'))
@@ -95,7 +95,7 @@ test('happiness rate comes only from a real CSAT section', () => {
 	assert.equal(isSectionError({items: []}), false)
 })
 
-test('notification centre tabs filter by kind and never fake delivery failures', () => {
+test('notification centre tabs filter by kind; email failures are a real feed', () => {
 	const items = [
 		{id: '1', key: 'approval:1', kind: 'approval', title: 'A', ticket_id: null, href: '#x', updated_at: '2026-12-05T00:00:00Z', read: false},
 		{id: '2', key: 'incident:2', kind: 'incident', title: 'B', ticket_id: null, href: '#x', updated_at: '2026-12-05T00:00:00Z', read: true},
@@ -106,7 +106,8 @@ test('notification centre tabs filter by kind and never fake delivery failures',
 	assert.equal(centreTabItems(items, 'approval').length, 1)
 	assert.deepEqual(centreTabItems(items, 'delivery'), [])
 	const delivery = CENTRE_TABS.find(t => t.key === 'delivery')
-	assert.ok(delivery && delivery.disabled && delivery.disabled.includes('No email-failure feed'))
+	assert.ok(delivery && !delivery.disabled)  // D41: email_failed notifications feed this tab
+	assert.deepEqual(centreTabItems([{...items[0], kind: 'email_failed'}], 'delivery').length, 1)
 })
 
 test('quick-add actions are unique shortcuts on screens that exist', () => {
@@ -173,7 +174,7 @@ test('dashboard and feed screens state their honest limits in the UI', () => {
 	assert.ok(hqDashboard.includes('session-only') || hqDashboard.includes('session only'), 'trend is labelled session-only')
 	assert.ok(hqDashboard.includes('Not available yet') || hqDashboard.includes('Not built yet'), 'unavailable widgets are labelled')
 	assert.ok(teamFeeds.includes('Only staff see this'), 'feed privacy is stated')
-	assert.ok(notificationsCentre.includes('No email-failure feed exists yet'), 'delivery tab honesty is stated')
+	assert.ok(notificationsCentre.includes('Failed or uncertain email sends'), 'delivery tab explains the real feed')
 	assert.ok(preferencesPanel.includes('Dark applies to the whole workspace'), 'dark scope is stated')
 	assert.ok(!preferencesPanel.includes('Light side panels'), 'the deleted panel option is gone')
 	assert.ok(!preferencesPanel.includes('Night darkens'), 'no Night copy survives')

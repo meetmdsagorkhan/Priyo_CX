@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
+import {EmptyState,LoadingState} from './States'
 import { Users, UserRound, Tags, Pencil, Trash2 } from 'lucide-react'
 import { api } from './types'
+import {label} from './present'
 import { DUE_BUCKETS, DUE_BUCKET_LABELS, countdownLabel, stateLabel } from './ticketCore'
 import type { DueBucket } from './ticketCore'
 import { agentDisplayName, splitBuckets, teamLoadRows } from './hqTypes'
@@ -25,11 +27,9 @@ type QueueTicket = {
 type Buckets = Record<DueBucket, QueueTicket[]>
 
 /**
- * Due-date columns. With `hideEmpty`, empty buckets collapse into one
- * summary line instead of a row of boxes that mostly say "Nothing
- * here" (D11) — the team queue passes it; the single-agent queue keeps
- * all five buckets, because for one person the empty ones are the
- * answer ("nothing overdue").
+ * Due-date columns. Empty buckets collapse into one summary line
+ * instead of a row of boxes that mostly say "Nothing here" (D3/D13);
+ * the summary still answers "nothing overdue" in words.
  */
 function BucketColumns({ buckets, hideEmpty }: { buckets: Buckets; hideEmpty?: boolean }) {
   const { shown, empty } = splitBuckets(buckets)
@@ -41,7 +41,7 @@ function BucketColumns({ buckets, hideEmpty }: { buckets: Buckets; hideEmpty?: b
           <section key={bucket} aria-label={DUE_BUCKET_LABELS[bucket]}>
             <h3>{DUE_BUCKET_LABELS[bucket]} ({buckets[bucket].length})</h3>
             {buckets[bucket].length === 0 ? (
-              <p className="composer-channel-note">Nothing here.</p>
+              <p className="composer-channel-note">No tickets in this bucket.</p>
             ) : (
               <ul>
                 {buckets[bucket].map((t) => (
@@ -96,8 +96,8 @@ export function AgentQueueView({ agentId }: { agentId: number }) {
         <span className="composer-channel-note">{total} open tickets · {scope}</span>
       </div>
       {error && <div className="desk-error" role="alert">{error}</div>}
-      {loading ? <p role="status">Loading your queue…</p> : buckets && (
-        mode === 'countdown' ? <BucketColumns buckets={buckets} /> : (
+      {loading ? <LoadingState label="Loading your queue…"/> : buckets && (
+        mode === 'countdown' ? <BucketColumns buckets={buckets} hideEmpty /> : (
           <ul className="inc16-queue-list">
             {ordered.map((t) => (
               <li key={t.id}>
@@ -183,7 +183,7 @@ export function TeamQueueView({ groups }: { groups: { id: number; name: string }
   return (
     <div className="inc16-queue-view">
       <h2><Users size={18} /> Team queue</h2>
-      <p className="composer-channel-note">Teams are departments — Priyo has no separate Teams entity yet, so each department is shown as a team.</p>
+      <p className="composer-channel-note">Each department is shown as a team.</p>
       <div className="inc16-view-controls">
         <label>Department
           <select value={groupId} onChange={(e) => setGroupId(Number(e.target.value))}>
@@ -201,7 +201,7 @@ export function TeamQueueView({ groups }: { groups: { id: number; name: string }
         <span className="composer-channel-note">{total} open tickets on this page</span>
       </div>
       {error && <div className="desk-error" role="alert">{error}</div>}
-      {loading ? <p role="status">Loading the team queue…</p> : buckets && (
+      {loading ? <LoadingState label="Loading the team queue…"/> : buckets && (
         <>
           <section className="team-load" aria-label="Who is carrying the queue">
             <h3>Who is carrying the queue</h3>
@@ -216,7 +216,7 @@ export function TeamQueueView({ groups }: { groups: { id: number; name: string }
                       <td>{row.name}</td>
                       <td><strong>{row.open}</strong>{total > 0 && <span> · {Math.round((row.open / total) * 100)}% of the queue</span>}</td>
                       <td>{row.oldestWaitingMs === null ? '—' : formatWait(row.oldestWaitingMs)}</td>
-                      <td>{row.status}{row.cap !== null ? ` · cap ${row.cap}` : ''}</td>
+                      <td>{label(row.status)}{row.cap !== null ? ` · cap ${row.cap}` : ''}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -316,8 +316,8 @@ export function TagsView({ onSelectTicket }: { onSelectTicket: (id: number) => v
     <div className="inc16-queue-view">
       <h2><Tags size={18} /> Tags</h2>
       {error && <div className="desk-error" role="alert">{error}</div>}
-      {loading ? <p role="status">Loading tags…</p> : tags.length === 0 ? (
-        <div className="desk-empty"><Tags size={28} /><h2>No tags yet</h2><p>Add tags to a ticket from its details panel.</p></div>
+      {loading ? <LoadingState label="Loading tags…"/> : tags.length === 0 ? (
+        <EmptyState><Tags size={28} /><h2>No tags yet</h2><p>Add tags to a ticket from its details panel.</p></EmptyState>
       ) : (
         <div className="inc16-tag-cloud">
           {tags.map((t) => (

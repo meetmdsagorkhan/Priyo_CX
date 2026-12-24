@@ -2,13 +2,14 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import ts from 'typescript'
+import {inlineDatetime} from './load-module.mjs'
 
 async function read(relative) {
   return readFile(new URL(relative, import.meta.url), 'utf8')
 }
 
 async function loadTs(relative) {
-  const src = await read(relative)
+  const src = await inlineDatetime(await read(relative))
   const js = ts.transpileModule(src, {
     compilerOptions: {module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022},
   }).outputText
@@ -157,13 +158,13 @@ test('bridge uses workspace.timestamp() for every datetime comparison', () => {
 test('due hook is labelled in-app only, never a live push', () => {
   assert.ok(bridge.includes("'delivery': 'in_app_only'"), 'due hook must declare in-app-only delivery')
   assert.ok(bridge.includes("'push': 'not_configured'"), 'due hook must declare push as not configured')
-  assert.ok(page.includes('no push or message is sent'), 'page must say so in plain words')
+  assert.ok(page.includes('Reminders appear here when they are due'), 'page must say where reminders appear')
   assert.ok(!bridge.includes('send_push') && !bridge.includes('send_sms'), 'no push/SMS sender in this module')
 })
 
 test('page states the call-log and calendar limits honestly', () => {
-  assert.ok(page.includes('does not place or record live calls'), 'page must say calls are logs only')
-  assert.ok(page.includes('nothing is written to an external calendar'), 'page must say events stay inside Priyo')
+  assert.ok(page.includes('written log of a call that already happened'), 'page must say calls are logs only')
+  assert.ok(page.includes('Events stay inside Priyo Helpdesk'), 'page must say events stay inside Priyo')
 })
 
 test('zoho-inc20.css uses design tokens only — no literal colours', () => {

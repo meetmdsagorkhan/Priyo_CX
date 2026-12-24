@@ -10,6 +10,7 @@
 // data: each one is fed by a bridge endpoint or by rows already loaded.
 
 import { areaPath, barPercent, donutSegments, linePoints, timeOfDay } from './chartMath'
+import {EmptyState} from './States'
 import { statDeltaText } from './hqTypes'
 import type { CSSProperties } from 'react'
 
@@ -138,7 +139,7 @@ export function StatCard({
       <strong className="stat-value cx-display">{empty ?? <>{value.toLocaleString()}{suffix && <small className="stat-suffix">{suffix}</small>}</>}</strong>
       {deltaText && <span className="stat-delta">{deltaText}</span>}
       {noActivity ? (
-        <span className="stat-spark-empty" role="status">No activity yet</span>
+        <EmptyState compact>No activity yet</EmptyState>
       ) : spark && spark.length > 1 && !flat && (
         <svg
           className="stat-spark"

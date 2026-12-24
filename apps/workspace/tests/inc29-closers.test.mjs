@@ -2,8 +2,9 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import ts from 'typescript'
+import {inlineDatetime} from './load-module.mjs'
 
-const helper = await readFile(new URL('../src/chatOps.ts', import.meta.url), 'utf8')
+const helper = await inlineDatetime(await readFile(new URL('../src/chatOps.ts', import.meta.url), 'utf8'))
 const js = ts.transpileModule(helper, {compilerOptions: {module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022}}).outputText
 const {matchAudience, orderAgents, triggerFires, pickCanned, slashQuery, insertCannedReply, formatTranscript, presenceLabel, isAvailable, bucketViews, pct, galleryTabFor, formatBytes} = await import('data:text/javascript;base64,' + Buffer.from(js).toString('base64'))
 

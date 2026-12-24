@@ -66,18 +66,17 @@ test('D17 — Knowledge auto-selects its first article on desktop only', async (
   assert.ok(knowledge.includes('autoSelectDone.current=true;articleRequest.current++'), 'Back to articles disarms auto-select')
   // The empty state survives for the genuinely-empty case.
   assert.ok(knowledge.includes('<h2>Select an article</h2>'), 'empty state kept when there are no articles')
-  assert.match(knowledge, /!rows\.length\?<div className="desk-empty">/)
+  assert.match(knowledge, /!rows\.length\?<EmptyState>/)
 })
 
-test('D18 — widget admin preview launcher shows its whole label', async () => {
+test('D18 — widget admin preview is the real panel, launcher outside it (superseded by D60/D64)', async () => {
   const admin = await src('WidgetAdmin.tsx')
-  assert.match(admin, /className="widget-launcher widget-primary widget-preview-launcher"/)
-  const css = await src('ui-fix-portal.css')
-  // A pill that sizes to its label, not the live widget's 56px coin.
-  assert.match(css, /\.widget-preview-launcher \{[^}]*width: auto/)
-  assert.match(css, /\.widget-preview-launcher \{[^}]*min-height: 44px/)
-  assert.match(css, /\.widget-preview-launcher \{[^}]*border-radius: 999px/)
-  assert.match(css, /\.widget-preview-launcher \{[^}]*white-space: nowrap/)
+  // The hand-rolled preview mock (launcher pill inside the panel) is gone:
+  // preview renders the production SupportWidgetPanel component.
+  assert.match(admin, /<SupportWidgetPanel/)
+  assert.doesNotMatch(admin, /widget-preview-launcher/)
+  const widget = await src('SupportWidget.tsx')
+  assert.ok(widget.indexOf('widget-launcher-wrap') < widget.indexOf('widget-panel'))
 })
 
 test('D19 — Contracts search placeholder reads in full', async () => {

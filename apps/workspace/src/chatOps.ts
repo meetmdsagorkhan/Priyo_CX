@@ -1,3 +1,4 @@
+import {zonedDateKey} from './datetime'
 // Increment 29 — pure chat-operations helpers.
 // Mirrors the backend helpers in services/bridge/priyo_bridge/chat_ops.py;
 // keep the two in step. No DOM, no network — unit-tested directly.
@@ -99,7 +100,7 @@ export function bucketViews(events: {created_at: string; audience?: string}[], f
   }
   const byDate = new Map(days.map(d => [d.date, d]))
   for (const event of events) {
-    const bucket = byDate.get(new Date(event.created_at).toISOString().slice(0, 10))
+    const bucket = byDate.get(zonedDateKey(event.created_at))
     if (!bucket) continue
     bucket.all += 1
     if (event.audience === 'anonymous') bucket.anonymous += 1

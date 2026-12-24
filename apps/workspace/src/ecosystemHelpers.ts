@@ -4,11 +4,11 @@ export type ExtensionEntry={id:string;name:string;category:string;action:string;
 export type CategoryEntry={name:string;audit_count:number|null;registry_count:number;blurb:string}
 export function extensionActionLabel(action:string):string{
  switch(action){
-  case 'install':return 'Install'
-  case 'buy':return 'Buy'
-  case 'activate':return 'Activate'
+  case 'install':return 'Add (preview)'
+  case 'buy':return 'Buy on provider site'
+  case 'activate':return 'Add (preview)'
   case 'visit':return 'Visit site'
-  default:return action
+  default:return 'Preview'
  }
 }
 export function pricingLabel(model:string):string{
@@ -22,9 +22,9 @@ export function pricingLabel(model:string):string{
 }
 export function installStatusLabel(status:string):string{
  switch(status){
-  case 'installed':return 'Installed'
-  case 'disabled':return 'Disabled'
-  default:return 'Not installed'
+  case 'installed':return 'Added (preview)'
+  case 'disabled':return 'Turned off'
+  default:return 'Not added'
  }
 }
 export function canInstallHere(action:string):boolean{
@@ -55,5 +55,5 @@ export function parseAnomalySeries(text:string):{label:string;count:number}[]{
  }).filter((row):row is {label:string;count:number}=>row!==null)
 }
 export function ziaCapabilityState(status:string):string{
- return status==='available'?'Ready':status==='deferred'?'Deferred':'Not ready'
+ return status==='available'?'Preview ready':status==='deferred'?'Not available yet':'Not ready'
 }

@@ -73,3 +73,35 @@
 @media(max-width:340px){.portal-queue>header{flex-wrap:wrap}.portal-queue>header>.desk-primary{margin-left:0}.portal-queue>header>a+.desk-icon{margin-left:auto}}
 @media(max-width:1200px){.portal-detail-layout{grid-template-columns:minmax(0,1fr)}.portal-inspector{display:none}}
 @media(max-width:760px){.portal-layout{grid-template-columns:minmax(0,1fr)}.portal-has-selection .portal-queue{display:none}.customer-portal:not(.portal-has-selection) .portal-selection{display:none}.customer-portal .portal-thread-header .portal-back{display:flex}.portal-queue{border-right:0}.portal-thread-header{padding:12px 8px}.portal-thread-header h2{font-size:14px}.portal-thread .composer-type{flex-wrap:wrap}.portal-thread .composer-type small{font-size:12px}.portal-search input{font-size:16px}.portal-thread .desk-composer textarea{font-size:16px;min-height:76px}.portal-thread .desk-composer{max-height:65dvh;overflow:auto}}
+/* Wave 3 G3 — attachments, language picker, gate paths, onboarding */
+.attachment-download{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:6px 0}
+.attachment-name{display:inline-flex;align-items:center;gap:5px;overflow-wrap:anywhere}
+.attachment-name small,.attachment-scan-note{color:var(--cx-muted);font-size:12px}
+.attachment-download>button{display:inline-flex;align-items:center;gap:5px;min-height:36px;padding:5px 10px;border:1px solid var(--cx-divider);border-radius:7px;background:var(--cx-surface);color:var(--cx-primary);font:inherit;font-size:13px;cursor:pointer}
+.attachment-preview{display:block;max-width:min(100%,520px);max-height:420px;margin-top:8px;border:1px solid var(--cx-divider);border-radius:8px}
+.attachment-preview-pdf{width:min(100%,640px);height:420px}
+.attachment-preview-text{white-space:pre-wrap;overflow:auto;padding:12px;background:var(--cx-surface);font-size:13px}
+.attachment-thumb{width:34px;height:34px;object-fit:cover;border-radius:5px}
+.portal-lang-picker{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--cx-muted)}
+.portal-lang-picker select{min-height:36px;padding:4px 8px;border:1px solid var(--cx-color-control-border);border-radius:7px;background:var(--cx-surface);color:var(--cx-ink);font:inherit}
+.portal-gate-paths{display:grid;gap:10px;margin-top:18px;text-align:left}
+.portal-gate-paths a,.portal-gate-paths>span{display:block;padding:12px 14px;border:1px solid var(--cx-divider);border-radius:10px;background:var(--cx-surface);color:var(--cx-ink);text-decoration:none}
+.portal-gate-paths strong{display:block;color:var(--cx-primary)}
+.portal-gate-paths small{color:var(--cx-muted)}
+.portal-gate .desk-error{margin:0 0 14px;text-align:left}
+.onboarding-checklist{margin:16px 0;padding:18px;border:1px solid var(--cx-divider);border-radius:12px;background:var(--cx-surface)}
+.onboarding-checklist h2{margin:0 0 4px;font-size:16px}
+.onboarding-checklist ol{margin:12px 0;padding:0;list-style:none;display:grid;gap:10px}
+.onboarding-checklist li{display:flex;gap:10px;align-items:flex-start}
+.onboarding-checklist .onboarding-state{flex:0 0 auto;width:24px;height:24px;display:grid;place-items:center;border-radius:999px;border:1px solid var(--cx-divider);color:var(--cx-muted)}
+.onboarding-checklist li.done .onboarding-state{background:var(--cx-selected);color:var(--cx-primary);border-color:var(--cx-primary)}
+.onboarding-checklist small{display:block;color:var(--cx-muted)}
+.onboarding-guides{display:flex;flex-wrap:wrap;gap:8px 16px;font-size:13px}
+@media(max-width:480px){.attachment-preview-pdf{height:320px}.portal-queue>header .portal-lang-picker{order:3}}
+
+/* Guest request path (A2-D-10): the no-account route is a first-class
+   action on the gate, with its explanation beside it. */
+.portal-gate-note{margin:8px 0 4px;color:var(--cx-muted);font-size:13px;text-align:left}
+.portal-guest{text-align:left}
+.portal-guest-thread{display:grid;gap:12px;margin:14px 0;max-height:50vh;overflow:auto;padding-right:4px}
+.portal-guest .desk-message{margin:0}

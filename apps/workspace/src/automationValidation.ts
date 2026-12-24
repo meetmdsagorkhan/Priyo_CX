@@ -3,13 +3,14 @@
 // services/bridge/priyo_bridge/automation.py exactly; the server is
 // the authority and re-checks everything.
 
-export const TRIGGERS = ['ticket_created', 'ticket_updated', 'ticket_field_changed', 'sla_breach', 'ticket_unassigned'] as const
+export const TRIGGERS = ['ticket_created', 'ticket_updated', 'ticket_field_changed', 'sla_breach', 'sla_warning', 'ticket_unassigned'] as const
 export type Trigger = (typeof TRIGGERS)[number]
 export const TRIGGER_LABELS: Record<Trigger, string> = {
   ticket_created: 'When a ticket is created',
   ticket_updated: 'When a ticket is updated',
   ticket_field_changed: 'When a ticket field changes',
   sla_breach: 'When an SLA clock is breached',
+  sla_warning: 'When an SLA clock is about to breach',
   ticket_unassigned: 'When a ticket sits unassigned',
 }
 

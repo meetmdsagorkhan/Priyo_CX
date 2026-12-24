@@ -1,3 +1,4 @@
+import {formatTime} from './datetime'
 // Increment 13 — pure chart math for the Priyo CX analytics dashboard.
 //
 // These helpers are pure functions with no DOM or React dependency, so the
@@ -141,12 +142,7 @@ export function countByState(
   return counts
 }
 
-/** Hour and minute of an ISO timestamp, in the visitor's locale. */
+/** Hour and minute of an ISO timestamp, in the display timezone, labelled. */
 export function timeOfDay(iso: string): string {
-  const date = new Date(iso)
-  if (!Number.isFinite(date.getTime())) return ''
-  return new Intl.DateTimeFormat(undefined, {
-    hour: 'numeric',
-    minute: '2-digit',
-  }).format(date)
+  return formatTime(iso, {labelled: true, fallback: ''})
 }

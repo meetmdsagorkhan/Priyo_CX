@@ -133,7 +133,8 @@ test('zoho-inc18.css uses tokens only, and every cx- class used by the component
  for (const match of css.matchAll(/var\((--cx-color-[a-z-]+)\)/g)) {
   assert.ok(tokens.includes(match[1] + ':'), `unknown token ${match[1]}`)
  }
- const defined = new Set([...css.matchAll(/\.((?:cx-[a-z0-9-]+))/g)].map(m => m[1]))
+ const sharedCss = css + await read('src/ui-wave4.css') + await read('src/zoho-inc19.css')
+ const defined = new Set([...sharedCss.matchAll(/\.((?:cx-[a-z0-9-]+))/g)].map(m => m[1]))
  let used = new Set()
  for (const file of ['src/StaffCommunity.tsx', 'src/PortalCommunity.tsx', 'src/RichEditor.tsx']) {
   const src = await read(file)
@@ -144,7 +145,7 @@ test('zoho-inc18.css uses tokens only, and every cx- class used by the component
   }
  }
  for (const name of used) assert.ok(defined.has(name), `class ${name} used but not defined in zoho-inc18.css`)
- for (const name of defined) assert.ok(used.has(name), `class ${name} defined but unused`)
+ for (const name of new Set([...css.matchAll(/\.((?:cx-[a-z0-9-]+))/g)].map(m => m[1]))) assert.ok(used.has(name), `class ${name} defined but unused`)
 })
 
 test('new components import only files that exist in the tree', async () => {

@@ -16,7 +16,7 @@ const dir = mkdtempSync(join(tmpdir(), 'priyo-widget-theme-'))
 const src = await readFile(new URL('../src/widgetTypes.ts', import.meta.url), 'utf8')
 const js = ts.transpileModule(src, {compilerOptions: {module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022}}).outputText
 writeFileSync(join(dir, 'widgetTypes.mjs'), js)
-const {resolveWidgetTheme, widgetStyle, widgetContrastRatio, widgetLauncherCheck, WIDGET_DARK_THEME} =
+const {resolveWidgetTheme, widgetStyle, widgetContrastRatio, widgetLauncherCheck, deriveWidgetDark} =
  await import(join(dir, 'widgetTypes.mjs'))
 
 const base = {
@@ -38,14 +38,27 @@ test('widget theme resolves from the config, system follows the visitor OS', () 
  assert.equal(resolveWidgetTheme('sepia', false), 'light')
 })
 
-test('widgetStyle maps the dark theme to the spec dark tokens, not the light config colours', () => {
+test('widgetStyle dark derives from the configured colours instead of discarding them (D60)', () => {
  const style = widgetStyle(base, 'dark')
- assert.equal(style['--widget-accent'], '#5cc394')
- assert.equal(style['--widget-background'], '#132a1e')
- assert.equal(style['--widget-text'], '#c8dccd')
- assert.equal(style['--widget-on-accent'], '#062015')
+ const dark = deriveWidgetDark(base)
+ assert.equal(style['--widget-accent'], dark.accent)
+ assert.equal(style['--widget-background'], dark.background)
+ assert.equal(style['--widget-text'], dark.text)
  assert.equal(style['--widget-radius'], '16px')
- assert.deepEqual(WIDGET_DARK_THEME, {accent: '#5cc394', background: '#132a1e', text: '#c8dccd', onAccent: '#062015'})
+ // Derived dark is a dark surface with readable text and a visible accent.
+ assert.ok(widgetContrastRatio(dark.text, dark.background) >= 7)
+ assert.ok(widgetContrastRatio(dark.accent, dark.background) >= 4.5)
+ // A different brand colour survives derivation (not hardcoded mint):
+ // a blue accent stays blue-dominant, a red accent stays red-dominant.
+ const blue = deriveWidgetDark({...base, accent: '#1d4ed8'})
+ const red = deriveWidgetDark({...base, accent: '#b91c1c'})
+ const channel = (hex, i) => parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16)
+ assert.ok(channel(blue.accent, 2) > channel(blue.accent, 0), blue.accent)
+ assert.ok(channel(red.accent, 0) > channel(red.accent, 2), red.accent)
+ assert.notEqual(blue.accent, red.accent)
+ // An already-dark configured background is respected, not replaced.
+ const kept = deriveWidgetDark({...base, background: '#101820', text: '#f2f5f7'})
+ assert.equal(kept.background, '#101820')
 })
 
 test('widgetStyle in light keeps the configured colours and computes the on-accent glyph', () => {
@@ -103,7 +116,8 @@ test('WidgetAdmin offers the theme choice and refuses a failing launcher pair at
  assert.match(source, /Follow visitor's system/)
  assert.match(source, /widgetLauncherCheck\(settings\)/)
  assert.match(source, /if\(!check\.ok\)\{setError\(check\.reason\);return\}/)
- assert.match(source, /widgetStyle\(settings,previewTheme\)/)
+ assert.match(source, /SupportWidgetPanel/)
+ assert.match(source, /previewTheme/)
  assert.match(source, /never follows the agent workspace theme/)
 })
 

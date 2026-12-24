@@ -44,7 +44,7 @@ test('1: top navigation has the brand and every module with a text label', () =>
 test('1: the top bar collapses gracefully instead of overflowing', () => {
   assert.ok(css.includes('.topnav-nav{'), 'scrollable nav row missing')
   assert.ok(css.includes('overflow-x:auto'), 'nav row does not scroll when it runs out of room')
-  assert.ok(css.includes('.topnav-link.topnav-secondary:not(.active){display:none}'), 'secondary modules still crowd the bar')
+  assert.ok(css.includes('.topnav-link.topnav-secondary{display:none}'), 'secondary modules must never insert into the fixed bar')
   assert.ok(css.includes('@media(max-width:1100px)'), '1100px collapse breakpoint missing')
   assert.ok(css.includes('.topnav-link>span:not(.topnav-badge){display:none}'), 'modules do not go icon-only at 1100px')
   assert.ok(topBar.includes('topnav-more-nav'), 'nav More menu missing — secondary modules would be unreachable when icon-only')
@@ -62,7 +62,7 @@ test('2: global search is a compact trigger; the / shortcut and palette survive'
   assert.ok(css.includes('.hq-topbar .hq-search-trigger{flex:0 1 168px;max-width:168px}'), 'search trigger is not compact')
   assert.ok(topBar.includes("if(e.key==='/'){e.preventDefault();setPanel('search');return}"), '/ shortcut missing')
   assert.ok(topBar.includes("<GlobalSearch open onClose={()=>setPanel(null)}/>"), 'search palette is not wired to the trigger')
-  assert.ok(topBar.includes('<span>Search</span><kbd>/</kbd>'), 'search trigger has no label and shortcut hint')
+  assert.ok(topBar.includes("<span>Search</span><kbd>{shortcutLabel('K')}</kbd>"), 'search trigger has no label and platform shortcut hint (D18)')
 })
 
 test('3: the ticket-views toggle is removed; the drawer has one obvious open control', () => {
@@ -76,8 +76,8 @@ test('3: the ticket-views toggle is removed; the drawer has one obvious open con
   assert.ok(desk.includes("onClose={onCloseNavigation}"), 'drawer has no close path')
 })
 
-test('4: queue toolbar is two rows — status tabs, then one compact view/sort row', () => {
-  assert.ok(desk.includes('className="inbox-queue-tabs"'), 'status tabs row missing')
+test('4: queue toolbar is one compact view/sort row — no duplicate status tabs (D4)', () => {
+  assert.ok(!desk.includes('inbox-queue-tabs'), 'duplicate Open/Pending/Closed tab row survives; left ticket views are the one status filter')
   assert.ok(desk.includes('className="inbox-queue-controls"'), 'queue controls wrapper missing')
   // Views and saved filters are one menu, not two.
   assert.ok(views.includes('aria-label="Views and saved filters"'), 'merged Views & filters menu missing')
@@ -127,7 +127,7 @@ test('5: one settings entry — the avatar; the Preferences gear is gone', () =>
 
 test('6: admin entry points are visible from the top nav and from Setup home', () => {
   for (const [label, href] of [
-    ['Team & access', '#setup/people'], ['SLA policies', '#operations/sla'],
+    ['Team & access', '#setup/people/agents'], ['SLA policies', '#operations/sla'],
     ['Routing rules', '#operations/routing'], ['Macros', '#operations/macros'],
     ['Automation', '#operations/automation'],
   ]) {

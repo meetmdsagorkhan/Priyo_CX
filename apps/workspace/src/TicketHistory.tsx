@@ -1,4 +1,5 @@
 import {useEffect,useState} from 'react'
+import {LoadingState} from './States'
 import {ArrowRightLeft,GitMerge,History,LockKeyhole,Mail,MessageSquare,Plus,Send} from 'lucide-react'
 import {api,dateTime} from './types'
 
@@ -18,7 +19,7 @@ export default function TicketHistory({ticketId,refresh}:{ticketId:number;refres
  },[ticketId,refresh,attempt])
  useEffect(()=>{setEntries(null)},[ticketId])
  if(error)return <div className="desk-error" role="alert">The ticket history could not be loaded: {error} <button type="button" className="desk-secondary" onClick={()=>setAttempt(n=>n+1)}>Try again</button></div>
- if(entries===null)return <p className="ticket-history-state" role="status">Loading history…</p>
+ if(entries===null)return <LoadingState compact label="Loading history…"/>
  if(entries.length===0)return <p className="ticket-history-state">No changes recorded for this ticket yet.</p>
  return <ol className="ticket-history" aria-label="Ticket history, newest first">{entries.map(e=>{
   const Icon=e.category==='message'&&e.text.startsWith('Private')?LockKeyhole:ICONS[e.category]||ArrowRightLeft

@@ -14,7 +14,8 @@ cd "$(dirname "$0")/.."
 FILES="-f deploy/compose.priyo.yml"
 if grep -q '^PRIYO_BEHIND_PROXY=true' .env 2>/dev/null; then FILES="$FILES -f deploy/compose.behind-proxy.yml"; fi
 PROFILE=""
-if grep -q '^BRIDGE_CLAMD_HOST=priyo-clamd' .env 2>/dev/null; then PROFILE="--profile attachment-scan"; fi
+# The scanner is part of the default stack; no profile to add.
+PROFILE=""
 C="docker compose $PROFILE --project-directory $PWD --env-file .env $FILES"
 
 NEW=$(git rev-parse --short HEAD)

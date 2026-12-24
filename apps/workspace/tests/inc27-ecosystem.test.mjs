@@ -10,17 +10,17 @@ async function load(relative){
 const {extensionActionLabel,pricingLabel,installStatusLabel,canInstallHere,filterExtensions,installedFirst,parseAnomalySeries,ziaCapabilityState}=await load('../src/ecosystemHelpers.ts')
 
 test('marketplace action and pricing labels never show a price',()=>{
- assert.equal(extensionActionLabel('install'),'Install')
- assert.equal(extensionActionLabel('buy'),'Buy')
- assert.equal(extensionActionLabel('activate'),'Activate')
+ assert.equal(extensionActionLabel('install'),'Add (preview)')
+ assert.equal(extensionActionLabel('buy'),'Buy on provider site')
+ assert.equal(extensionActionLabel('activate'),'Add (preview)')
  assert.equal(extensionActionLabel('visit'),'Visit site')
  assert.equal(pricingLabel('free'),'Free')
  assert.equal(pricingLabel('paid'),'Paid — price on the provider’s site')
  assert.equal(pricingLabel('included'),'Included with the product')
  assert.equal(pricingLabel('provider'),'Provider pricing — see provider site')
- assert.equal(installStatusLabel('installed'),'Installed')
- assert.equal(installStatusLabel('disabled'),'Disabled')
- assert.equal(installStatusLabel('not_installed'),'Not installed')
+ assert.equal(installStatusLabel('installed'),'Added (preview)')
+ assert.equal(installStatusLabel('disabled'),'Turned off')
+ assert.equal(installStatusLabel('not_installed'),'Not added')
 })
 
 test('only free installs and activations happen in the registry',()=>{
@@ -52,14 +52,17 @@ test('anomaly series parses label:count lines and drops bad ones',()=>{
 })
 
 test('zia capability states read plainly',()=>{
- assert.equal(ziaCapabilityState('available'),'Ready')
- assert.equal(ziaCapabilityState('deferred'),'Deferred')
+ assert.equal(ziaCapabilityState('available'),'Preview ready')
+ assert.equal(ziaCapabilityState('deferred'),'Not available yet')
  assert.equal(ziaCapabilityState('missing'),'Not ready')
 })
 
-test('D14 — marketplace cards carry third-party provider attribution', async () => {
+test('A2-B-5 — marketplace lists only real connectors, honestly labelled', async () => {
   const marketplace = await readFile(new URL('../src/Marketplace.tsx', import.meta.url), 'utf8')
-  assert.ok(marketplace.includes('by {e.provider}'), 'card shows "by <provider>" next to the name')
-  assert.ok(marketplace.includes('a third-party integration, not a Priyo product'), 'detail names the provider as third-party')
-  assert.ok(marketplace.includes('<dt>Provider</dt>'), 'detail has a Provider row when one is set')
+  assert.ok(!marketplace.includes('priyo_product'), 'no invented Priyo-products family')
+  assert.ok(!/Zoho/.test(marketplace), 'no competitor names in the marketplace UI')
+  assert.match(marketplace, /only connectors that exist in this product, in test mode/)
+  assert.match(marketplace, /No voice provider connected/)
+  assert.match(marketplace, /call logging only/)
+  assert.ok(!marketplace.includes('providers listed'), 'no fabricated provider count')
 })

@@ -39,6 +39,7 @@ import './ui-redesign.css'
 // its shell / top-bar / queue rules win.
 import './ui-topnav.css'
 import './ui-polish.css' // UI polish round (Dec 2026): token-only refinements
+import './ui-wave4.css' // Wave 4: D1-D65 UI polish, responsive/dark proof
 import './dark-theme.css' // Dark round: last, so its html[data-theme="dark"] overrides win
 // zoho-inc28.css and zoho-inc29.css are imported by their own components (TicketPresence, PortalRegister, PortalRecovery, ChatOperatorConsole, …)
 // After a deploy, a tab opened on the old version asks for screen files that no longer exist. Load the new version

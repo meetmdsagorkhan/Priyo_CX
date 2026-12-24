@@ -32,7 +32,7 @@ no longer part of the stack (containers removed 22 December, Compose and bootstr
 | `priyo-bridge` | The application (FastAPI, port 8100, internal only). Also runs the background loop (§6.4). |
 | `priyo-worker` | Sends the outbox (email and messengers), reads mailboxes, files received messenger messages, sends outgoing webhooks, runs the Zendesk import. Writes a heartbeat file; the health check fails if it is older than 60 seconds. |
 | `priyo-edge` | Caddy. Serves the workspace and forwards `/priyo/*` to the bridge. |
-| `priyo-clamd` | Optional ClamAV scanner (profile `attachment-scan`). Without it no file is accepted. |
+| `priyo-clamd` | ClamAV scanner, part of the default stack. Without it no file is accepted, so it is never opt-in. |
 
 `deploy/compose.behind-proxy.yml` is added when the host's own nginx terminates HTTPS (`PRIYO_BEHIND_PROXY=true`).
 `scripts/deploy_local_core.sh` picks the files and the scanner profile from `.env`. See DEPLOY_PLAN.md §1–§2.
@@ -135,8 +135,10 @@ Sends, mail reading and messenger filing are not in the operator API. They are w
 
 ### 5.2 The bundled scanner
 
-Set `BRIDGE_CLAMD_HOST=priyo-clamd` in `.env`; the deploy script then adds the `attachment-scan` profile. A direct
-`docker compose` call must add `--profile attachment-scan` itself. No scanner port is published; keep it that way.
+The scanner is part of the default stack: `deploy/compose.priyo.yml` starts `priyo-clamd` with everything else
+and defaults `BRIDGE_CLAMD_HOST=priyo-clamd`. Attachments fail closed while signatures load, so the helpdesk
+stays up and files are refused — never accepted unscanned — until the scanner is ready. No scanner port is
+published; keep it that way.
 Signatures persist in the `priyo-clamav-data` volume.
 
 `deploy/compose.priyo.yml` sets the scanner's limits: 25 MiB stream and file size, 100 MiB scan size, an alert when a

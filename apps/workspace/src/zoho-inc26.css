@@ -495,3 +495,50 @@ ul.macro-steps{padding-left:16px}
 }
 /* Too short even for that (small windows, high zoom): the whole ticket column scrolls. */
 @media (max-height:640px){.desk-stage .desk-conversation{overflow-y:auto}}
+
+/* Audit-fix wave 1 (Engineer C): Setup IA, preview honesty, forms. */
+/* D20: breadcrumb + anchored section highlight */
+.cx-setup-breadcrumb{color:var(--cx-color-muted);font-size:12px;margin:0 0 4px}
+.cx-setup-section{scroll-margin-top:16px}
+.cx-setup-section-highlight{outline:2px solid var(--cx-color-focus);outline-offset:2px;background:var(--cx-color-selected)}
+@media (prefers-reduced-motion:no-preference){.cx-setup-section{transition:background .3s ease-out}}
+/* D21: preview badge at entry points */
+.cx-preview-badge{display:inline-block;vertical-align:middle;background:var(--cx-color-warning-surface);color:var(--cx-color-warning-text);border:1px solid var(--cx-color-warning-text);border-radius:999px;padding:1px 8px;font-size:11px;font-weight:600;line-height:1.5;white-space:nowrap}
+.cx-setup-index .cx-preview-badge,.topnav-more-links .cx-preview-badge{margin-left:6px}
+/* D23: persistent labels, proportional widths, required + inline errors */
+.cx-setup-inline{display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap;width:auto}
+.cx-setup-inline-field{display:grid;gap:4px;font-size:13px;font-weight:500;color:var(--cx-color-body)}
+.cx-setup-inline-field input,.cx-setup-inline-field select,.cx-setup-inline-field textarea{height:36px;border:1px solid var(--cx-color-control-border);border-radius:7px;background:var(--cx-color-field-surface);color:var(--cx-color-body);padding:0 12px;font:inherit;font-size:13px;font-weight:400;width:220px;max-width:100%}
+.cx-setup-inline>input,.cx-setup-inline>select{width:220px;max-width:100%;flex:0 1 auto}
+.cx-setup-form{max-width:480px}
+.cx-setup-field input[type="number"]{width:120px}
+.cx-setup-field input.cx-input-xs{width:88px}
+.cx-setup-field input.cx-input-sm{width:160px}
+.cx-setup-field input.cx-input-md{width:280px;max-width:100%}
+.cx-required{color:var(--cx-color-error-text);font-weight:700}
+.cx-field-error{color:var(--cx-color-error-text);font-weight:500}
+.cx-visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.cx-setup-field input[aria-invalid="true"],.cx-setup-field textarea[aria-invalid="true"],.cx-setup-inline-field input[aria-invalid="true"]{border-color:var(--cx-color-error-text)}
+/* D14: destructive actions read as destructive */
+.cx-setup-row-actions button.cx-danger-action,.cx-danger-action{color:var(--cx-color-error-text);border-color:var(--cx-color-error-text)}
+.cx-setup-row-actions button.cx-danger-action:hover,.cx-danger-action:hover{background:var(--cx-color-error-surface)}
+/* D29: marketplace search icon inside the field, even cards */
+.eco-page .eco-search{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--cx-color-control-border);border-radius:7px;background:var(--cx-color-field-surface);padding:0 12px;color:var(--cx-color-muted)}
+.eco-page .eco-search input{border:0;background:transparent;height:36px;min-width:200px;color:var(--cx-color-body);font:inherit;outline:none}
+.eco-page .eco-grid{align-items:stretch}
+.eco-page .eco-card{height:100%;display:flex;flex-direction:column}
+.eco-page .eco-card footer{margin-top:auto}
+.eco-card-icon{display:inline-grid;place-items:center;width:32px;height:32px;flex:none;border-radius:8px;background:var(--cx-color-selected);color:var(--cx-color-primary);font-weight:700;font-size:14px}
+/* D34: notices readable measure + section nav */
+.notices-page .notices-body{max-width:72ch;font-family:inherit}
+.notices-tools{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;margin:0 0 16px}
+.notices-tools label{display:grid;gap:4px;font-size:13px;font-weight:500;color:var(--cx-color-body)}
+.notices-tools input{height:36px;width:260px;max-width:100%;border:1px solid var(--cx-color-control-border);border-radius:7px;background:var(--cx-color-field-surface);color:var(--cx-color-body);padding:0 12px;font:inherit}
+.notices-nav{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 16px}
+.notices-nav a{border:1px solid var(--cx-color-border);border-radius:999px;padding:4px 12px;font-size:12px;color:var(--cx-color-primary);text-decoration:none;background:var(--cx-color-surface)}
+.notices-section{scroll-margin-top:16px;margin:0 0 24px}
+.notices-section h3{font-size:14px;color:var(--cx-color-ink);margin:0 0 8px}
+.notices-section pre{white-space:pre-wrap;overflow-wrap:anywhere;font-family:inherit;font-size:14px;line-height:1.7;color:var(--cx-color-body);margin:0}
+/* D30: sticky list headers + count with the list */
+.cx-sticky-head{position:sticky;top:0;z-index:2;background:var(--cx-color-surface)}
+.cx-list-count{color:var(--cx-color-muted);font-size:13px;margin:8px 0}

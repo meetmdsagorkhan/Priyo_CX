@@ -124,7 +124,7 @@ export function TicketViewsBar({ views, activeViewId, onApplyView, onClearView, 
   return (
     <div className="inc16-views-bar" ref={barRef}>
       <div className="inc16-views-menu">
-        <button type="button" className="desk-secondary" aria-expanded={viewsOpen} aria-label="Views and saved filters" onClick={(e) => toggleMenu('views', e)}>
+        <button type="button" className="desk-secondary" aria-expanded={viewsOpen} aria-label="Views and saved filters" title="Views and saved filters" onClick={(e) => toggleMenu('views', e)}>
           {activeViewId ? views.find((v) => v.id === activeViewId)?.name ?? 'Custom view' : 'All views'} <ChevronDown size={13} />
         </button>
         {viewsOpen && (
@@ -134,7 +134,7 @@ export function TicketViewsBar({ views, activeViewId, onApplyView, onClearView, 
             {views.map((v) => (
               <div key={v.id} className="inc16-views-row">
                 <button type="button" role="menuitem" onClick={() => { onApplyView(v); setViewsOpen(false) }}>{v.name}</button>
-                <button type="button" className="desk-icon" aria-label={`Delete view ${v.name}`} disabled={busy} onClick={() => void deleteView(v.id)}><Trash2 size={13} /></button>
+                <button type="button" className="desk-icon" aria-label={`Delete view ${v.name}`} title={`Delete view ${v.name}`} disabled={busy} onClick={() => void deleteView(v.id)}><Trash2 size={13} /></button>
               </div>
             ))}
             {creating ? (
@@ -151,7 +151,7 @@ export function TicketViewsBar({ views, activeViewId, onApplyView, onClearView, 
             {savedFilters.map((f) => (
               <div key={f.id} className="inc16-views-row">
                 <button type="button" role="menuitem" onClick={() => { onApplyFilter(f); setViewsOpen(false) }}>{f.name}</button>
-                <button type="button" className="desk-icon" aria-label={`Delete filter ${f.name}`} disabled={busy} onClick={() => void deleteFilter(f.id)}><Trash2 size={13} /></button>
+                <button type="button" className="desk-icon" aria-label={`Delete filter ${f.name}`} title={`Delete filter ${f.name}`} disabled={busy} onClick={() => void deleteFilter(f.id)}><Trash2 size={13} /></button>
               </div>
             ))}
           </div>

@@ -5,8 +5,9 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import ts from 'typescript'
+import {inlineDatetime} from './load-module.mjs'
 
-const src = await readFile(new URL('../src/ticketCore.ts', import.meta.url), 'utf8')
+const src = await inlineDatetime(await readFile(new URL('../src/ticketCore.ts', import.meta.url), 'utf8'))
 const js = ts.transpileModule(src, {compilerOptions: {module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022}}).outputText
 const {
 	normalizeTag,
@@ -97,19 +98,18 @@ test('time-entry cost mirrors the bridge: hourly, fixed, none', () => {
 })
 
 test('due bands filter a loaded page without inventing dates', () => {
-	// No profile zone given: "today" falls back to the browser's local
-	// day, so the dates are built in local time and the test passes in
-	// UTC (CI) and Asia/Dhaka alike. Profile-zone cases follow below.
-	const local = (day, hour, minute = 0) => new Date(2026, 11, day, hour, minute).toISOString()
-	const now = new Date(2026, 11, 5, 12)
-	assert.equal(dueBandMatch(local(5, 11), 'overdue', now), true)
-	assert.equal(dueBandMatch(local(5, 13), 'overdue', now), false)
-	assert.equal(dueBandMatch(local(5, 18), 'due_today', now), true)
-	assert.equal(dueBandMatch(local(5, 23, 59), 'due_today', now), true)
-	assert.equal(dueBandMatch(local(6, 0), 'due_today', now), false)
-	assert.equal(dueBandMatch(local(6, 18), 'due_today', now), false)
-	assert.equal(dueBandMatch(local(7, 12), 'due_in_2_days', now), true)
-	assert.equal(dueBandMatch(local(8, 12), 'due_in_2_days', now), false)
+	// No profile zone given: "today" is the Asia/Dhaka day (product
+	// default), never the browser's local day. Fixed UTC instants:
+	// 2026-12-05T06:00Z is 12:00 Dhaka on 5 Dec.
+	const now = new Date('2026-12-05T06:00:00Z')
+	assert.equal(dueBandMatch('2026-12-05T05:00:00Z', 'overdue', now), true)
+	assert.equal(dueBandMatch('2026-12-05T07:00:00Z', 'overdue', now), false)
+	assert.equal(dueBandMatch('2026-12-05T12:00:00Z', 'due_today', now), true, '18:00 Dhaka')
+	assert.equal(dueBandMatch('2026-12-05T17:59:00Z', 'due_today', now), true, '23:59 Dhaka')
+	assert.equal(dueBandMatch('2026-12-05T18:00:00Z', 'due_today', now), false, '00:00 Dhaka on 6 Dec')
+	assert.equal(dueBandMatch('2026-12-06T12:00:00Z', 'due_today', now), false)
+	assert.equal(dueBandMatch('2026-12-07T06:00:00Z', 'due_in_2_days', now), true)
+	assert.equal(dueBandMatch('2026-12-08T06:00:00Z', 'due_in_2_days', now), false)
 	assert.equal(dueBandMatch(null, 'overdue', now), false)
 })
 
@@ -132,10 +132,10 @@ test('due today follows the agent profile timezone, not the browser', () => {
 	assert.equal(calendarDay(new Date('2026-12-05T18:00:00Z'), 'UTC'), '2026-12-05')
 })
 
-test('an unknown profile timezone falls back to the browser day instead of throwing', () => {
-	const now = new Date(2026, 11, 5, 12)
-	const local = (h, m = 0) => new Date(2026, 11, 5, h, m).toISOString()
-	assert.equal(dueBandMatch(local(23, 59), 'due_today', now, 'Not/AZone'), true)
+test('an unknown profile timezone falls back to the Dhaka day instead of throwing', () => {
+	const now = new Date('2026-12-05T06:00:00Z') // 12:00 Dhaka, 5 Dec
+	assert.equal(dueBandMatch('2026-12-05T17:59:00Z', 'due_today', now, 'Not/AZone'), true, '23:59 Dhaka')
+	assert.equal(calendarDay(now, 'Not/AZone'), '2026-12-05')
 	assert.equal(calendarDay(now, 'Not/AZone'), calendarDay(now))
 })
 
@@ -203,7 +203,8 @@ test('ticket actions menu covers follow, unread, spam, delete, clone, feedback',
 })
 
 test('queue views say teams are departments and scheduled sending is off by default', () => {
-	assert.ok(ticketQueues.includes('Teams are departments'), 'TeamQueue must say departments are the teams')
+	assert.ok(ticketQueues.includes('Each department is shown as a team'), 'TeamQueue must say departments are shown as teams')
+	assert.ok(!ticketQueues.includes('no separate Teams entity'), 'internal entity copy must not reach staff')
 	assert.ok(ticketQueues.includes('/desk/queues/agent'), 'AgentQueue must call the bridge queue endpoint')
 	assert.ok(ticketQueues.includes('/desk/queues/tags'), 'TagsView must call the bridge tags endpoint')
 	assert.ok(scheduledReplies.includes('Scheduled sending is off by default'), 'scheduled replies must say sending is off')

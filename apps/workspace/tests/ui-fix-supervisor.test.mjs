@@ -14,13 +14,13 @@ import ts from 'typescript'
 // import cannot resolve the relative './types' specifier).
 async function loadHqTypes() {
   const dir = mkdtempSync(join(tmpdir(), 'priyo-hqtypes-'))
-  for (const name of ['types', 'hqTypes']) {
+  for (const name of ['datetime', 'types', 'hqTypes']) {
     const src = await readFile(new URL(`../src/${name}.ts`, import.meta.url), 'utf8')
     let js = ts.transpileModule(src, {
       compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
     }).outputText
     // Node ESM needs the extension on a relative specifier.
-    if (name === 'hqTypes') js = js.replaceAll(`from './types'`, `from './types.mjs'`).replaceAll(`from "./types"`, `from "./types.mjs"`)
+    js = js.replaceAll(`from './types'`, `from './types.mjs'`).replaceAll(`from "./types"`, `from "./types.mjs"`).replaceAll(`from './datetime'`, `from './datetime.mjs'`).replaceAll(`from "./datetime"`, `from "./datetime.mjs"`)
     writeFileSync(join(dir, name + '.mjs'), js)
   }
   return import(join(dir, 'hqTypes.mjs'))

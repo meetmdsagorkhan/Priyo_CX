@@ -15,7 +15,15 @@ export function chatFileProblem(name:string,size:number,maxMb=5){
 /** Where the browser fetches a chat file (paths come from the server). */
 export function chatFileHref(path:string){return path.startsWith('/chat/')?'/priyo/cx'+path:''}
 
-export function fileSize(bytes:number){return bytes<1024?bytes+' B':bytes<1024*1024?Math.round(bytes/1024)+' KB':(bytes/1024/1024).toFixed(1)+' MB'}
+/** Correct sizes everywhere (108 B, 1.5 KB) — never "0 KB" (D-attachment).
+ *  Keep in sync with formatFileSize in portalI18n.ts (Bangla digits). */
+export function fileSize(bytes:number){
+ if(!Number.isFinite(bytes)||bytes<0)return ''
+ const units=['B','KB','MB','GB'];let value=bytes,unit=0
+ while(value>=1024&&unit<units.length-1){value/=1024;unit++}
+ const digits=unit===0?0:value>=100?0:1
+ return value.toFixed(digits).replace(/\.0$/,'')+' '+units[unit]
+}
 
 export function isPicture(type:string){return type==='image/png'||type==='image/jpeg'}
 

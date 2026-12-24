@@ -1,5 +1,6 @@
 // Round 2.6 — the ticket's custom attributes in the details panel: read, edit, save; required ones still empty are named.
 import {useEffect,useState} from 'react'
+import {LoadingState} from './States'
 import {ListChecks} from 'lucide-react'
 import {api,ApiError} from './types'
 import AttributeInput,{attributeText} from './AttributeInput'
@@ -26,7 +27,7 @@ export default function TicketAttributes({ticketId,canWrite,refresh}:{ticketId:n
  // After a macro or another change: reload, unless the agent is in the middle of editing.
  useEffect(()=>{if(refresh&&!editing){let live=true;void load(()=>live);return()=>{live=false}}},[refresh]) // eslint-disable-line react-hooks/exhaustive-deps
  if(loadError)return<section className="desk-ticket-properties ticket-attributes"><h3><ListChecks size={13}/> Custom attributes</h3><p className="desk-error" role="alert">{loadError} <button type="button" onClick={()=>void load()}>Retry</button></p></section>
- if(!data)return<section className="desk-ticket-properties ticket-attributes" aria-busy="true"><h3><ListChecks size={13}/> Custom attributes</h3><p className="composer-channel-note">Loading…</p></section>
+ if(!data)return<section className="desk-ticket-properties ticket-attributes" aria-busy="true"><h3><ListChecks size={13}/> Custom attributes</h3><LoadingState compact label="Loading…"/></section>
  if(!data.items.length)return null
  const changes=changedValues(data.items,draft)
  async function save(){

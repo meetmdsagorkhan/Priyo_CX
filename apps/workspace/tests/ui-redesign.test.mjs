@@ -80,7 +80,7 @@ test('§1.5: useModalPanel never inerts the owning trigger', () => {
   assert.ok(desk.includes('useModalPanel(viewsPanel,navigationOpen,onCloseNavigation,viewsTriggers)'), 'views drawer does not pass its triggers')
   assert.ok(desk.includes('useModalPanel(panel,compact&&context&&!!conversation,()=>setContext(false),inspectorToggleRef)'), 'inspector does not pass its trigger')
   assert.ok(desk.includes('aria-label="Open ticket views"'), 'narrow drawer button is not the labelled Views button')
-  assert.ok(desk.includes("⌘I"), 'inspector shortcut hint missing')
+  assert.ok(desk.includes("shortcutLabel('I')"), 'inspector shortcut hint missing (D18 platform label)')
 })
 
 /* PR #9 follow-up F1/F2: the 768px drawer opened as an icon-only rail

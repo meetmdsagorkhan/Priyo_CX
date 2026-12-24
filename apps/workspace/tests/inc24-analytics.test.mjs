@@ -178,8 +178,8 @@ test('the visitor chat captures the closed session id and posts a rating', async
   assert.match(visitor, /chat_session_closed/)
   assert.match(visitor, /setClosedSession\(session\.current\)/)
   assert.match(visitor, /\/priyo\/cx\/desk\/reports\/chat\/ratings/)
-  assert.match(visitor, /How was this chat\?/)
-  assert.match(visitor, /Thank you — your rating has been recorded\./)
+  assert.match(visitor, /t\.howWasChat/)
+  assert.match(visitor, /t\.ratingRecorded/)
 })
 
 test('the bridge exposes the chat aggregate and the rating endpoint', async () => {

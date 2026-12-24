@@ -22,7 +22,7 @@ export default function TeamMembers({team,groupId,canManage,onSaved,onError}:{te
  const [names,setNames]=useState<Record<number,string>>({})
  const [busy,setBusy]=useState(false)
  const [picking,setPicking]=useState(0)
- useEffect(()=>{let live=true;for(const id of members)if(!names[id])api<{id:number;name:string}>('/people/'+id).then(p=>{if(live)setNames(n=>({...n,[id]:p.name}))}).catch(()=>{if(live)setNames(n=>({...n,[id]:'Agent #'+id}))});return()=>{live=false}},[members.join(',')])// eslint-disable-line react-hooks/exhaustive-deps
+ useEffect(()=>{let live=true;for(const id of members)if(!names[id])api<{id:number;name:string}>('/people/'+id).then(p=>{if(live)setNames(n=>({...n,[id]:p.name}))}).catch(()=>{if(live)setNames(n=>({...n,[id]:'Team member'}))});return()=>{live=false}},[members.join(',')])// eslint-disable-line react-hooks/exhaustive-deps
  async function save(change:{member_ids?:number[];auto_assign?:boolean},message:string){
   setBusy(true)
   try{await api(`/desk/setup/people/teams/${team.id}`,'PUT',teamPayload(team,groupId,change));onSaved(message)}
