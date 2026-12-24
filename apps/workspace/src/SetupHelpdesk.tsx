@@ -4,13 +4,14 @@
 // Administrators manage everything except two-step sign-in, which every
 // signed-in person sets up for themselves. Passwords are never shown back.
 import {useCallback,useEffect,useState} from 'react'
+import {EmptyState,LoadingState} from './States'
 import {Check,KeyRound,ShieldCheck,Trash2,UserPlus} from 'lucide-react'
 import {api} from './types'
-import {Empty,Field,Section,SetupNote,Toggle} from './SetupShared'
+import {Field,Section,SetupNote,Toggle} from './SetupShared'
 
 type Access='read'|'change'|'full'
 type Department={id:number;name:string;active:boolean;email_address:string}
-type StaffMember={id:number;email:string;firstname:string;lastname:string;active:boolean;admin:boolean;agent:boolean;departments:Record<string,Access>;password_set:boolean;two_step:boolean;locked:boolean}
+type StaffMember={id:number;email:string;firstname:string;lastname:string;active:boolean;admin:boolean;agent:boolean;lead?:boolean;viewer?:boolean;roles?:{id:number;name:string}[];departments:Record<string,Access>;password_set:boolean;two_step:boolean;locked:boolean}
 type Reply={id:number;name:string;keywords:string;content:string;active:boolean;group_ids:number[]}
 type Switch={key:string;label:string;value:boolean}
 
@@ -37,22 +38,22 @@ function StaffSection({onDepartments}:{onDepartments:(d:Department[])=>void}){
   {error?<p className="cx-setup-error" role="alert">{error}</p>:null}
   {notice?<p className="cx-setup-notice" role="status">{notice}</p>:null}
   {link?<div className="cx-setup-notice" role="status"><p>Send this one-time link to the person (valid 48 hours, works once). It was also queued as an email, which goes out once a mailbox is set up.</p><input readOnly value={link} aria-label="Set-password link" onFocus={e=>e.currentTarget.select()}/><button type="button" className="cx-setup-text-button" onClick={()=>void navigator.clipboard?.writeText(link).then(()=>setNotice('Link copied.'))}>Copy link</button> <button type="button" className="cx-setup-text-button" onClick={()=>setLink('')}>Hide link</button></div>:null}
-  {items===null?<Empty message="Loading staff…"/>:items.length===0?<Empty message="No staff yet."/>:<ul className="cx-setup-list">{items.map(s=><li key={s.id}>
+  {items===null?<LoadingState label="Loading staff…"/>:items.length===0?<EmptyState compact title="No staff yet."/>:<ul className="cx-setup-list">{items.map(s=><li key={s.id}>
    <strong>{[s.firstname,s.lastname].filter(Boolean).join(' ')||s.email}</strong><span>{s.email}</span>
-   <span>{[s.admin?'Administrator':'',s.agent?'Agent':''].filter(Boolean).join(' · ')}{s.active?'':' · Switched off'}{s.password_set?'':' · Invited, no password yet'}{s.two_step?' · Two-step on':''}{s.locked?' · Locked':''}</span>
+   <span>{(s.roles?.length?s.roles.map(r=>r.name):[s.admin?'Administrator':'',s.agent?'Agent':'',s.lead?'Lead':'',s.viewer?'Viewer':''].filter(Boolean)).join(' · ')}{s.active?'':' · Switched off'}{s.password_set?'':' · Invited, no password yet'}{s.two_step?' · Two-step on':''}{s.locked?' · Locked':''}</span>
    {editing===s.id?<div className="cx-setup-form"><DepartmentAccess departments={departments} value={edit} onChange={setEdit}/><div className="cx-setup-row-actions"><button type="button" disabled={busy} onClick={()=>void run(async()=>{await api(`/core/staff/${s.id}`,'PUT',{departments:edit});setEditing(null);setNotice('Access saved.');await load()})}><Check size={14}/>Save access</button><button type="button" onClick={()=>setEditing(null)}>Cancel</button></div></div>:
    <span className="cx-setup-row-actions">
     <button type="button" disabled={busy||!s.active} onClick={()=>{setEditing(s.id);setEdit(s.departments)}}>Departments</button>
-    <button type="button" disabled={busy||!s.active} onClick={()=>void run(async()=>{await api(`/core/staff/${s.id}`,'PUT',{admin:!s.admin});setNotice(s.admin?'Administrator access removed.':'Administrator access given.');await load()})}>{s.admin?'Remove admin':'Make admin'}</button>
+    <button type="button" className={s.admin?'cx-danger-action':undefined} disabled={busy||!s.active} onClick={()=>{if(s.admin&&!window.confirm(`Remove administrator access from ${s.email}? They will no longer be able to manage Setup, staff or departments.`))return;void run(async()=>{await api(`/core/staff/${s.id}`,'PUT',{admin:!s.admin});setNotice(s.admin?'Administrator access removed.':'Administrator access given.');await load()})}}>{s.admin?'Remove admin':'Make admin'}</button>
     <button type="button" disabled={busy||!s.active} onClick={()=>void run(async()=>{const r=await api<{link:string}>(`/core/staff/${s.id}/invite`,'POST',{});setLink(r.link)})}><KeyRound size={14}/>New link</button>
     {s.locked?<button type="button" disabled={busy} onClick={()=>void run(async()=>{await api(`/core/staff/${s.id}/unlock`,'POST',{});setNotice('Unlocked.');await load()})}>Unlock</button>:null}
-    <button type="button" disabled={busy} onClick={()=>{if(s.active&&!window.confirm(`Switch off ${s.email}? They are signed out everywhere and cannot sign in.`))return;void run(async()=>{await api(`/core/staff/${s.id}`,'PUT',{active:!s.active});setNotice(s.active?'Switched off.':'Switched on.');await load()})}}>{s.active?'Switch off':'Switch on'}</button>
+    <button type="button" className={s.active?'cx-danger-action':undefined} disabled={busy} onClick={()=>{if(s.active&&!window.confirm(`Switch off ${s.email}? They are signed out everywhere and cannot sign in until switched back on.`))return;void run(async()=>{await api(`/core/staff/${s.id}`,'PUT',{active:!s.active});setNotice(s.active?'Switched off.':'Switched on.');await load()})}}>{s.active?'Switch off':'Switch on'}</button>
    </span>}
   </li>)}</ul>}
   <form className="cx-setup-form" onSubmit={e=>{e.preventDefault();void run(async()=>{const r=await api<{link:string}>('/core/staff','POST',form);setLink(r.link);setForm({email:'',firstname:'',lastname:'',admin:false,agent:true,departments:{}});await load()})}}>
    <h4><UserPlus size={15} aria-hidden="true"/> Invite a person</h4>
-   <Field label="Work email"><input type="email" required value={form.email} onChange={e=>setForm({...form,email:e.target.value})}/></Field>
-   <Field label="First name"><input required value={form.firstname} onChange={e=>setForm({...form,firstname:e.target.value})}/></Field>
+   <Field label="Work email" required><input type="email" required value={form.email} onChange={e=>setForm({...form,email:e.target.value})}/></Field>
+   <Field label="First name" required><input required value={form.firstname} onChange={e=>setForm({...form,firstname:e.target.value})}/></Field>
    <Field label="Last name"><input value={form.lastname} onChange={e=>setForm({...form,lastname:e.target.value})}/></Field>
    <Toggle checked={form.agent} onChange={v=>setForm({...form,agent:v})} label="Agent (answers tickets)"/>
    <Toggle checked={form.admin} onChange={v=>setForm({...form,admin:v})} label="Administrator (manages Setup)"/>
@@ -60,7 +61,7 @@ function StaffSection({onDepartments}:{onDepartments:(d:Department[])=>void}){
    <button className="cx-setup-primary" type="submit" disabled={busy||(!form.agent&&!form.admin)}>{busy?'Inviting…':'Invite'}</button>
   </form>
   <form className="cx-setup-inline" onSubmit={e=>{e.preventDefault();void run(async()=>{await api('/core/departments','POST',{name:newDept});setNewDept('');setNotice('Department added. You have full access to it.');await load()})}}>
-   <Field label="New department"><input required maxLength={160} value={newDept} onChange={e=>setNewDept(e.target.value)} placeholder="For example: Cards"/></Field>
+   <Field label="New department" required><input required maxLength={160} value={newDept} onChange={e=>setNewDept(e.target.value)} placeholder="For example: Cards"/></Field>
    <button className="cx-setup-primary" type="submit" disabled={busy}>Add department</button>
   </form>
  </Section>
@@ -75,13 +76,13 @@ function RepliesSection({departments}:{departments:Department[]}){
  async function run(action:()=>Promise<void>){setBusy(true);setError('');try{await action()}catch(e){setError(message(e))}finally{setBusy(false)}}
  return<Section title="Saved replies" blurb="Ready-made answers agents insert into a reply. Limit one to departments, or leave all unticked for every department.">
   {error?<p className="cx-setup-error" role="alert">{error}</p>:null}
-  {items===null?<Empty message="Loading saved replies…"/>:items.length===0?<Empty message="No saved replies yet."/>:<ul className="cx-setup-list">{items.map(r=><li key={r.id}>
-   <strong>{r.name}</strong><span>{r.keywords||'No keywords'}{r.active?'':' · Off'} · {r.group_ids.length?r.group_ids.map(g=>departments.find(d=>d.id===g)?.name||g).join(', '):'All departments'}</span>
-   <span className="cx-setup-row-actions"><button type="button" disabled={busy} onClick={()=>setForm({id:r.id,name:r.name,keywords:r.keywords,content:r.content,active:r.active,group_ids:r.group_ids})}>Edit</button><button type="button" disabled={busy} aria-label={`Delete ${r.name}`} onClick={()=>{if(!window.confirm(`Delete the saved reply “${r.name}”?`))return;void run(async()=>{await api(`/core/replies/${r.id}/delete`,'POST',{});await load()})}}><Trash2 size={14}/></button></span>
+  {items===null?<LoadingState label="Loading saved replies…"/>:items.length===0?<EmptyState compact title="No saved replies yet."/>:<ul className="cx-setup-list">{items.map(r=><li key={r.id}>
+   <strong>{r.name}</strong><span>{r.keywords||'No keywords'}{r.active?'':' · Off'} · {r.group_ids.length?r.group_ids.map(g=>departments.find(d=>d.id===g)?.name||'a department').join(', '):'All departments'}</span>
+   <span className="cx-setup-row-actions"><button type="button" disabled={busy} onClick={()=>setForm({id:r.id,name:r.name,keywords:r.keywords,content:r.content,active:r.active,group_ids:r.group_ids})}>Edit</button><button type="button" className="cx-danger-action" disabled={busy} aria-label={`Delete ${r.name}`} onClick={()=>{if(!window.confirm(`Delete the saved reply “${r.name}”? Agents will no longer be able to insert it.`))return;void run(async()=>{await api(`/core/replies/${r.id}/delete`,'POST',{});await load()})}}><Trash2 size={14}/></button></span>
   </li>)}</ul>}
   <form className="cx-setup-form" onSubmit={e=>{e.preventDefault();const {id,...body}=form;void run(async()=>{await api(id?`/core/replies/${id}`:'/core/replies',id?'PUT':'POST',body);setForm(blank);await load()})}}>
    <h4>{form.id?'Edit saved reply':'New saved reply'}</h4>
-   <Field label="Name"><input required maxLength={250} value={form.name} onChange={e=>setForm({...form,name:e.target.value})}/></Field>
+   <Field label="Name" required><input required maxLength={250} value={form.name} onChange={e=>setForm({...form,name:e.target.value})}/></Field>
    <Field label="Keywords" hint="Words agents search for"><input maxLength={500} value={form.keywords} onChange={e=>setForm({...form,keywords:e.target.value})}/></Field>
    <Field label="Text" hint="You can use {customer_name}, {customer_first_name}, {agent_name}, {number} (ticket number) and {title}; they are filled in when an agent inserts the reply."><textarea required rows={5} maxLength={20000} value={form.content} onChange={e=>setForm({...form,content:e.target.value})}/></Field>
    <fieldset className="cx-setup-columns"><legend>Departments</legend>{departments.map(d=><label key={d.id}><input type="checkbox" checked={form.group_ids.includes(d.id)} onChange={e=>setForm({...form,group_ids:e.target.checked?[...form.group_ids,d.id]:form.group_ids.filter(g=>g!==d.id)})}/> {d.name}</label>)}</fieldset>
@@ -96,27 +97,28 @@ function SwitchesSection(){
  useEffect(()=>{api<{items:Switch[]}>('/core/settings').then(r=>setItems(r.items)).catch(e=>{setError(message(e));setItems([])})},[])
  return<Section title="Helpdesk switches">
   {error?<p className="cx-setup-error" role="alert">{error}</p>:null}
-  {items===null?<Empty message="Loading…"/>:items.map(s=><Toggle key={s.key} checked={s.value} disabled={busy===s.key} label={s.label} onChange={value=>{setBusy(s.key);setError('');api<Switch>(`/core/settings/${s.key}`,'PUT',{value}).then(()=>setItems(list=>list&&list.map(i=>i.key===s.key?{...i,value}:i))).catch(e=>setError(message(e))).finally(()=>setBusy(''))}}/>)}
+  {items===null?<LoadingState label="Loading…"/>:items.map(s=><Toggle key={s.key} checked={s.value} disabled={busy===s.key} label={s.label} onChange={value=>{setBusy(s.key);setError('');api<Switch>(`/core/settings/${s.key}`,'PUT',{value}).then(()=>setItems(list=>list&&list.map(i=>i.key===s.key?{...i,value}:i))).catch(e=>setError(message(e))).finally(()=>setBusy(''))}}/>)}
  </Section>
 }
 
 export function TwoStepSection(){
  const [state,setState]=useState<{mfa_enabled:boolean}|null>(null);const [setup,setSetup]=useState<{secret:string;uri:string}|null>(null)
- const [code,setCode]=useState('');const [error,setError]=useState('');const [notice,setNotice]=useState('');const [busy,setBusy]=useState(false)
+ const [code,setCode]=useState('');const [error,setError]=useState('');const [notice,setNotice]=useState('');const [busy,setBusy]=useState(false);const [recoveryCodes,setRecoveryCodes]=useState<string[]|null>(null)
  const load=useCallback(()=>api<{mfa_enabled:boolean}>('/auth/session').then(setState).catch(e=>{setError(message(e));setState({mfa_enabled:false})}),[])
  useEffect(()=>{void load()},[load])
  async function run(action:()=>Promise<void>){setBusy(true);setError('');setNotice('');try{await action()}catch(e){setError(message(e))}finally{setBusy(false)}}
  return<Section title="Two-step sign-in (your account)" blurb="After your password, sign-in also asks for a 6-digit code from an authenticator app on your phone (Google Authenticator, Microsoft Authenticator, 1Password…).">
   {error?<p className="cx-setup-error" role="alert">{error}</p>:null}
   {notice?<p className="cx-setup-notice" role="status">{notice}</p>:null}
-  {state===null?<Empty message="Loading…"/>:state.mfa_enabled?<form className="cx-setup-inline" onSubmit={e=>{e.preventDefault();void run(async()=>{await api('/auth/mfa/disable','POST',{code});setCode('');setNotice('Two-step sign-in is off.');await load()})}}>
+  {recoveryCodes?<div className="cx-setup-notice" role="status"><p><strong>Save these one-time recovery codes somewhere safe now.</strong> Each works once if you lose your authenticator. They are shown only now.</p><ul className="cx-recovery-codes">{recoveryCodes.map(c=><li key={c}><code>{c}</code></li>)}</ul><button type="button" onClick={()=>setRecoveryCodes(null)}>I saved them — hide</button></div>:null}
+  {state===null?<LoadingState label="Loading…"/>:state.mfa_enabled?<form className="cx-setup-inline" onSubmit={e=>{e.preventDefault();void run(async()=>{await api('/auth/mfa/disable','POST',{code});setCode('');setNotice('Two-step sign-in is off.');await load()})}}>
    <p><ShieldCheck size={15} aria-hidden="true"/> Two-step sign-in is on.</p>
-   <Field label="Current code to turn it off"><input inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required value={code} onChange={e=>setCode(e.target.value.replace(/\D/g,''))}/></Field>
-   <button type="submit" disabled={busy}>Turn off</button>
-  </form>:setup?<form className="cx-setup-form" onSubmit={e=>{e.preventDefault();void run(async()=>{await api('/auth/mfa/confirm','POST',{code});setSetup(null);setCode('');setNotice('Two-step sign-in is on. Keep your phone with the app.');await load()})}}>
+   <Field label="Current code to turn it off" required><input className="cx-input-xs" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required value={code} onChange={e=>setCode(e.target.value.replace(/\D/g,''))}/></Field>
+   <button type="submit" className="cx-danger-action" disabled={busy} onClick={e=>{if(!window.confirm('Turn off two-step sign-in? Your account will be protected by your password only.'))e.preventDefault()}}>Turn off</button>
+  </form>:setup?<form className="cx-setup-form" onSubmit={e=>{e.preventDefault();void run(async()=>{const r=await api<{recovery_codes?:string[]}>('/auth/mfa/confirm','POST',{code});setSetup(null);setCode('');setRecoveryCodes(r.recovery_codes||null);setNotice('Two-step sign-in is on. Keep your phone with the app, and save your recovery codes below.');await load()})}}>
    <p>In your authenticator app choose <em>Enter a setup key</em>, give it the name Priyo Helpdesk, and enter this key (time-based):</p>
    <input readOnly value={setup.secret.replace(/(.{4})/g,'$1 ').trim()} aria-label="Setup key" onFocus={e=>e.currentTarget.select()}/>
-   <Field label="The 6-digit code the app shows now"><input inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required value={code} onChange={e=>setCode(e.target.value.replace(/\D/g,''))}/></Field>
+   <Field label="The 6-digit code the app shows now" required><input className="cx-input-xs" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required value={code} onChange={e=>setCode(e.target.value.replace(/\D/g,''))}/></Field>
    <button className="cx-setup-primary" type="submit" disabled={busy}>{busy?'Checking…':'Turn on'}</button>
   </form>:<button className="cx-setup-primary" type="button" disabled={busy} onClick={()=>void run(async()=>setSetup(await api<{secret:string;uri:string}>('/auth/mfa/setup','POST',{})))}>Set up two-step sign-in</button>}
  </Section>
@@ -128,7 +130,7 @@ export default function SetupHelpdesk(){
  const [admin,setAdmin]=useState<boolean|null>(null)
  useEffect(()=>{api('/core/settings').then(()=>setAdmin(true)).catch(()=>setAdmin(false))},[])
  return<div className="cx-setup-page">
+  {admin===null?<LoadingState label="Loading…"/>:admin?<><StaffSection onDepartments={setDepartments}/><RepliesSection departments={departments}/><SwitchesSection/></>:<SetupNote>Staff, saved replies and switches are managed by administrators.</SetupNote>}
   <TwoStepSection/>
-  {admin===null?<Empty message="Loading…"/>:admin?<><StaffSection onDepartments={setDepartments}/><RepliesSection departments={departments}/><SwitchesSection/></>:<SetupNote>Staff, saved replies and switches are managed by administrators.</SetupNote>}
  </div>
 }

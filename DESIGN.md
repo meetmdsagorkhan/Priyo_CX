@@ -15,7 +15,7 @@ colors:
   selected-border: "#cfe4d6"
   ink: "#263d2d"
   body: "#3d5545"
-  muted: "#617668"
+  muted: "#5a7061"
   border: "#dce5df"
   divider: "#e4ebe4"
   control-border: "#7a8d80"

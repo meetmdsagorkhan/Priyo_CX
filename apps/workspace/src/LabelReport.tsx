@@ -1,6 +1,7 @@
 // Round 2.3 — the label report: tickets created in the window per label (open, closed, average times)
 // and how many customers carry each label. Only tickets the agent can read are counted.
 import {useCallback,useEffect,useState} from 'react'
+import {EmptyState,LoadingState} from './States'
 import {Download,RefreshCw,Tag} from 'lucide-react'
 import {api} from './types'
 
@@ -14,7 +15,7 @@ export function hoursText(value:number|null):string{
  return `${(value/24).toFixed(1)} days`
 }
 
-function cell(value:string|number){const text=String(value);const safe=/^[=+\-@\t\r]/.test(text)?"'"+text:text;return '"'+safe.replace(/"/g,'""')+'"'}
+function cell(value:string|number){const text=String(value);const safe=typeof value==='number'?text:/^\s*[=+\-@＝＋－＠]/.test(text)?"'"+text:text;return '"'+safe.replace(/"/g,'""')+'"'}
 export function labelCsv(rows:LabelRow[]):string{
  const head=['Label','Tickets','Open','Closed','Average first response (hours)','Average resolution (hours)','Customers']
  return [head,...rows.map(r=>[r.label,r.tickets,r.open,r.closed,r.avg_first_response_hours??'',r.avg_resolution_hours??'',r.customers])].map(r=>r.map(cell).join(',')).join('\r\n')
@@ -42,10 +43,10 @@ export default function LabelReport({preview}:{preview:boolean}){
   </header>
   {preview?<p className="composer-channel-note">Sample workspace: figures come from the sample data.</p>:null}
   {error?<div className="desk-error" role="alert">{error}<button type="button" onClick={()=>void load()}>Retry</button></div>:null}
-  {loading&&!report?<p className="desk-empty" role="status">Building the label report…</p>:null}
+  {loading&&!report?<LoadingState>Building the label report…</LoadingState>:null}
   {report?<>
    <p className="cx-label-report-summary">{report.tickets_in_window} ticket{report.tickets_in_window===1?'':'s'} created {report.from} to {report.to}; {report.unlabelled_tickets} without a label.{report.capped?' Only the first 1,000 tickets of the period were counted.':''}</p>
-   {report.items.length===0?<div className="desk-empty"><Tag size={28}/><h2>No labels in this period</h2><p>Add labels to tickets in the conversation details, or to customers on their profile.</p></div>:
+   {report.items.length===0?<EmptyState><Tag size={28}/><h2>No labels in this period</h2><p>Add labels to tickets in the conversation details, or to customers on their profile.</p></EmptyState>:
     <table className="customer-table cx-label-table"><thead><tr><th scope="col">Label</th><th scope="col">Tickets</th><th scope="col">Open</th><th scope="col">Closed</th><th scope="col">First response</th><th scope="col">Resolution</th><th scope="col">Customers</th></tr></thead>
      <tbody>{report.items.map(r=><tr key={r.label}>
       <th scope="row" data-label="Label"><a href={'#tickets?tag='+encodeURIComponent(r.label)+'&view=all'}>{r.label}</a></th>

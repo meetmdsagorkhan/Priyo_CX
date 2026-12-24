@@ -1,4 +1,5 @@
 import {useEffect,useState} from 'react'
+import {EmptyState,LoadingState} from './States'
 import {BarChart3} from 'lucide-react'
 import {api} from './types'
 
@@ -14,7 +15,7 @@ export default function KbDashboard(){
  const [data,setData]=useState<DashboardData|null>(null)
  const [error,setError]=useState('');const [loading,setLoading]=useState(true)
  useEffect(()=>{void api<DashboardData>('/desk/knowledge/dashboard').then(setData).catch(e=>setError((e as Error).message)).finally(()=>setLoading(false))},[])
- if(loading)return <p className="desk-empty" role="status">Loading knowledge dashboard…</p>
+ if(loading)return <LoadingState>Loading knowledge dashboard…</LoadingState>
  if(error||!data)return <p className="desk-error" role="alert">{error||'The knowledge dashboard is unavailable.'}</p>
  const maxViews=Math.max(1,...data.views_by_category.map(row=>row.views))
  const cards:{label:string;value:string;hint:string}[]=[
@@ -30,7 +31,7 @@ export default function KbDashboard(){
   {data.native_unavailable&&<p className="desk-error" role="alert">Article counts from the knowledge base are unavailable right now. The other counts below are current; the missing ones show as zero rather than a guess.</p>}
   <div className="kb21-stats">{cards.map(card=><div key={card.label} className="kb21-stat"><strong>{card.value}</strong><span>{card.label}</span><small>{card.hint}</small></div>)}</div>
   <h3>Most viewed articles</h3>
-  {!data.top_articles.length?<div className="desk-empty"><BarChart3 size={28}/><h2>No article views recorded yet</h2><p>Views are counted when an article is opened. Nothing has been opened since counting started.</p></div>
+  {!data.top_articles.length?<EmptyState><BarChart3 size={28}/><h2>No article views recorded yet</h2><p>Views are counted when an article is opened. Nothing has been opened since counting started.</p></EmptyState>
   :<div className="knowledge-list kb21-cards">{data.top_articles.map(article=><div key={article.article_id} className="new-customer-intake"><strong>{article.title}</strong><p>{article.category} · {article.views} views · {article.likes} likes · {article.dislikes} dislikes</p></div>)}</div>}
   <h3>Views by category</h3>
   {!data.views_by_category.length?<p className="kb21-hint">No views by category yet.</p>

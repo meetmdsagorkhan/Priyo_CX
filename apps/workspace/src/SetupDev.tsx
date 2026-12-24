@@ -6,11 +6,13 @@
 // webhooks are sent by the worker when switched on (round 2.9); the marketplace is
 // a separate build — this page lists installed extensions only.
 import {useEffect,useState} from 'react'
+import {EmptyState,LoadingState} from './States'
 import {Plus,Trash2} from 'lucide-react'
 import {api} from './types'
+import {label, text} from './present'
 import type {Group,User} from './types'
 import WebhooksAdmin from './WebhooksAdmin'
-import {Empty,Field,GroupPicker,Section,SetupNote,useSetupList,useWritableGroups,setupDelete,ListError} from './SetupShared'
+import {Field,GroupPicker,InlineField,Section,SetupNote,useSetupList,useWritableGroups,setupDelete,ListError} from './SetupShared'
 
 type Named = {id: string; data: Record<string, unknown>}
 
@@ -57,72 +59,71 @@ export default function SetupDev({user, groups}: {user: User; groups: Group[]}) 
     catch (err) { setError((err as Error).message) }
   }
 
-  if (!groupId) return <Empty message="No writable support group — a supervisor must grant access first." />
+  if (!groupId) return <EmptyState compact title="No writable support group — a supervisor must grant access first."/>
   return (
     <div className="cx-setup-page">
       <GroupPicker groups={writable} groupId={groupId} onChange={setGroupId} />
       {error ? <p className="cx-setup-error" role="alert">{error}</p> : null}
       {notice ? <p className="cx-setup-notice" role="status">{notice}</p> : null}
 
-      <Section title="Connections" blurb="Generic third-party API connections. Channel connections are under Connections in the main app; this list is for other APIs. Secrets are referenced by name, never pasted here.">
-        {connections.loading ? <p className="cx-setup-empty">Loading…</p> : connections.error ? <ListError error={connections.error} onRetry={() => void connections.load()} /> : connections.items.length === 0 ? <Empty message="No generic connections yet." /> : (
+      <Section title="Connections" preview blurb="Third-party API connections in test mode. Channel connections are in Setup › Channels; this list is for other services. Secrets are referenced by name, never pasted here.">
+        {connections.loading ? <LoadingState>Loading…</LoadingState> : connections.error ? <ListError error={connections.error} onRetry={() => void connections.load()} /> : connections.items.length === 0 ? <EmptyState compact title="No generic connections yet."/> : (
           <ul className="cx-setup-list">{connections.items.map(item => (
-            <li key={item.id}><strong>{String(item.data.name)}</strong><span>{String(item.data.provider)} · {String(item.data.auth_type)} · {String(item.data.status)}</span>
+            <li key={item.id}><strong>{text(item.data.name)}</strong><span>{text(item.data.provider)} · {label(item.data.auth_type)} · {label(item.data.status)}</span>
               <span className="cx-setup-row-actions">
                 <button type="button" disabled={!canManage} onClick={async () => { try { await api(`/desk/setup/dev/connections/${item.id}/connect`, 'POST', {group_id: groupId, mode: 'test'}); connections.load(); setNotice('Connected in test mode.') } catch (err) { setError((err as Error).message) } }}>Connect (test)</button>
-                <button type="button" disabled={!canManage} onClick={() => void remove('connections', item.id, connections.load, 'Connection')} aria-label={`Delete ${String(item.data.name)}`}><Trash2 size={14} /></button>
+                <button type="button" disabled={!canManage} onClick={() => void remove('connections', item.id, connections.load, 'Connection')} aria-label={`Delete ${text(item.data.name)}`}><Trash2 size={14} /></button>
               </span></li>))}
           </ul>)}
         <form className="cx-setup-form" onSubmit={e => { e.preventDefault(); void create('connections', {name: connName.trim(), provider: connProvider.trim(), auth_type: 'oauth2', base_url: '', scopes: [], secret_ref: connSecretRef.trim()}, connections.load, 'Connection', () => { setConnName(''); setConnProvider(''); setConnSecretRef('') }) }}>
-          <Field label="Connection name"><input value={connName} disabled={!canManage} onChange={e => setConnName(e.target.value)} /></Field>
-          <Field label="Provider"><input value={connProvider} disabled={!canManage} onChange={e => setConnProvider(e.target.value)} placeholder="e.g. Example CRM" /></Field>
-          <Field label="Secret name" hint="Name in the operator secret store, e.g. EXAMPLE_API_KEY — never paste a secret value"><input value={connSecretRef} disabled={!canManage} onChange={e => setConnSecretRef(e.target.value)} /></Field>
+          <Field label="Connection name" required><input value={connName} disabled={!canManage} onChange={e => setConnName(e.target.value)} /></Field>
+          <Field label="Provider" required><input value={connProvider} disabled={!canManage} onChange={e => setConnProvider(e.target.value)} placeholder="e.g. Example CRM" /></Field>
+          <Field label="Secret name" hint="The name of the stored secret — never paste the secret value itself"><input value={connSecretRef} disabled={!canManage} onChange={e => setConnSecretRef(e.target.value)} /></Field>
           <button className="cx-setup-primary" type="submit" disabled={!canManage}><Plus size={14} /> New connection</button>
         </form>
       </Section>
 
-      <Section title="Functions" blurb="Custom function definitions. Code is stored as text and never run by the helpdesk: there is nowhere to run functions yet, so test runs are refused.">
-        {functions.loading ? <p className="cx-setup-empty">Loading…</p> : functions.error ? <ListError error={functions.error} onRetry={() => void functions.load()} /> : functions.items.length === 0 ? <Empty message="No functions yet." /> : (
+      <Section title="Functions" preview blurb="Custom function definitions. They are stored only and do not run yet.">
+        {functions.loading ? <LoadingState>Loading…</LoadingState> : functions.error ? <ListError error={functions.error} onRetry={() => void functions.load()} /> : functions.items.length === 0 ? <EmptyState compact title="No functions yet."/> : (
           <ul className="cx-setup-list">{functions.items.map(item => (
-            <li key={item.id}><strong>{String(item.data.name)}</strong><span>{String(item.data.trigger)} · v{Number(item.data.version || 1)} · {item.data.active ? 'active' : 'inactive'}</span>
+            <li key={item.id}><strong>{text(item.data.name)}</strong><span>{label(item.data.trigger)} · version {Number(item.data.version || 1)} · {item.data.active ? 'Active' : 'Inactive'}</span>
               <span className="cx-setup-row-actions">
-                <button type="button" disabled={!canManage} onClick={async () => { try { await api(`/desk/setup/dev/functions/${item.id}/test-run`, 'POST', {group_id: groupId}) } catch (err) { setError((err as Error).message) } }}>Test run</button>
-                <button type="button" disabled={!canManage} onClick={() => void remove('functions', item.id, functions.load, 'Function')} aria-label={`Delete ${String(item.data.name)}`}><Trash2 size={14} /></button>
+                <button type="button" disabled={!canManage} onClick={() => void remove('functions', item.id, functions.load, 'Function')} aria-label={`Delete ${text(item.data.name)}`}><Trash2 size={14} /></button>
               </span></li>))}
           </ul>)}
         <form className="cx-setup-inline" onSubmit={e => { e.preventDefault(); void create('functions', {name: fnName.trim(), trigger: fnTrigger, description: '', code: '', active: true}, functions.load, 'Function', () => setFnName('')) }}>
-          <input value={fnName} disabled={!canManage} onChange={e => setFnName(e.target.value)} placeholder="Function name" aria-label="Function name" />
-          <select value={fnTrigger} disabled={!canManage} onChange={e => setFnTrigger(e.target.value)} aria-label="Trigger"><option value="manual">Manual</option><option value="ticket_created">Ticket created</option><option value="ticket_updated">Ticket updated</option><option value="scheduled">Scheduled</option></select>
+          <InlineField label="Function name" required><input required value={fnName} disabled={!canManage} onChange={e => setFnName(e.target.value)} /></InlineField>
+          <InlineField label="Runs when"><select value={fnTrigger} disabled={!canManage} onChange={e => setFnTrigger(e.target.value)}><option value="manual">Manual</option><option value="ticket_created">Ticket created</option><option value="ticket_updated">Ticket updated</option><option value="scheduled">Scheduled</option></select></InlineField>
           <button className="cx-setup-primary" type="submit" disabled={!canManage}><Plus size={14} /> New function</button>
         </form>
       </Section>
 
-      <Section title="Webhooks" blurb="Outgoing: Priyo posts ticket, customer, service-level and knowledge events to your systems, signed with a secret of each subscription. Incoming: messenger receivers.">
+      <Section title="Webhooks" blurb="Outgoing: Priyo sends ticket, customer, service-level and knowledge events to your systems. Incoming: messenger receivers.">
         <WebhooksAdmin groupId={groupId} canManage={canManage} />
-        <p className="cx-setup-meta">Inbound receivers (HMAC-verified):</p>
-        <ul className="cx-setup-list">{inbound.map(r => <li key={r.channel}><strong>{r.channel}</strong><span>{r.endpoint}</span><span>{r.verification}</span></li>)}</ul>
+        <p className="cx-setup-meta">Incoming receivers:</p>
+        <ul className="cx-setup-list">{inbound.map(r => <li key={r.channel}><strong>{label(r.channel)}</strong><span>{label(r.verification, 'Verification not set')}</span></li>)}</ul>
       </Section>
 
-      <Section title="Mobile" blurb="Mobile app configuration. There is no Priyo mobile app yet — this records the config a future app would use.">
+      <Section title="Mobile" preview blurb="Mobile app configuration. There is no Priyo mobile app yet — this records the settings a future app would use.">
         <form className="cx-setup-form" onSubmit={async e => {
           e.preventDefault(); setError(''); setNotice('')
           try { await api('/desk/setup/dev/mobile', 'PUT', {group_id: groupId, ...mobile}); setNotice('Mobile config saved.') }
           catch (err) { setError((err as Error).message) }
         }}>
-          <Field label="App name"><input value={mobile.app_name} disabled={!canManage} onChange={e => setMobile({...mobile, app_name: e.target.value})} /></Field>
+          <Field label="App name" required><input value={mobile.app_name} disabled={!canManage} onChange={e => setMobile({...mobile, app_name: e.target.value})} /></Field>
           <Field label="Deep-link scheme"><input value={mobile.deep_link_scheme} disabled={!canManage} onChange={e => setMobile({...mobile, deep_link_scheme: e.target.value})} /></Field>
           <Field label="Push provider"><select value={mobile.push_provider} disabled={!canManage} onChange={e => setMobile({...mobile, push_provider: e.target.value})}><option value="none">None</option><option value="fcm">FCM (Android)</option><option value="apns">APNs (iOS)</option></select></Field>
           <Field label="Android package"><input value={mobile.android_package} disabled={!canManage} onChange={e => setMobile({...mobile, android_package: e.target.value})} /></Field>
-          <Field label="iOS bundle id"><input value={mobile.ios_bundle_id} disabled={!canManage} onChange={e => setMobile({...mobile, ios_bundle_id: e.target.value})} /></Field>
+          <Field label="iOS bundle identifier"><input value={mobile.ios_bundle_id} disabled={!canManage} onChange={e => setMobile({...mobile, ios_bundle_id: e.target.value})} /></Field>
           <button className="cx-setup-primary" type="submit" disabled={!canManage}>Save mobile config</button>
         </form>
         <SetupNote>Set up a push notification provider first; the helpdesk cannot send push notifications until one is configured.</SetupNote>
       </Section>
 
-      <Section title="Extensions" blurb="Extensions already installed (the register/toggle store). Browsing and installing new extensions is the marketplace build.">
-        {extensions.length === 0 ? <Empty message="No extensions installed." /> : (
+      <Section title="Extensions" preview blurb="Extensions you have chosen in the Marketplace. Nothing is connected to a live service yet.">
+        {extensions.length === 0 ? <EmptyState compact title="No extensions installed."/> : (
           <ul className="cx-setup-list">{extensions.map(item => (
-            <li key={item.id}><strong>{String((item.data as Record<string, unknown>).name || item.id)}</strong><span>{String((item.data as Record<string, unknown>).enabled ? 'enabled' : 'disabled')}</span></li>))}
+            <li key={item.id}><strong>{text((item.data as Record<string, unknown>).name, 'Extension')}</strong><span>{(item.data as Record<string, unknown>).enabled ? 'On' : 'Off'}</span></li>))}
           </ul>)}
       </Section>
     </div>

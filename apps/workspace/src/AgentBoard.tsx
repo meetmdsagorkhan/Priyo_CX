@@ -1,6 +1,7 @@
 // Round 2.7 — "Agents now" on the live board: each agent's status (Away when set automatically), open tickets
 // and active chats, for the departments the viewer can read. Reloads with the live board.
 import {useEffect,useState} from 'react'
+import {EmptyState,LoadingState} from './States'
 import {Users} from 'lucide-react'
 import {api} from './types'
 import {statusLabel,statusTone} from './agentStatus'
@@ -33,7 +34,7 @@ export default function AgentBoard({refreshKey}:{refreshKey:string|null}){
  if(hidden)return null
  return<section className="pulse-waiting agent-board" aria-label="Agents now">
   <h3><Users size={15} aria-hidden="true"/> Agents now{rows&&rows.length?<small>{statusCounts(rows)}</small>:null}</h3>
-  {error?<p className="desk-error" role="alert">{error}</p>:rows===null?<p className="analytics-empty" role="status">Reading agent statuses…</p>:rows.length===0?<p className="analytics-empty">No agents in your departments.</p>:
+  {error?<p className="desk-error" role="alert">{error}</p>:rows===null?<LoadingState>Reading agent statuses…</LoadingState>:rows.length===0?<EmptyState compact>No agents in your departments.</EmptyState>:
    <table className="customer-table agent-board-table"><thead><tr><th scope="col">Agent</th><th scope="col">Status</th><th scope="col">Open tickets</th><th scope="col">Active chats</th><th scope="col">Last active</th></tr></thead>
     <tbody>{rows.map(r=><tr key={r.agent_id}><th scope="row">{r.name}</th>
      <td><span className="agent-status-dot" data-tone={statusTone(r)} aria-hidden="true"/> {statusLabel(r)}{r.auto_away?<small> (automatic)</small>:null}{!r.set?<small> (never set)</small>:null}{r.note?<small> · {r.note}</small>:null}</td>

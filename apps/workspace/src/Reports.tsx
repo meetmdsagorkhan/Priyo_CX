@@ -8,6 +8,7 @@
 // Route and nav wiring stay in App.tsx; this file only switches tabs.
 
 import LabelReport from './LabelReport'
+import {EmptyState} from './States'
 import GroupReport from './GroupReport'
 import SatisfactionReport from './SatisfactionReport'
 import { useEffect, useRef, useState } from 'react'
@@ -31,14 +32,14 @@ type CsatReport = { total_responses: number; average_rating: number | null; sati
 type ChannelReport = { channels: Record<string, number>; as_of: string }
 type Leaderboard = { agents: { agent_id: number; xp: number; level: number; qa_average: number | null; qa_count: number; guided_resolutions: number; badges: string[] }[]; policy: string }
 type TimeReport = { total_minutes: number; billable_minutes: number; by_category: Record<string, number> }
-const channelNames: Record<string, string> = { email: 'Email', whatsapp: 'WhatsApp', facebook: 'Facebook & Messenger', telegram: 'Telegram', sms: 'SMS', phone: 'Phone', web: 'Web', x: 'X', chat: 'Live chat', api: 'API channel' }
+const channelNames: Record<string, string> = { email: 'Email', whatsapp: 'WhatsApp', facebook: 'Facebook', messenger: 'Messenger', instagram: 'Instagram', telegram: 'Telegram', sms: 'SMS', phone: 'Phone', web: 'Web', x: 'X', chat: 'Live chat', api: 'API channel', widget: 'Support widget', team: 'Created by team', other: 'Other' }
 const channelColors: Record<string, string> = { email: CHART_COLORS.primary, whatsapp: CHART_COLORS.success, facebook: CHART_COLORS.email, telegram: CHART_COLORS.info, sms: CHART_COLORS.warning, phone: CHART_COLORS.avatar, web: CHART_COLORS.muted, x: CHART_COLORS.error, chat: CHART_COLORS.success }
 const timeCategoryNames: Record<string, string> = { investigation: 'Investigation', customer_call: 'Customer call', escalation: 'Escalation', resolution: 'Resolution' }
 /** Live refresh interval. Counts are cheap native searches; 30 seconds
  *  matches the live-chat socket ping and keeps the dashboard visibly live
  *  without hammering the bridge. Polling pauses while the tab is hidden. */
 const REFRESH_MS = 30000
-function csvCell(value: string | number) { const text = String(value); const safe = /^[=+\-@\t\r]/.test(text) ? "'" + text : text; return '"' + safe.replace(/"/g, '""') + '"' }
+function csvCell(value: string | number) { const text = String(value); const safe = typeof value === 'number' ? text : /^\s*[=+\-@＝＋－＠]/.test(text) ? "'" + text : text; return '"' + safe.replace(/"/g, '""') + '"' }
 
 const TABS = [
   { id: 'overview', label: 'Overview' },
@@ -218,7 +219,7 @@ export default function Reports({ preview }: { preview: boolean }) {
         <>
           {error && <p className="desk-error" role="alert">{error}</p>}
           {!data ? (
-            <div className="desk-empty" role="status"><ChartNoAxesCombined size={30} />{loading ? 'Reading current ticket counts…' : 'Reporting is unavailable. Try refreshing.'}</div>
+            <EmptyState><ChartNoAxesCombined size={30} />{loading ? 'Reading current ticket counts…' : 'Reporting is unavailable. Try refreshing.'}</EmptyState>
           ) : (
             <>
               <div className="report-scope">{preview ? 'Synthetic tickets in this local preview' : data.scope}<LiveStatus state={liveState} updatedAt={lastGood} error={error || undefined} /></div>
@@ -258,9 +259,9 @@ export default function Reports({ preview }: { preview: boolean }) {
                   }
                   return <div className="chart-card" role="status"><p>Reading the last 30 days…</p></div>
                 })()}
-                {channels && <DonutChart title="Open workload by channel" totalLabel="open tickets" segments={Object.entries(channels.channels).map(([key, count]) => ({ label: channelNames[key] || key, value: count, color: channelColors[key] || CHART_COLORS.muted }))} />}
+                {channels && <DonutChart title="Open workload by channel" totalLabel="open or pending tickets" segments={Object.entries(channels.channels).map(([key, count]) => ({ label: channelNames[key] || key, value: count, color: channelColors[key] || CHART_COLORS.muted }))} />}
               </div>
-              {channels && <p className="chart-note">Channel totals link to the matching queue: {Object.entries(channels.channels).map(([key]) => channelNames[key] || key).join(', ')}. Counts refresh every {REFRESH_MS / 1000} seconds while this page is open; the volume chart above is real history for the last 30 days, not a recording made while this page was open.</p>}
+              {channels && <p className="chart-note">Every ticket that is not closed or merged (new, open and pending), counted once by the channel it was created on — including tickets an agent created with a chosen channel. Counts refresh every {REFRESH_MS / 1000} seconds while this page is open; the volume chart above is real history for the last 30 days, not a recording made while this page was open.</p>}
               {reportSectionState(!!channels, channelsError) === 'unavailable' && <div className="report-unavailable" role="status"><strong>Open workload by channel — Unavailable</strong><p>Scope: open tickets by native channel. {channelsError}</p><button type="button" className="desk-secondary" disabled={loading} onClick={() => void load()}>Retry reports</button></div>}
 
               {/* The 30-day volume chart above already draws this daily

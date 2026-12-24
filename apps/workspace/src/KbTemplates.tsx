@@ -1,4 +1,5 @@
 import {useEffect,useState} from 'react'
+import {EmptyState,LoadingState} from './States'
 import {BookOpen,Plus,FileText} from 'lucide-react'
 import {api,type Group} from './types'
 import RichEditor from './RichEditor'
@@ -63,12 +64,12 @@ export default function KbTemplates({groups,user,onUse}:{groups:Group[];user:{ma
    <label>Meta description<textarea rows={2} maxLength={160} value={seoDescription} onChange={e=>setSeoDescription(e.target.value)} placeholder="One or two sentences for search results"/></label>
    {seoWarnings({seo_title:seoTitle,seo_keywords:seoKeywords,seo_description:seoDescription}).map(w=><p key={w} className="kb21-hint">{w}</p>)}
   </fieldset><footer><button type="button" className="desk-secondary" onClick={()=>setCreating(false)}>Cancel</button><button type="submit" className="desk-primary" disabled={busy}>{busy?'Saving…':'Save template'}</button></footer></form>}
-  {loading?<p className="desk-empty" role="status">Loading templates…</p>:!shown.length?<div className="desk-empty"><FileText size={28}/><h2>{tab==='published'?'No published templates yet':'No draft templates yet'}</h2><p>Create a template to give every article the same structure.</p></div>
+  {loading?<LoadingState>Loading templates…</LoadingState>:!shown.length?<EmptyState><FileText size={28}/><h2>{tab==='published'?'No published templates yet':'No draft templates yet'}</h2><p>Create a template to give every article the same structure.</p></EmptyState>
   :<div className="knowledge-list kb21-cards">{shown.map(t=><div key={t.id} className="new-customer-intake"><strong>{t.title}</strong><p>{t.status==='published'?'Published template':'Draft template'} · {t.tags.join(', ')||'No tags'}</p>{t.seo_description&&<p>{t.seo_description}</p>}<div className="kb21-row">
    <button className="desk-primary" onClick={()=>onUse(t)}>Use template</button>
    {user.manager&&t.status==='draft'&&<button className="desk-secondary" disabled={busy} onClick={()=>void act(t.id,'publish')}>Publish</button>}
    {user.manager&&t.status==='published'&&<button className="desk-secondary" disabled={busy} onClick={()=>void act(t.id,'unpublish')}>Unpublish</button>}
-   {user.manager&&<button className="desk-secondary" disabled={busy} onClick={()=>{if(window.confirm('Delete this template permanently?'))void act(t.id,'delete')}}>Delete</button>}
+   {user.manager&&<button className="desk-secondary cx-danger-action" disabled={busy} onClick={()=>{if(window.confirm('Delete this template permanently?'))void act(t.id,'delete')}}>Delete</button>}
   </div></div>)}</div>}
   <p className="kb21-hint"><BookOpen size={13}/> Templates are starters, not articles — using one fills the draft form, and the draft still goes through approval before anything is published.</p>
  </div>

@@ -2,6 +2,7 @@
 // browser pop-ups. Email needs the helpdesk switch (shown with the reason when off); pop-ups need the browser's
 // permission, asked only when the agent presses the button.
 import {useEffect,useState} from 'react'
+import {LoadingState} from './States'
 import {api} from './types'
 import {Section} from './SetupShared'
 import {PREFS_PATH,browserPermission,prefsPayload,toggle} from './notificationPrefs'
@@ -35,7 +36,7 @@ export default function NotificationSettings(){
   {error?<p className="cx-setup-error" role="alert">{error} <button type="button" className="desk-secondary" onClick={()=>void load()}>Try again</button></p>:null}
   {uncertain?<p className="cx-setup-error" role="alert">We could not tell whether your settings were saved. <button type="button" className="desk-secondary" onClick={()=>void load()}>Check again</button></p>:null}
   {notice?<p className="cx-setup-notice" role="status">{notice}</p>:null}
-  {!data&&!error?<p className="analytics-empty" role="status">Loading your notification settings…</p>:null}
+  {!data&&!error?<LoadingState>Loading your notification settings…</LoadingState>:null}
   {data?<>
    <table className="customer-table notif-pref-table"><thead><tr><th scope="col">When</th><th scope="col">Bell</th><th scope="col">Email</th><th scope="col">Browser</th></tr></thead>
     <tbody>{draft.map(k=><tr key={k.key}><th scope="row">{k.label}</th>{box(k,'bell')}{box(k,'email')}{box(k,'browser')}</tr>)}</tbody></table>

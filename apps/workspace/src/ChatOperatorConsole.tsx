@@ -1,4 +1,6 @@
+import {formatDateTime} from './datetime'
 import {useEffect,useState} from 'react'
+import {LoadingState} from './States'
 import {MessageCircle,RefreshCw,Star} from 'lucide-react'
 import {api} from './types'
 import {presenceLabel} from './chatOps'
@@ -46,7 +48,7 @@ export default function ChatOperatorConsole({groupId}: {groupId:number; userId?:
  async function setStatus(status:string){
   try{await api('/chat/presence','POST',{status,note:''});setMyStatus(status);setNotice(`Your chat status is now ${presenceLabel(status)}. This is the one status the console, the Desk profile area and the widget all read.`);void load()}catch(e){setError((e as Error).message)}
  }
- if(loading)return <p className="desk-empty" role="status">Loading operator console…</p>
+ if(loading)return <LoadingState>Loading operator console…</LoadingState>
  return <div className="kb29-section">
   <div className="kb29-section-head"><div><h2>Chat operator console</h2><p>Department queues, feedback and operators — one presence record behind all of them.</p></div>
    <button className="desk-secondary" onClick={()=>void load()}><RefreshCw size={14}/> Refresh</button></div>
@@ -77,7 +79,7 @@ export default function ChatOperatorConsole({groupId}: {groupId:number; userId?:
   {tab==='feedback'&&<>
    <h3>Ratings and feedback</h3>
    {!data?.feedback.length?<p className="kb29-hint">No chat ratings yet. Visitors rate a chat after it closes — Bad, Okay or Good, with an optional comment.</p>
-   :<ul className="kb29-list">{data.feedback.map((f,i)=><li key={f.session_id+i}><strong>{f.rating}</strong> — {f.comment||'no comment'} <small>{new Date(f.recorded_at).toLocaleString()}</small></li>)}</ul>}
+   :<ul className="kb29-list">{data.feedback.map((f,i)=><li key={f.session_id+i}><strong>{f.rating}</strong> — {f.comment||'no comment'} <small>{formatDateTime(f.recorded_at,{labelled:true})}</small></li>)}</ul>}
   </>}
   {tab==='operators'&&<>
    <h3>Operators</h3>

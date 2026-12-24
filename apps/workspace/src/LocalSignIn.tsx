@@ -17,7 +17,7 @@ function resetToken():string{
 
 // audience 'customer' is the customer portal's own sign-in: customer wording, no staff menus in messages, and
 // embedded renders only the form card (the portal page supplies the wordmark and its own heading).
-export default function LocalSignIn({onSignedIn,audience='staff',embedded=false}:{onSignedIn:()=>Promise<void>|void;audience?:'staff'|'customer';embedded?:boolean}){
+export default function LocalSignIn({onSignedIn,audience='staff',embedded=false,emailConfigured}:{onSignedIn:()=>Promise<void>|void;audience?:'staff'|'customer';embedded?:boolean;emailConfigured?:boolean}){
  const customer=audience==='customer'
  const [token,setToken]=useState(resetToken)
  const [mode,setMode]=useState<Mode>(token?'reset':'signin')
@@ -77,8 +77,11 @@ export default function LocalSignIn({onSignedIn,audience='staff',embedded=false}
     <p role="status">{notice}</p>
     <button type="button" className="desk-primary" onClick={()=>{setNotice('');setMode('signin')}}>Back to sign in</button>
    </>:<form onSubmit={submit} noValidate>
+   {error&&<p className="desk-error" role="alert">{error}</p>}
     {mode==='code'&&<p>Open your authenticator app and enter the current 6-digit code for Priyo Helpdesk.</p>}
-    {mode==='forgot'&&<p>Enter your {customer?'':'work '}email address. If it has an account, we will send a link that works for 30 minutes.</p>}
+    {mode==='forgot'&&(customer&&emailConfigured===false
+     ?<p>Password emails cannot be sent yet because no mailbox is set up for sending. Contact Priyo Support — send a guest request above — and ask for a link to set your password.</p>
+     :<p>Enter your {customer?'':'work '}email address. If it has an account, we will send a link that works for 30 minutes.</p>)}
     {mode==='reset'&&<p>Use at least 10 characters. A few unrelated words make a strong password that is easy to remember.</p>}
     {(mode==='signin'||mode==='forgot')&&<label className="local-signin-field">Email address
      <input ref={first} type="email" autoComplete="username" required value={email} onChange={e=>setEmail(e.target.value)} disabled={busy}/>
@@ -92,12 +95,11 @@ export default function LocalSignIn({onSignedIn,audience='staff',embedded=false}
     {mode==='code'&&<label className="local-signin-field">6-digit code
      <input ref={first} inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required value={code} onChange={e=>setCode(e.target.value.replace(/\D/g,''))} disabled={busy}/>
     </label>}
-    {error&&<p className="desk-error" role="alert">{error}</p>}
-    <div className="local-signin-actions">
-     <button type="submit" className="desk-primary" disabled={busy||(mode==='code'&&code.length!==6)}>
+     <div className="local-signin-actions">
+     {!(mode==='forgot'&&customer&&emailConfigured===false)&&<button type="submit" className="desk-primary" disabled={busy||(mode==='code'&&code.length!==6)}>
       {busy?<LoaderCircle className="spin" size={16}/>:null}
       {mode==='forgot'?'Send reset link':mode==='reset'?'Save password':mode==='code'?'Verify and sign in':'Sign in'}
-     </button>
+     </button>}
      {mode==='signin'&&<button type="button" className="local-signin-link" onClick={()=>{setError('');setMode('forgot')}}>Forgot password?</button>}
      {(mode==='forgot'||mode==='code')&&<button type="button" className="local-signin-link" onClick={()=>{setError('');setMode('signin')}}>Back to sign in</button>}
     </div>

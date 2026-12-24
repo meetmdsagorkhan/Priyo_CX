@@ -8,6 +8,7 @@
 // analyticsHelpers.MY_DASHBOARD_KEY).
 
 import { useEffect, useState } from 'react'
+import {EmptyState,LoadingState} from './States'
 import { LayoutDashboard, Plus } from 'lucide-react'
 import { api } from './types'
 import { reportSectionState } from './phase8Validation'
@@ -21,7 +22,7 @@ import type {
   KbFeedback, Leaderboard, QueueHealth, Summary, TimeReport,
 } from './analyticsHelpers'
 
-const channelNames: Record<string, string> = { email: 'Email', whatsapp: 'WhatsApp', facebook: 'Facebook & Messenger', telegram: 'Telegram', sms: 'SMS', phone: 'Phone', web: 'Web', x: 'X', chat: 'Live chat', api: 'API channel' }
+const channelNames: Record<string, string> = { email: 'Email', whatsapp: 'WhatsApp', facebook: 'Facebook', messenger: 'Messenger', instagram: 'Instagram', telegram: 'Telegram', sms: 'SMS', phone: 'Phone', web: 'Web', x: 'X', chat: 'Live chat', api: 'API channel', widget: 'Support widget', team: 'Created by team', other: 'Other' }
 const channelColors: Record<string, string> = { email: CHART_COLORS.primary, whatsapp: CHART_COLORS.success, facebook: CHART_COLORS.email, telegram: CHART_COLORS.info, sms: CHART_COLORS.warning, phone: CHART_COLORS.avatar, web: CHART_COLORS.muted, x: CHART_COLORS.error, chat: CHART_COLORS.success }
 const timeCategoryNames: Record<string, string> = { investigation: 'Investigation', customer_call: 'Customer call', escalation: 'Escalation', resolution: 'Resolution' }
 
@@ -56,7 +57,7 @@ function happinessSegments(csat: CsatReport): { label: string; value: number; co
 function Widget({ id, bundle }: { id: string; bundle: Bundle }) {
   const { summary, channels, csat, board, time, analytics, queue, kb, growth, chat } = bundle
   if (id === 'stat-cards') {
-    if (!summary) return <p className="analytics-empty">Queue headline is unavailable right now.</p>
+    if (!summary) return <EmptyState compact>Queue headline is unavailable right now.</EmptyState>
     // Plain headline cards, not the session StatCard: a dashboard has no
     // session trend, so a "since opened" delta would be a made-up number.
     const labels: Record<string, string> = { open: 'New and open tickets', unassigned: 'Unassigned new and open', high_priority: 'High-priority new and open', closed: 'Closed tickets' }
@@ -72,8 +73,8 @@ function Widget({ id, bundle }: { id: string; bundle: Bundle }) {
     )
   }
   if (id === 'daily-volume') {
-    if (!analytics) return <p className="analytics-empty">Daily volume is unavailable right now.</p>
-    if (analytics.tickets_considered === 0) return <p className="analytics-empty">No tickets were created in the last {analytics.window_days} days.</p>
+    if (!analytics) return <EmptyState compact>Daily volume is unavailable right now.</EmptyState>
+    if (analytics.tickets_considered === 0) return <EmptyState compact>No tickets were created in the last {analytics.window_days} days.</EmptyState>
     return (
       <AreaChart
         title="Daily volume"
@@ -86,16 +87,16 @@ function Widget({ id, bundle }: { id: string; bundle: Bundle }) {
     )
   }
   if (id === 'channel-donut') {
-    if (!channels) return <p className="analytics-empty">Workload by channel is unavailable right now.</p>
-    return <DonutChart title="Open workload by channel" totalLabel="open tickets" segments={Object.entries(channels.channels).map(([key, count]) => ({ label: channelNames[key] || key, value: count, color: channelColors[key] || CHART_COLORS.muted }))} />
+    if (!channels) return <EmptyState compact>Workload by channel is unavailable right now.</EmptyState>
+    return <DonutChart title="Open workload by channel" totalLabel="open or pending tickets" segments={Object.entries(channels.channels).map(([key, count]) => ({ label: channelNames[key] || key, value: count, color: channelColors[key] || CHART_COLORS.muted }))} />
   }
   if (id === 'happiness-donut') {
-    if (!csat) return <p className="analytics-empty">Customer satisfaction is unavailable right now.</p>
-    if (csat.total_responses === 0) return <p className="analytics-empty">No satisfaction responses yet — the happiness rate appears once customers rate a resolved request.</p>
+    if (!csat) return <EmptyState compact>Customer satisfaction is unavailable right now.</EmptyState>
+    if (csat.total_responses === 0) return <EmptyState compact>No satisfaction responses yet — the happiness rate appears once customers rate a resolved request.</EmptyState>
     return <DonutChart title="Customer satisfaction" totalLabel="responses" segments={happinessSegments(csat)} />
   }
   if (id === 'csat-bars') {
-    if (!csat) return <p className="analytics-empty">Satisfaction breakdown is unavailable right now.</p>
+    if (!csat) return <EmptyState compact>Satisfaction breakdown is unavailable right now.</EmptyState>
     return (
       <BarList
         title="Customer satisfaction (CSAT)"
@@ -106,7 +107,7 @@ function Widget({ id, bundle }: { id: string; bundle: Bundle }) {
     )
   }
   if (id === 'time-bars') {
-    if (!time) return <p className="analytics-empty">Time & effort is unavailable right now.</p>
+    if (!time) return <EmptyState compact>Time & effort is unavailable right now.</EmptyState>
     return (
       <BarList
         title="Time & effort"
@@ -121,20 +122,20 @@ function Widget({ id, bundle }: { id: string; bundle: Bundle }) {
     )
   }
   if (id === 'leaderboard') {
-    if (!board) return <p className="analytics-empty">Quality recognition is unavailable right now.</p>
-    if (board.agents.length === 0) return <p className="analytics-empty">No agent recognition yet.</p>
+    if (!board) return <EmptyState compact>Quality recognition is unavailable right now.</EmptyState>
+    if (board.agents.length === 0) return <EmptyState compact>No agent recognition yet.</EmptyState>
     return (
       <BarList
         title="Quality recognition"
         subtitle="Agent XP and level, with QA averages where reviews exist"
-        rows={board.agents.slice(0, 10).map((a) => ({ label: `Agent #${a.agent_id}${a.badges.length ? ` · ${a.badges.join(', ')}` : ''}`, value: a.xp, detail: `${a.xp} XP · Lv ${a.level} · ${a.qa_average !== null ? `QA ${a.qa_average}% (${a.qa_count})` : `${a.guided_resolutions} guided`}`, color: CHART_COLORS.primary }))}
+        rows={board.agents.slice(0, 10).map((a) => ({ label: `Team member${a.badges.length ? ` · ${a.badges.join(', ')}` : ''}`, value: a.xp, detail: `${a.xp} XP · Lv ${a.level} · ${a.qa_average !== null ? `QA ${a.qa_average}% (${a.qa_count})` : `${a.guided_resolutions} guided`}`, color: CHART_COLORS.primary }))}
         footnote={board.policy}
       />
     )
   }
   if (id === 'sla-donut') {
-    if (!analytics) return <p className="analytics-empty">SLA standing is unavailable right now.</p>
-    if (analytics.sla.policies === 0) return <p className="analytics-empty">No SLA policy exists for the sampled departments yet — create one under Operations → SLA policies and the standing appears here.</p>
+    if (!analytics) return <EmptyState compact>SLA standing is unavailable right now.</EmptyState>
+    if (analytics.sla.policies === 0) return <EmptyState compact>No SLA policy exists for the sampled departments yet — create one under Operations → SLA policies and the standing appears here.</EmptyState>
     const fr = analytics.sla.first_response
     return (
       <DonutChart
@@ -150,7 +151,7 @@ function Widget({ id, bundle }: { id: string; bundle: Bundle }) {
     )
   }
   if (id === 'response-bars') {
-    if (!analytics) return <p className="analytics-empty">Response & resolution is unavailable right now.</p>
+    if (!analytics) return <EmptyState compact>Response & resolution is unavailable right now.</EmptyState>
     const response = analytics.response.minutes
     const resolution = analytics.resolution.minutes
     return (
@@ -168,8 +169,8 @@ function Widget({ id, bundle }: { id: string; bundle: Bundle }) {
     )
   }
   if (id === 'growth-area') {
-    if (!growth) return <p className="analytics-empty">Customer growth is unavailable right now.</p>
-    if (growth.totals.customers + growth.totals.agents === 0) return <p className="analytics-empty">No new customers or agents in the last {growth.window_days} days.</p>
+    if (!growth) return <EmptyState compact>Customer growth is unavailable right now.</EmptyState>
+    if (growth.totals.customers + growth.totals.agents === 0) return <EmptyState compact>No new customers or agents in the last {growth.window_days} days.</EmptyState>
     return (
       <AreaChart
         title="Customer growth"
@@ -182,8 +183,8 @@ function Widget({ id, bundle }: { id: string; bundle: Bundle }) {
     )
   }
   if (id === 'kb-bars') {
-    if (!kb) return <p className="analytics-empty">Knowledge feedback is unavailable right now.</p>
-    if (kb.articles.length === 0) return <p className="analytics-empty">No article views recorded yet. Views are counted from the day this release is deployed; open an article and its reads start accumulating here.</p>
+    if (!kb) return <EmptyState compact>Knowledge feedback is unavailable right now.</EmptyState>
+    if (kb.articles.length === 0) return <EmptyState compact>No article views recorded yet. Views are counted from the day this release is deployed; open an article and its reads start accumulating here.</EmptyState>
     return (
       <BarList
         title="Most-read articles"
@@ -194,7 +195,7 @@ function Widget({ id, bundle }: { id: string; bundle: Bundle }) {
     )
   }
   if (id === 'queue-kpis') {
-    if (!queue) return <p className="analytics-empty">Queue health is unavailable right now.</p>
+    if (!queue) return <EmptyState compact>Queue health is unavailable right now.</EmptyState>
     const items: [string, number][] = [
       ['Overdue', queue.overdue],
       ['Due today', queue.due_today],
@@ -213,26 +214,26 @@ function Widget({ id, bundle }: { id: string; bundle: Bundle }) {
     )
   }
   if (id === 'stages-bars') {
-    if (!analytics) return <p className="analytics-empty">Ticket stages is unavailable right now.</p>
+    if (!analytics) return <EmptyState compact>Ticket stages is unavailable right now.</EmptyState>
     const rows = Object.entries(analytics.stages).map(([stage, count]) => ({ label: stage, value: count, color: stage === 'closed' ? CHART_COLORS.muted : CHART_COLORS.primary }))
-    if (rows.length === 0) return <p className="analytics-empty">No tickets in the sampled window.</p>
+    if (rows.length === 0) return <EmptyState compact>No tickets in the sampled window.</EmptyState>
     return <BarList title="Ticket stages" subtitle={`${analytics.tickets_considered} tickets created in the last ${analytics.window_days} days`} rows={rows} footnote="Stages of the sampled tickets, not the whole queue." />
   }
   if (id === 'agent-load') {
-    if (!analytics) return <p className="analytics-empty">Agent load is unavailable right now.</p>
-    if (analytics.by_owner_open.length === 0) return <p className="analytics-empty">No open tickets with an owner in the sampled window.</p>
+    if (!analytics) return <EmptyState compact>Agent load is unavailable right now.</EmptyState>
+    if (analytics.by_owner_open.length === 0) return <EmptyState compact>No open tickets with an owner in the sampled window.</EmptyState>
     return (
       <BarList
         title="Agent load"
         subtitle="Open tickets per owner in the sampled window"
-        rows={analytics.by_owner_open.map((row) => ({ label: `Agent #${row.owner_id}`, value: row.open, color: CHART_COLORS.primary }))}
+        rows={analytics.by_owner_open.map((row) => ({ label: 'Team member', value: row.open, color: CHART_COLORS.primary }))}
         footnote="Unassigned tickets have no owner and are not shown here; see Queue health now."
       />
     )
   }
   if (id === 'chat-kpis') {
-    if (!chat) return <p className="analytics-empty">Live chat KPIs are unavailable right now.</p>
-    if (chat.totals.started === 0) return <p className="analytics-empty">No live chats started in the last {chat.window_days} days.</p>
+    if (!chat) return <EmptyState compact>Live chat KPIs are unavailable right now.</EmptyState>
+    if (chat.totals.started === 0) return <EmptyState compact>No live chats started in the last {chat.window_days} days.</EmptyState>
     const items: [string, string][] = [
       ['Chats started', chat.totals.started.toLocaleString()],
       ['Chats closed', chat.totals.closed.toLocaleString()],
@@ -252,7 +253,7 @@ function Widget({ id, bundle }: { id: string; bundle: Bundle }) {
       </figure>
     )
   }
-  return <p className="analytics-empty">Unknown widget.</p>
+  return <EmptyState compact>Unknown widget.</EmptyState>
 }
 
 export default function Dashboards({ preview }: { preview: boolean }) {
@@ -350,12 +351,12 @@ export default function Dashboards({ preview }: { preview: boolean }) {
       </nav>
 
       {loading ? (
-        <div className="desk-empty" role="status">Reading dashboard data…</div>
+        <LoadingState>Reading dashboard data…</LoadingState>
       ) : libraryOpen ? (
         <section aria-label="My dashboard">
           <h3 className="analytics-section-title">My dashboard</h3>
           {custom.length === 0 ? (
-            <div className="desk-empty"><LayoutDashboard size={28} /><h2>No widgets yet</h2><p>Tick widgets in the library above to build your dashboard.</p></div>
+            <EmptyState><LayoutDashboard size={28} /><h2>No widgets yet</h2><p>Tick widgets in the library above to build your dashboard.</p></EmptyState>
           ) : (
             <div className="chart-grid">
               {custom.map((id) => (

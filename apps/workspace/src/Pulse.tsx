@@ -9,6 +9,7 @@
 // single column that fits a phone screen.
 
 import { useEffect, useRef, useState } from 'react'
+import {EmptyState} from './States'
 import { Activity, Pause, Play, RefreshCw } from 'lucide-react'
 import { api, dateTime } from './types'
 import { BarList, CHART_COLORS, DonutChart, LiveStatus } from './charts'
@@ -22,7 +23,7 @@ import type {
 
 const REFRESH_MS = 30000
 
-const channelNames: Record<string, string> = { email: 'Email', whatsapp: 'WhatsApp', facebook: 'Facebook & Messenger', telegram: 'Telegram', sms: 'SMS', phone: 'Phone', web: 'Web', x: 'X', chat: 'Live chat', api: 'API channel' }
+const channelNames: Record<string, string> = { email: 'Email', whatsapp: 'WhatsApp', facebook: 'Facebook', messenger: 'Messenger', instagram: 'Instagram', telegram: 'Telegram', sms: 'SMS', phone: 'Phone', web: 'Web', x: 'X', chat: 'Live chat', api: 'API channel', widget: 'Support widget', team: 'Created by team', other: 'Other' }
 const channelColors: Record<string, string> = { email: CHART_COLORS.primary, whatsapp: CHART_COLORS.success, facebook: CHART_COLORS.email, telegram: CHART_COLORS.info, sms: CHART_COLORS.warning, phone: CHART_COLORS.avatar, web: CHART_COLORS.muted, x: CHART_COLORS.error, chat: CHART_COLORS.success, api: CHART_COLORS.muted }
 
 type OpenTicket = { id: number; number: string; title: string; state: string; created_at: string; owner: string | null }
@@ -134,7 +135,7 @@ export default function Pulse({ preview }: { preview: boolean }) {
       {error && <p className="desk-error" role="alert">{error}</p>}
 
       {!queue && !summary ? (
-        <div className="desk-empty" role="status"><Activity size={30} />{loading ? 'Reading the live queue…' : 'Live pulse is unavailable. Try refreshing.'}</div>
+        <EmptyState><Activity size={30} />{loading ? 'Reading the live queue…' : 'Live pulse is unavailable. Try refreshing.'}</EmptyState>
       ) : (
         <>
           <div className="report-scope">
@@ -151,7 +152,7 @@ export default function Pulse({ preview }: { preview: boolean }) {
           {!preview && <AgentBoard refreshKey={lastGood} />}
 
           <div className="chart-grid">
-            {channels && <DonutChart title="Open workload by channel" totalLabel="open tickets" segments={Object.entries(channels.channels).map(([key, count]) => ({ label: channelNames[key] || key, value: count, color: channelColors[key] || CHART_COLORS.muted }))} />}
+            {channels && <DonutChart title="Open workload by channel" totalLabel="open or pending tickets" segments={Object.entries(channels.channels).map(([key, count]) => ({ label: channelNames[key] || key, value: count, color: channelColors[key] || CHART_COLORS.muted }))} />}
             {board && board.agents.length > 0 && (
               <BarList
                 title="Agent leaderboard"
@@ -165,7 +166,7 @@ export default function Pulse({ preview }: { preview: boolean }) {
           <section className="pulse-waiting" aria-label="Waiting longest">
             <h3>Waiting longest</h3>
             {waiting.length === 0 ? (
-              <p className="analytics-empty">Nothing is waiting on the loaded page.</p>
+              <EmptyState compact>Nothing is waiting right now.</EmptyState>
             ) : (
               <ul>
                 {waiting.map((ticket) => (

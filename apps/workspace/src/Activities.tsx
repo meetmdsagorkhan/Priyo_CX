@@ -1,4 +1,7 @@
+import {getDisplayTimezone,zonedDateKey} from './datetime'
 import {useCallback,useEffect,useRef,useState} from 'react'
+import {EmptyState,LoadingState} from './States'
+import {fileSize} from './chatFiles'
 import {AlarmClock,CalendarDays,Check,ChevronLeft,ChevronRight,Clock,Paperclip,Phone,PhoneIncoming,PhoneOutgoing,Play,Plus,Search,Square,Trash2,X} from 'lucide-react'
 import {api,dateTime} from './types'
 import type {Group,User} from './types'
@@ -21,7 +24,7 @@ const TABS:[Tab,string][]=[['all','All'],['tasks','Tasks'],['calls','Calls'],['e
 const TASK_VIEWS=[['all','All tasks'],['mine','Mine'],['overdue','Overdue'],['due_today','Due today'],['upcoming','Upcoming'],['completed','Completed']] as const
 type TaskView=typeof TASK_VIEWS[number][0]
 
-function statusLabel(status:string){return TASK_STATUSES.find(s=>s.value===status)?.label??status}
+function statusLabel(status:string){return TASK_STATUSES.find(s=>s.value===status)?.label??status.replaceAll('_',' ').replace(/^./,c=>c.toUpperCase())}
 function priorityLabel(priority:string){return TASK_PRIORITIES.find(p=>p.value===priority)?.label??priority}
 function outcomeLabel(outcome:string){return CALL_OUTCOMES.find(o=>o.value===outcome)?.label??outcome}
 function actionLabel(action:string){
@@ -44,7 +47,7 @@ export default function Activities({user,groups}:{user:User;groups:Group[]}){
  const [eventDays,setEventDays]=useState<{day:string;events:PriyoEvent[]}[]>([])
  const [reminders,setReminders]=useState<ReminderItem[]>([])
  const [dueCount,setDueCount]=useState(0)
- const [month,setMonth]=useState(()=>new Date().toISOString().slice(0,7))
+ const [month,setMonth]=useState(()=>zonedDateKey(new Date()).slice(0,7))
  const [loading,setLoading]=useState(true)
  const [error,setError]=useState('')
  const [notice,setNotice]=useState('')
@@ -184,7 +187,7 @@ export default function Activities({user,groups}:{user:User;groups:Group[]}){
   const body={
    group_id:group.id,title:eventForm.title.trim(),
    starts_at:toIsoWithOffset(eventForm.startsAt),ends_at:toIsoWithOffset(eventForm.endsAt),
-   timezone:'Asia/Dhaka',location:eventForm.location.trim(),description:eventForm.description,
+   timezone:getDisplayTimezone(),location:eventForm.location.trim(),description:eventForm.description,
   }
   if(editingEventId){
    const current=events.find(e=>e.id===editingEventId)
@@ -256,7 +259,7 @@ export default function Activities({user,groups}:{user:User;groups:Group[]}){
  const upcomingReminders=reminders.filter(r=>r.state==='upcoming')
 
  return<section className="desk-customers cx-activities" aria-label="Activities">
-  <header className="cx-activities-head">
+  <header className="cx-activities-head cx-sticky-head">
    <div>
     <h1>Activities</h1>
     <p>Calls, tasks and events — the follow-up work behind tickets and customers.</p>
@@ -267,7 +270,7 @@ export default function Activities({user,groups}:{user:User;groups:Group[]}){
     <button type="button" className="desk-primary" disabled={busy||!writableGroups.length} onClick={()=>{setTaskForm(emptyTaskInput());setEditingTaskId(null);setTab('tasks')}}><Plus size={15}/> New task</button>
    </div>
   </header>
-  {dueCount>0&&<p className="cx-activities-due" role="status"><AlarmClock size={15}/> {dueCount} reminder{dueCount===1?'':'s'} due now — <button type="button" className="cx-link-button" onClick={()=>setTab('reminders')}>see reminders</button>. Reminders show here only; no push or message is sent.</p>}
+  {dueCount>0&&<p className="cx-activities-due" role="status"><AlarmClock size={15}/> {dueCount} reminder{dueCount===1?'':'s'} due now — <button type="button" className="cx-link-button" onClick={()=>setTab('reminders')}>see reminders</button>. Reminders appear here when they are due.</p>}
   {notice&&<p className="library-visibility" role="status">{notice}</p>}
   {error&&<p className="desk-error" role="alert">{error}</p>}
 
@@ -278,29 +281,29 @@ export default function Activities({user,groups}:{user:User;groups:Group[]}){
   <div className="cx-activities-toolbar">
    <label className="cx-activities-search"><Search size={15}/><input aria-label="Search activities" placeholder="Search activities…" value={query} onChange={e=>setQuery(e.target.value)}/></label>
    {(tab==='tasks'||tab==='all')&&<label>View <select aria-label="Task view" value={taskView} onChange={e=>setTaskView(e.target.value as TaskView)}>{TASK_VIEWS.map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>}
-   {tab==='events'&&<div className="cx-month-nav"><button type="button" className="desk-icon" aria-label="Previous month" onClick={()=>shiftMonth(-1)}><ChevronLeft size={16}/></button><strong>{new Intl.DateTimeFormat(undefined,{month:'long',year:'numeric'}).format(new Date(month+'-01T00:00:00'))}</strong><button type="button" className="desk-icon" aria-label="Next month" onClick={()=>shiftMonth(1)}><ChevronRight size={16}/></button></div>}
+   {tab==='events'&&<div className="cx-month-nav"><button type="button" className="desk-icon" aria-label="Previous month" title="Previous month" onClick={()=>shiftMonth(-1)}><ChevronLeft size={16}/></button><strong>{new Intl.DateTimeFormat('en-GB',{timeZone:'UTC',month:'long',year:'numeric'}).format(new Date(month+'-01T00:00:00Z'))}</strong><button type="button" className="desk-icon" aria-label="Next month" title="Next month" onClick={()=>shiftMonth(1)}><ChevronRight size={16}/></button></div>}
   </div>
 
-  {loading?<p role="status">Loading activities…</p>:<>
+  {loading?<LoadingState label="Loading activities…"/>:<>
   {tab==='all'&&(
    allItems.length===0
-    ?<div className="desk-empty"><Clock size={28}/><h2>No activities yet</h2><p>Tasks, calls and events linked to tickets and customers.</p><button type="button" className="desk-primary" disabled={busy||!writableGroups.length} onClick={()=>{setTaskForm(emptyTaskInput());setEditingTaskId(null);setTab('tasks')}}><Plus size={15}/> Add your first task</button></div>
-    :<ul className="cx-activity-list">{allItems.map(({kind,item})=>{
+    ?<EmptyState><Clock size={28}/><h2>No activities yet</h2><p>Tasks, calls and events linked to tickets and customers. Use “New task”, “Log a call” or “Plan an event” above to add the first one.</p></EmptyState>
+    :<><p className="cx-list-count" role="status">{allItems.length} {allItems.length===1?'activity':'activities'}</p><ul className="cx-activity-list">{allItems.map(({kind,item})=>{
       if(kind==='Task'){const t=item as Task;return<li key={t.id}><button type="button" className="cx-activity-row" onClick={()=>{setTab('tasks');void openTask(t)}}><Clock size={15}/><span><strong>{t.subject}</strong><small>Task · {statusLabel(t.status)} · {priorityLabel(t.priority)} · {dueLabel(t.due_status,t.due_at)}</small></span><span className="cx-activity-time">{formatTimer(t.timer_elapsed_seconds)}</span></button></li>}
       if(kind==='Call'){const c=item as Call;return<li key={c.id}><span className="cx-activity-row"><Phone size={15}/><span><strong>{c.subject}</strong><small>{c.direction==='inbound'?'Incoming':'Outgoing'} call · {outcomeLabel(c.outcome)} · {formatDuration(c.duration_seconds)}</small></span><span className="cx-activity-time">{dateTime(c.called_at)}</span></span></li>}
       const e=item as PriyoEvent;return<li key={e.id}><span className="cx-activity-row"><CalendarDays size={15}/><span><strong>{e.title}</strong><small>Event · {dateTime(e.starts_at)}{e.location?` · ${e.location}`:''}</small></span><span className="cx-activity-time">{dayLabel(e.day)}</span></span></li>
-     })}</ul>
+     })}</ul></>
   )}
 
   {tab==='tasks'&&(<div className="cx-activities-split">
    <div>
-    {tasks.length===0?<p className="cx-empty">No tasks match this view.</p>
+    {tasks.length===0?<EmptyState compact>No tasks match this view.</EmptyState>
     :<ul className="cx-activity-list">{tasks.map(t=><li key={t.id}><button type="button" className={`cx-activity-row${selectedTask?.id===t.id?' cx-selected':''}`} onClick={()=>void openTask(t)}><Clock size={15}/><span><strong>{t.subject}</strong><small>{statusLabel(t.status)} · {priorityLabel(t.priority)} · {dueLabel(t.due_status,t.due_at)}{t.ticket?` · Ticket #${t.ticket.number??t.ticket.id}`:''}{t.customer?` · ${t.customer.name??'Customer'}`:''}</small></span><span className="cx-activity-time">{formatTimer(liveElapsed(t))}</span></button></li>)}</ul>}
    </div>
    {selectedTask&&<aside className="cx-task-detail" aria-label="Task detail">
     <div className="cx-task-detail-head">
      <div><h2>{selectedTask.subject}</h2><p>{statusLabel(selectedTask.status)} · {priorityLabel(selectedTask.priority)} · {dueLabel(selectedTask.due_status,selectedTask.due_at)}</p></div>
-     <button type="button" className="desk-icon" aria-label="Close task detail" onClick={()=>setSelectedTask(null)}><X size={16}/></button>
+     <button type="button" className="desk-icon" aria-label="Close task detail" title="Close task detail" onClick={()=>setSelectedTask(null)}><X size={16}/></button>
     </div>
     <p className="cx-task-timer"><Clock size={16}/> <strong>{formatTimer(liveElapsed(selectedTask))}</strong> {selectedTask.timer_running?'running':'stopped'}</p>
     <div className="cx-task-actions">
@@ -313,18 +316,18 @@ export default function Activities({user,groups}:{user:User;groups:Group[]}){
     </div>
     {selectedTask.description&&<p className="cx-task-description">{selectedTask.description}</p>}
     <dl className="cx-task-properties">
-     <div><dt>Owner</dt><dd>{selectedTask.owner_name??`Agent #${selectedTask.owner_id}`}</dd></div>
+     <div><dt>Owner</dt><dd>{selectedTask.owner_name??'Name unavailable'}</dd></div>
      <div><dt>Due</dt><dd>{selectedTask.due_at?dateTime(selectedTask.due_at):'No due date'}</dd></div>
      <div><dt>Reminder</dt><dd>{selectedTask.reminder_at?`${dateTime(selectedTask.reminder_at)}${selectedTask.reminder_acknowledged_at?' · acknowledged':''}`:'No reminder set'}</dd></div>
      {selectedTask.ticket&&<div><dt>Ticket</dt><dd><a href={`#tickets?ticket=${selectedTask.ticket.id}`}>{selectedTask.ticket.number?`#${selectedTask.ticket.number}`:`Ticket #${selectedTask.ticket.id}`}{selectedTask.ticket.title?` — ${selectedTask.ticket.title}`:''}</a></dd></div>}
-     {selectedTask.customer&&<div><dt>Customer</dt><dd>{selectedTask.customer.name??`Customer #${selectedTask.customer.id}`}</dd></div>}
+     {selectedTask.customer&&<div><dt>Customer</dt><dd>{selectedTask.customer.name??'Customer'}</dd></div>}
      <div><dt>Last changed</dt><dd>{dateTime(selectedTask.updated_at)}</dd></div>
     </dl>
     {selectedTask.set_reminder&&selectedTask.reminder_at&&!selectedTask.reminder_acknowledged_at&&<p><button type="button" className="desk-secondary" disabled={busy} onClick={()=>run(api<Task>(`/desk/activities/tasks/${selectedTask.id}/reminder/acknowledge`,'POST',{}),refreshTask)}>Acknowledge reminder</button></p>}
     <section aria-label="Task attachments">
      <h3>Attachments</h3>
-     {selectedTask.attachments.length===0?<p className="cx-empty">No files attached yet.</p>
-     :<ul className="cx-attachment-list">{selectedTask.attachments.map(a=><li key={a.filename}><a href={`/priyo/cx/desk/activities/tasks/${selectedTask.id}/attachments/${encodeURIComponent(a.filename)}`}>{a.filename}</a><span>{Math.round(a.size/1024)} KB</span><button type="button" className="desk-icon" aria-label={'Remove '+a.filename} disabled={busy} onClick={()=>run(api<{removed:string}>(`/desk/activities/tasks/${selectedTask.id}/attachments/${encodeURIComponent(a.filename)}/delete`,'POST',{}),async()=>{const updated=await api<Task>(`/desk/activities/tasks/${selectedTask.id}`);refreshTask(updated)})}><Trash2 size={14}/></button></li>)}</ul>}
+     {selectedTask.attachments.length===0?<EmptyState compact>No files attached yet.</EmptyState>
+     :<ul className="cx-attachment-list">{selectedTask.attachments.map(a=><li key={a.filename}><a href={`/priyo/cx/desk/activities/tasks/${selectedTask.id}/attachments/${encodeURIComponent(a.filename)}`}>{a.filename}</a><span>{fileSize(a.size)}</span><button type="button" className="desk-icon" aria-label={'Remove '+a.filename} title={'Remove '+a.filename} disabled={busy} onClick={()=>run(api<{removed:string}>(`/desk/activities/tasks/${selectedTask.id}/attachments/${encodeURIComponent(a.filename)}/delete`,'POST',{}),async()=>{const updated=await api<Task>(`/desk/activities/tasks/${selectedTask.id}`);refreshTask(updated)})}><Trash2 size={14}/></button></li>)}</ul>}
      <div className="cx-attachment-picker">
       <label><Paperclip size={14}/> Attach files<input type="file" aria-label="Attach files to task" accept=".pdf,.png,.jpg,.jpeg,.txt" multiple disabled={busy} onChange={e=>{setFiles(Array.from(e.target.files??[]));e.target.value=''}}/></label>
       {files.length>0&&<><ul>{files.map(f=><li key={f.name}>{f.name}</li>)}</ul><button type="button" className="desk-secondary" disabled={busy} onClick={()=>void uploadFiles()}>Upload {files.length} file{files.length===1?'':'s'}</button></>}
@@ -334,8 +337,8 @@ export default function Activities({user,groups}:{user:User;groups:Group[]}){
     </section>
     <section aria-label="Task comments">
      <h3>Comments</h3>
-     {comments.length===0?<p className="cx-empty">No comments yet.</p>
-     :<ul className="cx-comment-list">{comments.map(c=><li key={c.id}><strong>{c.author_name??`Agent #${c.author_id}`}</strong><span>{dateTime(c.created_at)}</span><p>{c.body}</p></li>)}</ul>}
+     {comments.length===0?<EmptyState compact>No comments yet.</EmptyState>
+     :<ul className="cx-comment-list">{comments.map(c=><li key={c.id}><strong>{c.author_name??'Team member'}</strong><span>{dateTime(c.created_at)}</span><p>{c.body}</p></li>)}</ul>}
      {selectedTask.status!=='completed'&&selectedTask.status!=='cancelled'&&<div className="cx-comment-form">
       <label htmlFor="cx-task-comment">Add a comment</label>
       <textarea id="cx-task-comment" rows={3} value={commentBody} onChange={e=>setCommentBody(e.target.value)} maxLength={2000}/>
@@ -344,8 +347,8 @@ export default function Activities({user,groups}:{user:User;groups:Group[]}){
     </section>
     <section aria-label="Task history">
      <h3>History</h3>
-     {history.length===0?<p className="cx-empty">No history recorded yet.</p>
-     :<ul className="cx-history-list">{history.map(h=><li key={h.id}><strong>{actionLabel(h.action)}</strong><span>{dateTime(h.created_at)} · Agent #{h.actor_id}</span></li>)}</ul>}
+     {history.length===0?<EmptyState compact>No history recorded yet.</EmptyState>
+     :<ul className="cx-history-list">{history.map(h=><li key={h.id}><strong>{actionLabel(h.action)}</strong><span>{dateTime(h.created_at)} · by a team member</span></li>)}</ul>}
     </section>
    </aside>}
   </div>)}
@@ -358,14 +361,14 @@ export default function Activities({user,groups}:{user:User;groups:Group[]}){
     <label>Status<select value={taskForm.status} onChange={e=>setTaskForm({...taskForm,status:e.target.value as TaskInput['status']})}>{TASK_STATUSES.map(s=><option key={s.value} value={s.value}>{s.label}</option>)}</select></label>
     <label>Priority<select value={taskForm.priority} onChange={e=>setTaskForm({...taskForm,priority:e.target.value as TaskInput['priority']})}>{TASK_PRIORITIES.map(p=><option key={p.value} value={p.value}>{p.label}</option>)}</select></label>
    </div>
-   <label>Due date and time<input type="datetime-local" value={taskForm.dueAt} onChange={e=>setTaskForm({...taskForm,dueAt:e.target.value})}/></label>
+   <label>Due date and time ({getDisplayTimezone()})<input type="datetime-local" lang="en-GB" value={taskForm.dueAt} onChange={e=>setTaskForm({...taskForm,dueAt:e.target.value})}/></label>
    <label className="cx-check-row"><input type="checkbox" checked={taskForm.setReminder} onChange={e=>setTaskForm({...taskForm,setReminder:e.target.checked})}/> Set a reminder</label>
-   {taskForm.setReminder&&<label>Remind me at<input type="datetime-local" value={taskForm.reminderAt} onChange={e=>setTaskForm({...taskForm,reminderAt:e.target.value})} required/></label>}
+   {taskForm.setReminder&&<label>Remind me at<input type="datetime-local" lang="en-GB" value={taskForm.reminderAt} onChange={e=>setTaskForm({...taskForm,reminderAt:e.target.value})} required/></label>}
    <div className="cx-form-actions"><button type="submit" className="desk-primary" disabled={busy}>{busy?'Saving…':editingTaskId?'Save changes':'Create task'}</button><button type="button" className="desk-secondary" onClick={()=>{setTaskForm(null);setEditingTaskId(null)}}>Cancel</button></div>
   </form>}
 
   {tab==='calls'&&(<>
-   {calls.length===0?<p className="cx-empty">No calls logged yet.</p>
+   {calls.length===0?<EmptyState compact>No calls logged yet.</EmptyState>
    :<ul className="cx-activity-list">{calls.map(c=><li key={c.id}><span className="cx-activity-row">{c.direction==='inbound'?<PhoneIncoming size={15}/>:<PhoneOutgoing size={15}/>}<span><strong>{c.subject}</strong><small>{c.direction==='inbound'?'Incoming':'Outgoing'} · {outcomeLabel(c.outcome)} · {formatDuration(c.duration_seconds)}{c.phone_number?` · ${c.phone_number}`:''}{c.ticket?` · Ticket #${c.ticket.number??c.ticket.id}`:''}</small></span><span className="cx-activity-time">{dateTime(c.called_at)}</span><button type="button" className="desk-secondary" disabled={busy} onClick={()=>{setCallForm({subject:c.subject,direction:c.direction,phoneNumber:c.phone_number,calledAt:toLocalInput(c.called_at),durationSeconds:c.duration_seconds,outcome:c.outcome as CallInput['outcome'],notes:c.notes});setEditingCallId(c.id)}}>Edit</button></span></li>)}</ul>}
   </>)}
 
@@ -378,16 +381,16 @@ export default function Activities({user,groups}:{user:User;groups:Group[]}){
    </div>
    <div className="cx-form-row">
     <label>Phone number<input value={callForm.phoneNumber} onChange={e=>setCallForm({...callForm,phoneNumber:e.target.value})} maxLength={40} placeholder="+880 …"/></label>
-    <label>Called at<input type="datetime-local" value={callForm.calledAt} onChange={e=>setCallForm({...callForm,calledAt:e.target.value})}/></label>
+    <label>Called at ({getDisplayTimezone()})<input type="datetime-local" lang="en-GB" value={callForm.calledAt} onChange={e=>setCallForm({...callForm,calledAt:e.target.value})}/></label>
    </div>
    <label>Duration (seconds)<input type="number" min={0} max={86400} value={callForm.durationSeconds} onChange={e=>setCallForm({...callForm,durationSeconds:Number(e.target.value)})}/></label>
    <label>Notes<textarea rows={4} value={callForm.notes} onChange={e=>setCallForm({...callForm,notes:e.target.value})} maxLength={8000}/></label>
-   <p className="cx-form-note">This is a written log of a call that already happened. Priyo does not place or record live calls — there is no telephony provider connected.</p>
+   <p className="cx-form-note">This is a written log of a call that already happened.</p>
    <div className="cx-form-actions"><button type="submit" className="desk-primary" disabled={busy}>{busy?'Saving…':editingCallId?'Save changes':'Log call'}</button><button type="button" className="desk-secondary" onClick={()=>{setCallForm(null);setEditingCallId(null)}}>Cancel</button></div>
   </form>}
 
   {tab==='events'&&(<>
-   {eventDays.length===0?<p className="cx-empty">No events in {new Intl.DateTimeFormat(undefined,{month:'long',year:'numeric'}).format(new Date(month+'-01T00:00:00'))}.</p>
+   {eventDays.length===0?<EmptyState compact>No events in {new Intl.DateTimeFormat('en-GB',{timeZone:'UTC',month:'long',year:'numeric'}).format(new Date(month+'-01T00:00:00Z'))}.</EmptyState>
    :eventDays.map(({day,events:dayEvents})=><section key={day} className="cx-event-day" aria-label={dayLabel(day)}>
      <h2>{dayLabel(day)}</h2>
      <ul className="cx-activity-list">{dayEvents.map(e=><li key={e.id}><span className="cx-activity-row"><CalendarDays size={15}/><span><strong>{e.title}</strong><small>{dateTime(e.starts_at)} – {dateTime(e.ends_at)}{e.location?` · ${e.location}`:''}{e.ticket?` · Ticket #${e.ticket.number??e.ticket.id}`:''}</small></span><button type="button" className="desk-secondary" disabled={busy} onClick={()=>{setEventForm({title:e.title,startsAt:toLocalInput(e.starts_at),endsAt:toLocalInput(e.ends_at),location:e.location,description:e.description});setEditingEventId(e.id)}}>Edit</button></span></li>)}</ul>
@@ -398,27 +401,27 @@ export default function Activities({user,groups}:{user:User;groups:Group[]}){
    <h2>{editingEventId?'Edit event':'Plan an event'}</h2>
    <label>Title<input value={eventForm.title} onChange={e=>setEventForm({...eventForm,title:e.target.value})} maxLength={240} required/></label>
    <div className="cx-form-row">
-    <label>Starts<input type="datetime-local" value={eventForm.startsAt} onChange={e=>setEventForm({...eventForm,startsAt:e.target.value})} required/></label>
-    <label>Ends<input type="datetime-local" value={eventForm.endsAt} onChange={e=>setEventForm({...eventForm,endsAt:e.target.value})} required/></label>
+    <label>Starts ({getDisplayTimezone()})<input type="datetime-local" lang="en-GB" value={eventForm.startsAt} onChange={e=>setEventForm({...eventForm,startsAt:e.target.value})} required/></label>
+    <label>Ends ({getDisplayTimezone()})<input type="datetime-local" lang="en-GB" value={eventForm.endsAt} onChange={e=>setEventForm({...eventForm,endsAt:e.target.value})} required/></label>
    </div>
    <label>Location<input value={eventForm.location} onChange={e=>setEventForm({...eventForm,location:e.target.value})} maxLength={240} placeholder="Office, phone call, customer site…"/></label>
    <label>Description<textarea rows={4} value={eventForm.description} onChange={e=>setEventForm({...eventForm,description:e.target.value})} maxLength={8000}/></label>
-   <p className="cx-form-note">Times are entered in your local time and stored in UTC. Events stay inside Priyo — nothing is written to an external calendar.</p>
+   <p className="cx-form-note">Times are in {getDisplayTimezone()}, as labelled above. Events stay inside Priyo Helpdesk.</p>
    <div className="cx-form-actions"><button type="submit" className="desk-primary" disabled={busy}>{busy?'Saving…':editingEventId?'Save changes':'Create event'}</button><button type="button" className="desk-secondary" onClick={()=>{setEventForm(null);setEditingEventId(null)}}>Cancel</button></div>
   </form>}
 
   {tab==='reminders'&&(<>
-   <p className="cx-form-note">Reminders are shown here when they come due. There is no push notification, email or text message behind them — the due list is the delivery until a provider is connected.</p>
+   <p className="cx-form-note">Reminders appear here when they come due.</p>
    {dueReminders.length>0&&<section aria-label="Due reminders"><h2>Due now</h2><ul className="cx-activity-list">{dueReminders.map(r=><li key={r.id}><span className="cx-activity-row"><AlarmClock size={15}/><span><strong>{r.note}</strong><small>Due {dateTime(r.remind_at)}</small></span>{r.kind==='reminder'
      ?<button type="button" className="desk-secondary" disabled={busy} onClick={()=>run(api<{completed_at:string}>(`/desk/activities/reminders/${r.id}/complete`,'POST',{}),()=>void load())}>Mark done</button>
      :<button type="button" className="desk-secondary" disabled={busy} onClick={()=>run(api<Task>(`/desk/activities/tasks/${r.task_id}/reminder/acknowledge`,'POST',{}),()=>void load())}>Acknowledge</button>}</span></li>)}</ul></section>}
    {upcomingReminders.length>0&&<section aria-label="Upcoming reminders"><h2>Upcoming</h2><ul className="cx-activity-list">{upcomingReminders.map(r=><li key={r.id}><span className="cx-activity-row"><AlarmClock size={15}/><span><strong>{r.note}</strong><small>Due {dateTime(r.remind_at)}</small></span></span></li>)}</ul></section>}
-   {reminders.length===0&&<p className="cx-empty">No reminders yet.</p>}
+   {reminders.length===0&&<EmptyState compact>No reminders yet.</EmptyState>}
    <button type="button" className="desk-secondary" disabled={busy||!writableGroups.length} onClick={()=>setReminderForm({note:'',remindAt:''})}><Plus size={15}/> New reminder</button>
    {reminderForm&&<form className="cx-activity-form" aria-label="New reminder" onSubmit={e=>{e.preventDefault();void submitReminder()}}>
     <h2>New reminder</h2>
     <label>Note<textarea rows={3} value={reminderForm.note} onChange={e=>setReminderForm({...reminderForm,note:e.target.value})} maxLength={500} required/></label>
-    <label>Remind me at<input type="datetime-local" value={reminderForm.remindAt} onChange={e=>setReminderForm({...reminderForm,remindAt:e.target.value})} required/></label>
+    <label>Remind me at<input type="datetime-local" lang="en-GB" value={reminderForm.remindAt} onChange={e=>setReminderForm({...reminderForm,remindAt:e.target.value})} required/></label>
     <div className="cx-form-actions"><button type="submit" className="desk-primary" disabled={busy}>{busy?'Saving…':'Set a reminder'}</button><button type="button" className="desk-secondary" onClick={()=>setReminderForm(null)}>Cancel</button></div>
    </form>}
   </>)}

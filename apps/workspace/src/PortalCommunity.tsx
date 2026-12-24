@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
+import {LoadingState} from './States'
+import {fileSize} from './chatFiles'
 import { Check, Eye, Flag, ImagePlus, MessageSquare, Paperclip, Pin, Plus, Search, Share2, ThumbsUp, X } from 'lucide-react'
 import { api, dateTime } from './types'
 import RichEditor from './RichEditor'
@@ -281,7 +283,7 @@ export default function PortalCommunity({ userId }: { userId: number }) {
     <label className="portal-question-check"><input type="checkbox" checked={form.follow} onChange={e => setForm(old => ({ ...old, follow: e.target.checked }))} />Follow — notify me about replies</label>
     <label className="portal-question-check"><input type="checkbox" checked={form.wantsTicket} onChange={e => setForm(old => ({ ...old, wantsTicket: e.target.checked }))} />Also raise a support ticket for this question</label>
     <label>Attachments (up to 3 files, 20 MB each — scanned before saving)<span className="cx-file-row"><Paperclip size={14} /><input type="file" multiple aria-label="Attach files to question" onChange={e => { const picked = Array.from(e.target.files ?? []); const combined = [...formFiles, ...picked]; const problem = validateTopicFiles(combined); if (problem) setFormError(problem); else { setFormFiles(combined); setFormError('') } e.target.value = '' }} /></span></label>
-    {formFiles.length > 0 && <ul className="cx-file-list">{formFiles.map((file, i) => <li key={i}>{file.name} <button type="button" className="desk-icon" aria-label={'Remove ' + file.name} onClick={() => setFormFiles(files => files.filter((_, j) => i !== j))}><X size={14} /></button></li>)}</ul>}
+    {formFiles.length > 0 && <ul className="cx-file-list">{formFiles.map((file, i) => <li key={i}>{file.name} <button type="button" className="desk-icon" aria-label={'Remove ' + file.name} title={'Remove ' + file.name} onClick={() => setFormFiles(files => files.filter((_, j) => i !== j))}><X size={14} /></button></li>)}</ul>}
     <label>Featured image (JPEG, PNG or GIF, max 1 MB)<span className="cx-file-row"><ImagePlus size={14} /><input type="file" accept=".jpg,.jpeg,.png,.gif" aria-label="Featured image" onChange={e => { const file = e.target.files?.[0]; if (file) { const problem = validateFeaturedImage(file); if (problem) setFormError(problem); else { setFormImage(file); setFormError('') } } e.target.value = '' }} /></span></label>
     {formImage && <p className="portal-notice">Featured image: {formImage.name} <button type="button" className="desk-secondary" onClick={() => setFormImage(null)}>Remove</button></p>}
     <button type="submit" className="desk-primary" disabled={posting}>{posting ? 'Posting…' : 'Post question'}</button>
@@ -298,14 +300,14 @@ export default function PortalCommunity({ userId }: { userId: number }) {
   </div>
   <p className="composer-channel-note" role="status">{total} {total === 1 ? 'topic' : 'topics'}. Sticky topics stay first.</p>
 
-  {loading ? <p role="status">Loading community topics…</p> : !topics.length ? <p>No community questions yet.</p> : topics.map(t => (
+  {loading ? <LoadingState label="Loading community topics…"/> : !topics.length ? <p>No community questions yet.</p> : topics.map(t => (
    <article key={t.id} className="new-customer-intake">
     <header>
      <div><h3>{t.sticky && <><Pin size={13} /> </>}{t.title}</h3><p>{t.category || 'Not set'} · {t.type} · {t.status} · {t.author_name} · {forumName(t.forum_id)} · <Eye size={12} /> {t.views} · {t.comments} {t.comments === 1 ? 'comment' : 'comments'} · {t.likes} {t.likes === 1 ? 'like' : 'likes'} · {dateTime(t.created_at)}</p></div>
      <button type="button" className="desk-secondary" onClick={() => void vote(t.id)}><ThumbsUp size={13} /> {t.votes}</button>
     </header>
     {selected?.id === t.id ? <>
-     {detailLoading && !detail ? <p role="status">Loading topic…</p> : <>
+     {detailLoading && !detail ? <LoadingState label="Loading topic…"/> : <>
       {selected.featured_image?.data && <img className="cx-featured-image" alt="" src={`data:${selected.featured_image['mime-type']};base64,${selected.featured_image.data}`} />}
       <div className="cx-detail-tabs" role="tablist" aria-label="Topic detail">
        {([['question', 'Question'], ['replies', `Replies (${selected.replies.length})`], ['insights', 'Insights']] as [DetailTab, string][]).map(([key, label]) => (
@@ -315,7 +317,7 @@ export default function PortalCommunity({ userId }: { userId: number }) {
       {detailTab === 'question' && <>
        <div className="cx-richtext-preview" dangerouslySetInnerHTML={{ __html: renderTopicBody(selected.body, sanitizeRichHtml) }} />
        {selected.tags.length > 0 && <p className="cx-tags">{selected.tags.map(tag => <span key={tag}>{tag}</span>)}</p>}
-       {selected.attachments.length > 0 && <ul className="cx-file-list">{selected.attachments.map(a => <li key={a.filename}><a href={`/priyo/cx/portal/community/${selected.id}/attachments/${encodeURIComponent(a.filename)}`}><Paperclip size={13} />{a.filename}</a> <small>({Math.round(a.size / 1024)} KB, scanned)</small></li>)}</ul>}
+       {selected.attachments.length > 0 && <ul className="cx-file-list">{selected.attachments.map(a => <li key={a.filename}><a href={`/priyo/cx/portal/community/${selected.id}/attachments/${encodeURIComponent(a.filename)}`}><Paperclip size={13} />{a.filename}</a> <small>({fileSize(a.size)}, scanned)</small></li>)}</ul>}
        {selected.escalated_ticket_id && <p className="portal-notice">Our team turned this question into a support ticket — you can follow it in Your requests.</p>}
        {selected.ticket_requested && !selected.escalated_ticket_id && <p className="portal-notice">You asked for a support ticket for this question. Our team will create one and link it here.</p>}
       </>}
@@ -323,7 +325,7 @@ export default function PortalCommunity({ userId }: { userId: number }) {
        {selected.replies.map(r => <div key={r.id} className="portal-file-note">
         <strong>{r.author_name}{r.staff ? ' (Support)' : ''}</strong>{selected.accepted_reply_id === r.id && <span> · <Check size={12} /> Accepted solution</span>}
         <div className="cx-richtext-preview" dangerouslySetInnerHTML={{ __html: renderTopicBody(r.body, sanitizeRichHtml) }} />
-        {r.attachments.length > 0 && <ul className="cx-file-list">{r.attachments.map(a => <li key={a.filename}><Paperclip size={13} />{a.filename} <small>({Math.round(a.size / 1024)} KB, scanned)</small></li>)}</ul>}
+        {r.attachments.length > 0 && <ul className="cx-file-list">{r.attachments.map(a => <li key={a.filename}><Paperclip size={13} />{a.filename} <small>({fileSize(a.size)}, scanned)</small></li>)}</ul>}
         {selected.author_id === userId && selected.accepted_reply_id !== r.id && <button type="button" className="desk-secondary" onClick={() => void accept(selected.id, r.id)}>Mark accepted</button>}
         <button type="button" className="desk-secondary" onClick={() => { setReportTarget({ kind: 'reply', id: r.id }); setReportReason('') }}><Flag size={12} />Report</button>
        </div>)}
@@ -331,7 +333,7 @@ export default function PortalCommunity({ userId }: { userId: number }) {
         <RichEditor id={`cx-portal-reply-${selected.id}`} label="Write a reply" value={replyText[selected.id] || ''} onChange={value => setReplyText(old => ({ ...old, [selected.id]: value }))} placeholder="Write a reply…" />
        </div>
        <label>Attachments (up to 3 files, 20 MB each — scanned before saving)<span className="cx-file-row"><Paperclip size={14} /><input type="file" multiple aria-label="Attach files to reply" onChange={e => { pickFiles(Array.from(e.target.files ?? [])); e.target.value = '' }} /></span></label>
-       {replyFiles.length > 0 && <ul className="cx-file-list">{replyFiles.map((file, i) => <li key={i}>{file.name} <button type="button" className="desk-icon" aria-label={'Remove ' + file.name} onClick={() => setReplyFiles(files => files.filter((_, j) => i !== j))}><X size={14} /></button></li>)}</ul>}
+       {replyFiles.length > 0 && <ul className="cx-file-list">{replyFiles.map((file, i) => <li key={i}>{file.name} <button type="button" className="desk-icon" aria-label={'Remove ' + file.name} title={'Remove ' + file.name} onClick={() => setReplyFiles(files => files.filter((_, j) => i !== j))}><X size={14} /></button></li>)}</ul>}
        <button type="button" className="desk-primary" disabled={replyBusy || !(replyText[selected.id] || '').trim()} onClick={() => void reply(selected.id)}>{replyBusy ? 'Posting…' : 'Reply'}</button>
       </>}
       {detailTab === 'insights' && <div className="cx-stat-grid">

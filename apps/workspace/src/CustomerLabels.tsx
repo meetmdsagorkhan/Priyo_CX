@@ -1,5 +1,6 @@
 // Round 2.3 — labels on a customer (same spelling rules as ticket tags), with suggestions from labels in use.
 import {useCallback,useEffect,useId,useState} from 'react'
+import {LoadingState} from './States'
 import {Tag,X} from 'lucide-react'
 import {api} from './types'
 
@@ -48,7 +49,7 @@ export default function CustomerLabels({customerId,canWrite}:{customerId:number;
  function add(){const {labels:next,problem}=addLabels(labels||[],typed);if(problem){setError(problem);return}if(next.length!==(labels||[]).length)void save(next);else setTyped('')}
  return<section className="new-customer-intake cx-customer-labels" aria-label="Customer labels" aria-busy={busy||labels===null}>
   <header><div><h3><Tag size={15} aria-hidden="true"/> Labels</h3><p>Group customers, for example “vip” or “late payer”. The same labels are used on tickets.</p></div></header>
-  {labels===null&&!error?<p role="status">Loading labels…</p>:null}
+  {labels===null&&!error?<LoadingState label="Loading labels…"/>:null}
   {labels!==null?<div className="cx-label-chips">
    {labels.length===0?<span className="cx-setup-hint">No labels yet.</span>:labels.map(label=><span key={label} className="cx-label-chip"><a href={'#customers?label='+encodeURIComponent(label)}>{label}</a>
     {canWrite?<button type="button" disabled={busy||uncertain} aria-label={`Remove label ${label}`} onClick={()=>void save(labels.filter(l=>l!==label))}><X size={12}/></button>:null}</span>)}

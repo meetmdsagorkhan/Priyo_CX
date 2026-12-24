@@ -2,6 +2,7 @@ import {useEffect,useState} from 'react'
 import {BookOpen,TicketPlus,Users,Route,Bot,MessageCircle} from 'lucide-react'
 import {api} from './types'
 import type {GuidedFlow} from './GuidedFlows'
+import {LoadingState} from './States'
 
 type HelpItem={title:string;excerpt:string;url:string}
 type Card='knowledge'|'tickets'|'community'|'guided'|'bot'|'messaging'
@@ -81,10 +82,10 @@ export default function SelfServiceWidget({preview}:{preview?:boolean}){
  return <div className="kb21-widget">
   <header><h2>How can we help?</h2><p>Search, ask, or walk through it step by step.</p></header>
   <nav aria-label="Help options" className="kb21-widget-cards">{CARDS.map(({card:key,label,hint,icon})=><button key={key} type="button" className={card===key?'selected':''} aria-pressed={card===key} onClick={()=>choose(key)}>{icon}<span><strong>{label}</strong><small>{hint}</small></span></button>)}</nav>
-  {preview&&<p className="kb21-hint">Preview — this panel is shown here for review. It is wired into the help center and the embeddable widget at push time.</p>}
+  {preview&&<p className="kb21-hint">Preview — this is how the help panel looks to customers in the help centre and the chat widget.</p>}
   {error&&<p className="desk-error" role="alert">{error}</p>}
   {card==='knowledge'&&<div className="widget-knowledge">
-   {article?<><button className="widget-secondary" onClick={()=>setArticle(null)}>Back to results</button><h3>{article.title}</h3>{reading?<p role="status">Opening article…</p>:<p className="widget-article-body">{articleBody}</p>}<a href={article.url} target="_blank" rel="noopener">Open in Help Center</a></>
+   {article?<><button className="widget-secondary" onClick={()=>setArticle(null)}>Back to results</button><h3>{article.title}</h3>{reading?<LoadingState compact label="Opening article…"/>:<p className="widget-article-body">{articleBody}</p>}<a href={article.url} target="_blank" rel="noopener">Open in Help Center</a></>
    :<><form onSubmit={e=>{e.preventDefault();void search(query)}}><label>Search help articles<input type="search" value={query} maxLength={160} onChange={e=>setQuery(e.target.value)}/></label><button className="widget-primary" disabled={busy||!query.trim()}>{busy?'Searching…':'Search'}</button></form>
    {results?.length===0&&<p role="status">No matching help articles.</p>}
    {results&&results.length>0&&<ul className="widget-results">{results.map(item=><li key={item.url}><button type="button" className="widget-result-title" onClick={()=>void read(item)}>{item.title}</button><p>{item.excerpt}</p></li>)}</ul>}
@@ -109,7 +110,7 @@ export default function SelfServiceWidget({preview}:{preview?:boolean}){
   {card==='bot'&&<div className="widget-knowledge">
    <p>Ask in plain words — the bot shows the best-matching help article. It matches keywords, it does not write its own answers.</p>
    <form onSubmit={e=>{e.preventDefault();setArticle(null);void search(query,true)}}><label>Ask a question<input type="search" value={query} maxLength={160} onChange={e=>setQuery(e.target.value)} placeholder="e.g. How do I reset my password?"/></label><button className="widget-primary" disabled={busy||!query.trim()}>{busy?'Thinking…':'Ask'}</button></form>
-   {article&&<><h3>Suggested answer: {article.title}</h3>{reading?<p role="status">Opening article…</p>:<p className="widget-article-body">{articleBody||article.excerpt}</p>}<div className="kb21-row"><button className="desk-secondary" onClick={()=>void read(article)}>Read the full article</button><button className="desk-secondary" onClick={()=>choose('tickets')}>That did not help — submit a request</button></div></>}
+   {article&&<><h3>Suggested answer: {article.title}</h3>{reading?<LoadingState compact label="Opening article…"/>:<p className="widget-article-body">{articleBody||article.excerpt}</p>}<div className="kb21-row"><button className="desk-secondary" onClick={()=>void read(article)}>Read the full article</button><button className="desk-secondary" onClick={()=>choose('tickets')}>That did not help — submit a request</button></div></>}
    {results&&results.length===0&&<p role="status">The bot found no matching article. Try different words, or raise a ticket.</p>}
   </div>}
   {card==='messaging'&&<div><p>When agents are online, chat starts here. Outside those hours, leave a message and we will reply to your request.</p><div className="kb21-row"><button className="desk-secondary" onClick={()=>choose('knowledge')}>Search articles first</button><a className="widget-primary" href="#portal">Leave a message</a></div><p className="kb21-hint">Live chat plugs into the existing chat provider; this card falls back to a ticket when chat is not configured.</p></div>}

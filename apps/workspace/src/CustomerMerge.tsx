@@ -3,6 +3,7 @@
 // fields and keeps the stricter privacy choices. A merge cannot be undone, so it is confirmed first, and a lost
 // answer is reported as unconfirmed (the same request id is sent again, so a retry never merges twice).
 import {useEffect,useRef,useState} from 'react'
+import {EmptyState} from './States'
 import {GitMerge,LoaderCircle} from 'lucide-react'
 import {api} from './types'
 import type {Customer} from './deskTypes'
@@ -38,10 +39,10 @@ export default function CustomerMerge({customer,onMerged,onClose}:{customer:{id:
   <h3><GitMerge size={16}/> Merge {customer.name} into another customer</h3>
   <p>Use this when the same person came in twice, for example once by email and once on WhatsApp. {customer.name} becomes inactive; their tickets and messenger contacts move to the customer you keep.</p>
   {!kept?<>
-   {suggested===null?<p role="status"><LoaderCircle size={14} className="spin"/> Looking for possible duplicates…</p>:suggested.length?<div className="customer-merge-suggested"><h4>Possible duplicates</h4><ul>{suggested.map(c=><li key={c.id}><button type="button" onClick={()=>setKept({id:c.id,name:c.name,email:c.email??'',phone:c.phone??'',organization_id:null})}><strong>{c.name}</strong><small>{[c.email,c.phone].filter(Boolean).join(' · ')||'No email or phone'} · {c.tickets} ticket{c.tickets===1?'':'s'} · {reasonText(c.reasons)}</small></button></li>)}</ul></div>:<p className="customer-merge-empty">No likely duplicates found. Search for the customer to keep instead.</p>}
+   {suggested===null?<p role="status"><LoaderCircle size={14} className="spin"/> Looking for possible duplicates…</p>:suggested.length?<div className="customer-merge-suggested"><h4>Possible duplicates</h4><ul>{suggested.map(c=><li key={c.id}><button type="button" onClick={()=>setKept({id:c.id,name:c.name,email:c.email??'',phone:c.phone??'',organization_id:null})}><strong>{c.name}</strong><small>{[c.email,c.phone].filter(Boolean).join(' · ')||'No email or phone'} · {c.tickets} ticket{c.tickets===1?'':'s'} · {reasonText(c.reasons)}</small></button></li>)}</ul></div>:<EmptyState compact>No likely duplicates found. Search for the customer to keep instead.</EmptyState>}
    <label>Customer to keep<input type="search" value={query} placeholder="Search name, email or phone…" onChange={e=>setQuery(e.target.value)}/></label>
    {searching&&<p role="status"><LoaderCircle size={14} className="spin"/> Searching…</p>}
-   {!searching&&query.trim().length>=2&&hits.length===0&&!error&&<p className="customer-merge-empty">No other customer matches.</p>}
+   {!searching&&query.trim().length>=2&&hits.length===0&&!error&&<EmptyState compact>No other customer matches.</EmptyState>}
    <ul>{hits.map(c=><li key={c.id}><button type="button" onClick={()=>setKept(c)}><strong>{c.name}</strong><small>{[c.email,c.phone].filter(Boolean).join(' · ')||'No email or phone'}</small></button></li>)}</ul>
   </>:<div className="customer-merge-confirm" role="alert">
    <p><strong>Merge {customer.name}{customer.email?` (${customer.email})`:''} into {kept.name}{kept.email?` (${kept.email})`:''}?</strong></p>

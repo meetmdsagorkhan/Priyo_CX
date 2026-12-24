@@ -2,9 +2,10 @@
 // who gets its new conversations, automatic assignment in turn, a greeting, business hours and an away message.
 // Everything starts switched off. Automatic messages are queued like replies: queued is not delivered.
 import {useCallback,useEffect,useState} from 'react'
+import {EmptyState,LoadingState} from './States'
 import {Clock,Inbox,Users} from 'lucide-react'
 import {api} from './types'
-import {Empty,Field,Section,SetupNote,Toggle} from './SetupShared'
+import {Field,Section,SetupNote,Toggle} from './SetupShared'
 
 type Slot={open:string;close:string}|null
 export type InboxSettings={agents:number[];auto_assign:boolean;max_open:number;greeting_enabled:boolean;greeting:string;hours_enabled:boolean;timezone:string;hours:Record<string,Slot>;away_enabled:boolean;away_message:string}
@@ -103,7 +104,7 @@ export default function InboxSettingsSection(){
  const open=items?.find(r=>key(r)===editing)
  return<Section title="Inbox settings" blurb="For each mailbox and messenger connection: who gets its new conversations, a greeting, business hours and an away message. All switched off until you turn them on.">
   {error?<p className="cx-setup-error" role="alert">{error}</p>:null}{notice?<p className="cx-setup-notice" role="status">{notice}</p>:null}
-  {items===null?(error?null:<Empty message="Loading inboxes…"/>):items.length===0?<Empty message="No mailbox or messenger connection yet. Add one above first."/>:
+  {items===null?(error?null:<LoadingState label="Loading inboxes…"/>):items.length===0?<EmptyState compact title="No mailbox or messenger connection yet. Add one above first."/>:
    <ul className="cx-setup-list">{items.map(r=><li key={key(r)}>
     <strong>{r.name} <small>{r.label}</small></strong>
     <span>{r.group_name} · {inboxSummary(r.settings,r.agents_available.length)}</span>

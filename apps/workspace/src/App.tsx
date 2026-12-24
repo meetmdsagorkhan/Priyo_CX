@@ -18,6 +18,7 @@ import NoticesView, {rememberNoticesEntry} from './NoticesView'
 import {parseOperationHash} from './operationsRouting'
 import {initTheme} from './hqTypes'
 import './design-system.css'
+import {LoadingState} from './States'
 
 // Performance: each section is its own chunk, fetched when first opened,
 // so agents and portal customers no longer download every admin page up
@@ -43,7 +44,7 @@ const Activities=lazy(()=>import('./Activities'))
 const SetupHome=lazy(()=>import('./SetupHome'))
 const Marketplace=lazy(()=>import('./Marketplace'))
 const Automation=lazy(()=>import('./Automation'))
-function SectionLoading(){return<p className="desk-section-loading" role="status"><LoaderCircle className="spin" size={18} aria-hidden="true"/> Loading…</p>}
+function SectionLoading(){return<LoadingState variant="skeleton" label="Loading…"/>}
 
 // Layout redesign round 2 (Dec 2026): the left vertical product rail is
 // gone. TopBar is now the product navigation (brand + labelled module

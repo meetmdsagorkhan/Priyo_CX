@@ -7,7 +7,8 @@
 // scoped dark treatment and the per-panel light option are deleted,
 // not kept alongside the real theme.
 import {useEffect,useState} from 'react'
-import {LoaderCircle,Monitor,Moon,Sun} from 'lucide-react'
+import {LoadingState} from './States'
+import {Monitor,Moon,Sun} from 'lucide-react'
 import {api} from './types'
 import type {User} from './types'
 import type {HqPreferences} from './hqTypes'
@@ -22,7 +23,7 @@ export default function PreferencesPanel({open,onClose,user,localSignIn=false}:{
  const set=<K extends keyof HqPreferences>(key:K,value:HqPreferences[K])=>{void save({...prefs,[key]:value})}
  return <div className="hq-panel-pop" role="dialog" aria-label="Preferences">
   <header><div><strong>Preferences</strong><span>{agentLine(user)}</span></div></header>
-  {loading?<p className="desk-empty" role="status"><LoaderCircle size={18} className="spin"/>Loading preferences…</p>:<>
+  {loading?<LoadingState>Loading preferences…</LoadingState>:<>
   {error&&<p className="desk-error" role="alert">{error}</p>}
   {notice&&<p className="hq-panel-note" role="status">{notice}</p>}
   <section className="hq-pref-section" aria-label="Appearance"><h3>Appearance</h3><div className="hq-pref-choices" role="group" aria-label="Appearance">

@@ -1,6 +1,7 @@
 // Round 2.6 — create or edit a macro: status (with snooze), priority, owner or team, labels, attributes,
 // a private note and a public reply. The steps are previewed in the order they run.
 import {useEffect,useState} from 'react'
+import {LoadingState} from './States'
 import {Globe2,LockKeyhole,Plus,X} from 'lucide-react'
 import {api} from './types'
 import type {Group} from './types'
@@ -53,9 +54,9 @@ export default function MacroEditor({initial,groups,states,priorities,busy,locke
     <label>Remove labels<input placeholder="waiting" value={removeText} onChange={e=>setRemoveText(e.target.value)}/></label>
    </div>
    <fieldset className="macro-attributes"><legend>Custom attributes</legend>
-    {fields===null?<p className="composer-channel-note">Loading attributes…</p>:!fields.length?<p className="composer-channel-note">This department has no custom ticket attributes (Setup › Customization).</p>:<>
+    {fields===null?<LoadingState compact label="Loading attributes…"/>:!fields.length?<p className="composer-channel-note">This department has no custom ticket attributes (Setup › Customization).</p>:<>
      {chosenFields.map(f=><div className="macro-attribute" key={f.id}><AttributeInput attribute={f} value={m.attributes[f.id]} onChange={v=>set('attributes',{...m.attributes,[f.id]:v})}/>
-      <button type="button" className="desk-icon" aria-label={'Stop setting '+f.label} onClick={()=>{const next={...m.attributes};delete next[f.id];set('attributes',next)}}><X size={14}/></button></div>)}
+      <button type="button" className="desk-icon" aria-label={'Stop setting '+f.label} title={'Stop setting '+f.label} onClick={()=>{const next={...m.attributes};delete next[f.id];set('attributes',next)}}><X size={14}/></button></div>)}
      {free.length?<div className="owner-actions"><select aria-label="Attribute to set" value={pickField} onChange={e=>setPickField(e.target.value)}><option value="">Choose an attribute…</option>{free.map(f=><option key={f.id} value={f.id}>{f.label}</option>)}</select>
       <button type="button" className="desk-secondary" disabled={!pickField} onClick={()=>{set('attributes',{...m.attributes,[pickField]:null});setPickField('')}}><Plus size={13}/>Set it</button></div>:null}
     </>}

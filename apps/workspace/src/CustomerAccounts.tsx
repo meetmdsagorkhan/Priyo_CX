@@ -1,4 +1,5 @@
 import {useState} from 'react'
+import {EmptyState,LoadingState} from './States'
 import {ArrowUpRight,Building2,Mail,Phone,Search} from 'lucide-react'
 import {api} from './types'
 
@@ -62,16 +63,16 @@ export default function CustomerAccounts(){
   </header>
   {error&&<p className="desk-error" role="alert">{error}</p>}
   {createNotice&&<p className="library-visibility" role="status">{createNotice}</p>}
-  {query.trim().length<2?<div className="desk-empty"><Building2 size={30}/><h2>Find an account</h2><p>Enter at least two characters of the organisation name.</p></div>
-  :searching?<div className="desk-empty" role="status">Searching accounts…</div>
-  :matches.length===0&&searched?<div className="desk-empty"><Building2 size={30}/><h2>No account matches “{query.trim()}”</h2><p>Check the spelling, or create the account — the server re-checks first, so an existing account is never duplicated.</p><button type="button" className="desk-primary" disabled={creating} onClick={()=>void createAccount()}>{creating?'Creating…':'Create account'}</button></div>
+  {query.trim().length<2?<EmptyState><Building2 size={30}/><h2>Find an account</h2><p>Enter at least two characters of the organisation name.</p></EmptyState>
+  :searching?<LoadingState>Searching accounts…</LoadingState>
+  :matches.length===0&&searched?<EmptyState><Building2 size={30}/><h2>No account matches “{query.trim()}”</h2><p>Check the spelling, or create the account — the server re-checks first, so an existing account is never duplicated.</p><button type="button" className="desk-primary" disabled={creating} onClick={()=>void createAccount()}>{creating?'Creating…':'Create account'}</button></EmptyState>
   :<ul className="cx-account-list">{matches.map(account=><li key={account.id}><button type="button" onClick={()=>void openAccount(account.id)}><Building2 size={16}/><span><strong>{account.name}</strong>{!account.active&&<small> · Inactive</small>}</span><ArrowUpRight size={14}/></button></li>)}</ul>}
-  {detailLoading&&<p role="status">Loading account…</p>}
+  {detailLoading&&<LoadingState label="Loading account…"/>}
   {detail&&<article className="cx-account-detail" aria-label="Account detail">
    <header><div><h3>{detail.name}</h3><p>{detail.domain||'No domain on file'}{detail.active?'':' · Inactive'}</p></div><a className="desk-secondary" href="#contracts">View contracts<ArrowUpRight size={14}/></a></header>
    {detail.note&&<p>{detail.note}</p>}
    <h4>People at this account ({detail.contacts.length})</h4>
-   {detail.contacts.length===0?<p className="cx-empty">No contacts linked to this account yet.</p>
+   {detail.contacts.length===0?<EmptyState compact>No contacts linked to this account yet.</EmptyState>
    :<table className="customer-table"><thead><tr><th>Contact</th><th>Email</th><th>Phone</th></tr></thead><tbody>{detail.contacts.map(contact=><tr key={contact.id}><td>{contact.name}{contact.spam&&<span className="cx-spam-badge">Flagged as spam</span>}</td><td><Mail size={14}/>{contact.email||'—'}</td><td><Phone size={14}/>{contact.phone||'—'}</td></tr>)}</tbody></table>}
    {detail.contacts_capped&&<p className="cx-stat-note">Showing the first 100 contacts from the directory scan.</p>}
   </article>}

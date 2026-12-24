@@ -1,4 +1,5 @@
 import {useEffect,useRef,useState} from 'react'
+import {LoadingState} from './States'
 import type {FormEvent,RefObject} from 'react'
 import {X,ExternalLink,Pencil,Check,GitBranch,Clock,Link2,Send,ClipboardCheck} from 'lucide-react'
 import {api,dateTime,statusLabel} from './types'
@@ -6,7 +7,7 @@ import {ticketIdFor,ticketNumberOf} from './ticketNumber'
 import type {CXRecord,Data,User} from './types'
 import TicketNo from './TicketNo'
 export function Badge({value}:{value:string}){const label=value==='continue'?'In progress':value==='escalate'?'Needs handoff':statusLabel(value);return<span className={'badge badge-'+value}>{label}</span>}
-function Person({id}:{id:number}){const [name,setName]=useState('Agent #'+id);useEffect(()=>{let current=true;api<{name:string}>('/people/'+id).then(p=>{if(current)setName(p.name)}).catch(()=>{});return()=>{current=false}},[id]);return<>{name}</>}
+function Person({id}:{id:number}){const [name,setName]=useState('Team member');useEffect(()=>{let current=true;api<{name:string}>('/people/'+id).then(p=>{if(current)setName(p.name)}).catch(()=>{});return()=>{current=false}},[id]);return<>{name}</>}
 function TicketInput({value,onChange}:{value:string;onChange:(value:string)=>void}){return<label className="field"><span>Ticket number</span><input required inputMode="numeric" placeholder="e.g. 10002" value={value} onChange={e=>onChange(e.target.value)}/></label>}
 export default function Detail({row,user,onClose,onEdit,onUpdate,onMessage,width,inspectorRef}:{row:CXRecord;user:User;onClose:()=>void;onEdit:()=>void;onUpdate:(row:CXRecord)=>void;onMessage:(value:string)=>void;width?:number|null;inspectorRef?:RefObject<HTMLElement|null>}){
  const panel=useRef<HTMLElement>(null);const closeAction=useRef(onClose);closeAction.current=onClose
@@ -28,7 +29,7 @@ export default function Detail({row,user,onClose,onEdit,onUpdate,onMessage,width
  const nextApprover=row.kind==='approvals'&&d.status==='pending'?d.approver_ids[d.decisions.length]:null
  const currentStep=row.kind==='guide_sessions'?d.steps.find((s:Data)=>s.id===d.current_step):null
  return<aside ref={el=>{panel.current=el;if(inspectorRef)inspectorRef.current=el}} id="ops-inspector" tabIndex={-1} role={overlay?'dialog':undefined} aria-modal={overlay?true:undefined} className="inspector" aria-label="Record details" style={!overlay&&width!=null?{width,flex:'none'}:undefined}>
-  <header className="inspector-top"><span className="record-reference">{({guide_sessions:'Guided session',submissions:'Form response',incidents:'Incident',approvals:'Approval',forms:'Form',guides:'Guide',reviews:'Quality review',shifts:'Shift'} as Record<string,string>)[row.kind]??'Item'}</span><div>{editable&&<button className="icon-button" onClick={onEdit} aria-label="Edit record"><Pencil size={17}/></button>}<button className="icon-button" onClick={onClose} aria-label="Close details"><X size={19}/></button></div></header>
+  <header className="inspector-top"><span className="record-reference">{({guide_sessions:'Guided session',submissions:'Form response',incidents:'Incident',approvals:'Approval',forms:'Form',guides:'Guide',reviews:'Quality review',shifts:'Shift'} as Record<string,string>)[row.kind]??'Item'}</span><div>{editable&&<button className="icon-button" onClick={onEdit} aria-label="Edit record" title="Edit record"><Pencil size={17}/></button>}<button className="icon-button" onClick={onClose} aria-label="Close details" title="Close details"><X size={19}/></button></div></header>
   <div className="inspector-body"><div className="detail-heading"><div className="badge-row">{d.status&&<Badge value={d.status}/>} {d.severity&&<Badge value={d.severity}/>}</div><h2>{d.title}</h2><p className="metadata">Created {dateTime(row.created_at)}</p></div>
    <dl className="detail-facts"><div><dt>Created by</dt><dd><Person id={row.author_id}/></dd></div>{d.coordinator_id&&<div><dt>Coordinator</dt><dd><Person id={d.coordinator_id}/></dd></div>}{d.agent_id&&<div><dt>Agent</dt><dd><Person id={d.agent_id}/></dd></div>}{row.ticket_id&&<div><dt>Support case</dt><dd><a href={'#tickets?ticket='+row.ticket_id} className="inline-link">Ticket #<TicketNo id={row.ticket_id}/><ExternalLink size={13}/></a></dd></div>}<div><dt>Last updated</dt><dd>{dateTime(row.updated_at)}</dd></div></dl>
    {d.summary&&<section><h3>Current assessment</h3><p className="prose">{d.summary}</p></section>}{d.resolution&&<section><h3>Resolution</h3><p className="prose">{d.resolution}</p></section>}
@@ -41,7 +42,7 @@ export default function Detail({row,user,onClose,onEdit,onUpdate,onMessage,width
    {row.kind==='reviews'&&<><section><div className="review-score"><ClipboardCheck size={28}/><div><strong>{d.score}<span>/ 100</span></strong><small>Weighted quality score</small></div></div><ul className="scorecard">{d.criteria.map((c:Data)=><li key={c.name}><div><strong>{c.name}</strong>{c.comment&&<p>{c.comment}</p>}</div><span>{c.score}<small>/5</small></span></li>)}</ul></section><section><h3>Coaching feedback</h3><p className="prose">{d.feedback}</p></section></>}
    {row.kind==='shifts'&&<section><h3>Coverage window</h3><div className="shift-window"><Clock size={20}/><div><strong>{dateTime(d.starts_at)}</strong><span>until {dateTime(d.ends_at)}</span><small>Shift timezone: {d.timezone}. Times above use your workspace timezone.</small></div></div>{d.note&&<><h3>Handover notes</h3><p className="prose">{d.note}</p></>}</section>}
    {error&&<p className="error" role="alert">{error}</p>}
-   <section className="activity"><h3>Activity</h3>{activity===null?<p className="helper" role="status">Loading activity…</p>:activity.length===0?<p className="helper">No activity recorded yet.</p>:<ol>{activity.map(event=><li key={event.id}><span className="activity-marker"/><div><p><Person id={event.actor_id}/> · {event.action.replaceAll('.',' ').replaceAll('_',' ')}</p><small>{dateTime(event.created_at)}</small></div></li>)}</ol>}</section>
+   <section className="activity"><h3>Activity</h3>{activity===null?<LoadingState compact label="Loading activity…"/>:activity.length===0?<p className="helper">No activity recorded yet.</p>:<ol>{activity.map(event=><li key={event.id}><span className="activity-marker"/><div><p><Person id={event.actor_id}/> · {event.action.replaceAll('.',' ').replaceAll('_',' ')}</p><small>{dateTime(event.created_at)}</small></div></li>)}</ol>}</section>
   </div>
  </aside>
 }

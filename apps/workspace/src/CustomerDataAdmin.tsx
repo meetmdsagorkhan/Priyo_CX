@@ -1,5 +1,5 @@
 import {useRef,useState} from 'react'
-import {Download,Upload} from 'lucide-react'
+import {Download,FileUp,Upload,X} from 'lucide-react'
 import {api} from './types'
 import {exportFileName} from './customerDirectory'
 
@@ -67,9 +67,13 @@ export default function CustomerDataAdmin({canCreate}:{canCreate:boolean}){
   {error&&<p className="desk-error" role="alert">{error}</p>}
   {notice&&<p className="library-visibility" role="status">{notice}</p>}
   <form onSubmit={e=>{e.preventDefault();void submitImport(false)}} aria-label="Import customers from CSV">
-   <label>CSV file — columns firstname, lastname, email, phone<span>UTF-8, at most 100 customers per file, 512 KB maximum. Only firstname and email are required.</span>
-    <input ref={fileRef} type="file" accept=".csv,text/csv" disabled={!canCreate||busy} onChange={e=>{setFile(e.target.files?.[0]||null);setPreview(null);setResult(null);setError('')}}/>
+   <label className="cx-file-dropzone" onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();const f=e.dataTransfer.files?.[0];if(f&&canCreate&&!busy){setFile(f);setPreview(null);setResult(null);setError('')}}}>
+    <FileUp size={22} aria-hidden="true"/>
+    <strong>{file?file.name:'Drop a CSV file here, or choose one'}</strong>
+    <span>Columns firstname, lastname, email, phone · UTF-8, at most 100 customers, 512 KB maximum. Only firstname and email are required.</span>
+    <input ref={fileRef} type="file" accept=".csv,text/csv" aria-label="Choose a customer CSV file" disabled={!canCreate||busy} onChange={e=>{setFile(e.target.files?.[0]||null);setPreview(null);setResult(null);setError('')}}/>
    </label>
+   {file&&<p className="cx-file-name"><span>{file.name} · {Math.max(1,Math.round(file.size/1024))} KB</span><button type="button" className="desk-secondary" disabled={busy} onClick={()=>{setFile(null);setPreview(null);if(fileRef.current)fileRef.current.value=''}}><X size={14}/> Remove file</button></p>}
    <div className="cx-data-admin-actions">
     <button type="submit" className="desk-secondary" disabled={!canCreate||!file||busy}><Upload size={15}/> Preview import</button>
     {preview&&preview.valid_rows>0&&<button type="button" className="desk-primary" disabled={busy} onClick={()=>void submitImport(true)}>{busy?'Importing…':`Import ${preview.valid_rows} customer${preview.valid_rows===1?'':'s'}`}</button>}

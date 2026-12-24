@@ -10,13 +10,15 @@
 // applies immediately on change. It is not part of the workstation
 // record; the client no longer sends `theme` with workstation saves.
 import {useCallback,useEffect,useState} from 'react'
-import {api} from './types'
+import {EmptyState,LoadingState} from './States'
+import {api,ApiError} from './types'
 import type {Group,User} from './types'
-import {Empty,Field,GroupPicker,Section,useWritableGroups} from './SetupShared'
+import {Field,GroupPicker,Section,useWritableGroups} from './SetupShared'
 import {TICKET_COLUMNS} from './setupValidation'
 import MySignature from './MySignature'
 import NotificationSettings from './NotificationSettings'
 import ApiTokens from './ApiTokens'
+import PersonalSecurity from './PersonalSecurity'
 import {getAppearance,setAppearance} from './hqTypes'
 import type {AppearancePreference} from './hqTypes'
 
@@ -29,6 +31,7 @@ export default function SetupPersonal({user, groups}: {user: User; groups: Group
   const [profile, setProfile] = useState<{id: number; name: string; manager: boolean; timezone: string; display_name: string; job_title: string; phone: string; location: string; bio: string; avatar_url: string} | null>(null)
   const [info, setInfo] = useState({display_name: '', job_title: '', phone: '', location: '', bio: '', avatar_url: ''})
   const [workstation, setWorkstation] = useState({default_queue: 'my_tickets', default_group_id: 0, list_density: 'comfortable', inspector_default_tab: 'details', ticket_columns: ['number', 'subject', 'customer', 'status', 'priority', 'owner']})
+  const [workstationErrors, setWorkstationErrors] = useState<Record<string, string>>({})
   const [appearance, setAppearanceState] = useState<AppearancePreference>('light')
   useEffect(() => { void getAppearance().then(setAppearanceState).catch(() => undefined) }, [])
   async function changeAppearance(value: AppearancePreference) {
@@ -50,18 +53,27 @@ export default function SetupPersonal({user, groups}: {user: User; groups: Group
   useEffect(() => {
     if (!groupId) return
     api<Record<string, unknown>>(`/desk/setup/personal/workstation?group_id=${groupId}`)
-      .then(r => { const {theme: _legacyTheme, ...record} = r; setWorkstation(prev => ({...prev, ...(record as typeof workstation), ticket_columns: (r.ticket_columns as string[]) || prev.ticket_columns})) })
+      // Pick only the editable fields: the record also carries server-owned
+      // values (agent_id, legacy theme) that must never be sent back — the
+      // strict save model rejects extras, which made every save fail (A2-C-2).
+      .then(r => setWorkstation(prev => ({
+        default_queue: typeof r.default_queue === 'string' ? r.default_queue : prev.default_queue,
+        default_group_id: typeof r.default_group_id === 'number' ? r.default_group_id : prev.default_group_id,
+        list_density: typeof r.list_density === 'string' ? r.list_density : prev.list_density,
+        inspector_default_tab: typeof r.inspector_default_tab === 'string' ? r.inspector_default_tab : prev.inspector_default_tab,
+        ticket_columns: Array.isArray(r.ticket_columns) ? r.ticket_columns as string[] : prev.ticket_columns,
+      })))
       .catch(() => undefined)
   }, [groupId])
 
-  if (!groupId) return <Empty message="No support group — a supervisor must grant access first." />
+  if (!groupId) return <EmptyState compact title="No support group — a supervisor must grant access first."/>
   return (
     <div className="cx-setup-page">
       <GroupPicker groups={writable} groupId={groupId} onChange={setGroupId} />
       {error ? <p className="cx-setup-error" role="alert">{error}</p> : null}
       {notice ? <p className="cx-setup-notice" role="status">{notice}</p> : null}
 
-      <Section title="My profile" blurb="Your profile as the workspace sees it, from your Priyo Helpdesk session.">
+      <Section title="My profile" blurb="Your profile as the workspace sees it.">
         {profile ? (
           <dl className="cx-setup-fields">
             <div><dt>Name</dt><dd>{profile.name}</dd></div>
@@ -71,10 +83,10 @@ export default function SetupPersonal({user, groups}: {user: User; groups: Group
             <div><dt>Job title</dt><dd>{profile.job_title || '—'}</dd></div>
             <div><dt>Location</dt><dd>{profile.location || '—'}</dd></div>
           </dl>
-        ) : <Empty message="Loading your profile…" />}
+        ) : <LoadingState label="Loading your profile…"/>}
       </Section>
 
-      <Section title="My information" blurb="Your own contact information. Stored per agent — it never overwrites another agent’s details.">
+      <Section title="My information" blurb="Your own contact information.">
         <form className="cx-setup-form" onSubmit={async e => {
           e.preventDefault(); setError(''); setNotice('')
           try { await api('/desk/setup/personal/my-information', 'PUT', info); setNotice('Your information was saved.'); load() }
@@ -96,23 +108,37 @@ export default function SetupPersonal({user, groups}: {user: User; groups: Group
 
       <ApiTokens />
 
+      <PersonalSecurity />
+
       <Section title="Workstation" blurb="Your own layout defaults: which queue opens first, how dense the list is, which inspector tab opens, and which ticket columns you see. Theme is shared with Preferences and applies immediately.">
-        <form className="cx-setup-form" onSubmit={async e => {
-          e.preventDefault(); setError(''); setNotice('')
-          try { await api('/desk/setup/personal/workstation', 'PUT', {group_id: groupId, ...workstation}); setNotice('Workstation defaults saved.') }
-          catch (err) { setError((err as Error).message) }
+        <form className="cx-setup-form" noValidate onSubmit={async e => {
+          e.preventDefault(); setError(''); setNotice(''); setWorkstationErrors({})
+          if (!workstation.ticket_columns.length) { setWorkstationErrors({ticket_columns: 'Choose at least one ticket column.'}); return }
+          try {
+            await api('/desk/setup/personal/workstation', 'PUT', {group_id: groupId, default_queue: workstation.default_queue, default_group_id: workstation.default_group_id, list_density: workstation.list_density, inspector_default_tab: workstation.inspector_default_tab, ticket_columns: workstation.ticket_columns})
+            setNotice('Workstation defaults saved.')
+          } catch (err) {
+            // Field-level errors beside the field that failed, not a raw
+            // banner at the top of the page (A2-C-2).
+            const fields = err instanceof ApiError ? err.fieldErrors : {}
+            if (/ticket column/i.test((err as Error).message)) fields.ticket_columns = (err as Error).message
+            if (Object.keys(fields).length) setWorkstationErrors(fields)
+            else setWorkstationErrors({form: (err as Error).message})
+          }
         }}>
-          <Field label="Default queue"><select value={workstation.default_queue} onChange={e => setWorkstation({...workstation, default_queue: e.target.value})}>
+          <Field label="Default queue" error={workstationErrors.default_queue}><select value={workstation.default_queue} onChange={e => setWorkstation({...workstation, default_queue: e.target.value})}>
             <option value="my_tickets">My tickets</option><option value="unassigned">Unassigned</option><option value="all">All tickets</option><option value="mentions">Mentions</option>
           </select></Field>
-          <Field label="List density"><select value={workstation.list_density} onChange={e => setWorkstation({...workstation, list_density: e.target.value})}><option value="comfortable">Comfortable</option><option value="compact">Compact</option></select></Field>
-          <Field label="Inspector tab"><select value={workstation.inspector_default_tab} onChange={e => setWorkstation({...workstation, inspector_default_tab: e.target.value})}><option value="details">Details</option><option value="activity">Activity</option><option value="time">Time</option><option value="links">Links</option></select></Field>
+          <Field label="List density" error={workstationErrors.list_density}><select value={workstation.list_density} onChange={e => setWorkstation({...workstation, list_density: e.target.value})}><option value="comfortable">Comfortable</option><option value="compact">Compact</option></select></Field>
+          <Field label="Inspector tab" error={workstationErrors.inspector_default_tab}><select value={workstation.inspector_default_tab} onChange={e => setWorkstation({...workstation, inspector_default_tab: e.target.value})}><option value="details">Details</option><option value="activity">Activity</option><option value="time">Time</option><option value="links">Links</option></select></Field>
           <Field label="Theme preference" hint="Applies immediately across the workspace. You can also change it in Preferences."><select value={appearance} onChange={e => void changeAppearance(e.target.value as AppearancePreference)}><option value="auto">Auto</option><option value="light">Light</option><option value="dark">Dark</option></select></Field>
-          <fieldset className="cx-setup-columns"><legend>Ticket columns</legend>
+          <fieldset className="cx-setup-columns" aria-invalid={workstationErrors.ticket_columns ? true : undefined}><legend>Ticket columns</legend>
+            {workstationErrors.ticket_columns ? <small className="cx-field-error" role="alert">{workstationErrors.ticket_columns}</small> : null}
             {TICKET_COLUMNS.map(col => (
               <label key={col.key}><input type="checkbox" checked={workstation.ticket_columns.includes(col.key)} onChange={e => setWorkstation({...workstation, ticket_columns: e.target.checked ? [...workstation.ticket_columns, col.key] : workstation.ticket_columns.filter(c => c !== col.key)})} /> {col.label}</label>
             ))}
           </fieldset>
+          {workstationErrors.form ? <p className="cx-setup-error" role="alert">{workstationErrors.form}</p> : null}
           <button className="cx-setup-primary" type="submit">Save workstation</button>
         </form>
       </Section>

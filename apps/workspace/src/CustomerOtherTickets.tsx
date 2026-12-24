@@ -1,4 +1,5 @@
 import {useEffect,useState} from 'react'
+import {LoadingState} from './States'
 import {api,dateTime} from './types'
 import type {Ticket} from './deskTypes'
 import {stateLabel} from './ticketCore'
@@ -22,7 +23,7 @@ export default function CustomerOtherTickets({customerId,ticketId,refresh,onOpen
  return <section className="customer-other-tickets" aria-labelledby="customer-other-tickets-title">
   <h3 id="customer-other-tickets-title">Other tickets from this customer</h3>
   {error?<div className="desk-error" role="alert">Could not load them: {error} <button type="button" className="desk-secondary" onClick={()=>setAttempt(n=>n+1)}>Try again</button></div>
-  :items===null?<p className="other-tickets-state" role="status">Loading…</p>
+  :items===null?<LoadingState compact label="Loading…"/>
   :items.length===0?<p className="other-tickets-state">No other tickets.</p>
   :<ul>{items.map(t=><li key={t.id}><button type="button" onClick={()=>onOpen(t.id)} aria-label={`Open ticket #${t.number}: ${t.title}, ${stateLabel(t.state||'')}`}>
     <span className="other-ticket-title"><span className="other-ticket-number">#{t.number}</span>{t.title}</span>

@@ -1,6 +1,86 @@
 # Resume Priyo CX from this checkpoint
 
-## 23 December 2026 (latest) — locked scrolling fixed, `9a1cd6a` DEPLOYED
+## 24 December 2026 (latest) — audit-fix Waves 3+4 (core + UI polish) complete locally, NOT deployed, NOT pushed
+
+- Core: routing round-robin/capacity race-safe, automation/form/macro/webhook/import live triggers
+  (dry-run writes:0 + rollback), SLA warning/breach notifications, duplicate suggestions + merge UI,
+  CSAT, scheduled reports + CSV, email threading/CC/BCC/bounce/spam/loop guards; RBAC Lead/Viewer/custom
+  roles server-enforced, 2FA recovery codes, session revoke, login audit, export rate limit, SSO labelled
+  not-available; concurrency typing/collision/409, bulk all-or-nothing; core erasure closed, exports
+  department-scoped + CSV formula-safe, audit search/export, backup/restore drill proven, 1k-ticket
+  queue/search/detail 17–58 ms; branded public help centre + portal (Bangla en/bn), attachments
+  scan-honest with removal, onboarding checklist from real state.
+- UI polish: D1–D19/D32/D33/D47/D65 fixed, one loading + one empty-state system everywhere, ≥36/44px
+  targets, tooltips on all 81 desk-icon buttons, muted contrast ≥4.5:1 all surfaces, platform shortcuts.
+  Screenshot matrix 90 entries (9 screens × 5 widths × light/dark): 0 horizontal scroll, 0 overflow.
+- Independent tester found D-T1..D-T12 (cross-department duplicate leak, scheduled-report export bypass,
+  CSV formula injection incl. leading-space bypass, rate-limit header bypass, non-atomic bulk, Viewer
+  presence/semantics, custom-role admin.user, LIKE wildcards, matrix overflow, mobile search reflow,
+  plain-text loaders, tooltip gaps) — all fixed, retest 10 PASS + 2 minor FAIL → fixed.
+- Checks: pytest batched full suite 1188 passed / 0 failed / 15 skipped (single-process run exceeds VM
+  limits; 86 files in 12 batches + reruns), npm 562/562, build/tsc/check:design clean.
+- **Still external:** deploy + push (owner approval), Cloudflare widget exemption, live test-token
+  server-side revoke (dev team), Google/Microsoft/Meta provider approvals + first real connect,
+  priyo.com widget origin/install, SSO sign-in build, real-device pass. Pre-existing report schedules
+  stop firing until recreated by a manager (export gate); check live custom roles for `admin.user`.
+
+## 24 December 2026 — audit-fix Wave 2 (channels) complete locally, NOT deployed, NOT pushed
+
+- Channel connections rebuilt Crisp/Zoho-easy; old manual settings never connected, demoted to Advanced
+  (masked, test-before-save, field errors). Built + fake-verified, **nothing live with a real account**:
+  common platform (connection cards, encrypted token vault, signed webhook gateway with idempotency/
+  retry/dead-letter/replay, delivery log, send-test, not-live until inbound+outbound tests pass);
+  Google OAuth/Gmail API + Pub/Sub (watch required to go live), Microsoft Graph OAuth, forwarding address,
+  SendGrid API (masked key, SPF/DKIM status, signed Event Webhook, suppressions, Inbound Parse, test +
+  delivery log), Custom SMTP Advanced (test before save), WhatsApp Embedded Signup + Cloud API (templates,
+  24h window, receipts, quality/limit, coexistence), Messenger/Instagram Login for Business Page picker
+  (multi-Page safe, 24h/tag policy, private replies). Desk replies route through live connections;
+  queued is not delivered; ambiguous sends never auto-retry. Disconnect stops sending everywhere;
+  reconnect rebinds same account/number/Page and resets tests.
+- Independent tester first pass FAIL/PARTIAL on all 8 areas → gap fixes → retest 7 PASS / 1 PARTIAL →
+  final fixes (malformed webhook payloads 400 not 500 across all providers, WhatsApp per-number
+  disconnect, Meta secrets out of URL query except Meta-defined `input_token`).
+- Checks: full pytest 1084 passed / 15 skipped (before final gap-fix; final scoped 131 + 35 neighbours
+  green), npm 533/533, build/tsc/check:design clean. Run pytest with `--basetemp` off `/tmp` (tmpfs fills).
+- **External blockers (owner/dev):** Google OAuth app + Pub/Sub topic + restricted-scope verification;
+  Microsoft Entra app registration; Meta App Review advanced access + Embedded Signup/Login-for-Business
+  configs + business verification; forwarding domain routing/SPF; first real connect needs owner approval
+  with test mailbox/number/Page. Until env credentials exist, Setup plainly says sign-in is not set up.
+- Next: Wave 3 core remainder + Wave 4 UI polish/responsive, then final verification.
+
+## 23 December 2026 — audit-fix Wave 1 (Critical/P0) complete locally, NOT deployed, NOT pushed
+
+- Owner instruction: complete everything in the 23 Dec helpdesk audit report (defects D1–D67, Overall 4.8/10)
+  on the dev-team tree. Wave 1 = Critical/P0. Work is in this tree only; pushing needs the owner's fresh
+  approval, deploying is the dev team's step.
+- Fixed + independently verified (evidence in the audit-fix workspace): D52 API token scopes (read/write/admin,
+  default read-only) + expiry + in-app confirm/audit revoke (live `[TEST UI AUDIT — DELETE]` token still needs
+  server-side revoke by the dev team; live re-test after deploy); D35 Urgent priority + real Pending status
+  end-to-end incl. one-form create with assignee; D36 false conflict banner; D50 real merge (conversation
+  carried, merged banner); D51 recycle bin with restore; D53 sole-manager knowledge publish; D54/D43 reversed
+  text (RichEditor); D38 timeline formatting/Bangla; D40/D37/D58 counts reconciled (HQ, rail, queue health,
+  Reports); D41 notifications fire (incl. pre-first-tick backlog); D42 honest public-reply path; D49 channel
+  contract (Instagram real, Discord/LINE/WeChat/WeCom labelled not available); D57/D59 field-level errors +
+  idempotent mailbox save; D20 Setup 58/58 cards land on named section; D21 placeholder Preview labels;
+  D22/D6 raw-internal purge (58→0, guard-tested); D23 labels/widths/required; D24 fixed top nav; D28 Add opens
+  forms 6/6; D46 scroll reset; D14/D44/D30/D34/D29; P0-12 due schedules run in background tick + default SLA
+  seeded (Urgent 15m/6h, High 30m/12h, Normal 1h/24h, Low 2h/48h); D25/D45 one presence truth + audit
+  hysteresis; D26 filter reset; D39 snooze feedback/undo; attachment sizes; widget D60–D67 code side
+  (diagnostics for all silent modes, preview = real component, guest ticket route origin-checked/rate-limited,
+  source=widget, agent-reply thread, publish readiness, honest modes) proven end-to-end locally.
+- Schema revision 10 → 11 (token scopes/expiry, ticket soft-delete, widened state/priority checks).
+  Old-database upgrade tested; no downgrade path.
+- Checks: pytest 1010 passed / 15 skipped; npm test 497/497; build, tsc, check:design clean.
+  Independent tester: 14 PASS, 3 PARTIAL → gaps fixed and re-proven (one-form create, notification watermark,
+  StaffCommunity raw IDs).
+- **Open / blockers:** Cloudflare managed challenge still 403s widget paths on helpdesk.priyospace.com —
+  owner must exempt `/priyo/workspace/widget.js`, `widget.html`, assets, `/priyo/cx/widget/*`, `/ws`
+  (no code renders through a 403; widget proven locally only). Staging widget page is Vercel-protected.
+  Next waves: channels (Google/Microsoft OAuth, forwarding, SendGrid, SMTP advanced, WhatsApp Embedded
+  Signup, Messenger Page picker — never connect old manual settings), core remainder, UI polish +
+  responsive/dark screenshots.
+
+## 23 December 2026 — locked scrolling fixed, `9a1cd6a` DEPLOYED
 
 - Owner report: the helpdesk does not scroll. Cause: `.desk-stage` hides overflow, and Setup (all pages) and every
   Operations page had no scroll area of their own, so anything below the screen was unreachable. An open ticket on a

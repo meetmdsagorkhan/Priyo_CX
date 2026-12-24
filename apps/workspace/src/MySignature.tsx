@@ -1,6 +1,7 @@
 // Round 2.4 — the agent's own reply signature (Setup › Personal). The server adds it below email, web and
 // messenger replies when "Add my signature" is ticked in the composer; private notes never get it.
 import {useEffect,useState} from 'react'
+import {LoadingState} from './States'
 import {api} from './types'
 import {Field,Section} from './SetupShared'
 
@@ -24,7 +25,7 @@ export default function MySignature({name}:{name:string}){
  }
  const preview=signaturePreview(text,name)
  return<Section title="My signature" blurb="Added below your email, web and messenger replies when “Add my signature” is ticked. Never added to private notes. Only you use it.">
-  {state==='loading'?<p role="status">Loading your signature…</p>:state==='error'?<p className="cx-setup-error" role="alert">Your signature could not be loaded. Reload the page to try again.</p>:
+  {state==='loading'?<LoadingState label="Loading your signature…"/>:state==='error'?<p className="cx-setup-error" role="alert">Your signature could not be loaded. Reload the page to try again.</p>:
   <form className="cx-setup-form" onSubmit={e=>void save(e)}>
    <Field label="Signature" hint="Plain text, up to 1,000 characters. {agent_name} becomes your name."><textarea rows={4} maxLength={MAX_SIGNATURE} value={text} disabled={saving} onChange={e=>setText(e.target.value)} placeholder={'Regards,\n{agent_name}\nPriyo Support'}/></Field>
    <label className="inc16-check"><input type="checkbox" checked={defaultOn} disabled={saving} onChange={e=>setDefaultOn(e.target.checked)}/> Tick “Add my signature” for new replies</label>

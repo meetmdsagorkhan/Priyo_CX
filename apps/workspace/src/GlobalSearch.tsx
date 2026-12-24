@@ -4,6 +4,7 @@
 // and the rest still render — never a blank palette because one source
 // failed. Esc closes; the palette never claims a result it did not get.
 import {stateLabel} from './ticketCore'
+import {EmptyState} from './States'
 import {useEffect,useRef,useState} from 'react'
 import {Search,LoaderCircle} from 'lucide-react'
 import {api} from './types'
@@ -41,19 +42,19 @@ export default function GlobalSearch({open,onClose}:{open:boolean;onClose:()=>vo
   {error&&<p className="desk-error" role="alert">{error}</p>}
   {sections&&<>
    <SearchSection title="Tickets" href="#tickets" error={isSectionError(sections.tickets)?sections.tickets.error:null}>
-    {!isSectionError(sections.tickets)&&sections.tickets.items.length===0&&<p className="hq-palette-empty">No tickets match.</p>}
+    {!isSectionError(sections.tickets)&&sections.tickets.items.length===0&&<EmptyState compact>No tickets match.</EmptyState>}
     {!isSectionError(sections.tickets)&&sections.tickets.items.map(t=><a key={t.id} className="hq-result" href={'#tickets?ticket='+t.id} onClick={onClose}><strong>#{t.number}</strong><span>{t.title}</span><em>{stateLabel(t.state)}</em></a>)}
    </SearchSection>
    <SearchSection title="Customers" href="#customers" error={isSectionError(sections.customers)?sections.customers.error:null}>
-    {!isSectionError(sections.customers)&&sections.customers.items.length===0&&<p className="hq-palette-empty">No customers match.</p>}
+    {!isSectionError(sections.customers)&&sections.customers.items.length===0&&<EmptyState compact>No customers match.</EmptyState>}
     {!isSectionError(sections.customers)&&sections.customers.items.map(c=><a key={c.id} className="hq-result" href={'#tickets?customer='+c.id+'&view=all'} onClick={onClose}><strong>{c.name}</strong><span>{c.email||'No email'}</span><em>{c.phone||''}</em></a>)}
    </SearchSection>
    <SearchSection title="Knowledge base" href="#knowledge" error={isSectionError(sections.articles)?sections.articles.error:null}>
-    {!isSectionError(sections.articles)&&sections.articles.items.length===0&&<p className="hq-palette-empty">No articles match.</p>}
+    {!isSectionError(sections.articles)&&sections.articles.items.length===0&&<EmptyState compact>No articles match.</EmptyState>}
     {!isSectionError(sections.articles)&&sections.articles.items.map(a=><a key={a.id} className="hq-result" href="#knowledge" onClick={onClose}><strong>{a.title}</strong><span>{a.category}</span><em>Article</em></a>)}
    </SearchSection>
    <SearchSection title="Community" href="#operations/community" error={isSectionError(sections.community)?sections.community.error:null}>
-    {!isSectionError(sections.community)&&sections.community.items.length===0&&<p className="hq-palette-empty">No topics match.</p>}
+    {!isSectionError(sections.community)&&sections.community.items.length===0&&<EmptyState compact>No topics match.</EmptyState>}
     {!isSectionError(sections.community)&&sections.community.items.map(t=><a key={t.id} className="hq-result" href={'#operations/community/'+t.id} onClick={onClose}><strong>{t.title}</strong><span>{t.category||'General'}</span><em>Topic</em></a>)}
    </SearchSection>
    <p className="hq-palette-hint">Showing up to 5 results per section. Open the section for the full list.</p>

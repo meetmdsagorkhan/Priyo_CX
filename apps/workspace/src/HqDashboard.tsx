@@ -13,6 +13,7 @@
 // opening the page sees the trend at once instead of an empty chart
 // that only records points while the page stays open.
 import {useEffect,useRef,useState} from 'react'
+import {EmptyState} from './States'
 import {ArrowUpRight,ChartNoAxesCombined,ChevronDown,ChevronUp,Copy,LayoutDashboard,Pause,Play,Plus,RefreshCw,Trash2} from 'lucide-react'
 import {api,dateTime} from './types'
 import type {Group,User} from './types'
@@ -24,10 +25,11 @@ import type {Catalogue,Dashboard,DashboardData} from './hqTypes'
 import {agentDisplayName,dailyVolumeSeries} from './hqTypes'
 import type {AnalyticsResponse} from './analyticsHelpers'
 import TicketNo from './TicketNo'
+import OnboardingChecklist from './OnboardingChecklist'
 import {duration,metPercent,todayByHour,todayByStatus} from './hqToday'
 
 const REFRESH_MS=30000
-const channelNames:Record<string,string>={email:'Email',whatsapp:'WhatsApp',facebook:'Facebook & Messenger',telegram:'Telegram',sms:'SMS',phone:'Phone',web:'Web',x:'X',chat:'Live chat',api:'API channel'}
+const channelNames:Record<string,string>={email:'Email',whatsapp:'WhatsApp',facebook:'Facebook',messenger:'Messenger',instagram:'Instagram',telegram:'Telegram',sms:'SMS',phone:'Phone',web:'Web',x:'X',chat:'Live chat',api:'API channel',widget:'Support widget',team:'Created by team',other:'Other'}
 const channelColors:Record<string,string>={email:CHART_COLORS.primary,whatsapp:CHART_COLORS.success,facebook:CHART_COLORS.email,telegram:CHART_COLORS.info,sms:CHART_COLORS.warning,phone:CHART_COLORS.avatar,web:CHART_COLORS.muted,x:CHART_COLORS.error,chat:CHART_COLORS.success}
 const timeCategoryNames:Record<string,string>={investigation:'Investigation',customer_call:'Customer call',escalation:'Escalation',resolution:'Resolution'}
 const kpiLabels:Record<string,string>={total:'Total tickets',open:'Open tickets',unassigned:'Unassigned tickets',high_priority:'High-priority tickets',closed:'Closed tickets',happiness:'Satisfied customers'}
@@ -39,10 +41,14 @@ export default function HqDashboard({user,groups}:{user:User;groups:Group[]}){
  // page open, not on the 30-second poll — a multi-day history does
  // not change every half minute.
  const [history,setHistory]=useState<AnalyticsResponse|null>(null);const [historyError,setHistoryError]=useState('')
+ const newNameRef=useRef<HTMLInputElement>(null)
+ // D28: the Add menu links here as #hq?new=1 — open the create form
+ // directly (and focus its name field), on load and on hashchange.
+ useEffect(()=>{const open=()=>{if(window.location.hash.includes('?new=1')){setNewName('');setShowNew(true);requestAnimationFrame(()=>newNameRef.current?.focus())}};open();window.addEventListener('hashchange',open);return()=>window.removeEventListener('hashchange',open)},[])
  const selected=dashboards.find(d=>d.id===selectedId)||null
  async function loadList(){try{const res=await api<{catalogue:Catalogue;dashboards:Dashboard[]}>('/hq/dashboards');setCatalogue(res.catalogue);setDashboards(res.dashboards)}catch(e){setError((e as Error).message)}}
  async function loadData(isPoll=false){if(isPoll)setLiveState('updating');setLoading(true);setError('');try{const query=`/hq/dashboards/${encodeURIComponent(selectedId)}/data?scope=${scope}`+(groupId?`&group_id=${groupId}`:'');const res=await api<DashboardData>(query);setData(res);setLastGood(res.as_of);if(res.counts&&!('error' in res.counts))setTrend(old=>trendAppend(old,{at:Date.now(),values:Object.fromEntries(Object.entries(res.counts as Record<string,number|null>).map(([k,v])=>[k,v??0]))}));setLiveState('live')}catch(e){setError((e as Error).message);setLiveState(old=>old==='live'||old==='updating'?'stale':old)}finally{setLoading(false)}}
- async function loadHistory(){try{setHistory(await api<AnalyticsResponse>('/desk/reports/analytics?days=30'));setHistoryError('')}catch(e){setHistoryError(e instanceof Error?e.message:'Could not load daily history.');setHistory(null)}}
+ async function loadHistory(){try{setHistory(await api<AnalyticsResponse>('/desk/reports/analytics?days=30&include_rows=true'));setHistoryError('')}catch(e){setHistoryError(e instanceof Error?e.message:'Could not load daily history.');setHistory(null)}}
  const loadRef=useRef(loadData);loadRef.current=loadData
  useEffect(()=>{void api<{default_scope:'mine'|'workspace'}>('/hq/preferences').then(p=>setScope(p.default_scope||'workspace')).catch(()=>{});void loadList();void loadHistory()},[])
  useEffect(()=>{if(selectedId)void loadData()},[selectedId,scope,groupId])
@@ -56,6 +62,7 @@ export default function HqDashboard({user,groups}:{user:User;groups:Group[]}){
  const counts=data&&data.counts&&!('error' in data.counts)?data.counts as Record<string,number|null>:null
  const isError=(value:unknown)=>typeof value==='object'&&value!==null&&typeof (value as {error?:unknown}).error==='string'
  return <section className="desk-reports hq-dashboard"><header><div><h1>{selected?selected.name:'Dashboards'}</h1><p>{selected?selected.description||'A dashboard for the whole team.':'Pick a dashboard to see the team at a glance.'}</p></div><div className="queue-display-actions"><button className="desk-secondary" disabled={loading} onClick={()=>{void loadData();void loadHistory()}}><RefreshCw size={15} className={loading?'spin':''}/>Refresh</button><button className="desk-secondary" onClick={()=>setPaused(v=>!v)} aria-pressed={paused}>{paused?<Play size={15}/>:<Pause size={15}/>}{paused?'Resume live updates':'Pause live updates'}</button></div></header>
+  <OnboardingChecklist/>
   <div className="hq-dashboard-bar">
    <label>Dashboard<select aria-label="Dashboard" value={selectedId} onChange={e=>{setSelectedId(e.target.value);setCustomising(false);setConfirmDelete(false)}}>{dashboards.map(d=><option key={d.id} value={d.id} disabled={d.available===false}>{d.name}{d.read_only?'':' · yours'}</option>)}</select></label>
    <label>Scope<select aria-label="Dashboard scope" value={scope} onChange={e=>setScope(e.target.value as 'mine'|'workspace')}><option value="workspace">Whole workspace</option><option value="mine">Only me</option></select></label>
@@ -65,14 +72,14 @@ export default function HqDashboard({user,groups}:{user:User;groups:Group[]}){
    {selected&&!selected.read_only&&customising&&<button className="desk-secondary hq-danger" disabled={busy} onClick={()=>confirmDelete?void deleteDashboard():setConfirmDelete(true)}><Trash2 size={15}/>{confirmDelete?'Confirm delete':'Delete dashboard'}</button>}
    <button className="desk-secondary" onClick={()=>{setNewName('');setShowNew(v=>!v)}}><Plus size={15}/>New dashboard</button>
   </div>
-  {showNew&&<div className="hq-new-dashboard"><label>Dashboard name<input maxLength={80} value={newName} placeholder="e.g. Morning triage" onChange={e=>setNewName(e.target.value)}/></label><button className="desk-primary" disabled={busy||!newName.trim()} onClick={()=>void createDashboard(selected?.read_only?selected.id:undefined)}>{selected?.read_only?'Copy dashboard':'Create dashboard'}</button>{selected?.read_only&&<span className="hq-pref-hint">Copies “{selected.name}” with its components, so you can change it.</span>}</div>}
+  {showNew&&<div className="hq-new-dashboard"><label>Dashboard name<input ref={newNameRef} maxLength={80} value={newName} placeholder="e.g. Morning triage" onChange={e=>setNewName(e.target.value)}/></label><button className="desk-primary" disabled={busy||!newName.trim()} onClick={()=>void createDashboard(selected?.read_only?selected.id:undefined)}>{selected?.read_only?'Copy dashboard':'Create dashboard'}</button>{selected?.read_only&&<span className="hq-pref-hint">Copies “{selected.name}” with its components, so you can change it.</span>}</div>}
   {selected?.available===false&&<div className="report-unavailable" role="status"><strong>{selected.name} — Not available yet</strong><p>{selected.needs}</p></div>}
   {error&&<p className="desk-error" role="alert">{error}</p>}
   {customising&&selected&&!selected.read_only&&catalogue&&<div className="hq-gallery" aria-label="Add a component"><h2>Add a component</h2>
    <h3>KPI cards</h3><div className="hq-gallery-grid">{catalogue.kpi_cards.map(card=>{const added=selected.components.some(c=>c.type==='kpi'&&c.component===card.slug);return <div key={card.slug} className="hq-gallery-card"><strong>{card.name}</strong><span>{card.hint}</span>{card.available?<button className="desk-secondary" disabled={busy||added} onClick={()=>void addComponent('kpi',card.slug)}>{added?'Added':'Add to dashboard'}</button>:<span className="hq-unavailable">{card.needs}</span>}</div>})}</div>
    <h3>Widgets</h3><div className="hq-gallery-grid">{catalogue.widgets.map(widget=>{const added=selected.components.some(c=>c.type==='widget'&&c.component===widget.slug);return <div key={widget.slug} className="hq-gallery-card"><strong>{widget.name}</strong><span>{widget.hint}</span>{widget.available?<button className="desk-secondary" disabled={busy||added} onClick={()=>void addComponent('widget',widget.slug)}>{added?'Added':'Add to dashboard'}</button>:<span className="hq-unavailable">{widget.needs}</span>}</div>})}</div>
   </div>}
-  {!data?<div className="desk-empty" role="status"><ChartNoAxesCombined size={30}/>{loading?'Reading dashboard data…':'Dashboard data is unavailable. Try refreshing.'}</div>:<>
+  {!data?<EmptyState><ChartNoAxesCombined size={30}/>{loading?'Reading dashboard data…':'Dashboard data is unavailable. Try refreshing.'}</EmptyState>:<>
    <div className="report-scope">{scope==='mine'?`Your queue, ${user.name}`:'Tickets visible to your account'}<LiveStatus state={liveState} updatedAt={lastGood} error={error||undefined}/></div>
    {data.counts&&isError(data.counts)&&<div className="report-unavailable" role="status"><strong>Ticket counts — Unavailable</strong><p>{(data.counts as {error:string}).error}</p><button type="button" className="desk-secondary" disabled={loading} onClick={()=>void loadData()}>Retry</button></div>}
    {selected&&<div className="hq-components">
@@ -90,7 +97,7 @@ export default function HqDashboard({user,groups}:{user:User;groups:Group[]}){
 }
 
 function ComponentControls({onRemove,onMove}:{onRemove:()=>void;onMove:(direction:'up'|'down')=>void}){
- return <span className="hq-component-controls"><button type="button" className="desk-icon" aria-label="Move component up" onClick={()=>onMove('up')}><ChevronUp size={15}/></button><button type="button" className="desk-icon" aria-label="Move component down" onClick={()=>onMove('down')}><ChevronDown size={15}/></button><button type="button" className="desk-icon" aria-label="Remove component" onClick={onRemove}><Trash2 size={15}/></button></span>
+ return <span className="hq-component-controls"><button type="button" className="desk-icon" aria-label="Move component up" title="Move component up" onClick={()=>onMove('up')}><ChevronUp size={15}/></button><button type="button" className="desk-icon" aria-label="Move component down" title="Move component down" onClick={()=>onMove('down')}><ChevronDown size={15}/></button><button type="button" className="desk-icon" aria-label="Remove component" title="Remove component" onClick={onRemove}><Trash2 size={15}/></button></span>
 }
 
 function WidgetBlock({component,data,history,historyError,lastGood,channelNames,channelColors,loading,onRetry,customising,onRemove,onMove}:{component:{id:string;component:string};data:DashboardData;history:AnalyticsResponse|null;historyError:string;lastGood:string|null;channelNames:Record<string,string>;channelColors:Record<string,string>;loading:boolean;onRetry:()=>void;customising:boolean;onRemove:()=>void;onMove:(direction:'up'|'down')=>void}){
@@ -103,7 +110,7 @@ function WidgetBlock({component,data,history,historyError,lastGood,channelNames,
  if(component.component==='channels'){
   if(isError(data.channels))return <WidgetError title="Workload by channel" error={(data.channels as {error:string}).error} loading={loading} onRetry={onRetry}>{controls}</WidgetError>
   const channels=(data.channels as {channels:Record<string,number>}).channels
-  return <div className="hq-widget"><DonutChart title="Open workload by channel" totalLabel="open tickets" segments={Object.entries(channels).map(([key,count])=>({label:channelNames[key]||key,value:count,color:channelColors[key]||CHART_COLORS.muted}))}/>{controls}</div>
+  return <div className="hq-widget"><DonutChart title="Open workload by channel" totalLabel="open or pending tickets" segments={Object.entries(channels).map(([key,count])=>({label:channelNames[key]||key,value:count,color:channelColors[key]||CHART_COLORS.muted}))}/><p className="chart-note">Tickets not closed or merged (new, open and pending), by creation channel.</p>{controls}</div>
  }
  if(component.component==='trend'){
   // D9: drawn from the real 30-day history, so the chart has points
@@ -128,7 +135,7 @@ function WidgetBlock({component,data,history,historyError,lastGood,channelNames,
  if(component.component==='leaderboard'){
   if(isError(data.leaderboard))return <WidgetError title="Quality recognition" error={(data.leaderboard as {error:string}).error} loading={loading} onRetry={onRetry}>{controls}</WidgetError>
   const board=data.leaderboard as {agents:{agent_id:number;xp:number;level:number;qa_average:number|null;qa_count:number;guided_resolutions:number;badges:string[]}[];policy:string}
-  if(board.agents.length===0)return <div className="hq-widget"><div className="desk-empty"><LayoutDashboard size={28}/><h2>No quality data yet</h2><p>Quality reviews have not been recorded for this team.</p></div>{controls}</div>
+  if(board.agents.length===0)return <div className="hq-widget"><EmptyState><LayoutDashboard size={28}/><h2>No quality data yet</h2><p>Quality reviews have not been recorded for this team.</p></EmptyState>{controls}</div>
   return <div className="hq-widget"><BarList title="Quality recognition" subtitle="Agent XP and level, with QA averages where reviews exist" rows={board.agents.slice(0,10).map(a=>({id:`agent-${a.agent_id}`,label:`${agentDisplayName(a.agent_id,agentNames)}${a.badges.length?` · ${a.badges.join(', ')}`:''}`,value:a.xp,detail:`${a.xp} XP · Lv ${a.level} · ${a.qa_average!==null?`QA ${a.qa_average}% (${a.qa_count})`:`${a.guided_resolutions} guided`}`,color:CHART_COLORS.primary}))} footnote={board.policy}/>{controls}</div>
  }
  if(component.component==='knowledge'){
@@ -158,7 +165,7 @@ function WidgetBlock({component,data,history,historyError,lastGood,channelNames,
   }
   if(component.component==='sla'){
    const fr=history.sla.first_response||{},res=history.sla.resolution||{}
-   if(!history.sla.policies)return <div className="hq-widget"><div className="desk-empty"><LayoutDashboard size={28}/><h2>No SLA policy yet</h2><p>Add one in Operations › SLA policies; met and breached targets appear here.</p><a className="desk-secondary" href="#operations/sla">SLA policies</a></div>{controls}</div>
+   if(!history.sla.policies)return <div className="hq-widget"><EmptyState><LayoutDashboard size={28}/><h2>No SLA policy yet</h2><p>Add one in Operations › SLA policies; met and breached targets appear here.</p><a className="desk-secondary" href="#operations/sla">SLA policies</a></EmptyState>{controls}</div>
    const frPct=metPercent(fr),resPct=metPercent(res)
    return <div className="hq-widget"><BarList title={title} subtitle={`First response ${frPct===null?'—':frPct+'% met'} · Resolution ${resPct===null?'—':resPct+'% met'}`} rows={[
     {id:'fr-met',label:'First response met',value:fr.met||0,color:CHART_COLORS.success},
@@ -177,7 +184,7 @@ function WidgetBlock({component,data,history,historyError,lastGood,channelNames,
    {id:'res-p90',label:'Resolution, 90% within',value:Math.round(z.p90??0),detail:duration(z.p90),color:CHART_COLORS.warning},
   ]} footnote={capped??'Calendar time from creation. Bars compare minutes.'}/>{controls}</div>
  }
- return <div className="hq-widget"><div className="desk-empty"><LayoutDashboard size={28}/><h2>Unknown widget</h2><p>This component is not recognised: {component.component}.</p></div>{controls}</div>
+ return <div className="hq-widget"><EmptyState><LayoutDashboard size={28}/><h2>Unknown widget</h2><p>This component is not recognised: {component.component}.</p></EmptyState>{controls}</div>
 }
 
 function WidgetError({title,error,loading,onRetry,children}:{title:string;error:string;loading:boolean;onRetry:()=>void;children?:React.ReactNode}){

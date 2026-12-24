@@ -1,3 +1,4 @@
+import {isoToWallInput,wallInputToIso} from './datetime'
 // Round 2.6 — one input for a custom attribute, by its type (used on tickets and in macros).
 export type Attribute={id:string;label:string;field_type:string;required:boolean;options:string[];value?:unknown;editable:boolean;why_not:string}
 
@@ -8,14 +9,14 @@ export function attributeText(a:Pick<Attribute,'field_type'>,value:unknown):stri
  if(value===null||value===undefined)return ''
  if(Array.isArray(value))return value.join(', ')
  if(typeof value==='boolean')return value?'Yes':'No'
- if(a.field_type==='datetime'&&typeof value==='string')return value.slice(0,16)
+ if(a.field_type==='datetime'&&typeof value==='string')return isoToWallInput(value)||value.slice(0,16)
  return String(value)
 }
 
-/** The value to send for what was typed ('' clears it; a local date-time gets the browser's time zone). */
+/** The value to send for what was typed ('' clears it; a date-time is wall time in the display timezone). */
 export function attributeValue(a:Pick<Attribute,'field_type'>,text:string):unknown{
  if(text.trim()==='')return null
- if(a.field_type==='datetime'){const when=new Date(text);return Number.isNaN(when.getTime())?text:when.toISOString()}
+ if(a.field_type==='datetime')return wallInputToIso(text)??text
  return text
 }
 

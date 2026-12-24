@@ -1,5 +1,6 @@
 import {useCallback,useEffect,useState} from 'react'
-import {AlertTriangle,Globe2,LoaderCircle,Pencil,Plus,RefreshCw,Trash2,Zap} from 'lucide-react'
+import {EmptyState,LoadingState} from './States'
+import {AlertTriangle,Globe2,Pencil,Plus,RefreshCw,Trash2,Zap} from 'lucide-react'
 import {api,dateTime} from './types'
 import type {Group,User} from './types'
 import {isUncertainWriteError} from './adminValidation'
@@ -126,12 +127,10 @@ export default function MacrosAdmin({user,groups}:{user:User;groups:Group[]}){
   {notice&&<p className="library-visibility" role="status">{notice}</p>}
   {error&&<div className="desk-error" role="alert"><AlertTriangle size={15}/> {error} <button type="button" onClick={()=>void load()}>Retry</button></div>}
 
-  {loading&&macros.length===0?<div className="desk-empty" role="status" aria-busy="true"><LoaderCircle size={26} className="spin"/><h2>Loading macros…</h2><p>Checking department quick macros.</p></div>:macros.length===0?<div className="desk-empty">
-   <Zap size={28}/>
+  {loading&&macros.length===0?<LoadingState><h2>Loading macros…</h2><p>Checking department quick macros.</p></LoadingState>:macros.length===0?<EmptyState><Zap size={28}/>
    <h2>{filterGroup>0?'No macros for this department':'No macros configured'}</h2>
    <p>{filterGroup>0?'Try viewing all departments or create a macro for this department.':'Create macros so agents can apply a set of changes, a private note or a standard reply in one step.'}</p>
-   {filterGroup>0?<button type="button" className="desk-secondary" onClick={()=>setFilterGroup(0)}>Show all departments</button>:canManage&&!showForm&&<button type="button" className="desk-primary" onClick={()=>setEditing('new')}><Plus size={15}/>Create macro</button>}
-  </div>:<div className="table-scroll"><table className="customer-table">
+   {filterGroup>0?<button type="button" className="desk-secondary" onClick={()=>setFilterGroup(0)}>Show all departments</button>:canManage&&!showForm&&<button type="button" className="desk-primary" onClick={()=>setEditing('new')}><Plus size={15}/>Create macro</button>}</EmptyState>:<div className="table-scroll"><table className="customer-table">
    <thead><tr><th>Macro</th><th>Department</th><th>What it does</th><th>Created</th><th>Actions</th></tr></thead>
    <tbody>{macros.map(m=><tr key={m.id}>
     <td><strong>{m.title}</strong></td>

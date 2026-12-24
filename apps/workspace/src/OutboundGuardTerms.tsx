@@ -1,5 +1,5 @@
 import {useEffect, useState} from 'react'
-import {LoaderCircle} from 'lucide-react'
+import {LoadingState} from './States'
 import {ApiError, api} from './types'
 import {parseTerms} from './outboundGuard'
 import {Field, Section, SetupNote} from './SetupShared'
@@ -44,7 +44,7 @@ export default function OutboundGuardTerms({canManage}: {canManage: boolean}) {
   const count = parseTerms(text).length
   return (
     <Section title="Customer reply safety" blurb="Every email, public reply, forward and live-chat message is checked before it reaches a customer. Full card numbers and security codes are always refused. Requests for passwords, codes or PINs, and the names below, need the agent to confirm, and the confirmation is recorded in the audit log.">
-      {loading ? <p className="cx-setup-note"><LoaderCircle size={14} className="spin" aria-hidden="true" /> Loading protected terms…</p> : (
+      {loading ? <LoadingState compact label="Loading protected terms…"/> : (
         <form className="cx-setup-form" onSubmit={(e) => void save(e)}>
           <Field label="Protected terms (one per line)" hint={`${count} ${count === 1 ? 'term' : 'terms'}. Partner, provider and internal system names customers are not shown. Whole words, not case-sensitive.`}>
             <textarea rows={6} value={text} disabled={!canManage || saving} onChange={(e) => setText(e.target.value)} placeholder="One name per line" />

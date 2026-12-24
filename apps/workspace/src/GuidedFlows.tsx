@@ -1,4 +1,5 @@
 import {useEffect,useState} from 'react'
+import {EmptyState,LoadingState} from './States'
 import {Plus,ArrowUp,ArrowDown,Play,Route} from 'lucide-react'
 import {api,type Group} from './types'
 
@@ -97,7 +98,7 @@ export default function GuidedFlows({groups,user}:{groups:Group[];user:{manager:
   catch(err){setError((err as Error).message)}finally{setRunBusy(false)}
  }
  const stepIds=steps.map(s=>s.id)
- if(loading)return <p className="desk-empty" role="status">Loading guided conversations…</p>
+ if(loading)return <LoadingState>Loading guided conversations…</LoadingState>
  return <div className="kb21-section">
   <div className="kb21-section-head"><div><h2>Guided conversations</h2><p>Zero-code flows that walk a customer through a task — then to an article or a ticket.</p></div>
   <button className="desk-primary" onClick={openNew}><Plus size={15}/>New flow</button></div>
@@ -125,8 +126,8 @@ export default function GuidedFlows({groups,user}:{groups:Group[];user:{manager:
     <p className="kb21-hint">Use {'{step-id}'} in the subject or body to fill in an earlier answer.</p></>}
     {step.kind!=='end'&&step.kind!=='question'&&<label>Next step<select value={step.next||''} onChange={e=>updateStep(index,{next:e.target.value||null})}><option value="">Next step…</option>{stepIds.filter(id=>id!==step.id).map(id=><option key={id} value={id}>{id}</option>)}</select></label>}
     <div className="kb21-row">
-     <button type="button" className="desk-secondary" disabled={index===0} aria-label="Move step up" onClick={()=>moveStep(index,-1)}><ArrowUp size={14}/></button>
-     <button type="button" className="desk-secondary" disabled={index===steps.length-1} aria-label="Move step down" onClick={()=>moveStep(index,1)}><ArrowDown size={14}/></button>
+     <button type="button" className="desk-secondary" disabled={index===0} aria-label="Move step up" title="Move step up" onClick={()=>moveStep(index,-1)}><ArrowUp size={14}/></button>
+     <button type="button" className="desk-secondary" disabled={index===steps.length-1} aria-label="Move step down" title="Move step down" onClick={()=>moveStep(index,1)}><ArrowDown size={14}/></button>
      <button type="button" className="desk-secondary" disabled={steps.length<=1} onClick={()=>setSteps(old=>old.filter((_,i)=>i!==index))}>Remove step</button>
     </div>
    </fieldset>)}
@@ -141,7 +142,7 @@ export default function GuidedFlows({groups,user}:{groups:Group[];user:{manager:
   {!templates.length?<p className="kb21-hint">No templates available.</p>
   :<div className="knowledge-list kb21-cards">{templates.map(template=><div key={template.key} className="new-customer-intake"><strong>{template.title}</strong><p>{template.category} · {template.steps} steps</p><p>{template.description}</p><button className="desk-secondary" disabled={busy||!user.manager} onClick={()=>void useTemplate(template.key)}>Use template</button></div>)}</div>}
   <h3>Your flows ({flows.length})</h3>
-  {!flows.length?<div className="desk-empty"><Route size={28}/><h2>No guided flows yet</h2><p>Start with a template or build a flow from scratch.</p></div>
+  {!flows.length?<EmptyState><Route size={28}/><h2>No guided flows yet</h2><p>Start with a template or build a flow from scratch.</p></EmptyState>
   :<div className="knowledge-list kb21-cards">{flows.map(flow=><div key={flow.id} className="new-customer-intake"><strong>{flow.title}</strong><p>{flow.status} · {flow.steps.length} steps</p><p>{flow.description}</p><div className="kb21-row">
    <button className="desk-secondary" onClick={()=>openEdit(flow)}>Edit</button>
    {user.manager&&flow.status==='draft'&&<button className="desk-secondary" disabled={busy} onClick={()=>void setStatus(flow,'publish')}>Publish</button>}

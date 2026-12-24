@@ -1,5 +1,6 @@
 // Round 2.10 — tickets per inbox (mailbox or messenger/API connection, else channel) or per team.
 import {useCallback,useEffect,useState} from 'react'
+import {EmptyState,LoadingState} from './States'
 import {Download,Inbox,RefreshCw,Users} from 'lucide-react'
 import {api,ApiError} from './types'
 import {hoursText} from './LabelReport'
@@ -34,12 +35,12 @@ export default function GroupReport({mode,preview}:{mode:'inboxes'|'teams';previ
    <button type="button" className="desk-secondary" disabled={!report||shown.length===0} onClick={exportCsv}><Download size={15}/>Export CSV</button>
   </header>
   {preview?<p className="composer-channel-note">Sample workspace: figures come from the sample data.</p>:null}
-  {unavailable?<div className="desk-empty"><Icon size={28}/><h2>Not available here</h2><p>This report needs Priyo's own core, where mailboxes, connections and teams live.</p></div>:null}
+  {unavailable?<EmptyState><Icon size={28}/><h2>Not available here</h2><p>This report needs Priyo's own core, where mailboxes, connections and teams live.</p></EmptyState>:null}
   {error?<div className="desk-error" role="alert">{error}<button type="button" onClick={()=>void load()}>Retry</button></div>:null}
-  {loading&&!report&&!unavailable?<p className="desk-empty" role="status">Building the report…</p>:null}
+  {loading&&!report&&!unavailable?<LoadingState>Building the report…</LoadingState>:null}
   {report&&!unavailable?<>
    <p className="cx-label-report-summary">{report.tickets_in_window} ticket{report.tickets_in_window===1?'':'s'} created {report.from} to {report.to}.{report.capped?' Only the first 1,000 tickets of the period were counted.':''}</p>
-   {shown.length===0||(mode==='teams'&&report.items.length<=1)?<div className="desk-empty"><Icon size={28}/><h2>Nothing to show</h2><p>{text.empty}</p></div>:
+   {shown.length===0||(mode==='teams'&&report.items.length<=1)?<EmptyState><Icon size={28}/><h2>Nothing to show</h2><p>{text.empty}</p></EmptyState>:
     <table className="customer-table cx-label-table"><thead><tr><th scope="col">{text.first}</th><th scope="col">{text.second}</th><th scope="col">Tickets</th><th scope="col">Open</th><th scope="col">Closed</th><th scope="col">First response</th><th scope="col">Resolution</th><th scope="col">Rating</th></tr></thead>
      <tbody>{shown.map(r=><tr key={r.key}>
       <th scope="row" data-label={text.first}>{r.name}{r.active===false?<small> · switched off</small>:null}{mode==='teams'&&r.members!=null?<small> · {r.members} member{r.members===1?'':'s'}</small>:null}</th>

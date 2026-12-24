@@ -1,4 +1,6 @@
 // Increment 25 — Automation studio: workflow rules, assignment
+import {label} from './present'
+import {EmptyState,LoadingState} from './States'
 // rules, Blueprint, schedules, supervisor rules and the run log.
 //
 // Priyo's own design: a tabbed studio inside the evergreen
@@ -8,7 +10,7 @@
 // alert an agent").
 
 import {useCallback,useEffect,useState} from 'react'
-import {CalendarClock,GitBranch,LoaderCircle,Play,Plus,RefreshCw,ShieldAlert,Trash2,UserPlus,Workflow,X} from 'lucide-react'
+import {CalendarClock,GitBranch,Play,Plus,RefreshCw,ShieldAlert,Trash2,UserPlus,Workflow,X} from 'lucide-react'
 import {api,dateTime} from './types'
 import type {Group,User} from './types'
 import PersonPicker from './PersonPicker'
@@ -119,7 +121,7 @@ export default function Automation({user,groups}:{user:User;groups:Group[]}){
         <h2>Automation studio</h2>
         <p>Rules that act on tickets for you — when something happens, what must be true, and what happens next. Every run is logged with who triggered it and what happened.</p>
       </div>
-      <button type="button" className="automation-refresh" onClick={()=>void load()} disabled={loading}><RefreshCw size={15}/>{loading?'Loading…':'Refresh'}</button>
+      <button type="button" className="automation-refresh" onClick={()=>void load()} disabled={loading}><RefreshCw size={15}/>{loading?'Refreshing…':'Refresh'}</button>
     </div>
     {error&&<p className="automation-error" role="alert">{error}</p>}
     {notice&&<p className="automation-notice" role="status">{notice}</p>}
@@ -135,7 +137,7 @@ export default function Automation({user,groups}:{user:User;groups:Group[]}){
     <nav className="automation-tabs" aria-label="Automation sections">
       {TABS.map(t=><button key={t.key} type="button" className={tab===t.key?'selected':''} aria-current={tab===t.key?'page':undefined} onClick={()=>setTab(t.key)}>{t.label}</button>)}
     </nav>
-    {loading&&<p className="automation-loading"><LoaderCircle size={16}/> Loading automations…</p>}
+    {loading&&<LoadingState label="Loading automations…"/>}
     {!loading&&tab==='studio'&&<StudioTab overview={overview} onRunDue={async()=>{setError('');try{const r=await api<{ran:number}>('/desk/automation/schedules/run-due','POST',{});setNotice(`${r.ran} due schedule${r.ran===1?'':'s'} ran.`);await load()}catch(e){setError((e as Error).message)}}} canManage={canManage}/>}
     {!loading&&tab==='workflows'&&<WorkflowsTab writableGroups={writableGroups} canManage={canManage} rules={workflows} functions={functions} priorities={priorities} onSaved={load} onRemove={id=>void remove('workflow-rules',id,workflows.find(r=>r.id===id)?.name||'rule')} deleting={deleting} uncertain={uncertain} setUncertain={setUncertain} setNotice={setNotice} groupName={groupName}/>}
     {!loading&&tab==='assignment'&&<AssignmentTab writableGroups={writableGroups} canManage={canManage} rules={assignments} priorities={priorities} onSaved={load} onRemove={id=>void remove('assignment-rules',id,assignments.find(r=>r.id===id)?.name||'rule')} deleting={deleting} uncertain={uncertain} setUncertain={setUncertain} setNotice={setNotice} groupName={groupName} priorityName={priorityName}/>}
@@ -147,7 +149,7 @@ export default function Automation({user,groups}:{user:User;groups:Group[]}){
 }
 
 function StudioTab({overview,onRunDue,canManage}:{overview:Overview|null;onRunDue:()=>Promise<void>;canManage:boolean}){
-  if(!overview)return <p className="automation-empty">No automation data yet.</p>
+  if(!overview)return <EmptyState compact>No automation data yet.</EmptyState>
   const counts=overview.counts
   return <div className="automation-studio-tab">
     <div className="automation-cards" role="list">
@@ -166,17 +168,17 @@ function StudioTab({overview,onRunDue,canManage}:{overview:Overview|null;onRunDu
     <div className="automation-studio-row">
       <div>
         <h3>Due now</h3>
-        {overview.due_schedules.length===0?<p className="automation-empty">No schedule is due. Schedules run when their time comes — the worker checks them, nobody has to watch.</p>:
+        {overview.due_schedules.length===0?<EmptyState compact>No schedule is due. Schedules run when their time comes — the worker checks them, nobody has to watch.</EmptyState>:
         <ul className="automation-list">{overview.due_schedules.map(s=><li key={s.id}><strong>{s.name}</strong><span>{describeSchedule(s)} · runs {s.function_name}</span></li>)}</ul>}
         {overview.due_schedules.length>0&&canManage&&<button type="button" onClick={()=>void onRunDue()}><Play size={15}/> Run due schedules now</button>}
       </div>
       <div>
         <h3>Latest runs</h3>
-        {overview.recent_runs.length===0?<p className="automation-empty">Nothing has run yet. Create a rule and it will appear here with its outcome.</p>:
-        <ul className="automation-list">{overview.recent_runs.map(r=><li key={r.id}><strong>{r.rule_name}</strong><span>{r.action} · <span className={'automation-outcome '+outcomeTone(r.outcome)}>{r.outcome}</span> · {dateTime(r.created_at)}</span></li>)}</ul>}
+        {overview.recent_runs.length===0?<EmptyState compact>Nothing has run yet. Create a rule and it will appear here with its outcome.</EmptyState>:
+        <ul className="automation-list">{overview.recent_runs.map(r=><li key={r.id}><strong>{r.rule_name}</strong><span>{label(r.action)} · <span className={'automation-outcome '+outcomeTone(r.outcome)}>{label(r.outcome)}</span> · {dateTime(r.created_at)}</span></li>)}</ul>}
       </div>
     </div>
-    <p className="automation-note">Rules run automatically when a ticket is created or updated. Schedules do not run on their own yet: they run when someone presses “Run due schedules now” on this page.</p>
+    <p className="automation-note">Rules run automatically when a ticket is created or updated. Schedules also run on their own — the background worker checks them when their time comes. “Run due schedules now” appears above only when a schedule is already due, for running it immediately instead of waiting for the next check.</p>
   </div>
 }
 
@@ -259,7 +261,7 @@ function WorkflowForm({writableGroups,canManage,functions,priorities,onSaved,unc
             {CONDITION_OPERATORS.map(o=><option key={o} value={o}>{CONDITION_OPERATOR_LABELS[o]}</option>)}
           </select>
           {!['is_set','is_not_set'].includes(c.operator)&&<input aria-label="Value" value={c.value} onChange={e=>updateCondition(i,{value:e.target.value})} placeholder="Value to compare"/>}
-          <button type="button" aria-label="Remove condition" onClick={()=>setConditions(list=>list.filter((_,j)=>j!==i))}><X size={15}/></button>
+          <button type="button" aria-label="Remove condition" title="Remove condition" onClick={()=>setConditions(list=>list.filter((_,j)=>j!==i))}><X size={15}/></button>
         </div>)}
         <button type="button" onClick={()=>setConditions(list=>[...list,emptyCondition()])}><Plus size={15}/> Add a condition</button>
       </fieldset>
@@ -269,7 +271,7 @@ function WorkflowForm({writableGroups,canManage,functions,priorities,onSaved,unc
             <select aria-label="Action" value={a.kind} onChange={e=>updateAction(i,{kind:e.target.value})}>
               {ACTION_KINDS.map(k=><option key={k} value={k}>{ACTION_LABELS[k]}</option>)}
             </select>
-            <button type="button" aria-label="Remove action" disabled={actions.length<=1} onClick={()=>setActions(list=>list.filter((_,j)=>j!==i))}><X size={15}/></button>
+            <button type="button" aria-label="Remove action" title="Remove action" disabled={actions.length<=1} onClick={()=>setActions(list=>list.filter((_,j)=>j!==i))}><X size={15}/></button>
           </div>
           {a.kind==='alert_agent'&&<>
             <label>Agent to alert<PersonPicker value={a.agent_id||0} required={false} onChange={v=>updateAction(i,{agent_id:v||null})}/></label>
@@ -309,13 +311,13 @@ function WorkflowForm({writableGroups,canManage,functions,priorities,onSaved,unc
 function WorkflowsTab({writableGroups,canManage,rules,functions,priorities,onSaved,uncertain,setUncertain,setNotice,groupName,onRemove,deleting}:TabProps&{rules:WorkflowRule[];functions:FunctionInfo[];priorities:Option[];onRemove:(id:string)=>void}){
   return <div>
     <WorkflowForm writableGroups={writableGroups} canManage={canManage} functions={functions} priorities={priorities} onSaved={onSaved} uncertain={uncertain} setUncertain={setUncertain} setNotice={setNotice}/>
-    {rules.length===0?<p className="automation-empty">No workflow rules yet. A rule watches for a moment — a ticket created, a field changed, an SLA breached — and then does the follow-up work for you.</p>:
+    {rules.length===0?<EmptyState compact>No workflow rules yet. A rule watches for a moment — a ticket created, a field changed, an SLA breached — and then does the follow-up work for you.</EmptyState>:
     <ul className="automation-list automation-list-rows">{rules.map(r=><li key={r.id}>
       <div><strong>{r.name}</strong><span>{groupName(r.group_id)} · {r.active?'Switched on':'Switched off'}</span></div>
       <p>{TRIGGER_LABELS[r.trigger as keyof typeof TRIGGER_LABELS]||r.trigger} · {describeConditions(r.conditions)}</p>
       <p>{describeActions(r.actions)}</p>
       <span className="automation-meta">Created {dateTime(r.created_at)}</span>
-      {canManage&&<button type="button" disabled={deleting===r.id} onClick={()=>onRemove(r.id)}><Trash2 size={15}/> Delete</button>}
+      {canManage&&<button type="button" className="desk-secondary cx-danger-action" disabled={deleting===r.id} onClick={()=>onRemove(r.id)}><Trash2 size={15}/> Delete</button>}
     </li>)}</ul>}
   </div>
 }
@@ -378,12 +380,12 @@ function AssignmentTab({writableGroups,canManage,rules,priorities,onSaved,uncert
       {formError&&<p className="automation-error" role="alert">{formError}</p>}
       <div className="automation-form-actions"><button type="submit" disabled={saving}>{saving?'Saving…':'Save assignment rule'}</button></div>
     </form>}
-    {rules.length===0?<p className="automation-empty">No assignment rules yet. Without one, new tickets wait in the unassigned queue until someone picks them up.</p>:
+    {rules.length===0?<EmptyState compact>No assignment rules yet. Without one, new tickets wait in the unassigned queue until someone picks them up.</EmptyState>:
     <ul className="automation-list automation-list-rows">{rules.map(r=><li key={r.id}>
       <div><strong>{r.name}</strong><span>{groupName(r.group_id)} · {r.mode==='direct'?'Direct':'Round robin'} · {r.active?'Switched on':'Switched off'}</span></div>
       <p>{r.keyword?`Subject contains “${r.keyword}”`:'Every ticket'} · {priorityName(r.priority_id)}</p>
       <span className="automation-meta">Created {dateTime(r.created_at)}</span>
-      {canManage&&<button type="button" disabled={deleting===r.id} onClick={()=>onRemove(r.id)}><Trash2 size={15}/> Delete</button>}
+      {canManage&&<button type="button" className="desk-secondary cx-danger-action" disabled={deleting===r.id} onClick={()=>onRemove(r.id)}><Trash2 size={15}/> Delete</button>}
     </li>)}</ul>}
   </div>
 }
@@ -433,7 +435,7 @@ function BlueprintTab({writableGroups,canManage,blueprints,states,onSaved,uncert
       </label>
       <fieldset><legend>Steps in this process</legend>
         {states.map(s=><label key={s.id} className="automation-check"><input type="checkbox" checked={stateIds.includes(s.id)} onChange={e=>setStateIds(list=>e.target.checked?[...list,s.id]:list.filter(id=>id!==s.id))}/>{s.name}</label>)}
-        {states.length===0&&<p className="automation-empty">No ticket statuses could be read.</p>}
+        {states.length===0&&<EmptyState compact>No ticket statuses could be read.</EmptyState>}
       </fieldset>
       <fieldset><legend>Allowed moves</legend>
         {transitions.map((t,i)=><div className="automation-transition" key={i}>
@@ -447,7 +449,7 @@ function BlueprintTab({writableGroups,canManage,blueprints,states,onSaved,uncert
               <option value="">Choose…</option>
               {stateIds.map(id=><option key={id} value={id}>{stateName(id)}</option>)}
             </select>
-            <button type="button" aria-label="Remove move" onClick={()=>setTransitions(list=>list.filter((_,j)=>j!==i))}><X size={15}/></button>
+            <button type="button" aria-label="Remove move" title="Remove move" onClick={()=>setTransitions(list=>list.filter((_,j)=>j!==i))}><X size={15}/></button>
           </div>
           <div className="automation-required">
             <span>Must be filled in before this move:</span>
@@ -460,13 +462,13 @@ function BlueprintTab({writableGroups,canManage,blueprints,states,onSaved,uncert
       {formError&&<p className="automation-error" role="alert">{formError}</p>}
       <div className="automation-form-actions"><button type="submit" disabled={saving}>{saving?'Saving…':'Save process'}</button></div>
     </form>}
-    {blueprints.length===0?<p className="automation-empty">No processes yet. Without one, agents move tickets between statuses freely — a process adds the guardrails.</p>:
+    {blueprints.length===0?<EmptyState compact>No processes yet. Without one, agents move tickets between statuses freely — a process adds the guardrails.</EmptyState>:
     <ul className="automation-list automation-list-rows">{blueprints.map(b=><li key={b.id}>
       <div><strong>{b.name}</strong><span>{groupName(b.group_id)} · {b.active?'Switched on':'Switched off'}</span></div>
       <p>Steps: {b.states.map(s=>s.label).join(' · ')}</p>
       <p>Moves: {b.transitions.length===0?'none':b.transitions.map(t=>`${t.from_state_id===null?'Any':stateName(t.from_state_id)} → ${stateName(t.to_state_id)}${t.required_fields.length?` (needs ${t.required_fields.join(', ')})`:''}`).join('; ')}</p>
       <span className="automation-meta">Created {dateTime(b.created_at)}</span>
-      {canManage&&<button type="button" disabled={deleting===b.id} onClick={()=>onRemove(b.id)}><Trash2 size={15}/> Delete</button>}
+      {canManage&&<button type="button" className="desk-secondary cx-danger-action" disabled={deleting===b.id} onClick={()=>onRemove(b.id)}><Trash2 size={15}/> Delete</button>}
     </li>)}</ul>}
   </div>
 }
@@ -506,7 +508,7 @@ function SchedulesTab({writableGroups,canManage,schedules,functions,onSaved,unce
   }
 
   return <div>
-    <p className="automation-note">Schedules run a function again and again — a daily digest, a weekly check, or a regular sweep. Times are UTC. A run that is skipped (for example the contract expiry check before contracts land) is recorded in the log, not retried.</p>
+    <p className="automation-note">Schedules run a check again and again — a daily digest, a weekly check, or a regular sweep. A skipped run is recorded in the log, not retried.</p>
     {canManage&&<button type="button" onClick={()=>setShowForm(v=>!v)}><Plus size={15}/>{showForm?'Close the form':'New schedule'}</button>}
     {showForm&&<form className="automation-form" onSubmit={submit}>
       <label>Schedule name<input value={name} onChange={e=>setName(e.target.value)} maxLength={120} placeholder="e.g. Daily contract expiry check" required/></label>
@@ -536,15 +538,15 @@ function SchedulesTab({writableGroups,canManage,schedules,functions,onSaved,unce
       {formError&&<p className="automation-error" role="alert">{formError}</p>}
       <div className="automation-form-actions"><button type="submit" disabled={saving}>{saving?'Saving…':'Save schedule'}</button></div>
     </form>}
-    {schedules.length===0?<p className="automation-empty">No schedules yet. The contracts expiry loop lives here: schedule <em>contract_expiry_check</em> and expiring contracts will notify their agents without anyone clicking.</p>:
+    {schedules.length===0?<EmptyState compact>No schedules yet. Schedule the contract expiry check and agents are told about expiring contracts automatically.</EmptyState>:
     <ul className="automation-list automation-list-rows">{schedules.map(s=><li key={s.id}>
       <div><strong>{s.name}</strong><span>{groupName(s.group_id)} · {s.active?'Switched on':'Switched off'}</span></div>
       <p>{describeSchedule(s)} · runs {s.function_name}</p>
-      <p>Next run: {s.next_run_at?dateTime(s.next_run_at):'—'} · Last run: {s.last_run_at?`${dateTime(s.last_run_at)} (${s.last_status||'?'})`:'never'}</p>
+      <p>Next run: {s.next_run_at?dateTime(s.next_run_at):'—'} · Last run: {s.last_run_at?`${dateTime(s.last_run_at)} (${label(s.last_status,'not run yet').toLowerCase()})`:'never'}</p>
       <span className="automation-meta">Created {dateTime(s.created_at)}</span>
       {canManage&&<span className="automation-row-actions">
         <button type="button" disabled={runningId===s.id} onClick={async()=>{setRunningId(s.id);await onRunNow(s.id);setRunningId('')}}><Play size={15}/> Run now</button>
-        <button type="button" disabled={deleting===s.id} onClick={()=>onRemove(s.id)}><Trash2 size={15}/> Delete</button>
+        <button type="button" className="desk-secondary cx-danger-action" disabled={deleting===s.id} onClick={()=>onRemove(s.id)}><Trash2 size={15}/> Delete</button>
       </span>}
     </li>)}</ul>}
   </div>
@@ -613,12 +615,12 @@ function SupervisorTab({writableGroups,canManage,rules,priorities,onSaved,uncert
       {formError&&<p className="automation-error" role="alert">{formError}</p>}
       <div className="automation-form-actions"><button type="submit" disabled={saving}>{saving?'Saving…':'Save supervisor rule'}</button></div>
     </form>}
-    {rules.length===0?<p className="automation-empty">No supervisor rules yet. The unassigned queue is only watched when someone opens it — these rules watch it for you.</p>:
+    {rules.length===0?<EmptyState compact>No supervisor rules yet. The unassigned queue is only watched when someone opens it — these rules watch it for you.</EmptyState>:
     <ul className="automation-list automation-list-rows">{rules.map(r=><li key={r.id}>
       <div><strong>{r.name}</strong><span>{groupName(r.group_id)} · {r.active?'Switched on':'Switched off'}</span></div>
       <p>{SUPERVISOR_CONDITION_LABELS[r.condition_kind]} {r.minutes} minutes → {SUPERVISOR_ACTION_LABELS[r.action_kind]}{r.action_kind==='escalate_priority'?` (${priorityName(r.priority_id)})`:''}</p>
       <span className="automation-meta">Created {dateTime(r.created_at)}</span>
-      {canManage&&<button type="button" disabled={deleting===r.id} onClick={()=>onRemove(r.id)}><Trash2 size={15}/> Delete</button>}
+      {canManage&&<button type="button" className="desk-secondary cx-danger-action" disabled={deleting===r.id} onClick={()=>onRemove(r.id)}><Trash2 size={15}/> Delete</button>}
     </li>)}</ul>}
   </div>
 }
@@ -637,7 +639,7 @@ function LogTab({runs,outcome,setOutcome,groupName}:{runs:RunRow[];outcome:strin
         </select>
       </label>
     </div>
-    {runs.length===0?<p className="automation-empty">No runs recorded yet.</p>:
+    {runs.length===0?<EmptyState compact>No runs recorded yet.</EmptyState>:
     <table className="automation-log-table">
       <thead><tr><th>When</th><th>Rule</th><th>Action</th><th>Ticket</th><th>Outcome</th><th>Department</th></tr></thead>
       <tbody>{runs.map(r=><tr key={r.id}>

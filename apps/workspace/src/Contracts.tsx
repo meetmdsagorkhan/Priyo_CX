@@ -1,4 +1,6 @@
 import {useCallback,useEffect,useState} from 'react'
+import {EmptyState,LoadingState} from './States'
+import {presentDate} from './present'
 import {AlertTriangle,CalendarClock,FileText,Plus,Search,ShieldCheck,Trash2,X} from 'lucide-react'
 import {api,dateTime} from './types'
 import {ticketByNumber,ticketIdFor,ticketNumberOf} from './ticketNumber'
@@ -60,10 +62,10 @@ function AccountPicker({value,onChange}:{value:Account|null;onChange:(account:Ac
  return<div className="cx-account-picker">
   <div className="cx-account-row">
    <input aria-label="Account name" autoComplete="off" placeholder="Type an account name to search…" value={query} onChange={e=>{setQuery(e.target.value);if(value)onChange(null);setNotice('')}}/>
-   {value&&<button type="button" className="desk-icon" aria-label="Clear account" onClick={()=>{onChange(null);setQuery('');setHits([]);setSearched(false)}}><X size={16}/></button>}
+   {value&&<button type="button" className="desk-icon" aria-label="Clear account" title="Clear account" onClick={()=>{onChange(null);setQuery('');setHits([]);setSearched(false)}}><X size={16}/></button>}
   </div>
   {searching&&<p role="status">Searching accounts…</p>}
-  {hits.length>0&&<ul className="cx-picker-results" role="listbox" aria-label="Matching accounts">{hits.map(account=><li key={account.id}><button type="button" onClick={()=>pick(account)}>{account.name}<small>{account.active?'':'Inactive · '}Account #{account.id}</small></button></li>)}</ul>}
+  {hits.length>0&&<ul className="cx-picker-results" role="listbox" aria-label="Matching accounts">{hits.map(account=><li key={account.id}><button type="button" onClick={()=>pick(account)}>{account.name}<small>{account.active?'Account':'Inactive account'}</small></button></li>)}</ul>}
   {searched&&hits.length===0&&query.trim().length>=2&&<div className="cx-no-match" role="status"><p>No account matches “{query.trim()}”.</p><button type="button" className="desk-secondary" disabled={creating} onClick={()=>void createNew()}>{creating?'Creating…':`Create new account “${query.trim()}”`}</button></div>}
   {notice&&<p className="library-visibility" role="status">{notice}</p>}
   {error&&<p className="desk-error" role="alert">{error}</p>}
@@ -81,7 +83,7 @@ function PlanPicker({plans,value,onChange}:{plans:SupportPlan[];value:string;onC
  return<div className="cx-account-picker">
   <div className="cx-account-row">
    <input aria-label="Support plan" autoComplete="off" placeholder="Type a plan name to search…" value={query} onFocus={()=>setOpen(true)} onChange={e=>{setQuery(e.target.value);if(value)onChange('');setOpen(true)}}/>
-   {selected&&<button type="button" className="desk-icon" aria-label="Clear support plan" onClick={()=>{onChange('');setQuery('');setOpen(false)}}><X size={16}/></button>}
+   {selected&&<button type="button" className="desk-icon" aria-label="Clear support plan" title="Clear support plan" onClick={()=>{onChange('');setQuery('');setOpen(false)}}><X size={16}/></button>}
   </div>
   {open&&hits.length>0&&<ul className="cx-picker-results" role="listbox" aria-label="Matching support plans">{hits.map(plan=><li key={plan.id}><button type="button" onClick={()=>pick(plan)}>{plan.name}<small>{plan.kind==='ticket_based'?`${plan.ticket_allowance} tickets`:'unlimited'} · {plan.sla_policy_name||'SLA'}</small></button></li>)}</ul>}
   {open&&hits.length===0&&<p className="cx-no-match" role="status">No support plan matches “{query.trim()}”.</p>}
@@ -126,9 +128,9 @@ function NotifyAgentsPicker({value,onChange}:{value:AgentHit[];onChange:(agents:
   return()=>{cancelled=true;clearTimeout(timer)}
  },[query,pickedIds])
  return<div className="cx-notify-picker">
-  <div className="cx-chip-row">{value.map(agent=><span className="cx-chip" key={agent.id}>{agent.name}<button type="button" aria-label={`Remove ${agent.name}`} onClick={()=>onChange(value.filter(item=>item.id!==agent.id))}><X size={13}/></button></span>)}{value.length===0&&<span className="cx-chip-empty">No agents chosen — nobody will be told when this contract nears expiry.</span>}</div>
+  <div className="cx-chip-row">{value.map(agent=><span className="cx-chip" key={agent.id}>{agent.name}<button type="button" aria-label={`Remove ${agent.name}`} onClick={()=>onChange(value.filter(item=>item.id!==agent.id))}><X size={13}/></button></span>)}{value.length===0&&<EmptyState compact>No agents chosen — nobody will be told when this contract nears expiry.</EmptyState>}</div>
   {value.length<8&&<input aria-label="Search agents to notify" autoComplete="off" placeholder="Search agents to notify about expiry…" value={query} onChange={e=>setQuery(e.target.value)}/>}
-  {hits.length>0&&<ul className="cx-picker-results" role="listbox" aria-label="Matching agents">{hits.map(agent=><li key={agent.id}><button type="button" onClick={()=>{onChange([...value,agent]);setQuery('');setHits([])}}>{agent.name}<small>Agent #{agent.id}</small></button></li>)}</ul>}
+  {hits.length>0&&<ul className="cx-picker-results" role="listbox" aria-label="Matching agents">{hits.map(agent=><li key={agent.id}><button type="button" onClick={()=>{onChange([...value,agent]);setQuery('');setHits([])}}>{agent.name}<small>Team member</small></button></li>)}</ul>}
   {error&&<p className="desk-error" role="alert">{error}</p>}
  </div>
 }
@@ -252,11 +254,11 @@ export default function Contracts({user,groups}:{user:User;groups:Group[]}){
  }
 
  function openEdit(contract:Contract){
-  setEditing(contract);setName(contract.name);setNumber(contract.number);setAccount(contract.account_id?{id:contract.account_id,name:contract.account_name||`Account #${contract.account_id}`,active:true}:null);setProduct(contract.product);setStartDate(contract.start_date);setEndDate(contract.end_date||'');setPlanId(contract.support_plan_id);setDescription(contract.description)
+  setEditing(contract);setName(contract.name);setNumber(contract.number);setAccount(contract.account_id?{id:contract.account_id,name:contract.account_name||'Account',active:true}:null);setProduct(contract.product);setStartDate(contract.start_date);setEndDate(contract.end_date||'');setPlanId(contract.support_plan_id);setDescription(contract.description)
   // Keep the chosen notify agents: names from the open detail when
   // available, otherwise the ids with a plain label (the server
   // validates the ids; names are display-only here).
-  setNotifyAgents(selected?.id===contract.id?selected.notify_agents:contract.notify_agent_ids.map(id=>({id,name:`Agent #${id}`})))
+  setNotifyAgents(selected?.id===contract.id?selected.notify_agents:contract.notify_agent_ids.map(id=>({id,name:'Team member'})))
   setTicketId('');setEditTicket(contract.ticket_id?{id:contract.ticket_id,number:null}:null);if(contract.ticket_id){const linked=contract.ticket_id;ticketNumberOf(linked).then(n=>{setEditTicket(t=>t&&t.id===linked?{...t,number:n}:t);setTicketId(v=>v===''?n:v)},()=>{})};setFormGroupId(contract.group_id);setFormError('');setUncertain(false);setFormKey(key=>key+1);setShowForm(true)
  }
 
@@ -402,11 +404,11 @@ export default function Contracts({user,groups}:{user:User;groups:Group[]}){
   }catch(e){setPlanError((e as Error).message)}
  }
 
- const groupName=(id:number)=>groups.find(g=>g.id===id)?.name||`Department #${id}`
+ const groupName=(id:number)=>groups.find(g=>g.id===id)?.name||'Department'
 
  return<section className="desk-customers cx-contracts" aria-label="Contracts and support plans">
-  <header><div><h1>Contracts</h1><p>Support cover per account, with the plan and SLA behind it — and a warning before it runs out.</p></div>
-   <label className="desk-search"><Search size={16}/><input aria-label="Search contracts" placeholder="Search contracts…" value={query} onChange={e=>setQuery(e.target.value)}/></label>
+  <header className="cx-sticky-head"><div><h1>Contracts</h1><p>Support cover per account, with the plan and SLA behind it — and a warning before it runs out.</p></div>
+   {tab==='contracts'&&<label className="desk-search"><Search size={16}/><input aria-label="Search contracts" placeholder="Search contracts…" value={query} onChange={e=>setQuery(e.target.value)}/></label>}
    {tab==='contracts'&&canCreate&&!showForm&&<button className="desk-primary" onClick={openNew}><Plus size={16}/> New contract</button>}
    {tab==='plans'&&canManage&&!showPlanForm&&<button className="desk-primary" onClick={openPlanNew}><Plus size={16}/> New support plan</button>}
   </header>
@@ -423,7 +425,7 @@ export default function Contracts({user,groups}:{user:User;groups:Group[]}){
    <section className="cx-expiry-panel" aria-label="Contract expiry">
     <header><div><h2><CalendarClock size={16}/> Expiry warnings</h2><p>Contracts ending within 30 days. The check notifies each contract's chosen agents once per end date — it never notifies twice for the same expiry.</p></div>
     {canManage&&<button className="desk-secondary" disabled={checking} onClick={()=>void runExpiryCheck()}>{checking?'Checking…':'Run expiry check'}</button>}</header>
-    {notifLoading?<p role="status">Loading expiry warnings…</p>:notifications.length===0?<p className="cx-expiry-none">Nothing expiring soon for you. {canManage?'Run the check to refresh this list.':'Ask a manager to run the check.'}</p>:<ul className="cx-expiry-list">{notifications.map(note=><li key={note.id}><span><strong>{note.contract_name}</strong> · {note.contract_number} — {expiryLine(note.expiry_status,note.days_left)}{note.contract_missing?' · contract no longer exists':''}</span><span className="cx-expiry-actions"><a className="desk-secondary" href={'#contracts/'+note.contract_id}>View contract</a><button type="button" className="desk-secondary" onClick={()=>void acknowledge(note)}>Acknowledge</button></span></li>)}</ul>}
+    {notifLoading?<LoadingState label="Loading expiry warnings…"/>:notifications.length===0?<p className="cx-expiry-none">Nothing expiring soon for you. {canManage?'Run the check to refresh this list.':'Ask a manager to run the check.'}</p>:<ul className="cx-expiry-list">{notifications.map(note=><li key={note.id}><span><strong>{note.contract_name}</strong> · {note.contract_number} — {expiryLine(note.expiry_status,note.days_left)}{note.contract_missing?' · contract no longer exists':''}</span><span className="cx-expiry-actions"><a className="desk-secondary" href={'#contracts/'+note.contract_id}>View contract</a><button type="button" className="desk-secondary" onClick={()=>void acknowledge(note)}>Acknowledge</button></span></li>)}</ul>}
     {!canManage&&<p className="composer-channel-note">Only managers run the expiry check. The warnings above are the ones addressed to you.</p>}
    </section>
 
@@ -436,13 +438,13 @@ export default function Contracts({user,groups}:{user:User;groups:Group[]}){
    </div>
 
    {showForm&&<form key={formKey} className="new-customer-intake cx-contract-form" onSubmit={e=>void submitContract(e)} aria-label={editing?'Edit contract':'New contract'}>
-    <header><div><h2>{editing?'Edit contract':'New contract'}</h2><p>{editing?`Editing ${editing.number} — the contract number stays unique in this department.`:'The number is assigned automatically unless you enter one.'}</p></div><button type="button" className="desk-icon" aria-label="Close contract form" onClick={()=>{setShowForm(false);setEditing(null)}}><X size={17}/></button></header>
+    <header><div><h2>{editing?'Edit contract':'New contract'}</h2><p>{editing?`Editing ${editing.number} — the contract number stays unique in this department.`:'The number is assigned automatically unless you enter one.'}</p></div><button type="button" className="desk-icon" aria-label="Close contract form" title="Close contract form" onClick={()=>{setShowForm(false);setEditing(null)}}><X size={17}/></button></header>
     <div className="new-ticket-pair"><label>Department<select value={formGroupId} onChange={e=>setFormGroupId(Number(e.target.value))}>{writableGroups.map(g=><option key={g.id} value={g.id}>{g.name}</option>)}</select></label><label>Contract number<span>Optional — leave blank to auto-assign</span><input maxLength={40} placeholder="e.g. CTR-1-0001" value={number} onChange={e=>setNumber(e.target.value)}/></label></div>
     <label>Contract name *<input required maxLength={120} placeholder="e.g. Acme annual support" value={name} onChange={e=>setName(e.target.value)}/></label>
     <label>Account *<span>Search first — an existing account is matched, never duplicated</span><AccountPicker value={account} onChange={setAccount}/></label>
     <label>Product<span>The product this cover is for, as customers know it</span><input maxLength={120} placeholder="e.g. Priyo Business" value={product} onChange={e=>setProduct(e.target.value)}/></label>
     <div className="new-ticket-pair"><DateField label="Contract start date" required value={startDate} onChange={setStartDate} hint="Type the date or pick it — typed dates are accepted."/><DateField label="Contract end date" value={endDate} onChange={setEndDate} hint="Leave blank for a contract with no end date."/></div>
-    <label>Support plan *<PlanPicker plans={plans} value={planId} onChange={setPlanId}/>{plans.length===0&&<small>No support plans yet — create one on the Support plans tab first.</small>}</label>
+    <label>Support plan *<PlanPicker plans={plans} value={planId} onChange={setPlanId}/>{plans.length===0&&<small>No support plans yet. <button type="button" className="cx-link-button" onClick={()=>{setShowForm(false);setTab('plans');openPlanNew()}}>Create a support plan first</button>, then come back to this contract.</small>}</label>
     <label>Description<textarea rows={3} maxLength={8000} value={description} onChange={e=>setDescription(e.target.value)}/></label>
     <label>Notify before expiry — choose agents<NotifyAgentsPicker value={notifyAgents} onChange={setNotifyAgents}/></label>
     <label>Link a ticket now<span>Optional — the ticket number, e.g. the case this contract was sold on</span><input inputMode="numeric" placeholder="e.g. 10002" value={ticketId} onChange={e=>setTicketId(e.target.value)}/></label>
@@ -452,13 +454,13 @@ export default function Contracts({user,groups}:{user:User;groups:Group[]}){
    </form>}
 
    {selected&&<article className="new-customer-intake cx-contract-detail" aria-label="Contract detail">
-    <header><div><h2>{selected.name}</h2><p>{selected.number} · {selected.account_name||'Account #'+selected.account_id} · {groupName(selected.group_id)}</p></div><button type="button" className="desk-icon" aria-label="Close contract detail" onClick={()=>setSelected(null)}><X size={17}/></button></header>
+    <header><div><h2>{selected.name}</h2><p>{selected.number} · {selected.account_name||'Account'} · {groupName(selected.group_id)}</p></div><button type="button" className="desk-icon" aria-label="Close contract detail" title="Close contract detail" onClick={()=>setSelected(null)}><X size={17}/></button></header>
     <p><ExpiryBadge contract={selected}/></p>
     <dl className="cx-contract-fields">
      <div><dt>Owner</dt><dd>{selected.owner_name}</dd></div>
      <div><dt>Product</dt><dd>{selected.product||'—'}</dd></div>
-     <div><dt>Start date</dt><dd>{selected.start_date}</dd></div>
-     <div><dt>End date</dt><dd>{selected.end_date||'No end date'}</dd></div>
+     <div><dt>Start date</dt><dd>{presentDate(selected.start_date, selected.start_date)}</dd></div>
+     <div><dt>End date</dt><dd>{selected.end_date?presentDate(selected.end_date, selected.end_date):'No end date'}</dd></div>
      <div><dt>Support plan</dt><dd>{selected.support_plan_name||'—'}{selected.sla_policy?` — ${selected.sla_policy.name} SLA (first response ${selected.sla_policy.first_response_minutes} min, resolution ${selected.sla_policy.resolution_minutes} min)`:''}</dd></div>
      <div><dt>Notify on expiry</dt><dd>{selected.notify_agents.length?selected.notify_agents.map(a=>a.name).join(', '):'Nobody'}</dd></div>
      <div><dt>Created</dt><dd>{dateTime(selected.created_at)}</dd></div>
@@ -468,19 +470,19 @@ export default function Contracts({user,groups}:{user:User;groups:Group[]}){
     {selected.linked_tickets.length===0?<p className="cx-expiry-none">No tickets linked yet.</p>:<ul className="cx-linked-tickets">{selected.linked_tickets.map(ticket=><li key={ticket.id}><a href={'#tickets?ticket='+ticket.id}>#{ticket.number||ticket.id} — {ticket.title||'Untitled ticket'}</a><span>{ticket.state?stateLabel(ticket.state):''}</span>{canCreate&&<button type="button" className="desk-secondary" onClick={()=>void unlinkTicket(selected,ticket)}>Unlink</button>}</li>)}</ul>}
     {canCreate&&<div className="cx-link-ticket"><label>Link another ticket<input inputMode="numeric" placeholder="Ticket number, e.g. 10002" value={linkTicketId} onChange={e=>setLinkTicketId(e.target.value)}/></label><button type="button" className="desk-secondary" onClick={()=>void linkTicket(selected)}>Link ticket</button></div>}
     {linkError&&<p className="desk-error" role="alert">{linkError}</p>}
-    {detailLoading&&<p role="status">Loading contract…</p>}
-    <footer className="cx-detail-footer">{canCreate&&<><button type="button" className="desk-secondary" onClick={()=>openEdit(selected)}>Edit contract</button>{selected.status!=='cancelled'&&<button type="button" className="desk-secondary" onClick={()=>void cancelContract(selected)}>Cancel contract</button>}<button type="button" className="desk-secondary" onClick={()=>void removeContract(selected)}>{confirmDeleteId===selected.id?'Click again to confirm delete':'Delete contract'}</button></>}</footer>
+    {detailLoading&&<LoadingState label="Loading contract…"/>}
+    <footer className="cx-detail-footer">{canCreate&&<><button type="button" className="desk-secondary" onClick={()=>openEdit(selected)}>Edit contract</button>{selected.status!=='cancelled'&&<button type="button" className="desk-secondary" onClick={()=>void cancelContract(selected)}>Cancel contract</button>}<button type="button" className="desk-secondary cx-danger-action" onClick={()=>void removeContract(selected)}>{confirmDeleteId===selected.id?'Click again to confirm delete':'Delete contract'}</button></>}</footer>
    </article>}
 
-   {loading?<div className="desk-empty" role="status">Loading contracts…</div>:contracts.length===0?<div className="desk-empty"><svg className="cx-empty-mark" width="64" height="64" viewBox="0 0 64 64" aria-hidden="true"><rect x="12" y="6" width="32" height="52" rx="4" fill="var(--cx-color-subtle-surface)" stroke="var(--cx-color-primary)" strokeWidth="2"/><path d="M44 6v10a2 2 0 0 0 2 2h10" fill="none" stroke="var(--cx-color-primary)" strokeWidth="2"/><rect x="20" y="22" width="16" height="4" rx="2" fill="var(--cx-color-primary)"/><rect x="20" y="32" width="16" height="4" rx="2" fill="var(--cx-color-primary)" opacity=".55"/><rect x="20" y="42" width="10" height="4" rx="2" fill="var(--cx-color-primary)" opacity=".55"/></svg><h2>No contracts {view==='all'?'yet':'in this view'}</h2><p>{view==='all'?'Contracts link an account to a support plan with dates and an SLA.':'Try another view, or clear the search.'}</p>{canCreate&&view==='all'&&!showForm&&<button type="button" className="desk-primary" onClick={openNew}>New contract</button>}</div>:layout==='table'?<table className="customer-table cx-contract-table"><thead><tr><th>Contract</th><th>Account</th><th>Support plan</th><th>End date</th><th>Expiry</th><th>Tickets</th></tr></thead><tbody>{contracts.map(contract=><tr key={contract.id}><td data-label="Contract"><button type="button" className="text-button customer-name" onClick={()=>void openDetail(contract)}>{contract.name}</button><br/><small>{contract.number}</small></td><td data-label="Account">{contract.account_name||'—'}</td><td data-label="Support plan">{contract.support_plan_name||'—'}</td><td data-label="End date">{contract.end_date||'—'}</td><td data-label="Expiry"><ExpiryBadge contract={contract}/></td><td data-label="Tickets">{contract.linked_ticket_count}</td></tr>)}</tbody></table>:<ul className="cx-contract-list">{contracts.map(contract=><li key={contract.id}><button type="button" className="cx-contract-card" onClick={()=>void openDetail(contract)}><span className="cx-contract-card-head"><strong>{contract.name}</strong><ExpiryBadge contract={contract}/></span><span className="cx-contract-card-meta">{contract.number} · {contract.account_name||'Account #'+contract.account_id} · {contract.support_plan_name||'No plan'}</span><span className="cx-contract-card-meta">{contract.product||'No product'} · {contract.linked_ticket_count} linked ticket{contract.linked_ticket_count===1?'':'s'} · {groupName(contract.group_id)}</span></button></li>)}</ul>}
-   {!loading&&<p className="cx-contract-total" role="status">{total} {total===1?'contract':'contracts'}{total>contracts.length?` — showing ${contracts.length}`:''}.</p>}
+   {!loading&&<p className="cx-list-count" role="status">{total} {total===1?'contract':'contracts'}{total>contracts.length?` — showing ${contracts.length}`:''}</p>}
+   {loading?<LoadingState>Loading contracts…</LoadingState>:contracts.length===0?<EmptyState><svg className="cx-empty-mark" width="64" height="64" viewBox="0 0 64 64" aria-hidden="true"><rect x="12" y="6" width="32" height="52" rx="4" fill="var(--cx-color-subtle-surface)" stroke="var(--cx-color-primary)" strokeWidth="2"/><path d="M44 6v10a2 2 0 0 0 2 2h10" fill="none" stroke="var(--cx-color-primary)" strokeWidth="2"/><rect x="20" y="22" width="16" height="4" rx="2" fill="var(--cx-color-primary)"/><rect x="20" y="32" width="16" height="4" rx="2" fill="var(--cx-color-primary)" opacity=".55"/><rect x="20" y="42" width="10" height="4" rx="2" fill="var(--cx-color-primary)" opacity=".55"/></svg><h2>No contracts {view==='all'?'yet':'in this view'}</h2><p>{view==='all'?'Contracts link an account to a support plan with dates and an SLA.':'Try another view, or clear the search.'}</p>{canCreate&&view==='all'&&!showForm&&<p>Use “New contract” above to add the first one.</p>}</EmptyState>:layout==='table'?<table className="customer-table cx-contract-table"><thead className="cx-sticky-head"><tr><th>Contract</th><th>Account</th><th>Support plan</th><th>End date</th><th>Expiry</th><th>Tickets</th></tr></thead><tbody>{contracts.map(contract=><tr key={contract.id}><td data-label="Contract"><button type="button" className="text-button customer-name" onClick={()=>void openDetail(contract)}>{contract.name}</button><br/><small>{contract.number}</small></td><td data-label="Account">{contract.account_name||'—'}</td><td data-label="Support plan">{contract.support_plan_name||'—'}</td><td data-label="End date">{contract.end_date?presentDate(contract.end_date, contract.end_date):'No end date'}</td><td data-label="Expiry"><ExpiryBadge contract={contract}/></td><td data-label="Tickets">{contract.linked_ticket_count}</td></tr>)}</tbody></table>:<ul className="cx-contract-list">{contracts.map(contract=><li key={contract.id}><button type="button" className="cx-contract-card" onClick={()=>void openDetail(contract)}><span className="cx-contract-card-head"><strong>{contract.name}</strong><ExpiryBadge contract={contract}/></span><span className="cx-contract-card-meta">{contract.number} · {contract.account_name||'Account'} · {contract.support_plan_name||'No plan'}</span><span className="cx-contract-card-meta">{contract.product||'No product'} · {contract.linked_ticket_count} linked ticket{contract.linked_ticket_count===1?'':'s'} · {groupName(contract.group_id)}</span></button></li>)}</ul>}
   </>}
 
   {tab==='plans'&&<>
-   {plansLoading?<div className="desk-empty" role="status">Loading support plans…</div>:<>
+   {plansLoading?<LoadingState>Loading support plans…</LoadingState>:<>
     {planError&&<p className="desk-error" role="alert">{planError}</p>}
     {showPlanForm&&<form className="new-customer-intake cx-plan-form" onSubmit={e=>void submitPlan(e)} aria-label={editingPlan?'Edit support plan':'New support plan'}>
-     <header><div><h2>{editingPlan?'Edit support plan':'New support plan'}</h2><p>Each plan follows one SLA policy — the response and resolution targets come from that policy, not from the plan.</p></div><button type="button" className="desk-icon" aria-label="Close support plan form" onClick={()=>{setShowPlanForm(false);setEditingPlan(null)}}><X size={17}/></button></header>
+     <header><div><h2>{editingPlan?'Edit support plan':'New support plan'}</h2><p>Each plan follows one SLA policy — the response and resolution targets come from that policy, not from the plan.</p></div><button type="button" className="desk-icon" aria-label="Close support plan form" title="Close support plan form" onClick={()=>{setShowPlanForm(false);setEditingPlan(null)}}><X size={17}/></button></header>
      <div className="new-ticket-pair"><label>Department<select value={planGroupId} onChange={e=>setPlanGroupId(Number(e.target.value))}>{writableGroups.map(g=><option key={g.id} value={g.id}>{g.name}</option>)}</select></label><label>Plan name *<input required maxLength={120} placeholder="e.g. Standard" value={planName} onChange={e=>setPlanName(e.target.value)}/></label></div>
      <fieldset className="cx-plan-kind"><legend>Plan type</legend><label className="checkbox"><input type="radio" name="plan-kind" checked={planKind==='ticket_based'} onChange={()=>setPlanKind('ticket_based')}/> Ticket based — a fixed number of tickets</label><label className="checkbox"><input type="radio" name="plan-kind" checked={planKind==='unlimited'} onChange={()=>setPlanKind('unlimited')}/> Unlimited — no ticket limit</label></fieldset>
      <label>SLA policy *<select required value={planPolicyId} onChange={e=>setPlanPolicyId(e.target.value)}><option value="">Choose an SLA policy…</option>{policies.map(policy=><option key={policy.id} value={policy.id}>{policy.name} — first response {policy.first_response_minutes} min, resolution {policy.resolution_minutes} min</option>)}</select>{policies.length===0&&<small>No SLA policies yet — create one under Operations → SLA policies first.</small>}</label>
@@ -491,7 +493,7 @@ export default function Contracts({user,groups}:{user:User;groups:Group[]}){
      {planUncertain&&<div className="new-ticket-recovery" role="alert"><p>This support plan save has no confirmed result. It will not be retried automatically.</p><button type="button" className="desk-secondary" onClick={()=>void loadPlans()}>Reload plans</button><button type="button" className="new-ticket-restart" onClick={()=>{setPlanUncertain(false);setPlanFormError('')}}>Dismiss and continue editing</button></div>}
      <footer><span>{editingPlan?'Saving edits the plan in place.':'Plans are per department.'}</span><button type="submit" className="desk-primary" disabled={planSaving||planUncertain}>{planSaving?'Saving…':editingPlan?'Save changes':'Create support plan'}</button></footer>
     </form>}
-    {plans.length===0?<div className="desk-empty"><ShieldCheck size={30}/><h2>No support plans yet</h2><p>Support plans are the services offered to your customers — ticket based or unlimited, each following an SLA policy. Contracts need one.</p>{canManage&&!showPlanForm&&<button type="button" className="desk-secondary" onClick={openPlanNew}>New support plan</button>}</div>:<ul className="cx-plan-list">{plans.map(plan=><li key={plan.id} className="cx-plan-row"><span><strong>{plan.name}</strong> {plan.active?'':'· Inactive'}<small>{plan.kind==='ticket_based'?`${plan.ticket_allowance} tickets`:'Unlimited'} · {plan.sla_policy_name||'SLA policy'} {plan.first_response_minutes!==null?`· first response ${plan.first_response_minutes} min, resolution ${plan.resolution_minutes} min`:''}</small>{plan.description&&<small>{plan.description}</small>}</span><span className="cx-plan-actions">{canManage&&<><button type="button" className="desk-secondary" onClick={()=>openPlanEdit(plan)}>Edit</button><button type="button" className="desk-secondary" onClick={()=>void removePlan(plan)}><Trash2 size={14}/> Delete</button></>}</span></li>)}</ul>}
+    {plans.length===0?<EmptyState><ShieldCheck size={30}/><h2>No support plans yet</h2><p>Support plans are the services offered to your customers — ticket based or unlimited, each following an SLA policy. Contracts need one.</p>{canManage&&!showPlanForm&&<p>Use “New support plan” above to create the first one.</p>}</EmptyState>:<ul className="cx-plan-list">{plans.map(plan=><li key={plan.id} className="cx-plan-row"><span><strong>{plan.name}</strong> {plan.active?'':'· Inactive'}<small>{plan.kind==='ticket_based'?`${plan.ticket_allowance} tickets`:'Unlimited'} · {plan.sla_policy_name||'SLA policy'} {plan.first_response_minutes!==null?`· first response ${plan.first_response_minutes} min, resolution ${plan.resolution_minutes} min`:''}</small>{plan.description&&<small>{plan.description}</small>}</span><span className="cx-plan-actions">{canManage&&<><button type="button" className="desk-secondary" onClick={()=>openPlanEdit(plan)}>Edit</button><button type="button" className="desk-secondary cx-danger-action" onClick={()=>void removePlan(plan)}><Trash2 size={14}/> Delete</button></>}</span></li>)}</ul>}
    </>}
   </>}
 

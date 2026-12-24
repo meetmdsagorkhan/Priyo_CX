@@ -1,4 +1,6 @@
+import {getDisplayTimezone,wallInputToIso} from './datetime'
 import { useEffect, useState } from 'react'
+import {EmptyState,LoadingState} from './States'
 import { Clock, Plus } from 'lucide-react'
 import { api, dateTime } from './types'
 import TicketNo from './TicketNo'
@@ -50,7 +52,7 @@ export function ScheduledRepliesPanel({ ticketId, canWrite, isManager }: {
     setBusy(true); setError('')
     try {
       await api(`/desk/tickets/${ticketId}/scheduled-replies`, 'POST', {
-        body: body.trim(), mode, send_at: new Date(when).toISOString(),
+        body: body.trim(), mode, send_at: wallInputToIso(when),
       })
       setBody(''); setWhen(''); load()
     } catch (err) { setError((err as Error).message) } finally { setBusy(false) }
@@ -85,8 +87,8 @@ export function ScheduledRepliesPanel({ ticketId, canWrite, isManager }: {
               <span>{r.mode === 'email' ? 'Email' : 'Web'} · {dateTime(r.send_at)} · {r.enabled ? 'Enabled' : 'Disabled'} — {r.body.slice(0, 60)}{r.body.length > 60 ? '…' : ''}</span>
               {canWrite && (
                 <span className="inc16-row-actions">
-                  <button type="button" className="desk-icon" aria-label={`${r.enabled ? 'Disable' : 'Enable'} scheduled reply`} disabled={busy} onClick={() => void act(r, r.enabled ? 'disable' : 'enable')}>{r.enabled ? 'Off' : 'On'}</button>
-                  <button type="button" className="desk-icon" aria-label="Cancel scheduled reply" disabled={busy} onClick={() => void act(r, 'cancel')}>×</button>
+                  <button type="button" className="desk-icon" aria-label={`${r.enabled ? 'Disable' : 'Enable'} scheduled reply`} title={`${r.enabled ? 'Disable' : 'Enable'} scheduled reply`} disabled={busy} onClick={() => void act(r, r.enabled ? 'disable' : 'enable')}>{r.enabled ? 'Off' : 'On'}</button>
+                  <button type="button" className="desk-icon" aria-label="Cancel scheduled reply" title="Cancel scheduled reply" disabled={busy} onClick={() => void act(r, 'cancel')}>×</button>
                 </span>
               )}
             </div>
@@ -95,7 +97,7 @@ export function ScheduledRepliesPanel({ ticketId, canWrite, isManager }: {
       )}
       {canWrite && sendingEnabled && (
         <form className="case-links-form" onSubmit={(e) => void create(e)}>
-          <label>Send at<input type="datetime-local" value={when} disabled={busy} onChange={(e) => setWhen(e.target.value)} /></label>
+          <label>Send at ({getDisplayTimezone()})<input type="datetime-local" lang="en-GB" value={when} disabled={busy} onChange={(e) => setWhen(e.target.value)} /></label>
           <label>Channel<select value={mode} disabled={busy} onChange={(e) => setMode(e.target.value as 'email' | 'web')}><option value="email">Email</option><option value="web">Web</option></select></label>
           <label>Reply<textarea rows={3} maxLength={40000} value={body} disabled={busy} onChange={(e) => setBody(e.target.value)} placeholder="Write the reply to send later…" /></label>
           <button type="submit" className="desk-secondary" disabled={!when || !body.trim() || busy}>{busy ? 'Scheduling…' : 'Schedule reply'}</button>
@@ -139,8 +141,8 @@ export function ScheduledRepliesView({ onSelectTicket }: { onSelectTicket: (id: 
         </label>
       </div>
       {error && <div className="desk-error" role="alert">{error}</div>}
-      {loading ? <p role="status">Loading scheduled replies…</p> : items.length === 0 ? (
-        <div className="desk-empty"><Clock size={28} /><h2>No scheduled replies yet</h2><p>Schedule a reply from a ticket to see it here.</p><a className="desk-primary" href="#tickets">Set up scheduled replies</a><p><a href="#knowledge">Learn how scheduled replies work</a></p></div>
+      {loading ? <LoadingState label="Loading scheduled replies…"/> : items.length === 0 ? (
+        <EmptyState><Clock size={28} /><h2>No scheduled replies yet</h2><p>Schedule a reply from a ticket to see it here.</p><a className="desk-primary" href="#tickets">Set up scheduled replies</a><p><a href="#knowledge">Learn how scheduled replies work</a></p></EmptyState>
       ) : (
         <ul className="inc16-scheduled-list">
           {items.map((r) => (

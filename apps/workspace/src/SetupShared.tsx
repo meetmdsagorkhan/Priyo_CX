@@ -2,16 +2,41 @@
 // toggles, a group picker and a small list-loading hook. Every Setup
 // page is manager-gated for writes and group-scoped for reads.
 import {useCallback,useEffect,useState} from 'react'
+import {EmptyState} from './States'
 import {Info} from 'lucide-react'
 import {api} from './types'
+import {sectionAnchor} from './present'
 import type {Group,User} from './types'
 
 export function SetupNote({children}: {children: React.ReactNode}) {
   return <p className="cx-setup-note"><Info size={14} aria-hidden="true" /> <span>{children}</span></p>
 }
 
-export function Field({label, children, hint}: {label: string; children: React.ReactNode; hint?: string}) {
-  return <label className="cx-setup-field"><span>{label}</span>{children}{hint ? <small>{hint}</small> : null}</label>
+export function Field({label, children, hint, required, error}: {label: string; children: React.ReactNode; hint?: string; required?: boolean; error?: string}) {
+  return (
+    <label className="cx-setup-field">
+      <span>{label}{required ? <span className="cx-required" aria-hidden="true"> *</span> : null}{required ? <span className="cx-visually-hidden"> (required)</span> : null}</span>
+      {children}
+      {error ? <small className="cx-field-error" role="alert">{error}</small> : hint ? <small>{hint}</small> : null}
+    </label>
+  )
+}
+
+/** Persistent visible label for the one-line create forms (D23): the label
+ *  stays on screen after typing, unlike a placeholder. */
+export function InlineField({label, children, required, error}: {label: string; children: React.ReactNode; required?: boolean; error?: string}) {
+  return (
+    <label className="cx-setup-inline-field">
+      <span>{label}{required ? <span className="cx-required" aria-hidden="true"> *</span> : null}{required ? <span className="cx-visually-hidden"> (required)</span> : null}</span>
+      {children}
+      {error ? <small className="cx-field-error" role="alert">{error}</small> : null}
+    </label>
+  )
+}
+
+/** "Preview — not live" badge shown at the entry point (D21). */
+export function PreviewBadge() {
+  return <span className="cx-preview-badge">Preview — not live</span>
 }
 
 export function Toggle({checked, onChange, label, disabled}: {checked: boolean; onChange: (value: boolean) => void; label: string; disabled?: boolean}) {
@@ -59,17 +84,17 @@ export async function setupDelete(path: string, groupId: number): Promise<void> 
   await api(`${path}?group_id=${groupId}`, 'POST', {})
 }
 
-export function Section({title, blurb, children}: {title: string; blurb?: string; children: React.ReactNode}) {
+export function Section({title, blurb, children, preview}: {title: string; blurb?: string; children: React.ReactNode; preview?: boolean}) {
   return (
-    <section className="cx-setup-section">
-      <header><h3>{title}</h3>{blurb ? <p>{blurb}</p> : null}</header>
+    <section className="cx-setup-section" id={sectionAnchor(title)} data-setup-section={sectionAnchor(title)}>
+      <header><h3>{title}{preview ? <> <PreviewBadge /></> : null}</h3>{blurb ? <p>{blurb}</p> : null}</header>
       {children}
     </section>
   )
 }
 
 export function Empty({message}: {message: string}) {
-  return <p className="cx-setup-empty">{message}</p>
+  return <EmptyState compact>{message}</EmptyState>
 }
 
 /** A Setup list that could not load: says so and offers a retry, instead of an empty state that reads as "none yet". */

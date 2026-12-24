@@ -1,5 +1,7 @@
 import {useCallback,useEffect,useState} from 'react'
-import {AlertTriangle,GitBranch,LoaderCircle,Plus,RefreshCw,Trash2} from 'lucide-react'
+import {EmptyState,LoadingState} from './States'
+import {label} from './present'
+import {AlertTriangle,GitBranch,Plus,RefreshCw,Trash2} from 'lucide-react'
 import {api,dateTime} from './types'
 import type {Group,User} from './types'
 import PersonPicker from './PersonPicker'
@@ -132,7 +134,7 @@ export default function RoutingRulesAdmin({user,groups}:{user:User;groups:Group[
   <header>
    <div>
     <h1>Routing rules</h1>
-    <p>Set the keyword and priority rules that Auto-route uses on tickets. Skill and capacity modes pick the least-busy available agent with the required skills; when nobody can take a ticket it falls back to the chosen agent or stays in the unassigned queue.</p>
+    <p>Set the keyword and priority rules that Auto-route uses on tickets. Round robin takes turns among available department agents (capacity caps and leave are honoured); skill and capacity modes pick the least-busy available agent with the required skills; when nobody can take a ticket it falls back to the chosen agent or stays in the unassigned queue.</p>
    </div>
    <div className="queue-display-actions">
     <select aria-label="Filter routing rules by department" value={filterGroup} onChange={e=>setFilterGroup(Number(e.target.value))}>
@@ -186,18 +188,16 @@ export default function RoutingRulesAdmin({user,groups}:{user:User;groups:Group[
   {notice&&<p className="library-visibility" role="status">{notice}</p>}
   {error&&<div className="desk-error" role="alert"><AlertTriangle size={15}/> {error} <button type="button" onClick={()=>void load()}>Retry</button></div>}
 
-  {loading&&rules.length===0?<div className="desk-empty" role="status" aria-busy="true"><LoaderCircle size={26} className="spin"/><h2>Loading routing rules…</h2><p>Checking department auto-routing configuration.</p></div>:rules.length===0?<div className="desk-empty">
-   <GitBranch size={28}/>
+  {loading&&rules.length===0?<LoadingState><h2>Loading routing rules…</h2><p>Checking department auto-routing configuration.</p></LoadingState>:rules.length===0?<EmptyState><GitBranch size={28}/>
    <h2>{filterGroup>0?'No routing rules for this department':'No routing rules configured'}</h2>
    <p>{filterGroup>0?'Try viewing all departments or create a rule for this department.':'Create a routing rule so agents can classify and assign tickets with Auto-route.'}</p>
-   {filterGroup>0?<button type="button" className="desk-secondary" onClick={()=>setFilterGroup(0)}>Show all departments</button>:canManage&&!showForm&&<button type="button" className="desk-primary" onClick={()=>setShowForm(true)}><Plus size={15}/>Create routing rule</button>}
-  </div>:<div className="table-scroll"><table className="customer-table">
+   {filterGroup>0?<button type="button" className="desk-secondary" onClick={()=>setFilterGroup(0)}>Show all departments</button>:canManage&&!showForm&&<button type="button" className="desk-primary" onClick={()=>setShowForm(true)}><Plus size={15}/>Create routing rule</button>}</EmptyState>:<div className="table-scroll"><table className="customer-table">
    <thead><tr><th>Rule</th><th>Department</th><th>Condition</th><th>Actions applied</th><th>Status</th><th>Created</th><th>Delete</th></tr></thead>
    <tbody>{rules.map(r=><tr key={r.id}>
     <td><strong>{r.name}</strong></td>
     <td>{groupName(r.group_id)}</td>
     <td>{r.keyword?`Keyword "${r.keyword}"`:'All subjects'} · {priorityName(r.priority_id)}</td>
-    <td>{[r.mode&&r.mode!=='direct'?r.mode:'',r.target_owner_id===1?'Unassign':r.target_owner_id?`Agent #${r.target_owner_id}`:'',r.set_priority_id?`Set ${priorityName(r.set_priority_id)}`:'',r.required_skills?.length?`Skills: ${r.required_skills.join(', ')}`:'',r.fallback_owner_id?`Fallback agent #${r.fallback_owner_id}`:''].filter(Boolean).join(' · ')||'—'}</td>
+    <td>{[r.mode&&r.mode!=='direct'?label(r.mode):'',r.target_owner_id===1?'Unassign':r.target_owner_id?'Assign to a named agent':'',r.set_priority_id?`Set ${priorityName(r.set_priority_id)}`:'',r.required_skills?.length?`Skills: ${r.required_skills.join(', ')}`:'',r.fallback_owner_id?'Fallback agent set':''].filter(Boolean).join(' · ')||'—'}</td>
     <td>{r.active?'Active':'Paused'}</td>
     <td>{dateTime(r.created_at)}</td>
     <td>{canManage&&writableIds.has(r.group_id)?<button type="button" className="desk-secondary" aria-label={`Delete routing rule ${r.name}`} disabled={deletingId===r.id||uncertain} onClick={()=>void remove(r)}><Trash2 size={13}/>{deletingId===r.id?'Deleting…':'Delete'}</button>:<span className="muted">Read only</span>}</td>

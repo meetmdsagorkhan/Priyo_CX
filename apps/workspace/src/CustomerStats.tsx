@@ -1,4 +1,5 @@
 import {useEffect,useState} from 'react'
+import {LoadingState} from './States'
 import {Smile,Meh,Frown,Clock,Mail,Phone,Globe,MessageCircle} from 'lucide-react'
 import {api} from './types'
 import {channelLabel,formatMinutes,happinessLabel,happinessTone} from './customerDirectory'
@@ -27,7 +28,7 @@ export default function CustomerStats({customerId}:{customerId:number}){
    .finally(()=>{if(current)setLoading(false)})
   return ()=>{current=false}
  },[customerId])
- if(loading)return <section className="cx-customer-stats" aria-label="Customer stats"><p role="status">Loading customer stats…</p></section>
+ if(loading)return <section className="cx-customer-stats" aria-label="Customer stats"><LoadingState label="Loading customer stats…"/></section>
  if(error||!stats)return <section className="cx-customer-stats" aria-label="Customer stats"><p className="desk-error" role="alert">Customer stats unavailable: {error||'no data'}</p></section>
  const tone=happinessTone(stats.happiness.average_rating)
  const HappinessIcon=tone==='good'?Smile:tone==='bad'?Frown:Meh

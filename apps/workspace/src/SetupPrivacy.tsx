@@ -6,11 +6,13 @@
 // SSO / MFA / session policy (admin_security.py) and erasure execution
 // (privacy.py). A DSR of type erasure links to that erasure request.
 import {useEffect,useState} from 'react'
-import {LoaderCircle,Plus, Trash2} from 'lucide-react'
+import {EmptyState,LoadingState} from './States'
+import {Plus, Trash2} from 'lucide-react'
 import {api} from './types'
+import {label, text, presentDateTime} from './present'
 import type {Group,User} from './types'
 import OutboundGuardTerms from './OutboundGuardTerms'
-import {Empty,Field,GroupPicker,Section,SetupNote,Toggle,useSetupList,useWritableGroups,setupDelete,ListError} from './SetupShared'
+import {Field,GroupPicker,InlineField,Section,SetupNote,Toggle,useSetupList,useWritableGroups,setupDelete,ListError} from './SetupShared'
 
 type Named = {id: string; data: Record<string, unknown>}
 
@@ -24,7 +26,8 @@ export default function SetupPrivacy({user, groups}: {user: User; groups: Group[
   const [error, setError] = useState('')
   const [readReceipts, setReadReceipts] = useState({email: true, whatsapp: true, messenger: false, sms: false, show_in_timeline: true})
   const [attachments, setAttachments] = useState({max_size_mb: 10, allowed_extensions: [] as string[], blocked_extensions: ['exe', 'bat', 'scr'], scan_required: true, quarantine_on_fail: true})
-  const [auditLog, setAuditLog] = useState<{id: string; action: string; actor_id: number; created_at: string}[]>([])
+  const [auditLog, setAuditLog] = useState<{id: string; action: string; label?: string; category?: string; actor_id: number; created_at: string}[]>([])
+  const [auditFilter, setAuditFilter] = useState<'changes'|'presence'|'all'>('changes')
   const [auditLoading, setAuditLoading] = useState(true)
 
   const dsr = useSetupList<Named>('/desk/setup/privacy/dsr', groupId)
@@ -52,7 +55,7 @@ export default function SetupPrivacy({user, groups}: {user: User; groups: Group[
     api<Record<string, unknown>>(`/desk/setup/privacy/attachments-control?group_id=${groupId}`)
       .then(r => setAttachments(prev => ({...prev, ...(r as typeof attachments), allowed_extensions: (r.allowed_extensions as string[]) || [], blocked_extensions: (r.blocked_extensions as string[]) || []}))).catch(() => undefined)
     setAuditLoading(true)
-    api<{items: {id: string; action: string; actor_id: number; created_at: string}[]}>(`/desk/setup/privacy/audit-log?group_id=${groupId}`)
+    api<{items: {id: string; action: string; label?: string; category?: string; actor_id: number; created_at: string}[]}>(`/desk/setup/privacy/audit-log?group_id=${groupId}&include_presence=true&limit=100`)
       .then(r => setAuditLog(r.items)).catch(err => setError((err as Error).message)).finally(() => setAuditLoading(false))
     api<{jobs: Named[]}>(`/desk/setup/privacy/anonymization?group_id=${groupId}`)
       .then(r => setAnonJobs(r.jobs)).catch(() => undefined)
@@ -72,31 +75,31 @@ export default function SetupPrivacy({user, groups}: {user: User; groups: Group[
     catch (err) { setError((err as Error).message) }
   }
 
-  if (!groupId) return <Empty message="No writable support group — a supervisor must grant access first." />
+  if (!groupId) return <EmptyState compact title="No writable support group — a supervisor must grant access first."/>
   return (
     <div className="cx-setup-page">
       <GroupPicker groups={writable} groupId={groupId} onChange={setGroupId} />
       {error ? <p className="cx-setup-error" role="alert">{error}</p> : null}
       {notice ? <p className="cx-setup-notice" role="status">{notice}</p> : null}
-      <SetupNote>Masking &amp; redaction, SSO, MFA and session policy already have admin pages (admin_security) and are not duplicated here. Erasure executes through the privacy module — a DSR of type erasure links to that request.</SetupNote>
+      <SetupNote>Masking and redaction, single sign-on, two-step sign-in and session rules are managed in their own admin pages. An erasure request here links to the erasure carried out for that customer.</SetupNote>
 
-      <Section title="Data subject requests" blurb="Access, correction, portability and erasure requests. Due 30 days after receipt. Erasure needs a linked privacy-module erasure request before it can be marked executed.">
-        {dsr.loading ? <p className="cx-setup-empty">Loading…</p> : dsr.error ? <ListError error={dsr.error} onRetry={() => void dsr.load()} /> : dsr.items.length === 0 ? <Empty message="No data subject requests yet." /> : (
+      <Section title="Data subject requests" blurb="Access, correction, portability and erasure requests. Due 30 days after receipt.">
+        {dsr.loading ? <LoadingState>Loading…</LoadingState> : dsr.error ? <ListError error={dsr.error} onRetry={() => void dsr.load()} /> : dsr.items.length === 0 ? <EmptyState compact title="No data subject requests yet."/> : (
           <ul className="cx-setup-list">{dsr.items.map(item => (
-            <li key={item.id}><strong>{String(item.data.type)} · customer {Number(item.data.customer_id)}</strong><span>{String(item.data.status)}{item.data.days_left !== undefined && item.data.days_left !== null ? ` · ${Number(item.data.days_left)} day(s) left` : ''}</span>
+            <li key={item.id}><strong>{label(item.data.type)} request</strong><span>{label(item.data.status)}{item.data.days_left !== undefined && item.data.days_left !== null ? ` · ${Number(item.data.days_left)} ${Number(item.data.days_left) === 1 ? 'day' : 'days'} left` : ''}</span>
               <span className="cx-setup-row-actions">
-                <select disabled={!canManage} value={String(item.data.status)} aria-label={`Move ${String(item.data.type)} request`} onChange={async e => {
+                <select disabled={!canManage} value={String(item.data.status)} aria-label={`Move ${label(item.data.type)} request to a new status`} onChange={async e => {
                   setError('')
                   try { await api(`/desk/setup/privacy/dsr/${item.id}/transition`, 'POST', {group_id: groupId, status: e.target.value, note: ''}); dsr.load(); setNotice('Request moved.') }
                   catch (err) { setError((err as Error).message) }
-                }}>{DSR_STATUSES.map(s => <option key={s} value={s}>{s}</option>)}</select>
+                }}>{DSR_STATUSES.map(s => <option key={s} value={s}>{label(s)}</option>)}</select>
                 <button type="button" disabled={!canManage} onClick={() => void remove('dsr', item.id, dsr.load, 'Request')} aria-label="Delete request"><Trash2 size={14} /></button>
               </span></li>))}
           </ul>)}
         <form className="cx-setup-form" onSubmit={e => { e.preventDefault(); void create('dsr', {type: dsrType, customer_id: Number(dsrCustomerId), requested_by: dsrRequestedBy.trim(), reason: dsrReason.trim(), linked_erasure_request_id: ''}, dsr.load, 'Data subject request', () => { setDsrCustomerId(''); setDsrRequestedBy(''); setDsrReason('') }) }}>
-          <Field label="Type"><select value={dsrType} disabled={!canManage} onChange={e => setDsrType(e.target.value)}><option value="access">Access</option><option value="rectification">Rectification</option><option value="portability">Portability</option><option value="erasure">Erasure</option></select></Field>
-          <Field label="Customer id (native)"><input type="number" min={1} value={dsrCustomerId} disabled={!canManage} onChange={e => setDsrCustomerId(e.target.value)} /></Field>
-          <Field label="Requested by"><input value={dsrRequestedBy} disabled={!canManage} onChange={e => setDsrRequestedBy(e.target.value)} placeholder="Customer name or email" /></Field>
+          <Field label="Type" required><select value={dsrType} disabled={!canManage} onChange={e => setDsrType(e.target.value)}><option value="access">Access</option><option value="rectification">Correction</option><option value="portability">Portability</option><option value="erasure">Erasure</option></select></Field>
+          <Field label="Customer number" required hint="The customer number shown on their profile"><input type="number" min={1} value={dsrCustomerId} disabled={!canManage} onChange={e => setDsrCustomerId(e.target.value)} /></Field>
+          <Field label="Requested by" required><input value={dsrRequestedBy} disabled={!canManage} onChange={e => setDsrRequestedBy(e.target.value)} placeholder="Customer name or email" /></Field>
           <Field label="Reason"><textarea rows={2} value={dsrReason} disabled={!canManage} onChange={e => setDsrReason(e.target.value)} /></Field>
           <button className="cx-setup-primary" type="submit" disabled={!canManage}><Plus size={14} /> New request</button>
         </form>
@@ -119,14 +122,23 @@ export default function SetupPrivacy({user, groups}: {user: User; groups: Group[
         </form>
       </Section>
 
-      <Section title="Audit log" blurb="Who did what, when. Verification of the tamper-evident chain lives in the security admin page.">
-        {auditLoading ? <p className="cx-setup-empty"><LoaderCircle size={14} /> Loading…</p> : auditLog.length === 0 ? <Empty message="No audit entries yet." /> : (
-          <ul className="cx-setup-list">{auditLog.slice(0, 20).map(entry => (
-            <li key={entry.id}><strong>{entry.action}</strong><span>agent {entry.actor_id}</span><span>{entry.created_at}</span></li>))}
-          </ul>)}
+      <Section title="Audit log" blurb="Who did what, and when. Presence changes are grouped separately so they do not bury real changes.">
+        <div className="cx-setup-row-actions" role="group" aria-label="Audit log filter">
+          {([['changes','Changes'],['presence','Presence'],['all','All']] as const).map(([key,text]) => (
+            <button key={key} type="button" className={auditFilter===key?'cx-setup-primary':''} aria-pressed={auditFilter===key} onClick={() => setAuditFilter(key)}>{text}</button>))}
+        </div>
+        {auditLoading ? <LoadingState>Loading…</LoadingState> : (() => {
+          const shown = auditLog.filter(e => auditFilter==='all' || (auditFilter==='presence') === (e.category==='presence'))
+          const presenceCount = auditLog.filter(e => e.category==='presence').length
+          return shown.length === 0 ? <EmptyState compact title={auditFilter==='presence' ? 'No presence changes recorded.' : 'No audit entries yet.'}/> : (<>
+          {auditFilter==='changes' && presenceCount > 0 ? <EmptyState compact>{presenceCount} presence change{presenceCount===1?'':'s'} grouped under Presence.</EmptyState> : null}
+          <ul className="cx-setup-list">{shown.slice(0, 20).map(entry => (
+            <li key={entry.id}><strong>{entry.label || label(entry.action)}</strong><span>By a team member</span><span>{presentDateTime(entry.created_at)}</span></li>))}
+          </ul></>)
+        })()}
       </Section>
 
-      <Section title="Attachments control" blurb="Size limits and allowed or blocked file types. Scanning itself is enforced by the ingress scan gate; this policy is the admin record and the gate does not read it yet.">
+      <Section title="Attachments control" preview blurb="Size limits and allowed or blocked file types. Preview — saving here records the policy; attachment scanning does not use it yet.">
         <form className="cx-setup-form" onSubmit={async e => {
           e.preventDefault(); setError(''); setNotice('')
           try { await api('/desk/setup/privacy/attachments-control', 'PUT', {group_id: groupId, ...attachments}); setNotice('Attachments control saved.') }
@@ -141,56 +153,56 @@ export default function SetupPrivacy({user, groups}: {user: User; groups: Group[
       </Section>
 
       <Section title="Trusted domains" blurb="Domains the widget, portal and API may be embedded on.">
-        {trusted.loading ? <p className="cx-setup-empty">Loading…</p> : trusted.error ? <ListError error={trusted.error} onRetry={() => void trusted.load()} /> : trusted.items.length === 0 ? <Empty message="No trusted domains yet." /> : (
+        {trusted.loading ? <LoadingState>Loading…</LoadingState> : trusted.error ? <ListError error={trusted.error} onRetry={() => void trusted.load()} /> : trusted.items.length === 0 ? <EmptyState compact title="No trusted domains yet."/> : (
           <ul className="cx-setup-list">{trusted.items.map(item => (
-            <li key={item.id}><strong>{String(item.data.domain)}</strong><span>{String(item.data.purpose)}</span>
-              <span className="cx-setup-row-actions"><button type="button" disabled={!canManage} onClick={() => void remove('trusted-domains', item.id, trusted.load, 'Domain')} aria-label={`Delete ${String(item.data.domain)}`}><Trash2 size={14} /></button></span></li>))}
+            <li key={item.id}><strong>{text(item.data.domain)}</strong><span>{label(item.data.purpose)}</span>
+              <span className="cx-setup-row-actions"><button type="button" disabled={!canManage} onClick={() => void remove('trusted-domains', item.id, trusted.load, 'Domain')} aria-label={`Delete ${text(item.data.domain)}`}><Trash2 size={14} /></button></span></li>))}
           </ul>)}
         <form className="cx-setup-inline" onSubmit={e => { e.preventDefault(); void create('trusted-domains', {domain: domain.trim(), purpose: 'widget', active: true}, trusted.load, 'Trusted domain', () => setDomain('')) }}>
-          <input value={domain} disabled={!canManage} onChange={e => setDomain(e.target.value)} placeholder="support.priyo.com" aria-label="Domain" />
+          <InlineField label="Domain" required><input required value={domain} disabled={!canManage} onChange={e => setDomain(e.target.value)} placeholder="e.g. support.example.com" /></InlineField>
           <button className="cx-setup-primary" type="submit" disabled={!canManage}><Plus size={14} /> Trust domain</button>
         </form>
       </Section>
 
       <Section title="Email recipients" blurb="Which addresses and domains outbound mail may go to. Use an address, an @domain, or a bare domain.">
-        {recipients.loading ? <p className="cx-setup-empty">Loading…</p> : recipients.error ? <ListError error={recipients.error} onRetry={() => void recipients.load()} /> : recipients.items.length === 0 ? <Empty message="No email recipient rules yet." /> : (
+        {recipients.loading ? <LoadingState>Loading…</LoadingState> : recipients.error ? <ListError error={recipients.error} onRetry={() => void recipients.load()} /> : recipients.items.length === 0 ? <EmptyState compact title="No email recipient rules yet."/> : (
           <ul className="cx-setup-list">{recipients.items.map(item => (
-            <li key={item.id}><strong>{String(item.data.pattern)}</strong><span>{String(item.data.list)} · {String(item.data.scope)}</span>
-              <span className="cx-setup-row-actions"><button type="button" disabled={!canManage} onClick={() => void remove('email-recipients', item.id, recipients.load, 'Recipient rule')} aria-label={`Delete ${String(item.data.pattern)}`}><Trash2 size={14} /></button></span></li>))}
+            <li key={item.id}><strong>{text(item.data.pattern)}</strong><span>{label(item.data.list)} · {label(item.data.scope)}</span>
+              <span className="cx-setup-row-actions"><button type="button" disabled={!canManage} onClick={() => void remove('email-recipients', item.id, recipients.load, 'Recipient rule')} aria-label={`Delete ${text(item.data.pattern)}`}><Trash2 size={14} /></button></span></li>))}
           </ul>)}
         <form className="cx-setup-inline" onSubmit={e => { e.preventDefault(); void create('email-recipients', {pattern: recipientPattern.trim(), list: recipientList, scope: 'outbound', reason: '', active: true}, recipients.load, 'Recipient rule', () => setRecipientPattern('')) }}>
-          <input value={recipientPattern} disabled={!canManage} onChange={e => setRecipientPattern(e.target.value)} placeholder="name@example.com or @example.com" aria-label="Email pattern" />
-          <select value={recipientList} disabled={!canManage} onChange={e => setRecipientList(e.target.value)} aria-label="List"><option value="allow">Allow</option><option value="block">Block</option></select>
+          <InlineField label="Email address or domain" required><input required value={recipientPattern} disabled={!canManage} onChange={e => setRecipientPattern(e.target.value)} placeholder="name@example.com or @example.com" /></InlineField>
+          <InlineField label="List"><select value={recipientList} disabled={!canManage} onChange={e => setRecipientList(e.target.value)}><option value="allow">Allow</option><option value="block">Block</option></select></InlineField>
           <button className="cx-setup-primary" type="submit" disabled={!canManage}><Plus size={14} /> New rule</button>
         </form>
       </Section>
 
-      <Section title="PII anonymization" blurb="Anonymization policy and bulk jobs for bridge-held data. Jobs are work lists — each customer is anonymized through the erasure flow.">
-        {anonJobs.length === 0 ? <Empty message="No anonymization jobs yet." /> : (
+      <Section title="PII anonymization" blurb="Anonymization policy and bulk jobs for stored customer data. Each customer is anonymized through the erasure process.">
+        {anonJobs.length === 0 ? <EmptyState compact title="No anonymization jobs yet."/> : (
           <ul className="cx-setup-list">{anonJobs.map(item => (
-            <li key={item.id}><strong>Anonymize {((item.data.customer_ids as number[]) || []).length} customer(s)</strong><span>{String(item.data.status)}</span></li>))}
+            <li key={item.id}><strong>Anonymize {((item.data.customer_ids as number[]) || []).length} {((item.data.customer_ids as number[]) || []).length === 1 ? 'customer' : 'customers'}</strong><span>{label(item.data.status)}</span></li>))}
           </ul>)}
         <form className="cx-setup-inline" onSubmit={async e => {
           e.preventDefault(); setError(''); setNotice('')
           const ids = anonCustomerIds.split(',').map(s => Number(s.trim())).filter(n => Number.isInteger(n) && n > 0)
-          if (!ids.length) { setError('Give customer ids, separated by commas.'); return }
+          if (!ids.length) { setError('Enter at least one customer number, separated by commas.'); return }
           try { await api('/desk/setup/privacy/anonymization/jobs', 'POST', {group_id: groupId, customer_ids: ids}); setAnonCustomerIds(''); setNotice('Anonymization job recorded.'); } catch (err) { setError((err as Error).message) }
         }}>
-          <input value={anonCustomerIds} disabled={!canManage} onChange={e => setAnonCustomerIds(e.target.value)} placeholder="Customer ids, e.g. 12, 34" aria-label="Customer ids" />
+          <InlineField label="Customer numbers" required><input required value={anonCustomerIds} disabled={!canManage} onChange={e => setAnonCustomerIds(e.target.value)} placeholder="e.g. 12, 34" /></InlineField>
           <button className="cx-setup-primary" type="submit" disabled={!canManage}><Plus size={14} /> New job</button>
         </form>
       </Section>
 
       <Section title="Allowlist & blocklist" blurb="Global allow and block entries for email addresses, domains, IPs and users.">
-        {allowBlock.loading ? <p className="cx-setup-empty">Loading…</p> : allowBlock.error ? <ListError error={allowBlock.error} onRetry={() => void allowBlock.load()} /> : allowBlock.items.length === 0 ? <Empty message="No allowlist or blocklist entries yet." /> : (
+        {allowBlock.loading ? <LoadingState>Loading…</LoadingState> : allowBlock.error ? <ListError error={allowBlock.error} onRetry={() => void allowBlock.load()} /> : allowBlock.items.length === 0 ? <EmptyState compact title="No allowlist or blocklist entries yet."/> : (
           <ul className="cx-setup-list">{allowBlock.items.map(item => (
-            <li key={item.id}><strong>{String(item.data.value)}</strong><span>{String(item.data.type)} · {String(item.data.kind)}</span>
-              <span className="cx-setup-row-actions"><button type="button" disabled={!canManage} onClick={() => void remove('allow-block', item.id, allowBlock.load, 'Entry')} aria-label={`Delete ${String(item.data.value)}`}><Trash2 size={14} /></button></span></li>))}
+            <li key={item.id}><strong>{text(item.data.value)}</strong><span>{label(item.data.type)} · {label(item.data.kind)}</span>
+              <span className="cx-setup-row-actions"><button type="button" disabled={!canManage} onClick={() => void remove('allow-block', item.id, allowBlock.load, 'Entry')} aria-label={`Delete ${text(item.data.value)}`}><Trash2 size={14} /></button></span></li>))}
           </ul>)}
         <form className="cx-setup-inline" onSubmit={e => { e.preventDefault(); void create('allow-block', {type: allowType, kind: allowKind, value: allowValue.trim(), reason: '', active: true}, allowBlock.load, 'Entry', () => setAllowValue('')) }}>
-          <input value={allowValue} disabled={!canManage} onChange={e => setAllowValue(e.target.value)} placeholder="Value to allow or block" aria-label="Value" />
-          <select value={allowKind} disabled={!canManage} onChange={e => setAllowKind(e.target.value)} aria-label="Kind"><option value="email">Email</option><option value="domain">Domain</option><option value="ip">IP</option><option value="user">User</option></select>
-          <select value={allowType} disabled={!canManage} onChange={e => setAllowType(e.target.value)} aria-label="Type"><option value="block">Block</option><option value="allow">Allow</option></select>
+          <InlineField label="Value" required><input required value={allowValue} disabled={!canManage} onChange={e => setAllowValue(e.target.value)} placeholder="Email, domain, IP address or user" /></InlineField>
+          <InlineField label="Kind"><select value={allowKind} disabled={!canManage} onChange={e => setAllowKind(e.target.value)}><option value="email">Email</option><option value="domain">Domain</option><option value="ip">IP address</option><option value="user">User</option></select></InlineField>
+          <InlineField label="Allow or block"><select value={allowType} disabled={!canManage} onChange={e => setAllowType(e.target.value)}><option value="block">Block</option><option value="allow">Allow</option></select></InlineField>
           <button className="cx-setup-primary" type="submit" disabled={!canManage}><Plus size={14} /> New entry</button>
         </form>
       </Section>

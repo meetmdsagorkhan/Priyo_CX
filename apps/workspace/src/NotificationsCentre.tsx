@@ -9,7 +9,8 @@
 // no feed in the bridge yet, so it is disabled with the reason instead
 // of showing an empty list that would look like "no failures".
 import {useEffect,useState} from 'react'
-import {Bell,CheckCheck,LoaderCircle} from 'lucide-react'
+import {Bell,CheckCheck} from 'lucide-react'
+import {EmptyState,LoadingState} from './States'
 import {api,dateTime} from './types'
 import type {CentreItem} from './hqTypes'
 import {CENTRE_TABS,centreKindLabel,centreTabItems,unreadCount} from './hqTypes'
@@ -27,9 +28,9 @@ export default function NotificationsCentre({open,onClose,onCount}:{open:boolean
  const visible=centreTabItems(items,tab);const unread=unreadCount(items)
  return <div className="hq-panel-pop" role="dialog" aria-label="Notifications">
   <header><div><strong><Bell size={16}/> Notifications</strong><span>{unread} unread · {items.length} pending</span></div><button type="button" className="desk-secondary" disabled={busy||unread===0} onClick={()=>void mark(null,true)}><CheckCheck size={15}/>Mark all as read</button></header>
-  <nav className="hq-tabs" aria-label="Notification kinds">{CENTRE_TABS.map(t=>t.disabled?<span key={t.key} className="hq-tab disabled" title={t.disabled}>{t.label}</span>:<button key={t.key} type="button" className={tab===t.key?'selected':''} aria-pressed={tab===t.key} onClick={()=>setTab(t.key)}>{t.label}</button>)}</nav>
-  {tab==='delivery'&&<p className="hq-panel-note">No email-failure feed exists yet — failed sends are shown on each ticket's timeline, not here.</p>}
-  {loading?<p className="desk-empty" role="status"><LoaderCircle size={18} className="spin"/>Loading notifications…</p>:error?<p className="desk-error" role="alert">{error}</p>:visible.length===0?<div className="desk-empty"><Bell size={28}/><h2>Nothing here</h2><p>{tab==='all'?'No assignments, mentions, customer messages, approvals or due follow-ups.':'No items in this kind.'}</p></div>:<ul className="hq-notif-list">{visible.map(item=><li key={item.key} className={item.read?'read':''}><a href={item.href} onClick={onClose}><strong>{item.title}</strong><span>{centreKindLabel(item.kind)}</span><time>{dateTime(item.updated_at)}</time></a>{!item.read&&<button type="button" className="desk-icon" aria-label="Mark as read" disabled={busy} onClick={()=>void mark(item.key,false)}><CheckCheck size={15}/></button>}</li>)}</ul>}
+  <nav className="hq-tabs" aria-label="Notification kinds">{CENTRE_TABS.map(t=>t.disabled?<span key={t.key} className="hq-tab disabled" title={t.disabled}>{t.label}</span>:<button key={t.key} type="button" className={'hq-tab '+(tab===t.key?'selected':'')} aria-pressed={tab===t.key} onClick={()=>setTab(t.key)}>{t.label}</button>)}</nav>
+  {tab==='delivery'&&<p className="hq-panel-note">Failed or uncertain email sends on tickets you own. Open the ticket to see the delivery detail.</p>}
+  {loading?<LoadingState label="Loading notifications…"/>:error?<p className="desk-error" role="alert">{error}</p>:visible.length===0?<EmptyState icon={<Bell size={26}/>} title="Nothing here">{tab==='all'?'No assignments, mentions, customer messages, status changes, email failures, approvals or due follow-ups. Your own actions do not notify you.':'No items in this kind.'}</EmptyState>:<ul className="hq-notif-list">{visible.map(item=><li key={item.key} className={item.read?'read':''}><a href={item.href} onClick={onClose}><strong>{item.title}</strong><span>{centreKindLabel(item.kind)}</span><time>{dateTime(item.updated_at)}</time></a>{!item.read&&<button type="button" className="desk-icon" aria-label="Mark as read" title="Mark as read" disabled={busy} onClick={()=>void mark(item.key,false)}><CheckCheck size={15}/></button>}</li>)}</ul>}
   <footer><a href="#operations/notifications">Open Action items</a><a href="#setup/personal" onClick={onClose}>Notification settings</a></footer>
  </div>
 }

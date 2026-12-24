@@ -1,4 +1,5 @@
-import {useEffect,useRef,useState} from 'react'
+import {useEffect,useMemo,useRef,useState} from 'react'
+import {LoadingState} from './States'
 import {ArrowLeft,Download,LifeBuoy} from 'lucide-react'
 
 /* "Source and notices" as an in-app view (UI redesign, spec §7).
@@ -20,6 +21,7 @@ export default function NoticesView() {
   const [text, setText] = useState('')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [query, setQuery] = useState('')
   const headingRef = useRef<HTMLHeadingElement>(null)
   const backRef = useRef<HTMLButtonElement>(null)
 
@@ -53,6 +55,33 @@ export default function NoticesView() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  const sections = useMemo(() => {
+    const out: {title: string; body: string}[] = []
+    let title = 'Notices'
+    let body: string[] = []
+    const flush = () => { if (body.join('').trim()) out.push({title, body: body.join('\n').trim()}) }
+    const lines = text.split('\n')
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i]
+      const next = lines[i + 1] || ''
+      const isHeading = (/^#{1,3} /.test(line)) ||
+        (line.trim().length > 2 && line.trim().length <= 80 && /^[=\-~_]{3,}$/.test(next.trim()))
+      if (isHeading) {
+        flush()
+        title = line.replace(/^#{1,3} /, '').trim()
+        body = []
+        if (/^[=\-~_]{3,}$/.test(next.trim())) i++
+      } else body.push(line)
+    }
+    flush()
+    return out.length ? out : [{title: 'Notices', body: text}]
+  }, [text])
+  const shown = query.trim()
+    ? sections.filter(sec => (sec.title + '\n' + sec.body).toLowerCase().includes(query.trim().toLowerCase()))
+    : sections
+  const sectionId = (title: string, index: number) =>
+    'notices-' + index + '-' + title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
+
   function goBack() {
     location.hash = lastHashBeforeNotices
   }
@@ -70,7 +99,7 @@ export default function NoticesView() {
       </header>
       {loading ? (
         <div className="notices-body" role="status" aria-busy="true">
-          <p>Loading source and licence notices…</p>
+          <LoadingState label="Loading source and licence notices…"/>
         </div>
       ) : error ? (
         <div className="notices-body" role="alert">
@@ -81,7 +110,34 @@ export default function NoticesView() {
           </p>
         </div>
       ) : (
-        <pre className="notices-body" tabIndex={0}>{text}</pre>
+        <div className="notices-page">
+          <div className="notices-tools">
+            <label>Search notices
+              <input value={query} onChange={e => setQuery(e.target.value)} placeholder="Licence, library or keyword" />
+            </label>
+            {query ? <p role="status">{shown.length} {shown.length === 1 ? 'section matches' : 'sections match'} “{query}”.</p> : null}
+          </div>
+          {sections.length > 1 ? (
+            <nav className="notices-nav" aria-label="Notice sections">
+              {sections.map((sec, i) => (
+                <a key={sectionId(sec.title, i)} href={'#' + sectionId(sec.title, i)}
+                  onClick={e => { e.preventDefault(); document.getElementById(sectionId(sec.title, i))?.scrollIntoView({block: 'start'}) }}>
+                  {sec.title}
+                </a>
+              ))}
+            </nav>
+          ) : null}
+          {shown.length === 0 ? <p className="notices-body">No section matches “{query}”. Clear the search to see all notices.</p> :
+            shown.map(sec => {
+              const index = sections.indexOf(sec)
+              return (
+                <section key={sectionId(sec.title, index)} id={sectionId(sec.title, index)} className="notices-section notices-body">
+                  <h3>{sec.title}</h3>
+                  <pre>{sec.body}</pre>
+                </section>
+              )
+            })}
+        </div>
       )}
     </div>
   )

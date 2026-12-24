@@ -1,4 +1,5 @@
 import {useCallback,useEffect,useState} from 'react'
+import {LoadingState} from './States'
 import {Globe2,Zap} from 'lucide-react'
 import {ApiError,api} from './types'
 import {isUncertainWriteError} from './adminValidation'
@@ -86,7 +87,7 @@ export default function QuickMacros({ticketId,groupId,actorId,canWrite,onApplied
    <p>Application needs confirmation. Check the saved result before applying another macro.</p>
    <button type="button" className="desk-secondary" disabled={busy} onClick={()=>void recover()}>{busy?'Checking…':'Check saved result'}</button>
    <button type="button" className="new-ticket-restart" disabled={busy} onClick={()=>{clear();setError('')}}>I checked the conversation — unlock</button>
-  </div>:loading&&!items.length?<p className="composer-channel-note" role="status">Loading macros…</p>:items.length?<div className="case-links-form">
+  </div>:loading&&!items.length?<LoadingState compact label="Loading macros…"/>:items.length?<div className="case-links-form">
    <select aria-label="Choose macro" value={selected} disabled={busy} onChange={e=>setSelected(e.target.value)}><option value="">Choose a macro…</option>{items.map(m=><option key={m.id} value={m.id}>{m.title}</option>)}</select>
    {chosen&&steps.length>0&&<ol className="macro-steps" aria-label="What this macro does">{steps.map((st,i)=><li key={i} data-public={st.public?'true':undefined}>{st.public?<Globe2 size={12} aria-label="Public"/>:null}{st.text}</li>)}</ol>}
    {steps.some(st=>st.public)&&<p className="composer-channel-note" role="note">This macro sends a message to the customer.</p>}

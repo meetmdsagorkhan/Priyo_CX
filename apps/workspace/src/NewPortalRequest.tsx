@@ -1,13 +1,15 @@
 import {useEffect,useRef,useState} from 'react'
+import {LoadingState} from './States'
 import {ArrowLeft,Send} from 'lucide-react'
 import AttachmentPicker,{encodeFile} from './AttachmentPicker'
 import {api,ApiError} from './types'
+import {portalStrings,type PortalLang} from './portalI18n'
 
 type Answer=string|number|boolean
 type Question={key:string;label:string;type:'text'|'textarea'|'email'|'number'|'select'|'checkbox'|'date';required:boolean;options:string[];visible_if:{field:string;equals:Answer}|null}
 type RequestForm={id:string;version:number;group_id:number;title:string;description:string;fields:Question[]}
 type FormDraft={id:string;version:number;values:Record<string,Answer>}
-type Options={groups:{id:number;name:string}[];attachment_uploads:boolean;forms:RequestForm[]}
+type Options={groups:{id:number;name:string}[];attachment_uploads:boolean;attachment_scanner?:{configured:boolean;state:string;detail:string};forms:RequestForm[]}
 
 function readFormDraft(key:string):FormDraft|null {
  try{return JSON.parse(sessionStorage.getItem(key)||'null')}
@@ -15,9 +17,10 @@ function readFormDraft(key:string):FormDraft|null {
 }
 type Receipt={status:string;ticket:{id:number;number:string}|null}
 
-export default function NewPortalRequest({userId,onBack,onSaved,onExpired,embedded=false}:{
- embedded?:boolean;userId:number;onBack:()=>void;onSaved:(id:number,message:string)=>void;onExpired:(message:string)=>void
+export default function NewPortalRequest({userId,onBack,onSaved,onExpired,embedded=false,lang='en'}:{
+ embedded?:boolean;lang?:PortalLang;userId:number;onBack:()=>void;onSaved:(id:number,message:string)=>void;onExpired:(message:string)=>void
 }){
+ const t=portalStrings[lang]
  const key='priyo-portal-new:'+userId+':'
  const [title,setTitle]=useState(()=>sessionStorage.getItem(key+'title')||'')
  const [body,setBody]=useState(()=>sessionStorage.getItem(key+'body')||'')
@@ -144,16 +147,17 @@ export default function NewPortalRequest({userId,onBack,onSaved,onExpired,embedd
 
  return <section className="portal-thread" aria-labelledby="portal-new-title">
   <header className="portal-thread-header">
-   {!embedded&&<button className="desk-icon" aria-label="Back to your requests" disabled={!!busy} onClick={onBack}><ArrowLeft size={18}/></button>}
-   <div><h2 id="portal-new-title" ref={heading} tabIndex={-1}>New support request</h2></div>
+   {!embedded&&<button className="desk-icon" aria-label={t.backToRequests} title="Back to your requests" disabled={!!busy} onClick={onBack}><ArrowLeft size={18}/></button>}
+   <div><h2 id="portal-new-title" ref={heading} tabIndex={-1}>{t.newSupportRequest}</h2></div>
   </header>
   <div className="portal-intake">
-   {loading&&<p role="status">Loading support departments…</p>}
+   {loading&&<LoadingState label="Loading support departments…"/>}
    {options&&!options.groups.length&&<p>New requests are currently unavailable. You can still view your existing requests.</p>}
+   {error&&<p className="desk-error" role="alert">{error}</p>}
    {options&&options.groups.length>0&&<form onSubmit={e=>{e.preventDefault();void submit()}}>
     <fieldset disabled={!!busy||!!receipt} className="portal-intake-fields">
-     <label>Support department<select required value={validGroup?group:''} onChange={e=>{setGroup(Number(e.target.value));store('group',e.target.value)}}>
-      <option value="" disabled>Choose a department</option>
+     <label>{t.department}<select required value={validGroup?group:''} onChange={e=>{setGroup(Number(e.target.value));store('group',e.target.value)}}>
+      <option value="" disabled>{t.chooseDepartment}</option>
       {options.groups.map(row=><option key={row.id} value={row.id}>{row.name}</option>)}
      </select></label>
      {(availableForms.length>0||formDraft)&&<label>Issue type<select value={selectedForm?.id??(formDraft?'unavailable':'')} onChange={e=>{
@@ -167,15 +171,14 @@ export default function NewPortalRequest({userId,onBack,onSaved,onExpired,embedd
      {formDraft&&!selectedForm&&<p role="status">This form changed or is unavailable for this department. Choose a current issue type or a general request.</p>}
      {selectedForm?.description&&<p>{selectedForm.description}</p>}
      {formDraft&&visibleQuestions.map(question=><RequestQuestion key={question.key} question={question} value={formDraft.values[question.key]} onChange={value=>updateForm({...formDraft,values:{...formDraft.values,[question.key]:value}})}/>)}
-     <label>Subject<input required maxLength={200} value={title} onChange={e=>{setTitle(e.target.value);store('title',e.target.value)}}/></label>
-     <label>What do you need help with?<textarea required maxLength={40000} rows={7} value={body} onChange={e=>{setBody(e.target.value);store('body',e.target.value)}}/></label>
-     {options.attachment_uploads?<AttachmentPicker files={files} disabled={!!busy||!!receipt} onChange={updateFiles} onError={setError} visibilityHint="Files appear in your request history."/>:<p>File uploads are currently unavailable.</p>}
+     <label>{t.subject}<input required maxLength={200} value={title} onChange={e=>{setTitle(e.target.value);store('title',e.target.value)}}/></label>
+     <label>{t.whatHelp}<textarea required maxLength={40000} rows={7} value={body} onChange={e=>{setBody(e.target.value);store('body',e.target.value)}}/></label>
+     {options.attachment_uploads?<AttachmentPicker files={files} lang={lang} disabled={!!busy||!!receipt} onChange={updateFiles} onError={setError} visibilityHint="Files appear in your request history."/>:<p>{options.attachment_scanner?.detail||t.uploadsUnavailable}</p>}
      {lostFiles&&<p role="status">Reattach the files you selected before leaving this form, or <button type="button" className="desk-secondary" onClick={()=>updateFiles([])}>Continue without files</button></p>}
      {!options.attachment_uploads&&files.length>0&&<button type="button" className="desk-secondary" onClick={()=>updateFiles([])}>Remove selected files</button>}
-     <button className="desk-primary" disabled={!canSubmit||loading}><Send size={15}/>{busy==='submit'?'Submitting…':'Submit request'}</button>
+     <button className="desk-primary" disabled={!canSubmit||loading}><Send size={15}/>{busy==='submit'?t.submitting:t.submitRequest}</button>
     </fieldset>
    </form>}
-   {error&&<p className="desk-error" role="alert">{error}</p>}
    {error&&formDraft&&!receipt&&!busy&&<button className="desk-secondary" onClick={()=>void loadOptions()}>Refresh form options</button>}
    {!loading&&(!options||!options.groups.length)&&<button className="desk-secondary" disabled={!!busy} onClick={()=>void loadOptions()}>Refresh departments</button>}
    {receipt&&busy!=='submit'&&<div className="desk-error" role="status">

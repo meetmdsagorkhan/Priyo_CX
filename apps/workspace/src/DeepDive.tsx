@@ -10,6 +10,7 @@
 // sample is never presented as a complete picture.
 
 import { useEffect, useState } from 'react'
+import {EmptyState,LoadingState} from './States'
 import { RefreshCw } from 'lucide-react'
 import { api, dateTime } from './types'
 import { AreaChart, BarList, CHART_COLORS, DonutChart } from './charts'
@@ -92,14 +93,14 @@ export default function DeepDive({ preview }: { preview: boolean }) {
       </header>
 
       {loading && !analytics && !growth && !kb ? (
-        <div className="desk-empty" role="status">Reading analytics…</div>
+        <LoadingState>Reading analytics…</LoadingState>
       ) : (
         <>
           {errors['analytics'] && (
             <div className="report-unavailable" role="status">
               <strong>Ticket analytics — Unavailable</strong>
               <p>{errors['analytics']}</p>
-              <p>Daily volume, response, resolution and SLA charts all need this endpoint. The server reports it unavailable instead of guessing; if it keeps failing, an administrator should check the server log.</p>
+              <p>Daily volume, response, resolution and SLA charts are unavailable right now. Try again later; if it keeps failing, ask an administrator.</p>
             </div>
           )}
 
@@ -158,7 +159,7 @@ export default function DeepDive({ preview }: { preview: boolean }) {
               <h3 className="analytics-section-title">Live chat</h3>
               <div className="chart-grid">
                 {chat.totals.started === 0 ? (
-                  <p className="analytics-empty">No live chats started in the last {chat.window_days} days.</p>
+                  <EmptyState compact>No live chats started in the last {chat.window_days} days.</EmptyState>
                 ) : (
                   <>
                     <AreaChart
@@ -171,7 +172,7 @@ export default function DeepDive({ preview }: { preview: boolean }) {
                       labels={chat.daily.map((day) => day.date)}
                     />
                     {chat.ratings.total === 0 ? (
-                      <p className="analytics-empty">No visitor ratings yet — ratings arrive when a visitor rates a closed chat. The helpdesk has no built-in visitor rating, so Priyo Helpdesk records its own.</p>
+                      <EmptyState compact>No visitor ratings yet — ratings arrive when a visitor rates a closed chat. The helpdesk has no built-in visitor rating, so Priyo Helpdesk records its own.</EmptyState>
                     ) : (
                       <DonutChart
                         title="Visitor ratings"
@@ -211,7 +212,7 @@ export default function DeepDive({ preview }: { preview: boolean }) {
           {growth && (
             <div className="chart-grid">
               {growth.totals.customers + growth.totals.agents + growth.totals.other === 0 ? (
-                <p className="analytics-empty">No new customers or agents in the last {growth.window_days} days.</p>
+                <EmptyState compact>No new customers or agents in the last {growth.window_days} days.</EmptyState>
               ) : (
                 <AreaChart
                   title="Customer growth"
@@ -232,7 +233,7 @@ export default function DeepDive({ preview }: { preview: boolean }) {
           {kb && (
             <div className="chart-grid">
               {kb.articles.length === 0 ? (
-                <p className="analytics-empty">No article views recorded yet. {kb.note}</p>
+                <EmptyState compact>No article views recorded yet. {kb.note}</EmptyState>
               ) : (
                 <BarList
                   title="Most-read articles"

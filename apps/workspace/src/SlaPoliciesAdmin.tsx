@@ -1,5 +1,6 @@
 import {useCallback,useEffect,useState} from 'react'
-import {AlertTriangle,LoaderCircle,Plus,RefreshCw,ShieldCheck,Trash2} from 'lucide-react'
+import {EmptyState,LoadingState} from './States'
+import {AlertTriangle,Plus,RefreshCw,ShieldCheck,Trash2} from 'lucide-react'
 import {api,dateTime} from './types'
 import type {Group,User} from './types'
 import {buildSlaPolicyPayload,isUncertainWriteError,validateSlaPolicyInput} from './adminValidation'
@@ -175,24 +176,22 @@ export default function SlaPoliciesAdmin({user,groups}:{user:User;groups:Group[]
   {notice&&<p className="library-visibility" role="status">{notice}</p>}
   {error&&<div className="desk-error" role="alert"><AlertTriangle size={15}/> {error} <button type="button" onClick={()=>void load()}>Retry</button></div>}
 
-  {loading&&policies.length===0?<div className="desk-empty" role="status" aria-busy="true"><LoaderCircle size={26} className="spin"/><h2>Loading SLA policies…</h2><p>Checking department service targets.</p></div>:policies.length===0?<div className="desk-empty">
-   <ShieldCheck size={28}/>
+  {loading&&policies.length===0?<LoadingState><h2>Loading SLA policies…</h2><p>Checking department service targets.</p></LoadingState>:policies.length===0?<EmptyState><ShieldCheck size={28}/>
    <h2>{filterGroup>0?'No SLA policies for this department':'No SLA policies configured'}</h2>
    <p>{filterGroup>0?'Try viewing all departments or create a policy for this department.':'Create an SLA policy so agents see live first-response and resolution targets on tickets.'}</p>
-   {filterGroup>0?<button type="button" className="desk-secondary" onClick={()=>setFilterGroup(0)}>Show all departments</button>:canManage&&!showForm&&<button type="button" className="desk-primary" onClick={()=>setShowForm(true)}><Plus size={15}/>Create SLA policy</button>}
-  </div>:<div className="table-scroll"><table className="customer-table">
+   {filterGroup>0?<button type="button" className="desk-secondary" onClick={()=>setFilterGroup(0)}>Show all departments</button>:canManage&&!showForm&&<button type="button" className="desk-primary" onClick={()=>setShowForm(true)}><Plus size={15}/>Create SLA policy</button>}</EmptyState>:<div className="table-scroll sla-table-scroll"><table className="customer-table sla-table">
    <thead><tr><th>Policy</th><th>Department</th><th>Priority</th><th>First response</th><th>Update</th><th>Resolution</th><th>Hours</th><th>Warn</th><th>Created</th><th>Actions</th></tr></thead>
    <tbody>{policies.map(p=><tr key={p.id}>
-    <td><strong>{p.name}</strong></td>
-    <td>{groupName(p.group_id)}</td>
-    <td>{priorityName(p.priority_id)}</td>
-    <td>{p.first_response_minutes}m</td>
-    <td>{p.update_minutes?`${p.update_minutes}m · ${p.update_mode==='for_agent_to_respond'?'on reply':'between updates'}`:'—'}</td>
-    <td>{p.resolution_minutes}m</td>
-    <td>{p.business_start_hour??9}:00–{p.business_end_hour??18}:00</td>
-    <td>{p.warn_percent}%</td>
-    <td>{dateTime(p.created_at)}</td>
-    <td>{canManage&&writableIds.has(p.group_id)?<button type="button" className="desk-secondary" aria-label={`Delete SLA policy ${p.name}`} disabled={deletingId===p.id||uncertain} onClick={()=>void remove(p)}><Trash2 size={13}/>{deletingId===p.id?'Deleting…':'Delete'}</button>:<span className="muted">Read only</span>}</td>
+    <td data-label="Policy"><strong>{p.name}</strong></td>
+    <td data-label="Department">{groupName(p.group_id)}</td>
+    <td data-label="Priority">{priorityName(p.priority_id)}</td>
+    <td data-label="First response">{p.first_response_minutes}m</td>
+    <td data-label="Update">{p.update_minutes?`${p.update_minutes}m · ${p.update_mode==='for_agent_to_respond'?'on reply':'between updates'}`:'—'}</td>
+    <td data-label="Resolution">{p.resolution_minutes}m</td>
+    <td data-label="Hours">{p.business_start_hour??9}:00–{p.business_end_hour??18}:00</td>
+    <td data-label="Warn">{p.warn_percent}%</td>
+    <td data-label="Created">{dateTime(p.created_at)}</td>
+    <td data-label="Actions">{canManage&&writableIds.has(p.group_id)?<button type="button" className="desk-secondary" aria-label={`Delete SLA policy ${p.name}`} disabled={deletingId===p.id||uncertain} onClick={()=>void remove(p)}><Trash2 size={13}/>{deletingId===p.id?'Deleting…':'Delete'}</button>:<span className="muted">Read only</span>}</td>
    </tr>)}</tbody>
   </table></div>}
  </section>
