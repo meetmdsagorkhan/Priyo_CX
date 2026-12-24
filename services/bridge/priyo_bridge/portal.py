@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy import select
 from .db import WorkspaceRecord
 from .native import customer_identity
-from .attachments import scanner_configured
+from .attachments import scanner_configured, scanner_status
 from .inbox import article_attachments, body_text, native_attachment_download, result, ticket_articles
 from .workspace import timestamp
 
@@ -57,9 +57,20 @@ def help_center(request: Request):
 
 @router.get('/account-options')
 def account_options(request: Request):
-    """Expose only the two native options relevant to the customer entry page."""
+    """Customer entry options, told truthfully (A2-D-10/11): whether
+    guest requests work, whether email can actually be sent (and so
+    whether registration confirmation is required), and whether
+    attachments can be scanned. The UI must never promise an email
+    this deployment cannot send."""
     config = request.app.state.config
-    disabled = {'registration': False, 'password_reset': False}
+    from .portal_account import mail_configured
+    from .portal_create import portal_guest_available
+    email = mail_configured(request)
+    extra = {'guest_requests': portal_guest_available(request),
+             'email_configured': email, 'confirmation_required': email,
+             'attachment_uploads': scanner_configured(request),
+             'attachment_scanner': scanner_status(request)}
+    disabled = {'registration': False, 'password_reset': False} | extra
     if config.preview:
         return disabled
     try:
@@ -75,7 +86,7 @@ def account_options(request: Request):
     return {
         'registration': options.get('user_create_account') is True,
         'password_reset': options.get('user_lost_password') is True,
-    }
+    } | extra
 
 
 @router.get('/me')
@@ -167,6 +178,7 @@ def detail(id: int, request: Request, user=Depends(customer_identity)):
         'ticket': summary(ticket),
         'messages': messages,
         'attachment_uploads': scanner_configured(request),
+        'attachment_scanner': scanner_status(request),
         'milestones': build_milestones(ticket, messages),
     }
 
@@ -179,3 +191,39 @@ def attachment(id: int, article_id: int, attachment_id: int, request: Request, u
     if file is None:
         raise HTTPException(404, 'The attachment is unavailable.')
     return native_attachment_download(user, id, article_id, attachment_id, file, request)
+
+
+@router.post('/tickets/{id}/articles/{article_id}/attachments/{attachment_id}/delete')
+def attachment_delete(id: int, article_id: int, attachment_id: int, request: Request,
+                      user=Depends(customer_identity)):
+    """A customer removes a file from their own message. Local core
+    only; removal releases no bytes, so no scan is needed."""
+    if request.headers.get('x-priyo-request') != '1':
+        raise HTTPException(403, 'Refresh the page and try again.')
+    own_ticket(user, id)
+    article = next((row for row in public_articles(user, id) if row.get('id') == article_id), None)
+    file = next((row for row in files(article) if row['id'] == attachment_id), None) if article else None
+    if file is None or article.get('sender') != 'Customer':
+        raise HTTPException(404, 'The attachment is unavailable.')
+    if request.app.state.config.core_backend != 'local':
+        raise HTTPException(503, 'Attachments cannot be removed here yet. Ask Priyo Support to remove it.')
+    from sqlalchemy import func
+    from .core.models import CoreAttachment, CoreFile, CoreMessage, CoreTicketEvent
+    with request.app.state.sessions() as db:
+        attachment = db.get(CoreAttachment, attachment_id)
+        message = db.get(CoreMessage, article_id)
+        if attachment is None or message is None or attachment.message_id != article_id or message.ticket_id != id:
+            raise HTTPException(404, 'The attachment is unavailable.')
+        filename, sha256 = attachment.filename, attachment.sha256
+        db.delete(attachment)
+        db.flush()
+        if not (db.scalar(select(func.count(CoreAttachment.id)).where(
+                CoreAttachment.sha256 == sha256)) or 0):
+            stored = db.get(CoreFile, sha256)
+            if stored is not None:
+                db.delete(stored)
+        db.add(CoreTicketEvent(ticket_id=id, actor_id=user.id,
+                               action='attachment_removed', field='attachment',
+                               old_value=filename, new_value='customer'))
+        db.commit()
+    return {'removed': filename, 'ticket_id': id}

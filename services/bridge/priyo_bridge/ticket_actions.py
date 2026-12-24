@@ -10,9 +10,12 @@ holds read/unread, spam, delete, clone and send-feedback.
   previous state is stored so unspam can restore it. Spam is not a
   native Zammad state; the flag is what keeps a spam ticket out of the
   open queue (see inbox.tickets).
-* Delete: attempts the native ticket delete with the caller's own
-  session. Native deletion needs a permission most agents do not have,
-  so a refusal is reported honestly (409) and nothing is hidden.
+* Delete: on the local core, delete moves the ticket to the recycle
+  bin (soft delete, restorable); hard delete (purge) is only possible
+  from the bin and needs an explicit confirm. The response carries
+  ``clear_selection: true`` — the frontend contract is to clear the
+  selected ticket/conversation at once, never reload the deleted id.
+  On a non-local backend the native delete is attempted as before.
 * Clone: a new native ticket copying title, department, customer,
   priority and the field overlay, with a private note recording the
   source and a ``related`` link between the two.
@@ -214,11 +217,49 @@ def unmark_spam(id: int, request: Request, user=Depends(identity)):
     return {'ticket_id': id, 'spam': False, 'restored_state_id': previous_state_id}
 
 
-# ---------------------------------------------------------------- delete
+# ---------------------------------------------------------------- delete / recycle bin
+
+def _local(request):
+    return request.app.state.config.core_backend == 'local'
+
+
+def _recycle_json(ticket, deleted_by_name=None):
+    return {'id': ticket.id, 'number': ticket.number, 'title': ticket.title,
+            'group_id': ticket.group_id, 'customer_id': ticket.customer_id,
+            'state': ticket.state, 'priority_id': ticket.priority,
+            'deleted_at': ticket.deleted_at.isoformat() if ticket.deleted_at else None,
+            'deleted_by_id': ticket.deleted_by_id, 'deleted_by': deleted_by_name,
+            'created_at': ticket.created_at.isoformat() if ticket.created_at else None}
+
+
+def _require_full(user, group_id):
+    # Same rule as the core DELETE: deleting needs full department
+    # access (or Admin), not merely change access.
+    if 'full' not in user.groups.get(group_id, []) and 'admin' not in user.permissions:
+        raise HTTPException(403, 'Deleting a ticket needs full access to its department.')
+
 
 @router.post('/tickets/{id}/delete', dependencies=[Depends(mutation)])
 def delete_ticket(id: int, request: Request, user=Depends(identity)):
     ticket = _checked(user, id, True)
+    _require_full(user, ticket.get('group_id'))
+    if _local(request):
+        from .core.directory import DirectoryError
+        from .core.tickets import soft_delete_ticket
+        try:
+            with request.app.state.sessions.begin() as db:
+                soft_delete_ticket(db, id, user.id)
+        except DirectoryError as exc:
+            raise HTTPException(exc.status, exc.message) from None
+        with request.app.state.sessions.begin() as db:
+            db.add(WorkspaceRecord(
+                id=secrets.token_hex(16), kind='ticket_deletions',
+                group_id=ticket.get('group_id') or 1, ticket_id=id,
+                author_id=user.id,
+                data={'number': ticket.get('number'), 'title': ticket.get('title'),
+                      'status': 'recycled'}))
+        return {'ticket_id': id, 'status': 'recycled', 'clear_selection': True,
+                'message': 'Moved to the recycle bin. It can be restored from there.'}
     try:
         response = user.client.delete(f'/api/v1/tickets/{id}')
     except httpx.HTTPError:
@@ -234,9 +275,78 @@ def delete_ticket(id: int, request: Request, user=Depends(identity)):
             id=secrets.token_hex(16), kind='ticket_deletions',
             group_id=ticket.get('group_id') or 1, ticket_id=id,
             author_id=user.id,
-            data={'number': ticket.get('number'), 'title': ticket.get('title')},
-        ))
-    return {'ticket_id': id, 'status': 'deleted'}
+            data={'number': ticket.get('number'), 'title': ticket.get('title')}))
+    return {'ticket_id': id, 'status': 'deleted', 'clear_selection': True}
+
+
+@router.get('/ticket-recycle-bin')
+def ticket_recycle_bin(request: Request, user=Depends(identity)):
+    """Tickets in the recycle bin for departments this person can read."""
+    if not _local(request):
+        return {'items': []}
+    from .core.models import CoreTicket, CoreUser
+    readable = [gid for gid, rights in user.groups.items()
+                if {'read', 'change', 'full'}.intersection(rights)]
+    if not readable:
+        return {'items': []}
+    with request.app.state.sessions() as db:
+        rows = list(db.scalars(select(CoreTicket)
+                               .where(CoreTicket.deleted_at.is_not(None),
+                                      CoreTicket.group_id.in_(readable))
+                               .order_by(CoreTicket.deleted_at.desc())))
+        names = {row.id: (' '.join(part for part in (row.firstname, row.lastname) if part)
+                          or row.email or '')
+                 for row in db.scalars(select(CoreUser).where(
+                     CoreUser.id.in_({r.deleted_by_id for r in rows if r.deleted_by_id} or {0})))}
+        items = [_recycle_json(row, names.get(row.deleted_by_id)) for row in rows]
+    return {'items': items}
+
+
+def _binned_ticket(request, user, ticket_id, *, write=True):
+    from .core.models import CoreTicket
+    if not _local(request):
+        raise HTTPException(404, 'The recycle bin is only available on the local core.')
+    with request.app.state.sessions() as db:
+        ticket = db.get(CoreTicket, ticket_id)
+        if ticket is None or ticket.deleted_at is None:
+            raise HTTPException(404, 'This ticket is not in the recycle bin.')
+        user.group(ticket.group_id, write)
+        return ticket.group_id
+
+
+@router.post('/tickets/{id}/restore', dependencies=[Depends(mutation)])
+def restore_ticket_endpoint(id: int, request: Request, user=Depends(identity)):
+    _binned_ticket(request, user, id)
+    from .core.directory import DirectoryError
+    from .core.tickets import restore_ticket
+    try:
+        with request.app.state.sessions.begin() as db:
+            ticket = restore_ticket(db, id, user.id)
+            result = _recycle_json(ticket)
+    except DirectoryError as exc:
+        raise HTTPException(exc.status, exc.message) from None
+    return {'ticket_id': id, 'status': 'restored', 'ticket': result}
+
+
+class PurgePayload(StrictModel):
+    confirm: bool = False
+
+
+@router.post('/tickets/{id}/purge', dependencies=[Depends(mutation)])
+def purge_ticket_endpoint(id: int, payload: PurgePayload, request: Request,
+                          user=Depends(identity)):
+    """Hard delete, only from the recycle bin, only with confirm=true."""
+    if not payload.confirm:
+        raise HTTPException(422, 'Deleting for good needs an explicit confirmation.')
+    _require_full(user, _binned_ticket(request, user, id))
+    from .core.directory import DirectoryError
+    from .core.tickets import purge_ticket
+    try:
+        with request.app.state.sessions.begin() as db:
+            purge_ticket(db, id)
+    except DirectoryError as exc:
+        raise HTTPException(exc.status, exc.message) from None
+    return {'ticket_id': id, 'status': 'purged', 'clear_selection': True}
 
 
 # ---------------------------------------------------------------- clone

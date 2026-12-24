@@ -139,9 +139,16 @@ def auto_assign(sessions, user, ticket_id):
     """Give an unassigned conversation to the next agent in turn for its inbox. Never raises.
 
     Runs as the automation account (``user``), after department routing had its chance.
+    Race-safe (Wave 3): pool, capacity caps, the round-robin counter and the claim itself are
+    one transaction, and the claim is a conditional UPDATE that only lands while the ticket is
+    still unassigned — two ticks racing the same ticket cannot both assign it, and the counter
+    never advances for a claim that lost. The owner-change event written here is what notifies
+    the agent on the next event pass; a routing allocation + audit row record why.
     """
+    from sqlalchemy import update as sa_update
+
     from .core import inboxes
-    from .core.models import CoreTicket
+    from .core.models import CoreTicket, CoreTicketEvent
     try:
         with sessions() as db:
             ticket = db.get(CoreTicket, ticket_id)
@@ -158,13 +165,37 @@ def auto_assign(sessions, user, ticket_id):
                 pool = [a for a in pool if a in set(settings['agents'])]
             away = unavailable_agents(db, ticket.group_id)
             pool = [a for a in pool if a not in away]
-            agent = inboxes.next_in_turn(db, f'{kind}:{account_id}', pool, settings['max_open'])
+            caps = {}
+            for row in db.scalars(select(WorkspaceRecord).where(
+                    WorkspaceRecord.kind == 'agent_capacity', WorkspaceRecord.group_id == ticket.group_id)):
+                data = row.data or {}
+                if isinstance(data.get('agent_id'), int) and isinstance(data.get('max_open_tickets'), int):
+                    caps[data['agent_id']] = data['max_open_tickets']
+            agent = inboxes.next_in_turn(db, f'{kind}:{account_id}', pool, settings['max_open'], caps=caps)
+            if agent is None:
+                db.rollback()  # counter untouched: nobody took it
+                return {'attempted': True, 'applied': False, 'reason': 'nobody_available'}
+            claimed = db.execute(sa_update(CoreTicket).where(
+                CoreTicket.id == ticket_id, CoreTicket.owner_id <= 1,
+                CoreTicket.state.notin_(('closed', 'merged', 'pending close')),
+            ).values(owner_id=agent, updated_at=utcnow()).execution_options(synchronize_session=False))
+            if claimed.rowcount != 1:
+                db.rollback()
+                return {'attempted': True, 'applied': False, 'reason': 'already_assigned'}
+            db.add(CoreTicketEvent(ticket_id=ticket_id, actor_id=getattr(user, 'id', None), action='update',
+                                   field='owner_id', old_value='1', new_value=str(agent)))
+            allocation = WorkspaceRecord(
+                id=hashlib.sha256(f'inbox-assign:{ticket_id}:{agent}:{utcnow().isoformat()}'.encode()).hexdigest()[:32],
+                kind='routing_allocations', group_id=ticket.group_id, ticket_id=ticket_id,
+                author_id=getattr(user, 'id', 1) or 1,
+                data={'rule_id': None, 'rule_name': f'Inbox {kind}:{account_id}', 'mode': 'round_robin',
+                      'outcome': 'assigned', 'owner_id': agent, 'trigger': 'inbox',
+                      'max_open': settings['max_open'], 'capacity_cap': caps.get(agent)})
+            db.add(allocation)
+            db.flush()
+            audit(db, allocation, user, 'routing.assigned',
+                  {'owner_id': agent, 'inbox': f'{kind}:{account_id}', 'mode': 'round_robin'})
             db.commit()
-        if agent is None:
-            return {'attempted': True, 'applied': False, 'reason': 'nobody_available'}
-        response = user.client.put(f'/api/v1/tickets/{ticket_id}', json={'owner_id': agent})
-        if response.status_code != 200:
-            return {'attempted': True, 'applied': False, 'reason': f'native_{response.status_code}'}
         return {'attempted': True, 'applied': True, 'owner_id': agent, 'inbox': f'{kind}:{account_id}'}
     except Exception as exc:  # noqa: BLE001 - assignment must never stop the event loop
         log.exception('inbox_auto_assign_failed ticket=%s', ticket_id)

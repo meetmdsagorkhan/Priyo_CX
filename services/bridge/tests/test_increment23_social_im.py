@@ -59,11 +59,10 @@ NEW_CHANNELS = ('line', 'wechat', 'wecom', 'x', 'discord')
 
 def test_no_channel_is_missing_any_more():
     summary = inventory_summary()
-    # Consolidation: increment 27 landed, so the 88 integrations are
-    # test-transport now (was integrations_missing 7 pre-union).
+    # 58 honest third-party integrations, all test-transport (A2-B-5).
     assert summary == {'implemented': 1, 'implemented_native': 4, 'test_transport': 13,
                        'missing': 0, 'integrations_missing': 0,
-                       'integrations_test_transport': 88, 'integrations_total': 88,
+                       'integrations_test_transport': 58, 'integrations_total': 58,
                        'total_channels': 18}
     assert len(CHANNELS) == 18
     for channel in NEW_CHANNELS:

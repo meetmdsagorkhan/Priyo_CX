@@ -157,20 +157,30 @@ def test_revision_9_adds_the_import_tables_to_a_revision_8_database(tmp_path):
 
 
 def test_revision_10_lets_a_revision_9_database_hold_api_channels(core):
-    """On PostgreSQL the old channel-kind check is replaced; on SQLite only the revision moves (preview data)."""
+    """A revision-9 database upgrades through 10 (API channels) to the
+    current revision 11 (token scopes/expiry, recycle bin, Pending/Urgent).
+    On PostgreSQL the old checks are replaced; on SQLite only the revision
+    and added columns move (preview data)."""
     from priyo_bridge.migrate import widen_channel_kinds
     client, sessions = core
     engine = sessions.kw['bind']
     with engine.begin() as db:  # the revision-9 database in production
         db.execute(text('UPDATE schema_revision SET version = 9'))
+        # Revision-11 columns did not exist yet (deleted_by_id is an FK
+        # column SQLite cannot drop; it is asserted present after upgrade).
+        for table, column in (('core_api_tokens', 'scopes'), ('core_api_tokens', 'expires_at'),
+                              ('core_tickets', 'deleted_at')):
+            db.execute(text(f'ALTER TABLE {table} DROP COLUMN {column}'))
         if engine.dialect.name == 'postgresql':
             db.execute(text('ALTER TABLE core_channel_accounts DROP CONSTRAINT ck_core_channel_kind'))
             db.execute(text("ALTER TABLE core_channel_accounts ADD CONSTRAINT ck_core_channel_kind "
                             "CHECK (channel IN ('whatsapp', 'messenger', 'instagram', 'telegram'))"))
     migrate(engine)
-    migrate(engine)
+    migrate(engine)  # idempotent: a second run changes nothing
+    assert {'scopes', 'expires_at'} <= {c['name'] for c in inspect(engine).get_columns('core_api_tokens')}
+    assert {'deleted_at', 'deleted_by_id'} <= {c['name'] for c in inspect(engine).get_columns('core_tickets')}
     with engine.begin() as db:
-        assert list(db.execute(text('SELECT version FROM schema_revision')).scalars()) == [REVISION] == [10]
+        assert list(db.execute(text('SELECT version FROM schema_revision')).scalars()) == [REVISION] == [11]
         assert widen_channel_kinds(db, engine.dialect.name) is False  # already wide: nothing to do
         db.execute(text("INSERT INTO core_channel_accounts (channel, name, group_id, settings, webhook_key, active, last_error, last_check, "
                         "created_at, updated_at) VALUES ('api', 'Shop app', 1, '{}', 'k-api-test', false, '', '{}', '2026-12-20', '2026-12-20')"))

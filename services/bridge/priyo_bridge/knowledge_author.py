@@ -8,8 +8,12 @@ never publishes anything by itself:
   metadata (category, review/expiry dates, related articles,
   attachments).
 * ``POST /drafts/{id}/approve`` — a supervisor approves. The approver
-  must differ from the author (four-eyes: an author cannot approve
-  their own draft).
+  must differ from the author (four-eyes), except when no other
+  manager exists in the workspace: then the sole manager may
+  self-approve with an explicit acknowledgement, recorded in the
+  audit log as ``knowledge.self_approved`` (D53). Categories are
+  chosen from the picker (``bridge_category_id``); the native
+  category id is resolved server-side, never typed by hand.
 * ``POST /drafts/{id}/publish`` — a supervisor with the native
   ``knowledge_base.editor`` permission publishes an *approved* draft
   through the native knowledge API (see ``knowledge_publish``). The
@@ -124,6 +128,9 @@ def draft_view(row):
         'audience': data.get('audience'), 'locale': data.get('locale'),
         'translations': data.get('translations') or [],
         'category_id': data.get('category_id'),
+        'bridge_category_id': data.get('bridge_category_id'),
+        'category_name': data.get('category_name'),
+        'self_approved': bool(data.get('self_approved')),
         'review_at': data.get('review_at'), 'expires_at': data.get('expires_at'),
         'related_article_ids': data.get('related_article_ids') or [],
         'related_unresolved': data.get('related_unresolved') or [],
@@ -141,6 +148,11 @@ def draft_view(row):
         'visible_group_ids': data.get('visible_group_ids') or [],
         'add_as_feedback': bool(data.get('add_as_feedback')),
         'recycled': bool(data.get('recycled')),
+        'other_managers_exist': bool(data.get('_other_managers_exist')),
+        'publication_label': (
+            'Published to the help centre' if data.get('status') == 'published' and data.get('audience') == 'public'
+            else 'Published for staff only — not in the help centre' if data.get('status') == 'published'
+            else None),
         'versions': [{'title': v.get('title'), 'updated_at': v.get('updated_at')}
                      for v in (data.get('versions') or []) if isinstance(v, dict)],
         **_governance_flags(data),
@@ -185,6 +197,87 @@ def _record_recycle(db, *, item_type, title, group_id, user, native_answer_id=No
     return record
 
 
+
+def _other_managers_exist(request, db, author_id):
+    """True when someone other than the author could approve (local core).
+
+    A manager is an active person with the admin permission or a
+    configured manager role, excluding the built-in automation account.
+    On a non-local backend the bridge cannot enumerate managers, so it
+    answers True: four-eyes stays the rule there.
+    """
+    if request.app.state.config.core_backend != 'local':
+        return True
+    from .core.directory import has_permission, permissions_of
+    from .core.models import CoreUser, CoreUserRole
+    from .core.service_account import SERVICE_EMAIL
+    manager_roles = set(request.app.state.config.manager_role_ids or [])
+    candidates = [row for row in db.scalars(select(CoreUser).where(CoreUser.active.is_(True)))
+                  if row.id != author_id and row.email != SERVICE_EMAIL and row.id != 1]
+    for person in candidates:
+        if has_permission(permissions_of(db, person.id), 'admin'):
+            return True
+        if manager_roles and manager_roles.intersection(
+                db.scalars(select(CoreUserRole.role_id)
+                           .where(CoreUserRole.user_id == person.id))):
+            return True
+    return False
+
+
+def _resolve_category(request, db, data):
+    """Resolve the picked bridge category to a native category id (D53).
+
+    The picker is the only input: a bridge category without a native
+    mapping gets (or reuses, by name) a help-centre category on the
+    local core, and the mapping is stored back on the bridge record.
+    """
+    bridge_id = data.get('bridge_category_id')
+    if not bridge_id:
+        return data
+    row = db.get(WorkspaceRecord, bridge_id)
+    if row is None or row.kind != 'knowledge_categories' or (row.data or {}).get('deleted'):
+        raise HTTPException(422, 'Choose a category from the list.')
+    category = dict(row.data or {})
+    data = {**data, 'category_name': category.get('name')}
+    if category.get('native_category_id'):
+        data['category_id'] = category['native_category_id']
+        return data
+    if request.app.state.config.core_backend != 'local':
+        raise HTTPException(409, 'This category is not linked to the help centre yet. '
+                                 'Ask an administrator to link it, or choose another category.')
+    from .core.models import CoreKbCategory
+    name = category.get('name') or 'General'
+    existing = next((c for c in db.scalars(select(CoreKbCategory))
+                     if (c.titles or {}).get('1') == name), None)
+    if existing is None:
+        position = len(list(db.scalars(select(CoreKbCategory.id))))
+        existing = CoreKbCategory(position=position, titles={'1': name, '2': name})
+        db.add(existing)
+        db.flush()
+    category['native_category_id'] = existing.id
+    row.data = category
+    data['category_id'] = existing.id
+    return data
+
+
+def _audience_visible_problem(audience, visible_to):
+    """Audience and Visible-to must tell the same story (A2-D-5).
+
+    Audience decides native publication (public help centre vs staff
+    only); Visible-to is the editorial mirror of that choice. A public
+    article that claims to be agents-only (or an internal one claiming
+    everyone) would publish under one label and read under another, so
+    the contradiction is refused at save time, not discovered live.
+    """
+    if audience == 'public' and visible_to != 'public':
+        return ('A public help-centre article must be visible to everyone. '
+                'Set Visible to "Everyone (help center)", or change the audience to Internal only.')
+    if audience == 'internal' and visible_to == 'public':
+        return ('An internal-only article cannot be visible to everyone. '
+                'Set Visible to "All agents" or "Named departments", or change the audience to Public help center.')
+    return None
+
+
 class KnowledgeTranslation(StrictModel):
     locale: str = Field(pattern=LOCALE_PATTERN)
     title: str = Field(min_length=3, max_length=240)
@@ -198,6 +291,7 @@ class KnowledgeDraftPayload(StrictModel):
     audience: str = Field(default='internal', pattern='^(public|internal)$')
     locale: str = Field(default='en-us', pattern=LOCALE_PATTERN)
     category_id: int | None = Field(default=None, gt=0)
+    bridge_category_id: str | None = Field(default=None, max_length=64)
     translations: list[KnowledgeTranslation] = Field(default_factory=list, max_length=5)
     review_at: str | None = None
     expires_at: str | None = None
@@ -230,6 +324,13 @@ class KnowledgeDraftPayload(StrictModel):
             raise ValueError('Visible departments must be positive group ids.')
         if self.visible_to == 'departments' and not self.visible_group_ids:
             raise ValueError('Department visibility needs at least one department.')
+        if 'visible_to' not in self.model_fields_set:
+            # Not chosen by the caller: mirror the audience instead of
+            # inventing a contradiction from the field default.
+            self.visible_to = 'public' if self.audience == 'public' else 'agents'
+        problem = _audience_visible_problem(self.audience, self.visible_to)
+        if problem:
+            raise ValueError(problem)
         return self
 
 
@@ -242,6 +343,7 @@ class DraftPatch(StrictModel):
     audience: str | None = Field(default=None, pattern='^(public|internal)$')
     locale: str | None = Field(default=None, pattern=LOCALE_PATTERN)
     category_id: int | None = Field(default=None, gt=0)
+    bridge_category_id: str | None = Field(default=None, max_length=64)
     translations: list[KnowledgeTranslation] | None = Field(default=None, max_length=5)
     review_at: str | None = None
     expires_at: str | None = None
@@ -270,7 +372,20 @@ def list_drafts(request: Request, user=Depends(identity)):
             .where(WorkspaceRecord.kind == 'knowledge_drafts', WorkspaceRecord.group_id.in_(readable))
             .order_by(WorkspaceRecord.updated_at.desc())
         ))
-    return {'items': [draft_view(r) for r in rows if not (r.data or {}).get('recycled')]}
+        # The UI must only offer sole-manager self-approval when it is
+        # actually available (A2-D-2): tell it, per author, whether a
+        # second manager exists. The approve endpoint re-checks anyway.
+        by_author = {}
+        items = []
+        for r in rows:
+            if (r.data or {}).get('recycled'):
+                continue
+            if r.author_id not in by_author:
+                by_author[r.author_id] = _other_managers_exist(request, db, r.author_id)
+            view = draft_view(r)
+            view['other_managers_exist'] = by_author[r.author_id]
+            items.append(view)
+    return {'items': items}
 
 
 @router.post('/drafts', status_code=201, dependencies=[Depends(mutation)])
@@ -278,10 +393,11 @@ def create_draft(payload: KnowledgeDraftPayload, request: Request, user=Depends(
     user.group(payload.group_id, write=True)
     data = {**payload.model_dump(), 'status': 'draft', 'approved_by': None,
             'attachments': [], 'native_answer_id': None, 'native_translation_ids': {}, 'published_at': None,
-            'versions': [], 'recycled': False}
+            'versions': [], 'recycled': False, 'category_name': None, 'self_approved': False}
     row = WorkspaceRecord(id=secrets.token_hex(16), kind='knowledge_drafts', group_id=payload.group_id,
                           ticket_id=None, author_id=user.id, data=data)
     with request.app.state.sessions.begin() as db:
+        row.data = _resolve_category(request, db, data)
         db.add(row)
     return draft_view(row)
 
@@ -298,7 +414,7 @@ def update_draft(draft_id: str, payload: DraftPatch, request: Request, user=Depe
             raise HTTPException(409, 'This draft is in the recycle bin. Restore it first.')
         # Validate the merged dates / locales / tags before writing anything.
         merged = dict(data)
-        for field in ('title', 'body', 'audience', 'locale', 'category_id', 'translations',
+        for field in ('title', 'body', 'audience', 'locale', 'category_id', 'bridge_category_id', 'translations',
                       'review_at', 'expires_at', 'related_article_ids', 'tags', 'seo_title',
                       'seo_keywords', 'seo_description', 'visible_to', 'visible_group_ids',
                       'add_as_feedback'):
@@ -321,11 +437,15 @@ def update_draft(draft_id: str, payload: DraftPatch, request: Request, user=Depe
             raise HTTPException(422, 'Each tag must be 1-40 characters, at most 10 tags.')
         if merged.get('visible_to') == 'departments' and not merged.get('visible_group_ids'):
             raise HTTPException(422, 'Department visibility needs at least one department.')
+        problem = _audience_visible_problem(merged.get('audience'), merged.get('visible_to', 'agents'))
+        if problem:
+            raise HTTPException(422, problem)
         versions = list(data.get('versions') or [])
         versions.append({'title': data.get('title'), 'body': data.get('body'),
                          # timestamp() returns a datetime; the JSON `data`
                          # column needs a string, so store ISO text here.
                          'updated_at': row.updated_at.isoformat().replace('+00:00', 'Z')})
+        merged = _resolve_category(request, db, merged)
         merged['versions'] = versions[-MAX_VERSIONS:]
         row.data = merged
         row.updated_at = utcnow()
@@ -334,23 +454,47 @@ def update_draft(draft_id: str, payload: DraftPatch, request: Request, user=Depe
     return draft_view(row)
 
 
+class ApprovePayload(StrictModel):
+    self_approve: bool = False
+    acknowledge: bool = False
+
+
 @router.post('/drafts/{draft_id}/approve', dependencies=[Depends(mutation)])
-def approve_draft(draft_id: str, request: Request, user=Depends(manager)):
+def approve_draft(draft_id: str, payload: ApprovePayload, request: Request,
+                  user=Depends(manager)):
     with request.app.state.sessions.begin() as db:
         row = _get_draft(db, draft_id)
         user.group(row.group_id, write=True)
-        if row.author_id == user.id:
-            raise HTTPException(403, 'The draft author cannot approve their own draft.')
         if row.data.get('status') != 'draft':
             raise HTTPException(409, 'Only a draft can be approved.')
+        self_approved = False
+        if row.author_id == user.id:
+            # Four-eyes, with a sole-manager path (D53): self-approval is
+            # only possible when no other manager exists, the author asks
+            # for it explicitly, and acknowledges there was no second pair
+            # of eyes. It is audited as self-approval, never as approval.
+            if _other_managers_exist(request, db, row.author_id):
+                raise HTTPException(403, 'Another manager must approve your draft. '
+                                         'Ask a second manager to review it.')
+            if not (payload.self_approve and payload.acknowledge):
+                raise HTTPException(403, 'You are the only manager, so nobody else can approve '
+                                         'this draft. Confirm self-approval to continue; '
+                                         'it will be recorded in the audit log.')
+            self_approved = True
         data = dict(row.data)
         data['status'] = 'approved'
         data['approved_by'] = user.id
+        data['self_approved'] = self_approved
         row.data = data
         row.updated_at = utcnow()
         row.version += 1
-        _audit(db, row, user, 'knowledge.approved', {'audience': data['audience']})
-    return {'id': row.id, 'status': 'approved', 'approved_by': user.id}
+        _audit(db, row, user,
+               'knowledge.self_approved' if self_approved else 'knowledge.approved',
+               {'audience': data['audience'], 'self_approved': self_approved,
+                'warning': 'Sole manager self-approved; no second manager exists.'
+                if self_approved else None})
+    return {'id': row.id, 'status': 'approved', 'approved_by': user.id,
+            'self_approved': self_approved}
 
 
 def _translations_for_publish(data):
@@ -368,7 +512,7 @@ def _publish_native(user, data):
     """
     category_id = data.get('category_id')
     if not category_id:
-        raise HTTPException(409, 'Add a native category before publishing this draft.')
+        raise HTTPException(409, 'Choose a category before publishing this draft.')
     translations = _translations_for_publish(data)
     try:
         locale_assets = knowledge_assets(user)
@@ -509,7 +653,7 @@ def edit_draft_from_article(translation_id: int, payload: EditDraftPayload, requ
             'locale': 'en-us', 'category_id': None, 'translations': [],
             'review_at': None, 'expires_at': None, 'related_article_ids': [],
             'tags': [], 'seo_title': None, 'seo_keywords': None, 'seo_description': None,
-            'visible_to': 'agents', 'visible_group_ids': [], 'add_as_feedback': False,
+            'visible_to': 'public' if article.get('visibility') == 'public' else 'agents', 'visible_group_ids': [], 'add_as_feedback': False,
             'status': 'draft', 'approved_by': None, 'attachments': [],
             'native_answer_id': article['answer_id'],
             'native_translation_ids': {str(article.get('locale_id')): translation_id}
@@ -623,5 +767,27 @@ def download_draft_attachment(draft_id: str, filename: str, request: Request, us
         content = base64.b64decode(stored['data'])
     from .attachments import download_headers
 
+    scan(request, content)  # scan before release, like upload
     return Response(content=content, media_type=stored.get('mime-type') or 'application/octet-stream',
                     headers=download_headers(filename))
+
+
+@router.post('/drafts/{draft_id}/attachments/{filename}/delete', dependencies=[Depends(mutation)])
+def delete_draft_attachment(draft_id: str, filename: str, request: Request, user=Depends(identity)):
+    """Remove one draft attachment (authoring/approved drafts only)."""
+    with request.app.state.sessions.begin() as db:
+        row = _get_draft(db, draft_id)
+        user.group(row.group_id, write=True)
+        if row.data.get('status') not in ('draft', 'approved'):
+            raise HTTPException(409, 'Attachments can only be removed while a draft is being authored or approved.')
+        data = dict(row.data)
+        existing = list(data.get('attachments') or [])
+        kept = [a for a in existing if a.get('filename') != filename]
+        if len(kept) == len(existing):
+            raise HTTPException(404, 'Attachment not found on this draft.')
+        data['attachments'] = kept
+        row.data = data
+        row.updated_at = utcnow()
+        row.version += 1
+        _audit(db, row, user, 'knowledge.attachment_removed', {'filename': filename})
+    return {'removed': filename, 'draft_id': draft_id}

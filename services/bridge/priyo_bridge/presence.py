@@ -57,7 +57,7 @@ router = APIRouter(prefix='/cx/desk')
 
 # Heartbeat every 30s from the UI; three missed beats means gone.
 PRESENCE_TTL_SECONDS = 90
-PRESENCE_MODES = ('viewing', 'editing')
+PRESENCE_MODES = ('viewing', 'editing', 'typing')
 
 
 def _presence_id(ticket_id, agent_id):
@@ -91,6 +91,7 @@ def _present(row):
         'agent_id': data.get('agent_id'),
         'agent_name': data.get('agent_name') or 'Agent',
         'mode': data.get('mode') or 'viewing',
+        'typing': (data.get('mode') == 'typing'),
         'since': timestamp(row.created_at).isoformat().replace('+00:00', 'Z'),
         'last_seen': timestamp(row.updated_at).isoformat().replace('+00:00', 'Z'),
     }
@@ -102,7 +103,7 @@ class PresencePayload(StrictModel):
     @model_validator(mode='after')
     def valid_mode(self):
         if self.mode not in PRESENCE_MODES:
-            raise ValueError('mode must be viewing or editing.')
+            raise ValueError('mode must be viewing, editing or typing.')
         return self
 
 
@@ -110,6 +111,10 @@ class PresencePayload(StrictModel):
 def heartbeat(id: int, payload: PresencePayload, request: Request, user=Depends(identity)):
     """Record (or refresh) that the caller is on this ticket."""
     checked(user, id)
+    # D-T6: a Viewer heartbeat is viewing-only. Typing/editing from a
+    # read-only role is downgraded, never stored, so it can never
+    # raise a collision warning for working agents.
+    mode = 'viewing' if user.read_only else payload.mode
     now = timestamp(utcnow())
     record_id = _presence_id(id, user.id)
     with request.app.state.sessions.begin() as db:
@@ -120,7 +125,7 @@ def heartbeat(id: int, payload: PresencePayload, request: Request, user=Depends(
                 id=record_id, kind='ticket_presence', group_id=0,
                 ticket_id=id, author_id=user.id,
                 data={'agent_id': user.id, 'agent_name': user.name,
-                      'mode': payload.mode})
+                      'mode': mode})
             db.add(row)
             db.flush()
         else:
@@ -133,7 +138,7 @@ def heartbeat(id: int, payload: PresencePayload, request: Request, user=Depends(
                            WorkspaceRecord.version == row.version)
                     .values(data={'agent_id': user.id,
                                   'agent_name': user.name,
-                                  'mode': payload.mode},
+                                  'mode': mode},
                             version=WorkspaceRecord.version + 1,
                             updated_at=utcnow())
                     .execution_options(synchronize_session=False))
@@ -148,7 +153,12 @@ def heartbeat(id: int, payload: PresencePayload, request: Request, user=Depends(
                 # error the agent has to deal with.
                 pass
         db.refresh(row)
-    return {'ticket_id': id, **_present(row),
+        others = [_present(r) for r in _prune(db, id, now)
+                  if (r.data or {}).get('agent_id') != user.id]
+    colliding = [o for o in others if o['mode'] in ('editing', 'typing')]
+    return {'ticket_id': id, **_present(row), 'others': others,
+            'collision_warning': (f"{colliding[0]['agent_name']} is also working on this ticket."
+                                  if colliding else None),
             'expires_in_seconds': PRESENCE_TTL_SECONDS}
 
 
@@ -161,7 +171,10 @@ def present(id: int, request: Request, user=Depends(identity)):
         live = _prune(db, id, now)
     others = [_present(row) for row in live
               if (row.data or {}).get('agent_id') != user.id]
-    return {'ticket_id': id, 'present': others}
+    colliding = [o for o in others if o['mode'] in ('editing', 'typing')]
+    return {'ticket_id': id, 'present': others,
+            'collision_warning': (f"{colliding[0]['agent_name']} is also working on this ticket."
+                                  if colliding else None)}
 
 
 @router.delete('/tickets/{id}/presence', dependencies=[Depends(mutation)])

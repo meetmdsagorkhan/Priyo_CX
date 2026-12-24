@@ -226,6 +226,8 @@ def run_sla_sweep(sessions, user, *, now=None, group_ids=None):
     # record and their audit rows.
     run_id = secrets.token_hex(16)
     breached_now = []
+    warned_now = []
+    by_id = {t['id']: t for t in tickets}
     with sessions.begin() as db:
         for action in actions:
             record_id = _escalation_id(
@@ -259,6 +261,33 @@ def run_sla_sweep(sessions, user, *, now=None, group_ids=None):
                 enqueue_sla_breach(db, record_id, action, timestamp(utcnow()).isoformat())
             else:
                 watched += 1
+                warned_now.append(action['ticket_id'])
+            # Wave 3: the owner hears about it (bell, per their preferences);
+            # an unassigned ticket tells the department's agents instead.
+            # Only on the sweep that first records the escalation — the
+            # deterministic record id makes re-sweeps silent.
+            try:
+                from .core_events import notify
+                ticket = by_id.get(action['ticket_id']) or {}
+                kind = 'sla_breach' if action['sla_status'] == 'breached' else 'sla_warning'
+                clock_label = {'first_response': 'First response', 'resolution': 'Resolution',
+                               'update': 'Update'}.get(action['clock'], action['clock'])
+                title = (f"SLA breached ({clock_label}): #{ticket.get('number')} {ticket.get('title') or ''}"
+                         if kind == 'sla_breach' else
+                         f"SLA at risk ({clock_label}): #{ticket.get('number')} {ticket.get('title') or ''}")
+                owner = ticket.get('owner_id')
+                recipients = [owner] if isinstance(owner, int) and owner > 1 else []
+                if not recipients:
+                    try:
+                        from .core.inboxes import department_agents
+                        recipients = [a for a, _, _ in department_agents(db, action['group_id'])]
+                    except Exception:  # noqa: BLE001 - non-local backend has no core directory
+                        recipients = []
+                for recipient in recipients:
+                    notify(db, recipient_id=recipient, ticket_id=action['ticket_id'],
+                           group_id=action['group_id'], kind=kind, title=title, key=record_id)
+            except Exception:  # noqa: BLE001 - a notice must never lose the escalation
+                pass
         run = WorkspaceRecord(
             id=run_id, kind='sla_sweep_runs', group_id=0, ticket_id=None,
             author_id=user.id,
@@ -282,17 +311,18 @@ def run_sla_sweep(sessions, user, *, now=None, group_ids=None):
         db.execute(delete(WorkspaceRecord).where(WorkspaceRecord.kind == 'sla_sweep_runs',
                                                  WorkspaceRecord.created_at < cutoff, ~audited.exists())
                    .execution_options(synchronize_session=False))
-    # "When an SLA clock is breached" workflow rules: once per new breach, after the escalation is saved.
-    if breached_now:
+    # "When an SLA clock is breached / about to breach" workflow rules: once per
+    # new escalation, after it is saved (the escalation-rule path).
+    if breached_now or warned_now:
         from .automation import dispatch_event
-        by_id = {t['id']: t for t in tickets}
-        for ticket_id in dict.fromkeys(breached_now):
-            try:
-                with sessions.begin() as db:
-                    dispatch_event(db, user, event='sla_breach', ticket=by_id[ticket_id], actor_id=user.id)
-            except Exception as exc:  # noqa: BLE001 - one ticket's rule must not stop the others
-                errors.append({'ticket_id': ticket_id, 'error': ('sla_breach rules: ' + str(getattr(exc, 'detail', exc)))[:200]})
-        if any(str(e.get('error', '')).startswith('sla_breach rules:') for e in errors):
+        for event, ticket_ids in (('sla_breach', breached_now), ('sla_warning', warned_now)):
+            for ticket_id in dict.fromkeys(ticket_ids):
+                try:
+                    with sessions.begin() as db:
+                        dispatch_event(db, user, event=event, ticket=by_id[ticket_id], actor_id=user.id)
+                except Exception as exc:  # noqa: BLE001 - one ticket's rule must not stop the others
+                    errors.append({'ticket_id': ticket_id, 'error': (event + ' rules: ' + str(getattr(exc, 'detail', exc)))[:200]})
+        if any(' rules: ' in str(e.get('error', '')) for e in errors):
             with sessions.begin() as db:  # the run record above was saved before the rules ran
                 saved = db.get(WorkspaceRecord, run_id)
                 if saved is not None:

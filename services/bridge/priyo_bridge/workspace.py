@@ -187,7 +187,8 @@ def records(kind: str, request: Request, limit: int = Query(default=50, ge=1, le
         if status:
             query = query.where(WorkspaceRecord.data['status'].as_string().in_(['investigating','identified','monitoring']) if status == 'active' else WorkspaceRecord.data['status'].as_string() == status)
         if q:
-            query = query.where(WorkspaceRecord.data['title'].as_string().ilike('%'+q.replace('%', '\\%').replace('_', '\\_')+'%', escape='\\'))
+            from .like_escape import like_contains
+            query = query.where(WorkspaceRecord.data['title'].as_string().ilike(like_contains(q), escape='\\'))
         if not user.manager:
             if kind == 'reviews':
                 query = query.where(WorkspaceRecord.data['agent_id'].as_integer() == user.id, WorkspaceRecord.data['status'].as_string() == 'published')

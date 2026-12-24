@@ -16,7 +16,7 @@ Named evidence per test:
   skip assigned ones, respect an explicit unassign, sweep catches up.
 * test_presence_* — heartbeat/leave, self-exclusion, expiry pruning.
 * test_portal_* — registration + verification, recovery + reset,
-  test-fake mail outbox, rate limit, native-disabled 409.
+  honest mail gating (fix2 A2-D-11), rate limit, native-disabled 409.
 """
 import json
 import re
@@ -412,8 +412,9 @@ def test_presence_heartbeat_lists_others_not_self(inc28):
     assert beat.json()['agent_id'] == 7
     assert beat.json()['mode'] == 'editing'
     # The caller never sees themselves.
+    # D-T6: the presence payload also carries the collision warning.
     assert client.get('/cx/desk/tickets/101/presence', headers=headers).json() == {
-        'ticket_id': 101, 'present': []}
+        'ticket_id': 101, 'present': [], 'collision_warning': None}
     as_user(3)
     others = client.get('/cx/desk/tickets/101/presence', headers=headers).json()
     assert len(others['present']) == 1
@@ -454,8 +455,12 @@ def test_presence_leave_and_expiry_prune(inc28):
 def test_presence_rejects_bad_mode_and_customer(inc28):
     client, headers, state, as_user, sessions, engine = inc28
     as_user(7)
+    # D-T6: 'typing' is a real presence mode for agents now (Viewers are
+    # downgraded to viewing); a genuinely unknown mode still 422s.
     assert client.post('/cx/desk/tickets/101/presence', headers=headers,
-                       json={'mode': 'typing'}).status_code == 422
+                       json={'mode': 'typing'}).status_code == 200
+    assert client.post('/cx/desk/tickets/101/presence', headers=headers,
+                       json={'mode': 'bogus'}).status_code == 422
     as_user(9)
     assert client.post('/cx/desk/tickets/101/presence', headers=headers,
                        json={'mode': 'viewing'}).status_code == 403
@@ -469,19 +474,32 @@ def _register_payload(email='new@example.invalid', password='priyo2026!'):
             'password': password}
 
 
-def _outbox_token(sessions, kind):
+def _add_mail_sender(sessions, client=None):
+    """A live sending mailbox on the local core: only then may
+    emailed links be promised (fix2 A2-D-11)."""
+    if client is not None:
+        client.app.state.config.core_backend = 'local'
+    from priyo_bridge.core.models import CoreMailAccount
+    with sessions.begin() as db:
+        db.add(CoreMailAccount(email='support@example.invalid', group_id=1,
+                               username='support@example.invalid',
+                               smtp_host='smtp.example.invalid', active=True, mode='live'))
+
+
+def _outbox_token(sessions, purpose):
+    from priyo_bridge.core.models import CoreOutbox
     with sessions() as db:
-        rows = list(db.scalars(select(WorkspaceRecord).where(
-            WorkspaceRecord.kind == 'test_mail_outbox')))
-    assert rows, 'expected test-fake mail'
-    row = next(r for r in rows if r.data['kind'] == kind)
-    match = re.search(r'#portal\?(?:verify|reset)=(\S+)', row.data['body'])
-    assert match, row.data['body']
+        rows = list(db.scalars(select(CoreOutbox).where(CoreOutbox.purpose == purpose)))
+    assert rows, 'expected queued real mail'
+    row = rows[-1]
+    match = re.search(r'#portal\?(?:verify|reset)=(\S+)', row.payload['body'])
+    assert match, row.payload['body']
     return match.group(1), row
 
 
 def test_portal_register_and_verify(inc28):
     client, headers, state, as_user, sessions, engine = inc28
+    _add_mail_sender(sessions, client)
     response = client.post('/cx/portal/register', json=_register_payload())
     assert response.status_code == 201, response.text
     assert response.json()['status'] == 'created'
@@ -489,9 +507,10 @@ def test_portal_register_and_verify(inc28):
     assert state['signup_posts'] == [{
         'login': 'new@example.invalid', 'email': 'new@example.invalid',
         'firstname': 'Test', 'lastname': 'Customer', 'password': 'priyo2026!'}]
-    token, mail = _outbox_token(sessions, 'registration_verification')
-    assert mail.data['to_email'] == 'new@example.invalid'
-    assert 'Thank you for choosing Priyo.' in mail.data['body']
+    assert response.json()['confirmation_required'] is True
+    token, mail = _outbox_token(sessions, 'registration_confirmation')
+    assert mail.recipient == 'new@example.invalid'
+    assert 'Thank you for choosing Priyo.' in mail.payload['body']
     verified = client.post('/cx/portal/register/verify', json={'token': token})
     assert verified.status_code == 200, verified.text
     assert verified.json() == {'status': 'verified', 'email': 'new@example.invalid'}
@@ -524,8 +543,9 @@ def test_portal_register_rejects_weak_password_and_closed_signup(inc28):
 
 def test_portal_register_verify_expired_token(inc28):
     client, headers, state, as_user, sessions, engine = inc28
+    _add_mail_sender(sessions, client)
     client.post('/cx/portal/register', json=_register_payload())
-    token, _ = _outbox_token(sessions, 'registration_verification')
+    token, _ = _outbox_token(sessions, 'registration_confirmation')
     with sessions.begin() as db:
         row = db.scalar(select(WorkspaceRecord).where(
             WorkspaceRecord.kind == 'portal_registrations'))
@@ -545,6 +565,7 @@ def test_portal_register_rate_limit(inc28):
 
 def test_portal_recover_native_path_sends_no_test_mail(inc28):
     client, headers, state, as_user, sessions, engine = inc28
+    _add_mail_sender(sessions, client)
     response = client.post('/cx/portal/recover', json={'email': 'someone@example.invalid'})
     assert response.status_code == 200, response.text
     # The same generic answer whether or not an account exists.
@@ -560,46 +581,41 @@ def test_portal_recover_native_path_sends_no_test_mail(inc28):
             WorkspaceRecord.kind == 'test_mail_outbox')) is None
 
 
-def test_portal_recover_test_fake_path_and_reset(inc28):
+def test_portal_recover_native_unreachable_promises_nothing_extra(inc28):
+    """fix2 A2-D-11: when native cannot queue the reset, no test-fake
+    link is invented; the generic answer stands and the request is
+    recorded as unreachable for staff follow-up."""
     client, headers, state, as_user, sessions, engine = inc28
+    _add_mail_sender(sessions, client)
     state['reset_fail'] = True
     response = client.post('/cx/portal/recover', json={'email': 'someone@example.invalid'})
     assert response.status_code == 200, response.text
     assert response.json()['message'].startswith('If an account exists')
-    token, mail = _outbox_token(sessions, 'password_recovery')
-    assert mail.data['to_email'] == 'someone@example.invalid'
-    state['reset_fail'] = False
-    reset = client.post('/cx/portal/recover/reset',
-                        json={'token': token, 'password': 'newpass2026!'})
-    assert reset.status_code == 200, reset.text
-    assert reset.json()['status'] == 'completed'
-    # The completion call went to native with the token + new password.
-    assert state['reset_posts'][-1] == {'token': token, 'password': 'newpass2026!'}
-    # Replay of a consumed token returns the same completed answer.
-    assert client.post('/cx/portal/recover/reset',
-                       json={'token': token, 'password': 'newpass2026!'}).status_code == 200
-    assert client.post('/cx/portal/recover/reset',
-                       json={'token': 'nope-nope-nope', 'password': 'newpass2026!'}).status_code == 404
     with sessions() as db:
         row = db.scalar(select(WorkspaceRecord).where(
             WorkspaceRecord.kind == 'portal_recovery_requests'))
-        assert row.data['status'] == 'completed'
-        # The token hash stays as the lookup key; single-use is the
-        # status flip, not hash deletion (a replay must find the row).
+        assert row.data['status'] == 'native_unreachable'
+        assert row.data['token_hash'] is None
+        assert db.scalar(select(WorkspaceRecord).where(
+            WorkspaceRecord.kind == 'test_mail_outbox')) is None
 
 
 def test_portal_recover_reset_weak_password(inc28):
     client, headers, state, as_user, sessions, engine = inc28
-    state['reset_fail'] = True
-    client.post('/cx/portal/recover', json={'email': 'someone@example.invalid'})
-    token, _ = _outbox_token(sessions, 'password_recovery')
     assert client.post('/cx/portal/recover/reset',
-                       json={'token': token, 'password': 'short1'}).status_code == 422
+                       json={'token': 'some-token-value', 'password': 'short1'}).status_code == 422
 
 
 def test_portal_test_mail_is_manager_only(inc28):
     client, headers, state, as_user, sessions, engine = inc28
-    client.post('/cx/portal/register', json=_register_payload())
+    # Historical test-fake rows stay readable by managers only; nothing
+    # writes new ones (fix2 A2-D-11).
+    with sessions.begin() as db:
+        db.add(WorkspaceRecord(id='historical-test-mail', kind='test_mail_outbox',
+                               group_id=0, ticket_id=None, author_id=0,
+                               data={'kind': 'registration_verification',
+                                     'to_email': 'new@example.invalid',
+                                     'subject': 'Confirm', 'body': 'old'}))
     as_user(3)
     listed = client.get('/cx/portal/test-mail', headers=headers)
     assert listed.status_code == 200, listed.text

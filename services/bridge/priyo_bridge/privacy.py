@@ -1,27 +1,21 @@
-"""Privacy operations: audited customer data export, retention policy, and dual-approved erasure.
+"""Privacy operations: audited customer data export, retention, dual-approved erasure.
 
-Erasure scope (Phase 7): the bridge erases **bridge-held** data for the
-customer — the consent record, CSAT rows, community topics/replies they
-authored, survey invitations/responses/follow-ups/suppressions, and
-custom-object records naming them — and verifies the erasure by
-re-reading every store (counts must be zero) before the request is
-marked executed. The customer's own audit rows for the erased records
-are removed with them; the erasure request record and its audit row
-remain as the legal record, and the audit-chain verifier treats the
-resulting gap as an explained erasure gap (see ``audit_chain``).
-
-What the bridge does NOT erase: the native Zammad user, tickets,
-articles and knowledge content. Those live in Zammad and only a native
-admin can delete/anonymise them. An executed erasure therefore returns
-``native_erasure_required: true`` and the request stays visible as
-``bridge_executed`` until a native admin completes the Zammad side.
-The endpoint never returns 200 while claiming full erasure.
+Erasure scope: bridge-held data (consent, CSAT, community, surveys,
+custom objects) AND, on the local core (Wave 3, closing the
+bridge-only gap), the core account itself: the customer's tickets
+with messages/attachments/events, channel contacts, queued mail to
+them, sessions/tokens/credential, and finally the user row — verified
+by absence before the request is marked executed. Staff accounts are
+refused (deactivate staff instead). On the old Zammad backend the
+native identity still needs a native admin and the response says so
+(``native_erasure_required: true``); it never claims full erasure
+there.
 """
 import hashlib
 import secrets
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import Field
-from sqlalchemy import select
+from sqlalchemy import delete, func, select, update
 
 from .admin_security import read_session_policy, require_mfa
 from .consent import _consent_id, _read_consent
@@ -119,17 +113,85 @@ class ErasureExecute(StrictModel):
 
 @router.get('/erasure-requests')
 def list_erasure_requests(request: Request, status: str | None = None, user=Depends(manager)):
+    readable = {gid for gid, rights in user.groups.items() if {'full', 'change', 'read'}.intersection(rights)}
     with request.app.state.sessions() as db:
         rows = list(db.scalars(
             select(WorkspaceRecord)
-            .where(WorkspaceRecord.kind == 'erasure_requests')
+            .where(WorkspaceRecord.kind == 'erasure_requests',
+                   WorkspaceRecord.group_id.in_(readable or {-1}))
             .order_by(WorkspaceRecord.created_at.desc())
+            .limit(200)
         ))
     items = [{'id': r.id, 'group_id': r.group_id, **(r.data or {}),
               'created_at': timestamp(r.created_at)} for r in rows]
     if status:
         items = [i for i in items if i.get('status') == status]
     return {'items': items}
+
+
+def _erase_core_customer(db, customer_id):
+    """Erase the local-core account and everything it owns. Returns counts.
+
+    Refuses staff accounts. Tickets cascade to messages, attachments,
+    events and tags; attachment files are removed when nothing else
+    references them; messages the customer authored on other people's
+    tickets are anonymised (author/sender cleared), not deleted, so a
+    shared-organisation thread keeps its shape without naming them.
+    """
+    from .core.directory import has_permission, permissions_of
+    from .core.models import (CoreAttachment, CoreChannelContact, CoreFile, CoreMessage, CoreOutbox,
+                              CoreTicket, CoreUser)
+    target = db.get(CoreUser, customer_id)
+    if target is None:
+        return {'core_user': 0, 'core_tickets': 0, 'note': 'No core account existed.'}
+    permissions = permissions_of(db, customer_id)
+    if has_permission(permissions, 'ticket.agent') or has_permission(permissions, 'admin'):
+        raise HTTPException(409, 'This is a staff account. Deactivate it in Setup instead of erasing a customer.')
+    email = target.email or ''
+    ticket_ids = list(db.scalars(select(CoreTicket.id).where(CoreTicket.customer_id == customer_id)))
+    message_ids = list(db.scalars(select(CoreMessage.id).where(CoreMessage.ticket_id.in_(ticket_ids or [-1]))))
+    shas = list(db.scalars(select(CoreAttachment.sha256).where(
+        CoreAttachment.message_id.in_(message_ids or [-1]))))
+    if message_ids:
+        db.execute(update(CoreOutbox).where(CoreOutbox.message_id.in_(message_ids)).values(message_id=None))
+    if ticket_ids:
+        db.execute(update(CoreTicket).where(CoreTicket.merged_into_id.in_(ticket_ids)).values(merged_into_id=None))
+        db.execute(update(CoreTicket).where(CoreTicket.deleted_by_id == customer_id).values(deleted_by_id=None))
+    # Anonymise authorship outside the customer's own tickets.
+    anonymised = db.execute(update(CoreMessage).where(CoreMessage.author_id == customer_id,
+                                                      CoreMessage.ticket_id.notin_(ticket_ids or [-1]))
+                            .values(author_id=None, sender='')).rowcount or 0
+    db.execute(update(CoreTicket).where(CoreTicket.owner_id == customer_id).values(owner_id=1))
+    contacts = db.execute(delete(CoreChannelContact).where(CoreChannelContact.user_id == customer_id)).rowcount or 0
+    queued_mail = 0
+    if email:
+        queued_mail = db.execute(delete(CoreOutbox).where(CoreOutbox.recipient == email,
+                                                          CoreOutbox.state == 'queued')).rowcount or 0
+    for ticket_id in ticket_ids:
+        ticket = db.get(CoreTicket, ticket_id)
+        if ticket is not None:
+            db.delete(ticket)  # cascades messages/attachments/events/tags
+    db.flush()
+    files_removed = 0
+    for sha in set(shas):
+        still_used = db.scalar(select(func.count()).select_from(CoreAttachment).where(CoreAttachment.sha256 == sha))
+        if not still_used:
+            db.execute(delete(CoreFile).where(CoreFile.sha256 == sha))
+            files_removed += 1
+    db.delete(target)  # cascades credential, sessions, tokens, roles, memberships
+    db.flush()
+    remaining = {
+        'core_user': 1 if db.get(CoreUser, customer_id) is not None else 0,
+        'core_tickets': db.scalar(select(func.count()).select_from(CoreTicket)
+                                  .where(CoreTicket.customer_id == customer_id)) or 0,
+        'channel_contacts': db.scalar(select(func.count()).select_from(CoreChannelContact)
+                                      .where(CoreChannelContact.user_id == customer_id)) or 0,
+    }
+    if any(remaining.values()):
+        raise HTTPException(409, f'Core erasure verification failed: {remaining}. Nothing was marked erased.')
+    return {'core_user': 1, 'core_tickets': len(ticket_ids), 'core_messages': len(message_ids),
+            'attachment_files': files_removed, 'channel_contacts': contacts,
+            'queued_mail_removed': queued_mail, 'anonymised_messages': anonymised}
 
 
 @router.post('/erasure-requests/{req_id}/execute', dependencies=[Depends(mutation)])
@@ -235,12 +297,21 @@ def execute_erasure(req_id: str, payload: ErasureExecute, request: Request, user
             'custom_object_records': len(own_custom),
             'audit_rows': len(audit_rows),
         }
+        core_erased = None
+        if request.app.state.config.core_backend == 'local':
+            core_erased = _erase_core_customer(db, customer_id)
         data = dict(row.data or {})
-        data.update({'status': 'executed', 'executed_by': user.id,
-                     'bridge_erased': erased,
-                     'native_erasure_required': True,
-                     'native_erasure': 'pending_native_admin',
-                     'native_note': 'Priyo Helpdesk identity, tickets and articles were NOT deleted by the bridge. A native admin must delete/anonymise the Priyo Helpdesk user to complete erasure.'})
+        if core_erased is not None:
+            data.update({'status': 'executed', 'executed_by': user.id, 'bridge_erased': erased,
+                         'core_erased': core_erased, 'native_erasure_required': False,
+                         'native_erasure': 'complete',
+                         'native_note': 'Core account, tickets and bridge records erased and verified by absence.'})
+        else:
+            data.update({'status': 'executed', 'executed_by': user.id,
+                         'bridge_erased': erased,
+                         'native_erasure_required': True,
+                         'native_erasure': 'pending_native_admin',
+                         'native_note': 'Priyo Helpdesk identity, tickets and articles were NOT deleted by the bridge. A native admin must delete/anonymise the Priyo Helpdesk user to complete erasure.'})
         row.data = data
         row.updated_at = utcnow()
         row.version += 1
@@ -250,6 +321,53 @@ def execute_erasure(req_id: str, payload: ErasureExecute, request: Request, user
             'deleted_record_ids': deleted_ids,
             'deleted_audit_ids': deleted_audit_ids,
             'deleted_head_hash': deleted_head_hash,
-            'native_erasure': 'pending_native_admin',
+            'native_erasure': data.get('native_erasure'), 'core_erased': core_erased,
         })
     return {'id': row.id, **row.data, 'created_at': timestamp(row.created_at)}
+
+
+class RetentionRun(StrictModel):
+    group_id: int = Field(gt=0, strict=True)
+    confirm: bool = False
+
+
+@router.post('/retention/run', dependencies=[Depends(mutation)])
+def run_retention(payload: RetentionRun, request: Request, user=Depends(manager)):
+    """Apply the department retention policy to closed tickets.
+
+    Dry-run by default: returns how many closed tickets are older
+    than the policy. With confirm=true (and no legal hold) those
+    tickets are purged with their messages. Local core only.
+    """
+    user.group(payload.group_id, write=True)
+    if request.app.state.config.core_backend != 'local':
+        raise HTTPException(409, 'Retention execution needs the local core.')
+    rid = hashlib.sha256(f'retention:{payload.group_id}'.encode()).hexdigest()[:32]
+    from datetime import timedelta
+    from .core.models import CoreTicket
+    from .core.tickets import purge_ticket
+    with request.app.state.sessions.begin() as db:
+        policy_row = db.get(WorkspaceRecord, rid)
+        if policy_row is None or policy_row.kind != 'retention_policies':
+            raise HTTPException(409, 'Set a retention policy for this department first.')
+        policy = policy_row.data or {}
+        if policy.get('legal_hold'):
+            raise HTTPException(409, 'Legal hold is on for this department; retention cannot delete anything.')
+        days = int(policy.get('ticket_retention_days') or 0)
+        cutoff = utcnow() - timedelta(days=days)
+        due = list(db.scalars(select(CoreTicket.id).where(
+            CoreTicket.group_id == payload.group_id, CoreTicket.state == 'closed',
+            CoreTicket.updated_at < cutoff).limit(5000)))
+        purged = 0
+        if payload.confirm:
+            for ticket_id in due:
+                ticket = db.get(CoreTicket, ticket_id)
+                if ticket is not None and ticket.deleted_at is None:
+                    ticket.deleted_at = utcnow()  # purge only ever runs from the bin
+                    db.flush()
+                purge_ticket(db, ticket_id)
+                purged += 1
+            db.add(Operation(id=secrets.token_hex(16), action='privacy.retention_purged',
+                             event_id=f'group:{payload.group_id}'))
+    return {'group_id': payload.group_id, 'retention_days': days, 'cutoff': timestamp(cutoff),
+            'due': len(due), 'purged': purged, 'dry_run': not payload.confirm}

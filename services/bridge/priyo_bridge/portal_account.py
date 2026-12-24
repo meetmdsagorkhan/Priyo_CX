@@ -26,15 +26,15 @@ Design
   (registration 24h, recovery 1h). Rate limiting is 5 requests per
   email per 24h for each flow.
 
-Mail — test-fake only
----------------------
-There is no live mail provider yet. :func:`send_mail` is the single
-integration point: today it writes to the ``test_mail_outbox``
-workspace records and returns ``transport: 'test-fake'``. A manager
-can read the outbox at ``GET /cx/portal/test-mail`` (test
-environments only in practice — see the README for what a live
-provider needs: SMTP/API credentials, a verified from-address, and
-the two templates). No real mail is ever sent by this module.
+Mail honesty (fix2 A2-D-11)
+---------------------------
+An emailed link is promised only when the local core has a live mail
+sender (:func:`mail_configured`): registration then queues a real
+confirmation in the core outbox and sign-in waits for it. Without a
+sender, registration creates the account unconfirmed and says so,
+and recovery answers an honest 503 — no test-fake mail, no phantom
+promise. The old ``test_mail_outbox`` reader stays manager-only for
+historical rows; nothing writes it any more.
 
 Native calls — live qualification pending
 ------------------------------------------
@@ -192,6 +192,25 @@ def send_mail(db, *, kind, to_email, subject, body):
     return {'transport': 'test-fake', 'outbox_id': row.id}
 
 
+def mail_configured(request):
+    """Can this deployment actually send email? Only the local core
+    with a live sender (mailbox or email channel) can. Every promise
+    of an emailed link is gated on this (A2-D-11)."""
+    if request.app.state.config.core_backend != 'local':
+        return False
+    from .core.mail import has_sender
+    with request.app.state.sessions() as db:
+        return has_sender(db)
+
+
+def _queue_real_mail(db, *, purpose, to_email, subject, body):
+    """Queue a real email in the core outbox (sent by the worker)."""
+    from .core.models import CoreOutbox
+    db.add(CoreOutbox(request_id=f'{purpose}:{secrets.token_hex(12)}',
+                      message_id=None, purpose=purpose, recipient=to_email,
+                      payload={'subject': subject, 'body': body}, state='queued'))
+
+
 @router.get('/test-mail')
 def list_test_mail(request: Request, limit: int = 50, user=Depends(manager)):
     """Test-fake mail outbox, newest first. Manager-only: bodies
@@ -263,7 +282,12 @@ def register(payload: RegisterPayload, request: Request):
         native_user = None
     if not isinstance(native_user, dict) or type(native_user.get('id')) is not int:
         raise HTTPException(409, 'Registration was not confirmed. Check your email before trying again.')
-    token = _new_token()
+    # Honest confirmation (A2-D-11): a confirmation email is promised
+    # only when a mail sender is configured, and then sign-in waits
+    # for it. Without mail the account is created unconfirmed, says
+    # so, and can sign in straight away — no phantom email.
+    confirm = mail_configured(request)
+    token = _new_token() if confirm else None
     now = timestamp(utcnow())
     with request.app.state.sessions.begin() as db:
         row = WorkspaceRecord(
@@ -272,23 +296,34 @@ def register(payload: RegisterPayload, request: Request):
             data={'email': email, 'email_hash': _email_hash(email),
                   'firstname': payload.firstname.strip(),
                   'lastname': payload.lastname.strip(),
-                  'native_user_id': native_user['id'], 'status': 'created',
-                  'token_hash': _token_hash(token),
-                  'token_expires_at': (now + REGISTRATION_TOKEN_TTL).isoformat()})
+                  'native_user_id': native_user['id'],
+                  'status': 'created' if confirm else 'unconfirmed_no_mail',
+                  'confirmation_required': confirm,
+                  'token_hash': _token_hash(token) if token else None,
+                  'token_expires_at': (now + REGISTRATION_TOKEN_TTL).isoformat() if confirm else None})
         db.add(row)
         db.flush()
-        send_mail(db, kind='registration_verification', to_email=email,
-                  subject='Confirm your Priyo Support account',
-                  body=('Hello,\n\n'
-                        'Confirm your Priyo Support account by opening this link:\n'
-                        f'#portal?verify={token}\n\n'
-                        'The link works for 24 hours. If you did not ask for '
-                        'this account, ignore this message.\n\n'
-                        'Thank you for choosing Priyo.'))
+        if confirm:
+            link = f"{request.app.state.config.public_origin}/priyo/workspace/#portal?verify={token}"
+            _queue_real_mail(
+                db, purpose='registration_confirmation', to_email=email,
+                subject='Confirm your Priyo Support account',
+                body=('Hello,\n\n'
+                      'Confirm your Priyo Support account by opening this link:\n'
+                      f'{link}\n\n'
+                      'The link works for 24 hours. If you did not ask for '
+                      'this account, ignore this message.\n\n'
+                      'Thank you for choosing Priyo.'))
         record_audit(db, row, SYSTEM_ACTOR, 'portal.registration_created',
-                     {'native_user_id': native_user['id']})
-    return {'status': 'created', 'email': email,
-            'message': 'Your account was created. Check your email for the confirmation link.'}
+                     {'native_user_id': native_user['id'], 'confirmation_required': confirm})
+    if confirm:
+        return {'status': 'created', 'email': email, 'confirmation_required': True,
+                'email_confirmed': False,
+                'message': 'Your account was created. Open the confirmation link we emailed you, then sign in.'}
+    return {'status': 'created', 'email': email, 'confirmation_required': False,
+            'email_confirmed': False,
+            'message': 'Your account was created and you can sign in now. '
+                       'Email confirmation is not set up yet, so your email address is not confirmed.'}
 
 
 class VerifyPayload(StrictModel):
@@ -349,8 +384,14 @@ def recover(payload: RecoverPayload, request: Request):
     email = payload.email.strip().lower()
     if not single_email(email):
         raise HTTPException(422, 'Enter a valid email address.')
+    if not mail_configured(request):
+        # No sender: promising a reset email would be a lie (A2-D-11).
+        # Said to every address alike; nothing is queued or recorded.
+        raise HTTPException(
+            503, 'Password reset emails cannot be sent yet because no mailbox is set up for sending. '
+                 'Contact Priyo Support and we will help you get back into your account.')
     generic = {'status': 'requested',
-               'message': 'If an account exists for this email address, a password reset link has been sent.'}
+               'message': 'If an account exists for this email address, a password reset link is on its way.'}
     options = _native_account_options(request)
     if not options['password_reset']:
         # Recovery is closed natively; still record nothing and say
@@ -367,27 +408,16 @@ def recover(payload: RecoverPayload, request: Request):
         native_sent = response.status_code in (200, 201, 204)
     except httpx.HTTPError:
         native_sent = False
-    token = _new_token()
-    now = timestamp(utcnow())
     with request.app.state.sessions.begin() as db:
         data = {'email_hash': _email_hash(email),
-                'status': 'native_requested' if native_sent else 'test_fake',
-                'token_hash': None if native_sent else _token_hash(token),
-                'token_expires_at': None if native_sent else (now + RECOVERY_TOKEN_TTL).isoformat()}
+                'status': 'native_requested' if native_sent else 'native_unreachable',
+                'token_hash': None,
+                'token_expires_at': None}
         row = WorkspaceRecord(
             id=secrets.token_hex(16), kind='portal_recovery_requests',
             group_id=0, ticket_id=None, author_id=0, data=data)
         db.add(row)
         db.flush()
-        if not native_sent:
-            send_mail(db, kind='password_recovery', to_email=email,
-                      subject='Reset your Priyo Support password',
-                      body=('Hello,\n\n'
-                            'Reset your Priyo Support password by opening this link:\n'
-                            f'#portal?reset={token}\n\n'
-                            'The link works for 1 hour. If you did not ask for '
-                            'a reset, ignore this message.\n\n'
-                            'Thank you for choosing Priyo.'))
         record_audit(db, row, SYSTEM_ACTOR, 'portal.recovery_requested',
                      {'native_sent': native_sent})
     return generic

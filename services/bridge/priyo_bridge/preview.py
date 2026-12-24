@@ -175,14 +175,19 @@ def dispatch_preview_native(method, path, query, cookies, body):
     if path == 'help':
         return _redirect('/help/en-us')
     if path == 'help/en-us':
-        return _html(200, """<!doctype html><html lang="en"><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>Priyo CX Help Center</title>
-<main><h1>Priyo CX Help Center</h1><p>Local preview · sample help articles</p>
-<h2>Checking a delayed payment confirmation</h2>
-<p>Check your payment history and keep the transaction reference for your support request.</p>
-<h2>Troubleshooting a missing sign-in code</h2>
-<p>Confirm your contact details and wait before requesting another code. Keep your sign-in code private.</p>
-<a href="/priyo/workspace/#portal">Go to your support requests</a></main></html>""")
+        return _html(200, """<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Priyo Help Centre</title>
+<link rel="stylesheet" href="/help/assets/help.css"></head><body>
+<header class="help-header"><div class="help-header-in"><a class="help-brand" href="/help/en-us"><span class="help-logo" aria-hidden="true">P</span>Priyo Help Centre</a>
+<nav class="help-nav" aria-label="Help"><a href="/help/en-us" aria-current="page">Help home</a><a href="/priyo/workspace/#portal">My requests</a><a href="/priyo/workspace/#tickets">Staff sign-in</a></nav></div></header>
+<main><h1>Priyo Help Centre</h1><p>Local preview · sample help articles. Published articles are open to everyone — no sign-in needed.</p>
+<form class="help-search" action="/help/en-us" method="get" role="search"><label for="q" hidden>Search help articles</label><input id="q" name="q" type="search" placeholder="Search help articles…" aria-label="Search help articles"> <button type="submit">Search</button></form>
+<h2>Categories</h2><div class="help-categories"><section class="help-category"><h2><a href="/help/en-us/1">Customer support</a></h2><p class="help-count">2 Articles</p><ul>
+<li><a href="/help/en-us/1/1">Checking a delayed payment confirmation</a></li>
+<li><a href="/help/en-us/1/2">Troubleshooting a missing sign-in code</a></li></ul></section></div>
+<section class="help-contact"><h2>Still need help?</h2><p><a class="help-cta" href="/priyo/workspace/#portal?new=1">New support request</a></p></section></main>
+<footer class="help-footer"><div class="help-footer-in"><span>Priyo Support · Times shown in Asia/Dhaka.</span><a href="/help/en-us">Help home</a><a href="/priyo/workspace/#portal">My requests</a><a href="/priyo/workspace/#tickets">Staff sign-in</a></div></footer>
+</body></html>""")
     if path.startswith('help/en-us/1/'):
         articles = {1: 'Check your payment history and keep the transaction reference.', 2: 'Confirm your contact details and keep your sign-in code private.'}
         try:

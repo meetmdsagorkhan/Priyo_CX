@@ -35,6 +35,10 @@ class MyInformationPayload(StrictModel):
 
 class WorkstationPayload(StrictModel):
     group_id: int = Field(gt=0, strict=True)
+    # GET returns agent_id; accepting it back (and ignoring it — the
+    # session decides whose workstation this is) makes the round-trip
+    # work instead of 422 "Agent id: Extra inputs are not permitted".
+    agent_id: int | None = Field(default=None, strict=True)
     default_queue: str = Field(default='my_tickets', pattern='^(my_tickets|unassigned|all|mentions)$')
     default_group_id: int = Field(default=0, ge=0, strict=True)
     list_density: str = Field(default='comfortable', pattern='^(comfortable|compact)$')
@@ -97,11 +101,13 @@ def put_workstation(payload: WorkstationPayload, request: Request, user=Depends(
     """Per-agent workstation defaults. Stored under the agent's id, so
     one agent's layout never overwrites another's."""
     user.group(payload.group_id)
+    if not payload.ticket_columns:
+        raise HTTPException(422, 'Choose at least one ticket column.')
     for column in payload.ticket_columns:
         if column not in TICKET_COLUMNS:
             raise HTTPException(422, f'Unknown ticket column: {column}.')
     with request.app.state.sessions.begin() as db:
         saved = put_singleton(db, 'setup_workstation', payload.group_id, user,
-                              {**payload.model_dump(exclude={'group_id'}), 'agent_id': user.id},
+                              {**payload.model_dump(exclude={'group_id', 'agent_id'}), 'agent_id': user.id},
                               'setup.workstation_updated', suffix=str(user.id))
     return saved['data']

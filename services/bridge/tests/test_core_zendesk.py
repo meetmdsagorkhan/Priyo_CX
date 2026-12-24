@@ -196,7 +196,8 @@ def test_full_import_copies_history_once_and_contacts_nobody(zd):
         assert db.scalars(select(CoreUser).where(CoreUser.email == 'gone@priyo.example')).first() is None  # no staff accounts made
         tickets = {t.fields['zendesk_id']: t for t in db.scalars(select(CoreTicket))}
         card = tickets[1001]
-        assert card.state == 'closed' and card.priority == 3 and card.group_id == cards_id and card.channel == 'email'
+        # Zendesk 'urgent' maps to the real Urgent priority 4 (D35), not High.
+        assert card.state == 'closed' and card.priority == 4 and card.group_id == cards_id and card.channel == 'email'
         assert card.owner_id == 1  # the admin matched by email is not a member of Cards, so unassigned
         assert card.created_at.isoformat().startswith('2025-03-01T10:00') and card.closed_at is not None
         tags = {t for (t,) in db.execute(select(CoreTag.name).join(CoreTicketTag, CoreTicketTag.tag_id == CoreTag.id)
@@ -209,7 +210,8 @@ def test_full_import_copies_history_once_and_contacts_nobody(zd):
         attachment = db.scalars(select(CoreAttachment).where(CoreAttachment.message_id == messages[0].id)).one()
         assert attachment.filename == 'statement.txt' and attachment.scan_state == 'pending' and db.get(CoreFile, attachment.sha256).content == b'12345'
         untitled = tickets[1002]
-        assert untitled.title == 'No subject here' and untitled.state == 'open' and untitled.group_id == 1 and untitled.priority == 2
+        # Zendesk 'pending' maps to the real plain Pending state (D35), not Open.
+        assert untitled.title == 'No subject here' and untitled.state == 'pending' and untitled.group_id == 1 and untitled.priority == 2
         replies = db.scalars(select(CoreMessage).where(CoreMessage.ticket_id == untitled.id, CoreMessage.kind == 'reply')).all()
         assert replies[0].author_id is None and replies[0].sender == 'Old Agent (Zendesk)'
         assert 'Zendesk #1002' in untitled.search_text

@@ -120,7 +120,16 @@ def test_waiting_sort_desc_newest_waiting_first_closed_still_last():
 
 
 def test_waiting_sort_base_order_is_created():
+    # 'all' now excludes merged tickets (D50), so it needs the real state
+    # metadata every production caller supplies (signshow assets); empty
+    # assets are unavailable metadata, not a valid queue. Native
+    # 'pending action' tickets must stay in All; merged (5) must not.
+    names = [(1, 'new'), (2, 'open'), (3, 'pending reminder'), (4, 'closed'),
+             (5, 'merged'), (6, 'pending action'), (7, 'pending close'), (8, 'pending')]
+    assets = {'TicketStateType': {str(i): {'id': i, 'name': name} for i, name in names},
+              'TicketState': {str(i): {'id': i, 'state_type_id': i} for i, _ in names}}
     params = queue_parameters(type('User', (), {'id': 3, 'groups': {1: ['full']}})(),
-                               sort='waiting', sort_dir='asc', assets={})
+                               sort='waiting', sort_dir='asc', assets=assets)
     assert params['sort_by'] == 'created_at'
     assert params['order_by'] == 'asc'
+    assert sorted(map(int, params['condition[ticket.state_id][value][]'])) == [1, 2, 3, 4, 6, 7, 8]

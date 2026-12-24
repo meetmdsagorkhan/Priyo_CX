@@ -28,6 +28,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import Field
 from sqlalchemy import select
 
+from .attachments import scan, scanner_configured, scanner_status
 from .db import WorkspaceAudit, WorkspaceRecord, utcnow
 from .domain import StrictModel
 from .native import identity, manager, mutation
@@ -213,7 +214,7 @@ def list_items(request: Request, folder_id: str | None = Query(default=None),
         if needle and needle not in str(data.get('name', '')).casefold():
             continue
         items.append(item_view(row))
-    return {'items': items, 'count': len(items)}
+    return {'items': items, 'count': len(items), 'attachment_uploads': scanner_configured(request), 'attachment_scanner': scanner_status(request)}
 
 
 @router.get('/recent')
@@ -231,6 +232,8 @@ def recent_items(request: Request, user=Depends(identity)):
 def upload_item(payload: UploadPayload, request: Request, user=Depends(identity)):
     user.group(payload.group_id, write=True)
     media_type, raw = _decode_upload(payload)
+    # Same scan gate as every other upload: no scanner, no file stored.
+    scan(request, raw)
     with request.app.state.sessions.begin() as db:
         if payload.folder_id:
             folder = db.get(WorkspaceRecord, payload.folder_id)
@@ -260,6 +263,9 @@ def get_item(item_id: str, request: Request, user=Depends(identity)):
         row = _get(db, item_id, 'kb_gallery_items')
     if row.group_id not in _readable_groups(user):
         raise HTTPException(404, 'Record not found.')
+    # Scan before release: stored bytes are only returned after a
+    # clean scan, exactly like ticket/article downloads.
+    scan(request, base64.b64decode((row.data or {}).get('content_b64') or ''))
     return item_view(row, include_content=True)
 
 

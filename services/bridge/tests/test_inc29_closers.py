@@ -40,6 +40,13 @@ def _chat(c, h, state, as_user, messages=('Hello, I need help with a refund.',))
 def test_gallery_folder_item_tabs_search_and_favorites(desk):
     c, h, state, as_user, *_ = desk
     as_user(3)
+    # Gallery uploads go through the same scan gate as attachments:
+    # without a scanner nothing is stored (fix2 A2-D-9/D-15).
+    png0 = base64.b64encode(b'\x89PNG fake').decode()
+    assert c.post('/cx/desk/knowledge/gallery/items', headers=h, json={
+        'group_id': 1, 'name': 'unscanned.png', 'mime': 'image/png',
+        'content_b64': png0}).status_code == 424
+    c.app.state.attachment_scanner = lambda content: None
     folder = c.post('/cx/desk/knowledge/gallery/folders', headers=h,
                     json={'group_id': 1, 'name': 'Refunds'}).json()
     assert folder['name'] == 'Refunds'
@@ -79,6 +86,7 @@ def test_gallery_folder_item_tabs_search_and_favorites(desk):
 def test_gallery_recent_lists_latest_first(desk):
     c, h, state, as_user, *_ = desk
     as_user(3)
+    c.app.state.attachment_scanner = lambda content: None
     content = base64.b64encode(b'x').decode()
     for name in ('a.png', 'b.png'):
         assert c.post('/cx/desk/knowledge/gallery/items', headers=h, json={
@@ -161,9 +169,14 @@ def test_insights_without_native_articles_still_returns_zeros(desk):
 def test_presence_is_one_record_and_operators_panel_counts_available(desk):
     c, h, state, as_user, *_ = desk
     _agent(c, h, state, as_user)
-    assert c.get('/cx/chat/presence/me', headers=h).json()['status'] == 'offline'
+    # D25 one-record truth: never-set reads Available (set=False) on the
+    # chat surface exactly as on the status menu — not Offline on one
+    # surface and Available on the other.
+    never_set = c.get('/cx/chat/presence/me', headers=h).json()
+    assert never_set['status'] == 'available' and never_set['set'] is False
+    assert c.get('/cx/desk/me/status', headers=h).json()['status'] == 'available'
     mine = c.post('/cx/chat/presence', headers=h, json={'status': 'available'}).json()
-    assert mine['status'] == 'available' and mine['agent_id'] == 3
+    assert mine['status'] == 'available' and mine['agent_id'] == 3 and mine['set'] is True
     listed = c.get('/cx/chat/presence', headers=h).json()
     assert listed['available_count'] == 1
     assert listed['available_operators'] == [3]

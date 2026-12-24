@@ -89,6 +89,14 @@ async def run_scheduled_tick(app):
             log.exception('sla_scheduler_routing_sweep_failed')
             routing = {'error': 'sweep_failed'}
         summary = {'ran': True, 'sla': sla, 'routing': routing}
+        try:  # P0-12: due automation schedules run unattended, logged.
+            from .automation import run_due
+            summary['schedules'] = await asyncio.to_thread(run_due, sessions, identity)
+            if summary['schedules'].get('ran'):
+                log.info('automation_schedules_ran count=%s', summary['schedules']['ran'])
+        except Exception:  # noqa: BLE001 - one phase must not stop the others
+            log.exception('automation_schedules_failed')
+            summary['schedules'] = {'error': 'failed'}
         if config.core_backend == 'local':
             # The core fires no webhooks: follow its own event history instead (core_events.py).
             from . import agent_status, core_events
@@ -103,15 +111,24 @@ async def run_scheduled_tick(app):
                 except Exception:  # noqa: BLE001 - one phase must not stop the others
                     log.exception('core_background_%s_failed', name)
                     summary[name] = {'error': 'failed'}
-            from . import chat_followup, csat_email, webhooks_out
+            from . import chat_followup, csat_email, reports_analytics, webhooks_out
             for name, work, kwargs in (('chats', chat_followup.file_closed, {}),
                                        ('new_customers', webhooks_out.enqueue_new_customers, {}),
+                                       ('reports', reports_analytics.run_due_reports, {}),
                                        ('csat', csat_email.send_due, {'public_origin': config.public_origin})):
                 try:
                     summary[name] = await asyncio.to_thread(work, sessions, **kwargs)
                 except Exception:  # noqa: BLE001 - one phase must not stop the others
                     log.exception('core_background_%s_failed', name)
                     summary[name] = {'error': 'failed'}
+            try:  # Wave 2: renew Gmail/Graph watches + webhook retry queue
+                from .core import channel_integration
+                key = config.core_secret_key.get_secret_value() if config.core_secret_key else ''
+                summary['channels'] = await asyncio.to_thread(
+                    channel_integration.channel_maintenance, sessions, config, master_key=key)
+            except Exception:  # noqa: BLE001 - one phase must not stop the others
+                log.exception('core_background_channels_failed')
+                summary['channels'] = {'error': 'failed'}
             try:
                 summary['pruned'] = await asyncio.to_thread(core_events.prune_notifications, sessions)
             except Exception:  # noqa: BLE001

@@ -96,18 +96,23 @@ def test_assignment_and_customer_reply_reach_the_owner(desk):
     assert sorted(i['kind'] for i in _bell(rafi)) == ['assigned', 'customer_reply']
 
 
-def test_history_before_the_first_run_and_imports_are_not_replayed(desk):
+def test_recent_history_before_the_first_run_notifies_and_imports_are_not_replayed(desk):
+    # D41 (wave1 gap-fix): the first run processes a bounded recent backlog
+    # instead of jumping past it, so this assignment still notifies.
     client, portal, sessions, customer_id = desk
     rafi_id, rafi = _agent(client, sessions)
     ticket = _new_ticket(client, customer_id)
     assert _put(client, ticket['id'], owner_id=rafi_id).status_code == 200
-    _tick(client)  # first run starts after this assignment
-    assert _bell(rafi) == []
+    _tick(client)
+    assert [i['kind'] for i in _bell(rafi)] == ['assigned']
+    _tick(client)  # no duplicate on re-tick
+    assert [i['kind'] for i in _bell(rafi)] == ['assigned']
     with sessions() as db:
         db.add(CoreTicketEvent(ticket_id=ticket['id'], actor_id=None, action='imported', field='zendesk', new_value='Zendesk #1'))
         db.commit()
     outcome = _tick(client)
-    assert outcome['events']['handled'] == 0 and _bell(rafi) == []
+    assert outcome['events']['handled'] == 0
+    assert [i['kind'] for i in _bell(rafi)] == ['assigned']
 
 
 def test_mentions_in_a_note_tell_colleagues_who_can_read_the_ticket(desk):
@@ -223,7 +228,8 @@ def _stream_ids(client):
         body = ''.join(response.iter_text())
     ids = set()
     for block in body.split('\n\n'):
-        if block.startswith('event: ticket'):
+        # Ticket frames carry an `id:` line first (Last-Event-ID resume).
+        if 'event: ticket' in block.splitlines():
             ids |= set(json.loads(block.split('data: ', 1)[1])['ids'])
     return ids, 'event: notification' in body
 

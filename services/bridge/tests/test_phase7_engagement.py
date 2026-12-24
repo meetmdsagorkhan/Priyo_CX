@@ -651,22 +651,29 @@ def test_workforce_handover_flow(phase7):
 
 # ------------------------------------------------------------- admin security
 
-def test_admin_sso_config_refuses_credentials_and_reports_native(phase7):
+def test_admin_sso_config_refuses_credentials_and_reports_not_available(phase7):
     c, h, state, as_user, *_ = phase7
-    config = c.put('/cx/desk/admin/sso-config', headers=h, json={
+    # Wave 3 honesty: no SSO sign-in flow exists, so enabling is refused;
+    # recording the planned provider with SSO off is allowed.
+    refused = c.put('/cx/desk/admin/sso-config', headers=h, json={
         'group_id': 1, 'provider': 'saml', 'enabled': True,
+        'issuer_url': 'https://idp.example.invalid/saml'})
+    assert refused.status_code == 422 and 'not available' in refused.json()['detail']
+    config = c.put('/cx/desk/admin/sso-config', headers=h, json={
+        'group_id': 1, 'provider': 'saml', 'enabled': False,
         'issuer_url': 'https://idp.example.invalid/saml',
-        'notes': 'Configured in Zammad admin.'})
+        'notes': 'Planned provider.'})
     assert config.status_code == 200, config.text
     body = config.json()
-    assert body['provider'] == 'saml' and body['enabled'] is True
-    assert body['enforcement'] == 'native' and body['verified'] is False
+    assert body['provider'] == 'saml' and body['enabled'] is False
+    assert body['enforcement'] == 'not_available' and body['available'] is False
+    assert body['verified'] is False
     assert 'client_secret' not in body and 'password' not in body
     stored = c.get('/cx/desk/admin/sso-config?group_id=1', headers=h).json()
     assert stored['provider'] == 'saml' and stored['verified'] is False
     # Credentials embedded in the issuer URL are refused.
     assert c.put('/cx/desk/admin/sso-config', headers=h, json={
-        'group_id': 1, 'provider': 'oidc', 'enabled': True,
+        'group_id': 1, 'provider': 'oidc', 'enabled': False,
         'issuer_url': 'https://user:pass@idp.example.invalid/'}).status_code == 422
     # Enabled with no provider is refused.
     assert c.put('/cx/desk/admin/sso-config', headers=h, json={
@@ -758,7 +765,8 @@ def test_admin_security_status_rollup(phase7):
     c, h, state, as_user, *_ = phase7
     status = c.get('/cx/desk/admin/security-status?group_id=1', headers=h).json()
     assert status['sso']['provider'] == 'none'
-    assert status['sso']['enforcement'] == 'native'
+    assert status['sso']['enforcement'] == 'not_available'
+    assert status['sso']['available'] is False
     assert status['sso']['verified'] is False
     assert status['mfa_policy']['require_mfa_for_roles'] == []
     assert status['session_policy']['sensitive_reauth'] is False

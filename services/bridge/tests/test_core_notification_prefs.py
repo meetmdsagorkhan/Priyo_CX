@@ -46,9 +46,10 @@ def _switch(client, key, value):
 def test_defaults_choices_and_refusals(desk):
     client, portal, sessions, customer_id = desk
     prefs = _prefs(client)
-    assert list(prefs) == ['assigned', 'mention', 'customer_reply', 'snooze_ended', 'new_ticket']
+    # Wave 3 G1 added the sla_warning/sla_breach kinds (with defaults).
+    assert list(prefs) == ['assigned', 'mention', 'customer_reply', 'snooze_ended', 'new_ticket', 'status_changed', 'email_failed', 'sla_warning', 'sla_breach']
     assert prefs['mention']['bell'] and prefs['mention']['email'] and prefs['mention']['browser']
-    assert not prefs['new_ticket']['bell']
+    assert prefs['new_ticket']['bell']  # D41: fresh workspace is not silent
     assert prefs['mention']['email_available'] is False and 'switched off' in prefs['mention']['email_why_not']
     assert prefs['assigned']['email_available'] is True  # the existing assignment-email switch is on by default
     # browser needs the bell
@@ -112,11 +113,13 @@ def test_assignment_email_respects_the_agents_choice(desk):
     assert _put(client, second['id'], owner_id=rafi_id).status_code == 200
     assert len(_mails(sessions, 'rafi@priyo.example')) == 1
     _tick(client)
-    assert sorted(i['kind'] for i in _bell(rafi)) == []  # the tick's start position came after both changes
+    # D41 (wave1 gap-fix): the first tick processes the recent backlog, so
+    # both pre-tick assignments reach the bell (email choice still honoured).
+    assert sorted(i['kind'] for i in _bell(rafi)) == ['assigned', 'assigned']
     third = _new_ticket(client, customer_id, title='Third')
     assert _put(client, third['id'], owner_id=rafi_id).status_code == 200
     _tick(client)
-    assert [i['kind'] for i in _bell(rafi)] == ['assigned']
+    assert sorted(i['kind'] for i in _bell(rafi)) == ['assigned', 'assigned', 'assigned']
     assert len(_mails(sessions, 'rafi@priyo.example')) == 1  # the background never emails assignments
 
 
@@ -132,4 +135,4 @@ def test_new_unowned_ticket_tells_agents_who_asked(desk):
     _tick(client)
     notes = [i for i in _bell(rafi) if i['kind'] == 'new_ticket']
     assert len(notes) == 1 and 'Card blocked' in notes[0]['title']
-    assert not [i for i in _bell(client) if i['kind'] == 'new_ticket']  # the admin kept the default (off)
+    assert [i for i in _bell(client) if i['kind'] == 'new_ticket']  # D41: default bell on for everyone

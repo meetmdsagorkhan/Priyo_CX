@@ -393,7 +393,8 @@ def test_export_csv_has_directory_fields_only(customers_env):
     lines = response.text.strip().splitlines()
     assert lines[0] == 'firstname,lastname,email,phone,organization'
     assert len(lines) == 4  # header + 3 customers
-    assert 'Amina,Rahman,amina@example.invalid,+880100000001,Acme Corp' in lines
+    # D-T3: the '+'-leading phone is formula-neutralised with a quote.
+    assert "Amina,Rahman,amina@example.invalid,'+880100000001,Acme Corp" in lines
     assert 'note' not in lines[0] and 'consent' not in lines[0]
 
 

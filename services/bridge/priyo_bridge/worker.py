@@ -88,7 +88,7 @@ def _mail_round(config, sessions):
         return None
     from .core.mail import MailRound
     key = config.core_secret_key.get_secret_value() if config.core_secret_key else ''
-    return OutboxRound(MailRound(sessions, key), sessions, key)
+    return OutboxRound(MailRound(sessions, key, config=config), sessions, key, config)
 
 
 def _beat():
@@ -98,8 +98,9 @@ def _beat():
 class OutboxRound:
     """One worker round of the local core: email, messengers (sending and filing received messages), webhooks, then the history import."""
 
-    def __init__(self, mail, sessions, key):
-        self.mail, self.sessions, self.key = mail, sessions, key
+    def __init__(self, mail, sessions, key, config=None):
+        self.mail, self.sessions, self.key, self.config = mail, sessions, key, config
+        self._last_renew = 0.0
 
     def run(self):
         from .core import channels
@@ -111,6 +112,19 @@ class OutboxRound:
         from . import webhooks_out
         result['webhooks'] = webhooks_out.send_due(self.sessions, self.key)  # nothing unless switched on
         result['import'] = zendesk.run_round(self.sessions, self.key, beat=_beat)  # bounded by Setup › Channels › Advanced › Import
+        # Wave 2 channel platform: webhook retry queue every round; Gmail
+        # watch / Graph subscription renewal throttled (expiry is days out).
+        # Failures are logged inside channel_maintenance, never crash the round.
+        try:
+            from .core import channel_integration
+            renew = time.monotonic() - self._last_renew >= 600
+            if renew:
+                self._last_renew = time.monotonic()
+            result['channels'] = channel_integration.channel_maintenance(
+                self.sessions, self.config, master_key=self.key, renew=renew)
+        except Exception:
+            log.exception('channel_maintenance_failed')
+            result['channels'] = {'error': 'failed'}
         return result
 
 

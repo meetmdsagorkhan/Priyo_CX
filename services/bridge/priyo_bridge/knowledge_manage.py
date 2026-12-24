@@ -50,7 +50,7 @@ from fastapi.responses import Response
 from pydantic import Field, model_validator
 from sqlalchemy import select
 
-from .attachments import download_headers, prepare_uploads, scan
+from .attachments import download_headers, prepare_uploads, scan, scanner_configured, scanner_status
 from .db import WorkspaceAudit, WorkspaceRecord, utcnow
 from .domain import StrictModel
 from .inbox import knowledge_assets, knowledge_rows
@@ -144,6 +144,23 @@ def list_categories(request: Request, include_inactive: bool = Query(default=Fal
             .where(WorkspaceRecord.kind == 'knowledge_categories',
                    WorkspaceRecord.group_id.in_(readable))
             .order_by(WorkspaceRecord.created_at)))
+        if not rows and request.app.state.config.core_backend == 'local':
+            # The picker must never be empty on the local core (D53): mirror
+            # the help centre's own categories (seeded: General) as bridge
+            # categories already mapped to their native ids.
+            from .core.models import CoreKbCategory
+            for position, category in enumerate(db.scalars(
+                    select(CoreKbCategory).order_by(CoreKbCategory.position, CoreKbCategory.id))):
+                title = (category.titles or {}).get('1') or 'General'
+                row = WorkspaceRecord(
+                    id=secrets.token_hex(16), kind='knowledge_categories',
+                    group_id=sorted(readable)[0], ticket_id=None, author_id=user.id,
+                    data={'name': title, 'parent_id': None,
+                          'native_category_id': category.id, 'departments': [],
+                          'active': True, 'deleted': False, 'sort_order': position})
+                db.add(row)
+                rows.append(row)
+            db.commit()
         # Sort in Python so ordering is exact on every backend.
         rows.sort(key=lambda r: ((r.data or {}).get('sort_order', 0), r.created_at.isoformat()))
     items = [category_view(r) for r in rows if not (r.data or {}).get('deleted')]
@@ -538,6 +555,13 @@ def record_view(translation_id: int, request: Request, user=Depends(identity)):
     """Count one article read. The count is reads, not unique readers."""
     _native_article(user, translation_id)
     with request.app.state.sessions.begin() as db:
+        # One read, both stores (A2-D-8): the cumulative counter and the
+        # view event the insights series/source/trending read, so the
+        # numbers can never contradict each other.
+        db.add(WorkspaceRecord(id=secrets.token_hex(16),
+                               kind='knowledge_view_events', group_id=0,
+                               ticket_id=translation_id, author_id=user.id,
+                               data={'audience': 'registered', 'source': 'agent'}))
         row = _stats_row(db, translation_id)
         if row is None:
             row = WorkspaceRecord(id=secrets.token_hex(16), kind='knowledge_stats',
@@ -688,7 +712,9 @@ def list_article_attachments(translation_id: int, request: Request, user=Depends
             WorkspaceRecord.kind == 'knowledge_article_attachments',
             WorkspaceRecord.ticket_id == translation_id)))
     return {'items': [{'filename': (r.data or {}).get('filename'), 'size': (r.data or {}).get('size'),
-                       'mime-type': (r.data or {}).get('mime-type')} for r in rows]}
+                       'mime-type': (r.data or {}).get('mime-type')} for r in rows],
+            'attachment_uploads': scanner_configured(request),
+            'attachment_scanner': scanner_status(request)}
 
 
 @router.get('/articles/{translation_id:int}/attachments/{filename}')
@@ -702,8 +728,41 @@ def download_article_attachment(translation_id: int, filename: str, request: Req
         if stored is None:
             raise HTTPException(404, 'Attachment not found on this article.')
         content = base64.b64decode(stored['data'])
+    # Scan before release, exactly like upload: a blocked or
+    # unscannable file returns no bytes.
+    scan(request, content)
     return Response(content=content, media_type=stored.get('mime-type') or 'application/octet-stream',
                     headers=download_headers(filename))
+
+
+@router.post('/articles/{translation_id:int}/attachments/{filename}/delete',
+             dependencies=[Depends(mutation)])
+def delete_article_attachment(translation_id: int, filename: str, request: Request,
+                              user=Depends(manager)):
+    """Remove one article attachment. Removal releases no bytes, so it
+    needs no scan; it is audited like the upload was."""
+    _native_article(user, translation_id)
+    with request.app.state.sessions.begin() as db:
+        rows = list(db.scalars(select(WorkspaceRecord).where(
+            WorkspaceRecord.kind == 'knowledge_article_attachments',
+            WorkspaceRecord.ticket_id == translation_id)))
+        row = next((r for r in rows if (r.data or {}).get('filename') == filename), None)
+        if row is None:
+            raise HTTPException(404, 'Attachment not found on this article.')
+        for audit_row in db.scalars(select(WorkspaceAudit).where(
+                WorkspaceAudit.record_id == row.id)):
+            db.delete(audit_row)
+        db.delete(row)
+        db.flush()
+        removal = WorkspaceRecord(
+            id=secrets.token_hex(16), kind='knowledge_attachment_removals',
+            group_id=0, ticket_id=translation_id, author_id=user.id,
+            data={'filename': filename, 'removed_by': user.id})
+        db.add(removal)
+        db.flush()
+        _audit(db, removal, user, 'knowledge.article_attachment_removed',
+               {'article_id': translation_id, 'filename': filename})
+    return {'removed': filename, 'article_id': translation_id}
 
 
 @router.get('/articles/{translation_id:int}/history')

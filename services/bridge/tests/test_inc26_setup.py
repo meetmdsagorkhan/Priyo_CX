@@ -512,6 +512,22 @@ def test_personal_per_agent_isolation(setup_env):
     other = client.get(f'/cx/desk/setup/personal/workstation?group_id={G}').json()
     assert other['default_queue'] == 'my_tickets'
 
+    # A2-C-2: the exact record GET returns must save back (it carries the
+    # server-owned agent_id/theme); a spoofed agent_id is ignored, never
+    # stored — the session decides whose workstation this is.
+    as_user(3)
+    record = client.get(f'/cx/desk/setup/personal/workstation?group_id={G}').json()
+    round_trip = put(client, h, '/cx/desk/setup/personal/workstation',
+                     {'group_id': G, **record, 'agent_id': 999999,
+                      'list_density': 'comfortable'})
+    assert round_trip.status_code == 200, round_trip.text
+    assert round_trip.json()['agent_id'] == 3
+    assert round_trip.json()['list_density'] == 'comfortable'
+    empty_columns = put(client, h, '/cx/desk/setup/personal/workstation',
+                        {'group_id': G, 'ticket_columns': []})
+    assert empty_columns.status_code == 422
+    assert 'at least one ticket column' in empty_columns.text
+
 
 # ------------------------------------------------------------ gates + audit
 

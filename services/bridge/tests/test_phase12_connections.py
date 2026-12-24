@@ -56,16 +56,16 @@ def test_registry_covers_every_channel_with_a_user_supply_list():
         assert entry['user_supply'], channel
         assert all(isinstance(item, str) and item.strip() for item in entry['user_supply'])
     summary = inventory_summary()
-    # Union (consolidation): channels 13/0 from inc-23 + integrations 88/0 from inc-27.
+    # Channels 13/0 from inc-23 + 58 honest third-party integrations (A2-B-5).
     assert summary == {'implemented': 1, 'implemented_native': 4, 'test_transport': 13,
-                       'missing': 0, 'integrations_missing': 0, 'integrations_test_transport': 88,
-                       'integrations_total': 88, 'total_channels': 18}
-    assert len(INTEGRATIONS) == 88
+                       'missing': 0, 'integrations_missing': 0, 'integrations_test_transport': 58,
+                       'integrations_total': 58, 'total_channels': 18}
+    assert len(INTEGRATIONS) == 58
     # Increment 27: every integration has a test-fake adapter (none missing).
     # Each entry carries its family, live-qualification supply list and
     # declared canned test actions.
     assert all(entry['implementation'] == 'test_transport' for entry in INTEGRATIONS.values())
-    assert all(entry['family'] in ('priyo_product', 'third_party') for entry in INTEGRATIONS.values())
+    assert all(entry['family'] == 'third_party' for entry in INTEGRATIONS.values())
     assert all(entry['user_supply'] and entry['test_actions'] for entry in INTEGRATIONS.values())
 
 

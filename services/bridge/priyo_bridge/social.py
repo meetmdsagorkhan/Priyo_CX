@@ -305,7 +305,7 @@ def link_account(brand_id: str, payload: AccountLink, request: Request, user=Dep
     if payload.channel not in SOCIAL_CHANNELS:
         raise HTTPException(422, 'Not a social brand channel: %s.' % payload.channel)
     if payload.secret_ref is not None and not SECRET_REF_PATTERN.match(payload.secret_ref):
-        raise HTTPException(422, 'secret_ref must be the name of a secret in the operator secret store, never a secret value.')
+        raise HTTPException(422, 'The secret name must be the name of a secret in the operator secret store, never a secret value.')
     with request.app.state.sessions() as db:
         _get_brand(db, brand_id)
         try:

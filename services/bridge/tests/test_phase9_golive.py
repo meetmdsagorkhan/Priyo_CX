@@ -332,16 +332,22 @@ def test_sign_in_and_password_recovery_are_native_and_flagged(golive):
     # Recovery enabled in native config: the portal surfaces the flag.
     as_user(9)
     options = client.get("/cx/portal/account-options").json()
-    assert options == {"registration": True, "password_reset": True}
+    # A2-D-10/11: guest/email/scanner truth rides along; exact key set.
+    assert set(options) == {"registration", "password_reset", "guest_requests",
+                            "email_configured", "confirmation_required",
+                            "attachment_uploads", "attachment_scanner"}
+    assert (options["registration"], options["password_reset"]) == (True, True)
     # Recovery disabled natively: the portal must not offer it.
     state["portal_config"] = {"user_show_password_login": True, "user_create_account": False,
                               "user_lost_password": False}
     options = client.get("/cx/portal/account-options").json()
-    assert options == {"registration": False, "password_reset": False}
-    # Password login hidden natively: nothing is offered at all.
+    assert (options["registration"], options["password_reset"]) == (False, False)
+    # Password login hidden natively: no account offer at all (guest/email/
+    # scanner deployment truth is still reported, it is not an account offer).
     state["portal_config"] = {"user_show_password_login": False, "user_create_account": True,
                               "user_lost_password": True}
-    assert client.get("/cx/portal/account-options").json() == {"registration": False, "password_reset": False}
+    options = client.get("/cx/portal/account-options").json()
+    assert (options["registration"], options["password_reset"]) == (False, False)
     # The bridge implements no password-reset endpoint of its own:
     # recovery lives in native Zammad sign-in, not in this service.
     assert client.post("/cx/portal/password-reset", json={"email": "customer@example.invalid"}).status_code == 404

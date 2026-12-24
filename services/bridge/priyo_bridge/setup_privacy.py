@@ -202,20 +202,127 @@ def put_read_receipts(payload: ReadReceiptsPayload, request: Request, user=Depen
 
 # --- Audit log (admin view; verification lives in admin_security) ---------------
 
+PRESENCE_ACTIONS = ('agent.status_auto_away', 'agent.status_back',
+                    'agent.status_set', 'chat.presence_set')
+AUDIT_LABELS = {
+    'agent.status_auto_away': 'Went away (automatic)',
+    'agent.status_back': 'Came back from away',
+    'agent.status_set': 'Changed status',
+    'chat.presence_set': 'Changed chat availability',
+    'schedule.ran': 'Automation schedule ran',
+    'sla_policy.created': 'SLA policy created',
+}
+
+
+def audit_label(action):
+    if action in AUDIT_LABELS:
+        return AUDIT_LABELS[action]
+    words = action.replace('.', ' ').replace('_', ' ').strip()
+    return words[:1].upper() + words[1:] if words else 'Change'
+
+
+def _audit_query(user, group_id, action, actor_id, q, since, until, include_presence):
+    """Audit rows scoped to departments the manager can read.
+
+    Rows join their workspace record for the department; a manager of
+    one department never sees another department's audit trail.
+    Records already erased keep no row here (the erasure audit row
+    itself lives on the erasure request record, in its department).
+    """
+    readable = {gid for gid, rights in user.groups.items() if {'full', 'change', 'read'}.intersection(rights)}
+    if group_id not in readable:
+        raise HTTPException(403, 'You do not have access to this support group.')
+    query = (select(WorkspaceAudit)
+             .join(WorkspaceRecord, WorkspaceRecord.id == WorkspaceAudit.record_id)
+             .where(WorkspaceRecord.group_id.in_(readable))
+             .order_by(WorkspaceAudit.created_at.desc(), WorkspaceAudit.id.desc()))
+    from .like_escape import like_contains
+    if action:
+        query = query.where(WorkspaceAudit.action.like(like_contains(action), escape='\\'))
+    elif not include_presence:
+        query = query.where(WorkspaceAudit.action.notin_(PRESENCE_ACTIONS))
+    if actor_id is not None:
+        query = query.where(WorkspaceAudit.actor_id == actor_id)
+    if q:
+        query = query.where(WorkspaceAudit.action.like(like_contains(q), escape='\\')
+                            | WorkspaceAudit.record_id.like(like_contains(q), escape='\\'))
+    if since:
+        query = query.where(WorkspaceAudit.created_at >= since)
+    if until:
+        query = query.where(WorkspaceAudit.created_at <= until)
+    return query
+
+
+def _audit_item(r):
+    return {'id': r.id, 'action': r.action, 'label': audit_label(r.action),
+            'category': 'presence' if r.action in PRESENCE_ACTIONS else 'change',
+            'actor_id': r.actor_id, 'record_id': r.record_id,
+            'created_at': timestamp(r.created_at)}
+
+
 @router.get('/audit-log')
 def privacy_audit_log(request: Request, group_id: int = Query(gt=0),
                       action: str = Query(default='', max_length=60),
-                      limit: int = Query(default=30, ge=1, le=100), user=Depends(manager)):
-    user.group(group_id)
+                      actor_id: int | None = None,
+                      q: str = Query(default='', max_length=80),
+                      since: str = Query(default='', max_length=40),
+                      until: str = Query(default='', max_length=40),
+                      include_presence: bool = False,
+                      limit: int = Query(default=30, ge=1, le=100),
+                      offset: int = Query(default=0, ge=0, le=100000),
+                      user=Depends(manager)):
+    """Human-readable audit entries for departments you can read.
+
+    Filter by action text, actor_id, free text q, since/until
+    (ISO dates); page with limit/offset. Presence noise is collapsed
+    out unless include_presence=true (D45).
+    """
+    from datetime import datetime, timezone
+    def parse(value):
+        if not value:
+            return None
+        try:
+            parsed = datetime.fromisoformat(value.replace('Z', '+00:00'))
+        except ValueError:
+            raise HTTPException(422, 'Use ISO dates for since/until.') from None
+        return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
+    query = _audit_query(user, group_id, action, actor_id, q, parse(since), parse(until), include_presence)
     with request.app.state.sessions() as db:
-        query = select(WorkspaceAudit).order_by(WorkspaceAudit.created_at.desc()).limit(limit)
-        if action:
-            query = query.where(WorkspaceAudit.action.like(f'%{action}%'))
-        rows = list(db.scalars(query))
-    return {'items': [{'id': r.id, 'action': r.action, 'actor_id': r.actor_id,
-                       'record_id': r.record_id, 'created_at': timestamp(r.created_at)}
-                      for r in rows],
+        from sqlalchemy import func
+        total = db.scalar(select(func.count()).select_from(query.subquery())) or 0
+        rows = list(db.scalars(query.limit(limit).offset(offset)))
+    return {'items': [_audit_item(r) for r in rows], 'total': total,
+            'limit': limit, 'offset': offset,
             'verify': 'GET /cx/desk/admin/audit-log/verify (tamper-evident chain verification)'}
+
+
+@router.get('/audit-log/export')
+def privacy_audit_log_export(request: Request, group_id: int = Query(gt=0),
+                             format: str = Query(default='csv', pattern='^(csv|json)$'),
+                             action: str = Query(default='', max_length=60),
+                             actor_id: int | None = None,
+                             q: str = Query(default='', max_length=80),
+                             include_presence: bool = False,
+                             user=Depends(manager)):
+    """Export the filtered audit trail (manager only, max 5000 rows)."""
+    query = _audit_query(user, group_id, action, actor_id, q, None, None, include_presence)
+    with request.app.state.sessions() as db:
+        rows = list(db.scalars(query.limit(5000)))
+    items = [_audit_item(r) for r in rows]
+    if format == 'json':
+        return {'items': items, 'count': len(items)}
+    import csv as csv_module
+    import io
+    from fastapi import Response
+    buffer = io.StringIO()
+    writer = csv_module.writer(buffer)
+    from .csv_safe import safe_csv_row
+    writer.writerow(['id', 'action', 'label', 'actor_id', 'record_id', 'created_at'])
+    for item in items:
+        writer.writerow(safe_csv_row([item['id'], item['action'], item['label'], item['actor_id'],
+                                      item['record_id'], item['created_at']]))
+    return Response(content=buffer.getvalue(), media_type='text/csv',
+                    headers={'Content-Disposition': 'attachment; filename="priyo-audit-log.csv"'})
 
 
 @router.get('/usage-alerts')

@@ -79,7 +79,7 @@ def suggest_tags(title, body):
     return {
         'tags': found,
         'label': MODEL_OUTPUT_LABEL,
-        'provider': 'deterministic',
+        'provider': 'Preview rules',
         'method': 'keyword rules (heuristic, not a model)',
         'requires_human_review': True,
     }
@@ -118,7 +118,7 @@ def sentiment(text):
         'positive_words': positive,
         'negative_words': negative,
         'label': MODEL_OUTPUT_LABEL,
-        'provider': 'deterministic',
+        'provider': 'Preview rules',
         'method': 'word-list lexicon (heuristic, not a model)',
         'requires_human_review': True,
     }
@@ -155,7 +155,7 @@ def detect_anomalies(series):
             'anomalies': [], 'mean': None, 'stdev': None,
             'points': len(points), 'status': 'insufficient_data',
             'method': 'z-score, threshold %.1f, needs >= %d points' % (ANOMALY_Z, MIN_SERIES_POINTS),
-            'label': MODEL_OUTPUT_LABEL, 'provider': 'deterministic',
+            'label': MODEL_OUTPUT_LABEL, 'provider': 'Preview rules',
         }
     counts = [p['count'] for p in points]
     mean = sum(counts) / len(counts)
@@ -175,7 +175,7 @@ def detect_anomalies(series):
         'mean': round(mean, 2), 'stdev': round(stdev, 2),
         'points': len(points), 'status': 'ok',
         'method': 'z-score, threshold %.1f' % ANOMALY_Z,
-        'label': MODEL_OUTPUT_LABEL, 'provider': 'deterministic',
+        'label': MODEL_OUTPUT_LABEL, 'provider': 'Preview rules',
     }
 
 
@@ -223,7 +223,7 @@ def predict_fields(title, body):
         'classification': classification,
         'classification_reasons': classification_reasons,
         'label': MODEL_OUTPUT_LABEL,
-        'provider': 'deterministic',
+        'provider': 'Preview rules',
         'method': 'keyword rules (heuristic, not a model)',
         'requires_human_review': True,
     }
@@ -263,29 +263,29 @@ def grounded_draft(query, sources, provider=None):
 
 ZIA_CAPABILITIES = [
     {'id': 'intelligence', 'label': 'Intelligence',
-     'detail': 'Auto-tag suggestions and sentiment from deterministic rules.',
-     'status': 'available', 'provider': 'deterministic'},
+     'detail': 'Tag suggestions and sentiment from simple rules. Preview — no live model.',
+     'status': 'available', 'provider': 'Preview rules'},
     {'id': 'anomaly', 'label': 'Anomaly detection',
-     'detail': 'Z-score scan over daily ticket counts, on demand.',
-     'status': 'available', 'provider': 'deterministic'},
+     'detail': 'A scan of daily ticket counts for unusual days, on demand.',
+     'status': 'available', 'provider': 'Preview rules'},
     {'id': 'field_predictions', 'label': 'Field predictions',
      'detail': 'Priority and classification suggestions from keyword rules.',
-     'status': 'available', 'provider': 'deterministic'},
+     'status': 'available', 'provider': 'Preview rules'},
     {'id': 'answer_bot', 'label': 'Answer Bot',
-     'detail': 'KB-grounded draft answers from authorised sources.',
-     'status': 'available', 'provider': 'deterministic'},
+     'detail': 'Draft answers based only on approved sources you supply.',
+     'status': 'available', 'provider': 'Preview rules'},
     {'id': 'generative', 'label': 'Generative AI',
-     'detail': 'Grounded reply drafts via the copilot provider interface.',
-     'status': 'available', 'provider': 'deterministic'},
-    {'id': 'zia_agents', 'label': 'Zia Agents (autonomous)',
+     'detail': 'Reply drafts based only on approved sources you supply.',
+     'status': 'available', 'provider': 'Preview rules'},
+    {'id': 'zia_agents', 'label': 'Autonomous assistant',
      'detail': 'Autonomous AI agents that act on tickets without a human.',
      'status': 'deferred', 'provider': None,
-     'note': 'Deferred (ai_eval_programme.py D5): no autonomous agent acts on tickets until a live provider, policy and approval exist.'},
+     'note': 'Not available yet: no assistant acts on tickets by itself until a live provider, a policy and approval exist.'},
 ]
 
 LIVE_QUALIFICATION_NEEDS = [
-    'Choose a live AI provider and model (the go-live AI decision).',
-    'API credentials via the Secure Vault / connector flow — never in chat, never in the repo.',
+    'Choose a live AI provider and model.',
+    'Provider credentials stored securely by an administrator.',
     'A data-handling policy: what ticket data may leave Priyo, residency, retention, logging.',
-    'Human-acceptance policy: which Zia outputs may ever act without a human, and the reversible audit for each.',
+    'A human-acceptance policy: which assistant suggestions may ever act without a person, and how each is checked and undone.',
 ]

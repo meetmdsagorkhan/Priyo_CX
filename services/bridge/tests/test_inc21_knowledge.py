@@ -99,7 +99,9 @@ def test_draft_seo_tags_visibility_and_edit_versions(desk):
         'audience': 'internal', 'locale': 'en-us', 'visible_to': 'departments',
         'visible_group_ids': []})
     assert response.status_code == 422
-    draft = create_draft(c, h, tags=['billing', 'refund'], seo_title='Billing help',
+    # Department visibility is an internal-audience setting; a public
+    # audience with restricted visibility is refused (fix2 A2-D-5).
+    draft = create_draft(c, h, audience='internal', tags=['billing', 'refund'], seo_title='Billing help',
                          seo_description='How billing works.', visible_to='departments',
                          visible_group_ids=[1], add_as_feedback=True)
     assert draft['tags'] == ['billing', 'refund'] and draft['seo_title'] == 'Billing help'

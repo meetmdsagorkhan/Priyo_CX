@@ -384,14 +384,16 @@ def test_kb_feedback_records_views_and_votes(analytics_desk):
     assert 'no earlier history' in data['note']
 
 
-def test_report_schedules_store_intent_without_delivery(analytics_desk):
+def test_report_schedules_are_scheduled_with_a_next_run(analytics_desk):
     c, h, state, as_user, *_ = analytics_desk
     payload = {'report_id': 'sla-tickets', 'name': 'Weekly SLA digest',
                'cadence': 'weekly', 'day_of_week': 0,
-               'recipients': ['Lead@example.invalid']}
+               'recipients': ['Lead@example.invalid'],
+               'allow_external_recipients': True}
     created = c.post('/cx/desk/reports/schedules', headers=h, json=payload)
     assert created.status_code == 201, created.text
-    assert created.json()['data']['delivery'] == 'email-not-wired'
+    assert created.json()['data']['delivery'] == 'scheduled'
+    assert created.json()['data']['next_run_at']
     assert created.json()['data']['recipients'] == ['lead@example.invalid']
     bad_report = c.post('/cx/desk/reports/schedules', headers=h,
                         json={**payload, 'report_id': 'nope'})

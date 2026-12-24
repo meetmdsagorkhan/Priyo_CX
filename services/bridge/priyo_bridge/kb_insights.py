@@ -282,10 +282,19 @@ def kb_insights(request: Request, range: str = Query(default='7d'),
             'helpfulness_pct': _pct(counts_row['helpful_yes'],
                                     counts_row['helpful_yes'] + counts_row['helpful_no']),
         })
-    trending_views = sorted(ranked, key=lambda a: a['views_in_window'], reverse=True)[:10]
-    trending_likes = sorted(ranked, key=lambda a: a['likes'], reverse=True)[:10]
-    trending_dislikes = sorted(ranked, key=lambda a: a['dislikes'], reverse=True)[:10]
-    viewed_in_window = len([a for a in ranked if a['views_in_window'] > 0])
+    trending_views = sorted([a for a in ranked if a['views_in_window'] > 0],
+                            key=lambda a: a['views_in_window'], reverse=True)[:10]
+    trending_likes = sorted([a for a in ranked if a['likes'] > 0],
+                            key=lambda a: a['likes'], reverse=True)[:10]
+    trending_dislikes = sorted([a for a in ranked if a['dislikes'] > 0],
+                               key=lambda a: a['dislikes'], reverse=True)[:10]
+    viewed_answers = {(by_id.get(a['article_id']) or {}).get('answer_id', a['article_id'])
+                      for a in ranked if a['views_in_window'] > 0}
+    viewed_in_window = len(viewed_answers)
+    # Reads recorded before view events existed sit in the cumulative
+    # counter with no source/day detail; name them instead of letting
+    # the total contradict the (empty) series (A2-D-8).
+    reads_without_detail = max(0, total_views - len(events))
     return {
         'range': range, 'from': start.isoformat(), 'to': end.isoformat(),
         'native_unavailable': native_unavailable,
@@ -330,7 +339,8 @@ def kb_insights(request: Request, range: str = Query(default='7d'),
             'comments_total': len(comments),
             'comments_pending': len([r for r in comments
                                      if (r.data or {}).get('status') == 'pending']),
-            'sync_note': 'Updated live on every read. There is no 12-hour sync.',
+            'sync_note': 'Updated live on every read.',
+            'reads_without_detail': reads_without_detail,
         },
         'time_to_revisit_days': time_to_revisit_days,
         'time_to_revisit_note': ('Median days between repeat reads of the '

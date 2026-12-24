@@ -1095,8 +1095,12 @@ def test_portal_creation_is_scoped_and_has_an_actor_private_receipt(desk):
                'attachments': [{'filename': 'context.txt', 'data': 'aGVsbG8='}]}
     scanned = []
     c.app.state.attachment_scanner = scanned.append
+    # Wave 3 G3: request-options also carries the truthful scanner state.
     assert c.get('/cx/portal/request-options').json() == {
         'groups': [{'id': 1, 'name': 'Support'}], 'attachment_uploads': True, 'forms': [],
+        'attachment_scanner': {'configured': True, 'state': 'ready',
+                               'detail': 'Files are checked by the malware scanner when uploaded and again before download. '
+                                         'A file that cannot be checked is not accepted or released.'},
     }
     assert c.post(url, json=payload).status_code == 403
     assert c.post(url, headers=headers, json={**payload, 'customer_id': 30}).status_code == 422
@@ -1199,7 +1203,20 @@ def test_customer_account_options_are_public_flags_only(system, config, expected
     c.cookies.set('synthetic_session', 'fixture')
     response = c.get('/cx/portal/account-options?ignored=1')
     assert response.status_code == 200
-    assert response.json() == dict(zip(('registration', 'password_reset'), expected))
+    body = response.json()
+    # A2-D-10/11: account-options also truthfully reports guest requests,
+    # email/confirmation and attachment-scanner state. Still public flags
+    # only: exact key set, booleans, and a scanner status dict.
+    assert set(body) == {'registration', 'password_reset', 'guest_requests',
+                         'email_configured', 'confirmation_required',
+                         'attachment_uploads', 'attachment_scanner'}
+    assert (body['registration'], body['password_reset']) == expected
+    for key in ('guest_requests', 'email_configured', 'confirmation_required',
+                'attachment_uploads'):
+        assert type(body[key]) is bool, key
+    assert body['confirmation_required'] == body['email_configured']
+    assert type(body['attachment_scanner']) is dict
+    assert type(body['attachment_scanner'].get('configured')) is bool
 
 
 def test_customer_forms_are_explicitly_published_and_versioned(desk):
@@ -1541,7 +1558,7 @@ def test_desk_case_links_and_parent_child_cycle_guard(desk):
     assert c.get('/cx/desk/tickets/101/links').json()['items'] == []
 
 
-def test_desk_bulk_update_respects_eligibility_and_reports_partial_failures(desk):
+def test_desk_bulk_update_respects_eligibility_and_is_all_or_nothing(desk):
     c, h, state, as_user, *_ = desk
     as_user(3)
     state['created'] = [{'title': 'Second case', 'group_id': 1}]
@@ -1549,12 +1566,15 @@ def test_desk_bulk_update_respects_eligibility_and_reports_partial_failures(desk
     # Empty field selection fails validation.
     assert c.post('/cx/desk/tickets/bulk', headers=h, json={'ticket_ids': [101]}).status_code == 422
 
-    # Valid bulk priority/state update on accessible ticket 101 and missing ticket 999 reports partial results.
+    # D-T5 all-or-nothing: accessible ticket 101 + missing ticket 999
+    # writes NOTHING; 999 carries the reason, 101 is bulk_aborted.
     res = c.post('/cx/desk/tickets/bulk', headers=h, json={'ticket_ids': [101, 999], 'priority_id': 3, 'state_id': 4})
     assert res.status_code == 200
     body = res.json()
-    assert body['updated'] == [101]
-    assert len(body['failed']) == 1 and body['failed'][0]['ticket_id'] == 999
+    assert body['updated'] == [] and body['all_or_nothing'] is True
+    codes = {f['ticket_id']: f.get('code') for f in body['failed']}
+    assert codes[101] == 'bulk_aborted' and 999 in codes
+    assert not state['writes']
 
     # Read-only agent (8) cannot bulk update.
     as_user(8)
@@ -1599,7 +1619,7 @@ def test_desk_channel_reports_returns_all_sources(desk):
     res = c.get('/cx/desk/reports/channels')
     assert res.status_code == 200
     channels = res.json()['channels']
-    assert set(channels) == {'email', 'whatsapp', 'facebook', 'telegram', 'sms', 'phone', 'web', 'x', 'chat', 'api'}
+    assert set(channels) == {'email', 'whatsapp', 'facebook', 'messenger', 'instagram', 'telegram', 'sms', 'phone', 'web', 'widget', 'x', 'chat', 'api', 'team', 'other'}
     as_user(9)
     assert c.get('/cx/desk/reports/channels').status_code == 403
 
@@ -1720,10 +1740,11 @@ def test_concurrent_ticket_changes_only_one_wins(desk):
         responses = list(pool.map(
             lambda _: c.put('/cx/desk/tickets/101', headers=h, json=data),
             range(3)))
-    assert sorted(r.status_code for r in responses) == [200, 409, 409]
+    # D36: identical concurrent changes are idempotent — one write lands,
+    # the duplicates succeed against the already-desired state instead of
+    # reporting a false conflict.
+    assert sorted(r.status_code for r in responses) == [200, 200, 200]
     assert len(state['writes']) == 1
-    conflicts = [r for r in responses if r.status_code == 409]
-    assert all(r.json()['detail']['code'] == 'ticket_conflict' for r in conflicts)
 
 
 def test_ticket_change_post_write_mismatch_is_a_conflict_not_a_success(desk):

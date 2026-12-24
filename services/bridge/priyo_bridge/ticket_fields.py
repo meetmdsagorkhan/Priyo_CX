@@ -39,7 +39,7 @@ LANGUAGES = ('en', 'bn')
 # Creation-channel keys, same vocabulary as ticketSources.ts.
 CHANNELS = (
     'email', 'whatsapp', 'facebook', 'messenger', 'telegram', 'sms',
-    'phone', 'web', 'chat', 'x',
+    'phone', 'web', 'widget', 'chat', 'x',
 )
 MAX_TAGS = 20
 MAX_TAG_LENGTH = 40
@@ -135,9 +135,30 @@ def _with_core_tags(fields: dict, core: list) -> dict:
     return fields
 
 
+def _with_widget_source(db, fields_by_id: dict) -> dict:
+    """Widget tickets show source 'widget' in the desk (channel column and
+    Ticket fields), including ones created before the overlay carried it.
+    The core channel stays 'web' — the desk public-reply path keys off it —
+    so this only fills the display/creation-channel field when unset."""
+    ids = [i for i, f in fields_by_id.items() if not f.get('channel')]
+    if not ids:
+        return fields_by_id
+    try:
+        from .core.models import CoreTicket
+        rows = db.execute(
+            select(CoreTicket.id, CoreTicket.fields).where(CoreTicket.id.in_(ids))).all()
+    except Exception:  # noqa: BLE001 - no core table (native backend): overlay only
+        return fields_by_id
+    for ticket_id, stored in rows:
+        if isinstance(stored, dict) and stored.get('source') == 'widget':
+            fields_by_id[ticket_id] = {**fields_by_id[ticket_id], 'channel': 'widget'}
+    return fields_by_id
+
+
 def get_ticket_fields(db, ticket_id: int) -> dict:
     from .labels import core_tags
-    return _with_core_tags(_overlay_fields(db, ticket_id), core_tags(db, [ticket_id]).get(ticket_id, []))
+    fields = _with_core_tags(_overlay_fields(db, ticket_id), core_tags(db, [ticket_id]).get(ticket_id, []))
+    return _with_widget_source(db, {ticket_id: fields})[ticket_id]
 
 
 def _overlay_fields(db, ticket_id: int) -> dict:
@@ -172,7 +193,7 @@ def ticket_field_overlays(db, ticket_ids) -> dict[int, dict]:
     from .labels import core_tags
     for ticket_id, tags in core_tags(db, ids).items():
         result[ticket_id] = _with_core_tags(result[ticket_id], tags)
-    return result
+    return _with_widget_source(db, result)
 
 
 def upsert_ticket_fields(db, *, ticket_id: int, group_id: int,

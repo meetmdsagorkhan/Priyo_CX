@@ -50,7 +50,25 @@ def core(tmp_path):
                       core_backend='local', core_secret_key='k' * 40, public_origin=ORIGIN)
     engine, sessions = connect(config.database_url.get_secret_value())
     migrate(engine)
-    with TestClient(create_app(config, engine, sessions), base_url=ORIGIN) as client:
+    app = create_app(config, engine, sessions)
+    # Legacy mailbox save re-runs the IMAP/SMTP handshake server-side
+    # (gap-fix final), so tests need fake connectors by default — no
+    # test may dial a real mail server. Tests override this to script
+    # failures. (Only mail_admin check/save use these connectors.)
+    class _FakeSMTP:
+        def __call__(self, account, password):
+            return self
+        def quit(self):
+            pass
+    class _FakeIMAP:
+        def __call__(self, account, password):
+            return self
+        def select(self, folder, readonly=False):
+            return 'OK', [b'0']
+        def logout(self):
+            pass
+    app.state.core_mail_connectors = (_FakeSMTP(), _FakeIMAP())
+    with TestClient(app, base_url=ORIGIN) as client:
         yield client, sessions
     engine.dispose()
     if admin_engine:

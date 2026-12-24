@@ -23,17 +23,18 @@ SOURCES = [{'id': '1', 'title': 'Refunds', 'excerpt': 'Refunds take 3-5 working 
 def test_extensions_list_categories_and_search(desk):
     c, h, *_ = desk
     categories = c.get('/cx/ecosystem/extensions/categories', headers=h).json()
-    assert len(categories['items']) == 26
+    assert len(categories['items']) == 17
     by_name = {item['name']: item for item in categories['items']}
-    assert by_name['Agent Productivity']['audit_count'] == 42
-    assert by_name['Agent Productivity']['registry_count'] == 8
+    assert by_name['Agent Productivity']['audit_count'] is None
+    assert by_name['Agent Productivity']['registry_count'] == 3
+    assert 'Zoho Desk' not in by_name
     all_items = c.get('/cx/ecosystem/extensions', headers=h).json()
-    assert all_items['total'] == 90
+    assert all_items['total'] == 58
     assert all(e['install_status'] == 'not_installed' for e in all_items['items'])
     finance = c.get('/cx/ecosystem/extensions?category=Finance', headers=h).json()
-    assert finance['total'] == 6
+    assert finance['total'] == 3
     shopify = c.get('/cx/ecosystem/extensions?q=shopify', headers=h).json()
-    assert {e['id'] for e in shopify['items']} == {'shopify-orders', 'shopify-ext'}
+    assert {e['id'] for e in shopify['items']} == {'shopify-ext'}
     assert c.get('/cx/ecosystem/extensions?category=Nope', headers=h).status_code == 404
     assert c.get('/cx/ecosystem/extensions/nope', headers=h).status_code == 404
 
@@ -44,8 +45,8 @@ def test_extension_detail_links_its_integration(desk):
     assert detail['integration']['integration'] == 'slack'
     assert detail['integration']['status'] == 'not_connected'
     assert detail['integration']['user_supply']
-    plain = c.get('/cx/ecosystem/extensions/checklist-ext', headers=h).json()
-    assert 'integration' not in plain
+    # Invented/competitor entries are gone, not just unlabelled (A2-B-5).
+    assert c.get('/cx/ecosystem/extensions/checklist-ext', headers=h).status_code == 404
 
 
 def test_extension_install_enable_disable_uninstall(desk):
@@ -62,25 +63,25 @@ def test_extension_install_enable_disable_uninstall(desk):
     assert c.post('/cx/ecosystem/extensions/nope/install', headers=h, json={}).status_code == 404
 
 
-def test_paid_and_external_extensions_are_never_installed_here(desk):
+def test_competitor_and_invented_extensions_are_not_listed(desk):
     c, h, *_ = desk
-    assert c.post('/cx/ecosystem/extensions/chatgpt-helper/install', headers=h, json={}).status_code == 409
-    assert c.post('/cx/ecosystem/extensions/cloudtalk-ext/install', headers=h, json={}).status_code == 409
-    assert c.get('/cx/ecosystem/extensions', headers=h).json()['total'] == 90
-
-
-# --- Integrations -----------------------------------------------------------
+    for gone in ('chatgpt-helper', 'cloudtalk-ext', 'zoho-cliq-ext',
+                 'import-to-desk', 'servicedesk-plus-cloud'):
+        assert c.post(f'/cx/ecosystem/extensions/{gone}/install',
+                      headers=h, json={}).status_code == 404, gone
+    assert c.get('/cx/ecosystem/extensions', headers=h).json()['total'] == 58
 
 def test_integrations_list_and_detail(desk):
     c, h, *_ = desk
     listed = c.get('/cx/ecosystem/integrations', headers=h).json()
-    assert listed['total'] == 88
+    assert listed['total'] == 58
     assert listed['summary']['integrations_missing'] == 0
     assert listed['summary']['live_connected'] == []
     assert all(item['live_qualified'] is False for item in listed['items'])
-    products = c.get('/cx/ecosystem/integrations?family=priyo_product', headers=h).json()
-    assert products['total'] == 28
-    assert all(item['family'] == 'priyo_product' for item in products['items'])
+    assert all(item['family'] == 'third_party' for item in listed['items'])
+    assert not any(item['label'].startswith('Priyo ') for item in listed['items'])
+    assert c.get('/cx/ecosystem/integrations?family=priyo_product',
+                 headers=h).status_code == 404
     detail = c.get('/cx/ecosystem/integrations/slack', headers=h).json()
     assert detail['label'] == 'Slack'
     assert detail['test_actions'][0]['id'] == 'post_message_preview'
@@ -134,53 +135,19 @@ def test_integration_secret_ref_must_be_a_name_never_a_value(desk):
 
 # --- Telephony --------------------------------------------------------------
 
-def test_telephony_registry_lists_180_providers(desk):
+def test_telephony_registry_is_honestly_empty(desk):
     c, h, *_ = desk
-    first = c.get('/cx/ecosystem/telephony', headers=h).json()
-    assert first['total'] == 180
-    assert first['audit_named'] == 26
-    assert len(first['items']) == 50
-    assert all(item['install_status'] == 'not_installed' for item in first['items'])
-    page2 = c.get('/cx/ecosystem/telephony?limit=50&offset=50', headers=h).json()
-    assert len(page2['items']) == 50
-    assert {e['id'] for e in first['items']} .isdisjoint({e['id'] for e in page2['items']})
-    last = c.get('/cx/ecosystem/telephony?limit=50&offset=150', headers=h).json()
-    assert len(last['items']) == 30
-    audit_only = c.get('/cx/ecosystem/telephony?source=audit', headers=h).json()
-    assert audit_only['total'] == 26
-    assert c.get('/cx/ecosystem/telephony?source=nope', headers=h).status_code == 404
-    twilio = c.get('/cx/ecosystem/telephony?q=twilio', headers=h).json()
-    # 'Twilio Flex' is a distinct marketplace provider, not Twilio itself.
-    assert [e['name'] for e in twilio['items']] == ['Twilio', 'Twilio Flex']
-    one = c.get('/cx/ecosystem/telephony/tel-twilio', headers=h).json()
-    assert one['live_qualified'] is False
-    assert one['install_status'] == 'not_installed'
-    voice = c.get('/cx/ecosystem/telephony/tel-zoho-voice', headers=h).json()
-    assert voice['features'] == ['cloud PBX', 'call recording', 'IVR', 'voicemail']
-    assert c.get('/cx/ecosystem/telephony/tel-nope', headers=h).status_code == 404
+    listed = c.get('/cx/ecosystem/telephony', headers=h).json()
+    assert listed['total'] == 0 and listed['items'] == []
+    assert 'call logging only' in listed['note']
+    assert c.get('/cx/ecosystem/telephony/tel-zoho-voice',
+                 headers=h).status_code == 404
     assert c.get('/cx/ecosystem/telephony?limit=0', headers=h).status_code == 422
 
-
-def test_telephony_install_records_the_choice_without_a_live_account(desk):
+def test_telephony_install_is_refused_for_unlisted_providers(desk):
     c, h, *_ = desk
-    installed = c.post('/cx/ecosystem/telephony/tel-twilio/install', headers=h, json={})
-    assert installed.status_code == 200, installed.text
-    assert installed.json()['install_status'] == 'installed'
-    assert 'no account is created here' in installed.json()['note']
-    again = c.post('/cx/ecosystem/telephony/tel-twilio/install', headers=h, json={}).json()
-    assert again['id'] == installed.json()['id']
-    listed = c.get('/cx/ecosystem/telephony?q=twilio', headers=h).json()
-    assert listed['items'][0]['install_status'] == 'installed'
-    assert c.post('/cx/ecosystem/telephony/tel-twilio/disable', headers=h, json={}).json()['install_status'] == 'disabled'
-    assert c.post('/cx/ecosystem/telephony/tel-twilio/enable', headers=h, json={}).json()['install_status'] == 'installed'
-    assert c.post('/cx/ecosystem/telephony/tel-twilio/uninstall', headers=h, json={}).json()['install_status'] == 'not_installed'
-    assert c.post('/cx/ecosystem/telephony/tel-twilio/disable', headers=h, json={}).status_code == 409
-    assert c.post('/cx/ecosystem/telephony/tel-nope/install', headers=h, json={}).status_code == 404
-    # Installing records a choice only: the provider is still not live.
-    assert c.get('/cx/ecosystem/telephony/tel-twilio', headers=h).json()['live_qualified'] is False
-
-
-# --- Automation -------------------------------------------------------------
+    assert c.post('/cx/ecosystem/telephony/tel-twilio/install',
+                  headers=h, json={}).status_code == 404
 
 def test_automation_catalogue_lists_triggers_and_actions(desk):
     c, h, *_ = desk

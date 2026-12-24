@@ -31,6 +31,15 @@ class Identity:
     # id; the label is the human-readable actor.
     actor: str | None = None
 
+    @property
+    def read_only(self):
+        # D-T6 semantics, decided once here: the Viewer role is a
+        # read-only cap. While ticket.viewer is present (and the user
+        # is not a full admin), writes AND manager/export surfaces are
+        # refused — a Lead+Viewer user is a Viewer, consistently.
+        # Full 'admin' is the only override.
+        return 'ticket.viewer' in self.permissions and 'admin' not in self.permissions
+
     def group(self, group_id, write=False):
         rights = self.groups.get(group_id, [])
         allowed = {'full', 'change'} if write else {'full', 'change', 'read'}
@@ -115,7 +124,12 @@ def build_identity(client, user, config, permission, *, actor=None):
             raise HTTPException(503, 'Could not verify account permissions.')
         if role['active']:
             permissions.update(names)
-    manager = bool({'admin', 'admin.role'}.intersection(permissions) or set(role_ids).intersection(config.manager_role_ids))
+    # Viewer cap wins over Lead (D-T6): Lead+Viewer is read-only, so
+    # it is not a manager for export/config gates either.
+    viewer_capped = 'ticket.viewer' in permissions and 'admin' not in permissions
+    manager = bool(({'admin', 'admin.role'}.intersection(permissions)
+                    or set(role_ids).intersection(config.manager_role_ids))
+                   and not viewer_capped)
     if permission not in permissions:
         if permission == 'ticket.agent' and 'admin' in permissions:
             # An administrator without the Agent role signs in fine but has no desk: say so instead of pointing
@@ -245,7 +259,14 @@ def _session_identity(request: Request, permission: str):
 
 def identity(request: Request):
     # A fixed server-side permission; no query/body field can change the gate.
-    yield from _session_identity(request, 'ticket.agent')
+    for user in _session_identity(request, 'ticket.agent'):
+        # Viewer role is read-only on the server, not just in the UI:
+        # every desk write is refused except presence heartbeats
+        # (viewing/typing signals carry no ticket change).
+        if (user.read_only and request.method not in ('GET', 'HEAD', 'OPTIONS')
+                and not request.url.path.rstrip('/').endswith('/presence')):
+            raise HTTPException(403, 'The Viewer role is read-only. Ask a Lead or administrator to make this change.')
+        yield user
 
 
 def customer_identity(request: Request):
@@ -253,7 +274,9 @@ def customer_identity(request: Request):
 
 
 def manager(user=Depends(identity)):
-    if not user.manager:
+    # Defence in depth for D-T6: even a hand-built Identity with
+    # manager=True is refused while the Viewer cap applies.
+    if user.read_only or not user.manager:
         raise HTTPException(403, 'A supervisor must perform this action.')
     return user
 

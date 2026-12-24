@@ -47,7 +47,7 @@ DEFAULT_BUSINESS_DAYS = (6, 0, 1, 2, 3)  # Sun, Mon, Tue, Wed, Thu
 DEFAULT_START_HOUR = 9
 DEFAULT_END_HOUR = 18
 # Native Zammad default: these states freeze SLA calculation.
-DEFAULT_PAUSE_STATES = ('pending reminder', 'pending close', 'closed')
+DEFAULT_PAUSE_STATES = ('pending', 'pending reminder', 'pending close', 'closed')
 
 MAX_CALENDAR_DAYS = 3660  # ~10 years; guards add_business_minutes loops.
 

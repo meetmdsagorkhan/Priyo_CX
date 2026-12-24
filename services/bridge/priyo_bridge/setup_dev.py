@@ -85,7 +85,7 @@ class MobilePayload(StrictModel):
 
 def _check_secret_ref(secret_ref):
     if secret_ref and not SECRET_REF_RE.fullmatch(secret_ref):
-        raise HTTPException(422, 'secret_ref must name a secret in the operator secret store '
+        raise HTTPException(422, 'The secret name must name a secret in the operator secret store '
                                  '(e.g. WHATSAPP_ACCESS_TOKEN) — never paste a secret value.')
 
 

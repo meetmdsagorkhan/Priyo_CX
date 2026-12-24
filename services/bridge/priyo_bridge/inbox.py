@@ -11,7 +11,7 @@ import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import Response
 from pydantic import Field
-from .attachments import MAX_DOWNLOAD_BYTES, MAX_FILES, Upload, download_headers, prepare_uploads, scan, scanner_configured
+from .attachments import MAX_DOWNLOAD_BYTES, MAX_FILES, Upload, download_headers, prepare_uploads, scan, scanner_configured, scanner_status
 from .ingress_scan import gate_native_delivery
 from sqlalchemy.exc import IntegrityError
 from .native import identity, mutation
@@ -20,7 +20,8 @@ from .knowledge_visibility import effective_visibility
 from .db import NativeAction, WorkspaceRecord
 from .delivery import channel_delivery
 from .ticket_conflicts import (
-    acquire_bridge_lock, conflict_payload, post_write_mismatches,
+    acquire_bridge_lock, already_in_desired_state, assess_stale_change,
+    conflict_payload, post_write_mismatches,
     raise_conflict, record_conflict, same_instant, ticket_write_lock,
 )
 
@@ -29,7 +30,11 @@ router=APIRouter(prefix='/cx/desk')
 TICKET_SOURCES={
     'email':('email',), 'whatsapp':('whatsapp message',),
     'facebook':('facebook feed post','facebook feed comment'),
-    'messenger':('facebook direct-message',), 'telegram':('telegram personal-message',),
+    'messenger':('facebook direct-message',), 'instagram':('instagram direct-message',),
+    'telegram':('telegram personal-message',),
+    # Agent/note-created tickets: HQ workload bucket only, never a UI filter
+    # (the source Literal below does not accept 'team').
+    'team':('note',),
     'sms':('sms',), 'phone':('phone',), 'web':('web',),
     'x':('twitter status','twitter direct-message'),
     'chat':('chat',), 'api':('api message',),
@@ -42,17 +47,35 @@ def result(response, expected=(200,)):
         raise HTTPException(response.status_code,'The support record is unavailable or your access has changed.')
     if response.status_code not in expected:
         raise HTTPException(503,'The support service could not complete this request. Refresh and try again.')
-    return response.json()
+    try:
+        return response.json()
+    except ValueError:
+        # Empty/malformed native body: fail closed like any other
+        # unusable native answer, never a 500 (assignment eligibility
+        # with metadata=None must stay a 503 with no write).
+        raise HTTPException(503,'The support service could not complete this request. Refresh and try again.') from None
 
 
 class PlainText(HTMLParser):
-    def __init__(self):super().__init__();self.parts=[];self.hidden=0
+    """HTML to display text keeping paragraphs and list structure (D38):
+    numbered items keep their numbers, bullets keep a bullet."""
+    def __init__(self):super().__init__();self.parts=[];self.hidden=0;self.lists=[]
     def handle_starttag(self,tag,attrs):
-        if tag in ('script','style'):self.hidden+=1
-        if tag in ('br','p','div','li') and not self.hidden:self.parts.append('\n')
+        if tag in ('script','style'):self.hidden+=1;return
+        if self.hidden:return
+        if tag in ('ol','ul'):self.lists.append([tag,0]);self.parts.append('\n')
+        elif tag=='li':
+            self.parts.append('\n')
+            if self.lists and self.lists[-1][0]=='ol':
+                self.lists[-1][1]+=1;self.parts.append(f"{self.lists[-1][1]}. ")
+            elif self.lists:self.parts.append('• ')
+        elif tag=='br':self.parts.append('\n')
+        elif tag in ('p','div','blockquote'):self.parts.append('\n\n')
     def handle_endtag(self,tag):
-        if tag in ('script','style'):self.hidden=max(0,self.hidden-1)
-        if tag in ('p','div') and not self.hidden:self.parts.append('\n')
+        if tag in ('script','style'):self.hidden=max(0,self.hidden-1);return
+        if self.hidden:return
+        if tag in ('ol','ul') and self.lists:self.lists.pop();self.parts.append('\n')
+        elif tag in ('p','div','blockquote'):self.parts.append('\n\n')
     def handle_data(self,data):
         if not self.hidden:self.parts.append(data)
 
@@ -60,7 +83,7 @@ class PlainText(HTMLParser):
 def body_text(article):
     body=article.get('body') or ''
     if 'html' not in (article.get('content_type') or ''):return body
-    parser=PlainText();parser.feed(body);return ''.join(parser.parts).strip()
+    parser=PlainText();parser.feed(body);return re.sub(r'\n{3,}','\n\n',''.join(parser.parts)).strip()
 
 
 # Rich-text composer (tickets core): only these tags survive into a
@@ -99,7 +122,7 @@ def person_name(row):return ' '.join(filter(None,[row.get('firstname'),row.get('
 def ticket_summary(row, fields=None):
     summary={key:row.get(key) for key in ('id','number','title','group_id','owner_id','customer_id','state_id','priority_id','state','state_type','priority','group','owner','customer','created_at','updated_at','escalation_at','pending_time',
                                      # list cards and table columns: where the ticket came from and who spoke last
-                                     'create_article_type','last_contact_customer_at','last_contact_agent_at')}
+                                     'create_article_type','last_contact_customer_at','last_contact_agent_at','merged_into_id')}
     if fields is not None:
         summary['fields']=fields
     return summary
@@ -135,7 +158,6 @@ def queue_conditions(user,source,view,assets=None):
     # SQL search does not interpret Lucene field syntax. Native structured
     # selectors work with both database and indexed search. Resolve IDs from
     # the current session assets instead of assuming seed IDs.
-    if not source and view=='all':return {}
     if assets is None:assets=ticket_filter_assets(user)
     def rows(name):
         data=assets.get(name)
@@ -149,8 +171,10 @@ def queue_conditions(user,source,view,assets=None):
         ids=[row['id'] for row in rows('TicketArticleType') if row.get('name') in TICKET_SOURCES[source]]
         if not ids:return None
         conditions['create_article_type_id']=ids
-    if view!='all':
-        wanted=('closed',) if view=='closed' else ('pending reminder','pending action') if view=='pending' else ('new','open','pending reminder','pending action') if view=='mine' else ('new','open')
+    if view:
+        # 'all' is every live ticket: merged-away tickets are excluded (D50),
+        # as are recycled ones (the core search never returns those).
+        wanted=('closed',) if view=='closed' else ('pending','pending reminder','pending action') if view=='pending' else ('new','open','pending','pending reminder','pending action') if view=='mine' else ('new','open','pending','pending reminder','pending action','pending close','closed') if view=='all' else ('new','open')
         type_ids={row['id'] for row in rows('TicketStateType') if row.get('name') in wanted}
         states=[row['id'] for row in rows('TicketState') if row.get('state_type_id') in type_ids]
         if not states:return None
@@ -182,8 +206,8 @@ def sort_queue_page(items, sort, sort_dir, overlays=None):
 def queue_parameters(user,view='all',q='',page=1,source=None,customer_id=None,group_id=None,assets=None,sort='updated',sort_dir='desc'):
     conditions=queue_conditions(user,source,view,assets)
     if conditions is None:return None
-    for field,value in (('owner_id',user.id if view=='mine' else 1 if view=='unassigned' else None),('priority_id',3 if view=='high_priority' else None),('customer_id',customer_id),('group_id',group_id)):
-        if value is not None:conditions[field]=[value]
+    for field,value in (('owner_id',user.id if view=='mine' else 1 if view=='unassigned' else None),('priority_id',[3,4] if view=='high_priority' else None),('customer_id',customer_id),('group_id',group_id)):
+        if value is not None:conditions[field]=value if isinstance(value,list) else [value]
     exact_id=re.fullmatch(r'id:([1-9][0-9]{0,17})',q.strip())
     if exact_id:
         conditions['id']=[int(exact_id[1])]
@@ -200,11 +224,16 @@ def queue_parameters(user,view='all',q='',page=1,source=None,customer_id=None,gr
 
 
 @router.get('/tickets')
-def tickets(request:Request,q:str=Query(default='',max_length=200),view:Literal['open','pending','mine','unassigned','high_priority','closed','all']='open',page:int=Query(default=1,ge=1,le=10000),customer_id:int|None=Query(default=None,ge=1),group_id:int|None=Query(default=None,ge=1),source:Literal['email','whatsapp','facebook','messenger','telegram','sms','phone','web','x','chat','api']|None=None,sort:Literal['updated','created','due_date','waiting']='updated',sort_dir:Literal['asc','desc']='desc',tag:str|None=Query(default=None,max_length=40),team:str|None=Query(default=None,pattern=r'^(mine|[0-9a-f]{32})$'),user=Depends(identity)):
+def tickets(request:Request,q:str=Query(default='',max_length=200),view:Literal['open','pending','mine','unassigned','high_priority','closed','all']='open',page:int=Query(default=1,ge=1,le=10000),customer_id:int|None=Query(default=None,ge=1),group_id:int|None=Query(default=None,ge=1),source:Literal['email','whatsapp','facebook','messenger','instagram','telegram','sms','phone','web','widget','x','chat','api']|None=None,sort:Literal['updated','created','due_date','waiting']='updated',sort_dir:Literal['asc','desc']='desc',tag:str|None=Query(default=None,max_length=40),team:str|None=Query(default=None,pattern=r'^(mine|[0-9a-f]{32})$'),user=Depends(identity)):
     # Native search owns authorization, ranking and server-side pagination.
     from .ticket_actions import read_markers, spam_flags
     from .ticket_fields import normalize_tag, tag_ticket_ids, ticket_field_overlays
     if group_id:user.group(group_id)
+    if source=='widget':
+        # Widget tickets keep the 'web' article channel (the desk public-reply
+        # path keys off it); their source is the 'widget' tag + fields.source
+        # (portal_create.create_guest_ticket), so filter by that tag.
+        source=None;tag=tag or 'widget'
     if tag and request.app.state.config.core_backend=='local':
         # The core searches by label (tag:name), so every page holds labelled tickets, not just those on page one.
         try:q=(q+' tag:'+normalize_tag(tag)).strip()
@@ -250,17 +279,32 @@ COUNTED_VIEWS=('open','pending','mine','unassigned','high_priority','closed','al
 
 
 @router.get('/tickets/counts')
-def ticket_counts(source:Literal['email','whatsapp','facebook','messenger','telegram','sms','phone','web','x','chat','api']|None=None,group_id:int|None=Query(default=None,ge=1),user=Depends(identity)):
-    """How many tickets each standard view holds for this person (department access applies), for the view list.
+def ticket_counts(request:Request,source:Literal['email','whatsapp','facebook','messenger','instagram','telegram','sms','phone','web','widget','x','chat','api']|None=None,group_id:int|None=Query(default=None,ge=1),user=Depends(identity)):
+    """The one counts definition (D37/D58): server counts per standard view.
 
-    A count the ticket service cannot give comes back as null, so the view list shows no number rather than a wrong one.
+    The rail and the queue-health strip both read this endpoint, so they
+    cannot disagree. Unassigned/high-priority count new+open only (closed,
+    merged and pending are excluded by queue_conditions). A count the
+    ticket service cannot give comes back as null, so the UI shows no
+    number rather than a wrong one.
     """
     if group_id:user.group(group_id)
+    widget_ids=None
+    if source=='widget':  # see tickets(): widget source is the tag, channel stays web
+        from .ticket_fields import tag_ticket_ids
+        with request.app.state.sessions() as db:
+            widget_ids=tag_ticket_ids(db,'widget',limit=500)
+        source=None
     counts={}
     for view in COUNTED_VIEWS:
+        if widget_ids is not None and not widget_ids:
+            counts[view]=0;continue
         params=queue_parameters(user,view,'',1,source,None,group_id)
         if params is None:
             counts[view]=0;continue
+        if widget_ids is not None:
+            params['condition[ticket.id][operator]']='is'
+            params['condition[ticket.id][value][]']=[str(i) for i in widget_ids]
         for key in ('page','per_page','expand','sort_by','order_by'):params.pop(key,None)
         params['only_total_count']='true'
         try:data=result(user.client.get('/api/v1/tickets/search',params=params))
@@ -298,7 +342,7 @@ def options(request:Request,user=Depends(identity)):
         if not isinstance(data,list):raise HTTPException(503,'Could not read native ticket options.')
         return data
     states=rows('ticket_states');priorities=rows('ticket_priorities')
-    return {'attachment_uploads':scanner_configured(request),'states':[{'id':r['id'],'name':r['name'],'state_type':r.get('state_type')} for r in states if r.get('active',True) and r.get('state_type') not in ('merged','removed')], 'priorities':[{'id':r['id'],'name':r['name']} for r in priorities if r.get('active',True)]}
+    return {'attachment_uploads':scanner_configured(request),'attachment_scanner':scanner_status(request),'states':[{'id':r['id'],'name':r['name'],'state_type':r.get('state_type'),'selectable':r['name'] in ('new','open','pending','closed')} for r in states if r.get('active',True) and r.get('state_type') not in ('merged','removed')], 'priorities':[{'id':r['id'],'name':r['name']} for r in priorities if r.get('active',True)]}
 
 
 def single_email(value):
@@ -318,10 +362,20 @@ def group_email(user,group_id):
     return address['email']
 
 
+def connection_email_from(request,group_id):
+    """Wave 2: a live channel connection (Google/Microsoft/SendGrid/SMTP)
+    is a sending identity too, even with no legacy mailbox."""
+    if request.app.state.config.core_backend!='local':return None
+    from .core import channel_integration
+    with request.app.state.sessions() as db:
+        conn=channel_integration.live_email_connection(db,group_id)
+    return conn['identity'] if conn and single_email(conn['identity']) else None
+
+
 @router.get('/new-ticket-email')
-def new_ticket_email(group_id:int=Query(ge=1),user=Depends(identity)):
+def new_ticket_email(request:Request,group_id:int=Query(ge=1),user=Depends(identity)):
     user.group(group_id,True)
-    return {'email_from':group_email(user,group_id)}
+    return {'email_from':group_email(user,group_id) or connection_email_from(request,group_id)}
 
 
 class NewTicket(StrictModel):
@@ -331,6 +385,10 @@ class NewTicket(StrictModel):
     group_id:int=Field(gt=0,strict=True)
     customer_id:int=Field(gt=0,strict=True)
     priority_id:int=Field(default=2,gt=0,strict=True)
+    # One-form creation (P0-4/D35): status and assignee chosen at creation,
+    # validated in create_ticket (selectable state, eligible owner).
+    state_id:int|None=Field(default=None,gt=0,strict=True)
+    owner_id:int|None=Field(default=None,gt=0,strict=True)
     kind:Literal['note','phone','email']='note'
     attachments:list[Upload]=Field(default_factory=list,max_length=MAX_FILES)
     # Ticket field overlay, recorded with the ticket at creation.
@@ -342,6 +400,12 @@ class NewTicket(StrictModel):
     channel:str|None=Field(default=None,max_length=40)
 
 
+def _create_field_error(field,message):
+    # Field-level 422 in FastAPI's own shape, so the form highlights the
+    # field (types.fieldErrorsFromDetail) instead of a generic failure.
+    raise HTTPException(422,detail=[{'loc':['body',field],'msg':message,'type':'value_error'}])
+
+
 @router.post('/tickets',dependencies=[Depends(mutation)])
 def create_ticket(payload:NewTicket,request:Request,user=Depends(identity)):
     from .ticket_fields import get_ticket_fields, validate_overlay_fields, upsert_ticket_fields
@@ -349,13 +413,46 @@ def create_ticket(payload:NewTicket,request:Request,user=Depends(identity)):
     customer=result(user.client.get('/api/v1/users/'+str(payload.customer_id)))
     if not customer.get('active',True):raise HTTPException(422,'Choose an active customer.')
     overlay=validate_overlay_fields({k:payload.model_dump().get(k) for k in ('due_date','classification','product','language','tags','channel') if payload.model_dump().get(k) is not None})
-    data={'title':payload.title,'group_id':payload.group_id,'customer_id':payload.customer_id,'priority_id':payload.priority_id,'state':'new','article':{'subject':payload.title,'body':payload.body,'content_type':'text/plain','type':payload.kind,'sender':'Customer' if payload.kind=='phone' else 'Agent','internal':payload.kind=='note'}}
+    # Validate the one-form fields before anything is claimed or created, so
+    # a corrected retry with the same request_id still works.
+    def option_rows(path):
+        rows=result(user.client.get('/api/v1/'+path,params={'per_page':100,'page':1,'expand':'true'}))
+        if not isinstance(rows,list):raise HTTPException(503,'Could not read native ticket options.')
+        return rows
+    priorities=[r for r in option_rows('ticket_priorities') if r.get('active',True)]
+    if payload.priority_id not in {r['id'] for r in priorities}:
+        _create_field_error('priority_id','Choose a priority for this ticket.')
+    state_name=None
+    if payload.state_id is not None:
+        states={r['id']:r for r in option_rows('ticket_states') if r.get('active',True)}
+        chosen=states.get(payload.state_id)
+        if chosen is None or chosen.get('name') not in ('new','open','pending','closed'):
+            _create_field_error('state_id','Choose a status: New, Open, Pending or Closed.')
+        state_name=chosen['name']
+    owner_id=payload.owner_id if payload.owner_id and payload.owner_id!=1 else None
+    if owner_id is not None:
+        from .workspace import person
+        try:
+            person(user,owner_id)
+        except HTTPException:
+            _create_field_error('owner_id','Choose an active support agent as the assignee.')
+        meta=result(user.client.get('/api/v1/ticket_overview'))
+        try:
+            eligible=meta['form_meta']['dependencies']['group_id'][str(payload.group_id)]['owner_id']
+            if not isinstance(eligible,list) or any(type(v) is not int or v<=0 for v in eligible):
+                raise ValueError('Invalid native owner metadata')
+        except (KeyError,TypeError,ValueError):
+            raise HTTPException(503,'Could not verify department assignees. Refresh before assigning.') from None
+        if owner_id not in eligible:
+            _create_field_error('owner_id','Choose an active agent with full access to the selected department.')
+    data={'title':payload.title,'group_id':payload.group_id,'customer_id':payload.customer_id,'priority_id':payload.priority_id,'state':state_name or 'new','article':{'subject':payload.title,'body':payload.body,'content_type':'text/plain','type':payload.kind,'sender':'Customer' if payload.kind=='phone' else 'Agent','internal':payload.kind=='note'}}
+    if owner_id is not None:data['owner_id']=owner_id
     if payload.kind=='email':
         sender=group_email(user,payload.group_id)
         if not sender:raise HTTPException(422,'Choose a department with an active native email address before queuing an email.')
         if not single_email(customer.get('email')):raise HTTPException(422,'The customer needs a single valid email address before you can queue an email.')
         if any(ord(c)<32 or ord(c)==127 for c in payload.title):raise HTTPException(422,'Remove control characters from the email subject.')
-        data['state']='open'
+        if state_name is None:data['state']='open'  # an explicit status wins over the email default
         data['article'].update(to=customer['email'],**{'from':sender})
     if payload.attachments and payload.kind=='phone':
         raise HTTPException(422,'Attachments on a new ticket require a private first note or an outgoing email.')
@@ -485,7 +582,7 @@ def build_timeline(articles):
     messages = []
     for article in unique:
         visibility = article_visibility(article)
-        messages.append({key: article.get(key) for key in ('id', 'created_at', 'created_by_id', 'from', 'to', 'cc', 'subject', 'type', 'sender', 'internal')} | {'body': body_text(article), 'channel': article_channel(article), 'visibility': visibility, 'delivery': channel_delivery(article) if visibility == 'public' else None, 'attachments': [{'id': a['id'], 'filename': a.get('filename', 'Attachment'), 'size': a.get('size')} for a in article_attachments(article) if 'id' in a]})
+        messages.append({key: article.get(key) for key in ('id', 'created_at', 'created_by_id', 'from', 'to', 'cc', 'subject', 'type', 'sender', 'internal')} | {'body': body_text(article), 'channel': article_channel(article), 'visibility': visibility, 'delivery': channel_delivery(article) if visibility == 'public' else None, 'merged_from': article.get('merged_from'), 'attachments': [{'id': a['id'], 'filename': a.get('filename', 'Attachment'), 'size': a.get('size')} for a in article_attachments(article) if 'id' in a]})
     return messages
 
 
@@ -528,10 +625,16 @@ def messenger_reply(request,ticket_id,channel,can_write):
 def detail(id:int,request:Request,user=Depends(identity)):
     from .ticket_actions import is_spam, read_markers
     from .ticket_fields import get_ticket_fields
+    if request.app.state.config.core_backend=='local':
+        from .core.models import CoreTicket
+        with request.app.state.sessions() as db:
+            row=db.get(CoreTicket,id)
+            if row is not None and row.deleted_at is not None:
+                raise HTTPException(404,'This ticket is in the recycle bin.')
     ticket=checked(user,id)
     articles=ticket_articles(user,id)
     customer=result(user.client.get('/api/v1/users/'+str(ticket['customer_id'])))
-    email_from=group_email(user,ticket['group_id'])
+    email_from=group_email(user,ticket['group_id']) or connection_email_from(request,ticket['group_id'])
     channel=next((a.get('type') for a in reversed(articles) if a.get('sender')=='Customer' and a.get('internal') is False),None)
     # Agent-initiated email has no inbound customer article yet. Do not
     # override an actual inbound channel when selecting its composer.
@@ -558,7 +661,17 @@ def detail(id:int,request:Request,user=Depends(identity)):
     # creating it, and let an "Email" ticket be answered by email. Messenger replies still need the customer's own message.
     if channel is None and (fields or {}).get('channel'):
         channel=str(fields['channel'])
-    return {'ticket':ticket_summary(ticket),'fields':fields,'spam':spam,'read':read,'customer':{'id':customer['id'],'name':person_name(customer),'email':customer.get('email'),'phone':customer.get('phone'),'organization_id':customer.get('organization_id'),'created_at':customer.get('created_at')},'messages':messages,'channel':channel or 'note','channels':channels,'can_write':can_write,'can_reply_web':bool(can_write and channel=='web'),'can_reply_email':bool(can_write and channel=='email' and email_from and customer.get('email')),'can_reply_whatsapp':bool(messenger and messenger['kind']=='whatsapp' and messenger['ready']),'can_reply_channel':bool(messenger and messenger['ready']),'channel_reply':messenger,'email_from':email_from,'attachment_uploads':scanner_configured(request)}
+    merged_into=None
+    if ticket.get('state')=='merged':
+        can_write=False
+        survivor_id=ticket.get('merged_into_id')
+        if survivor_id:
+            try:
+                survivor=user.ticket(survivor_id)
+                merged_into={'id':survivor_id,'number':survivor.get('number'),'title':survivor.get('title')}
+            except Exception:
+                merged_into={'id':survivor_id,'number':None,'title':None}
+    return {'merged_into':merged_into,'ticket':ticket_summary(ticket),'fields':fields,'spam':spam,'read':read,'customer':{'id':customer['id'],'name':person_name(customer),'email':customer.get('email'),'phone':customer.get('phone'),'organization_id':customer.get('organization_id'),'created_at':customer.get('created_at')},'messages':messages,'channel':channel or 'note','channels':channels,'can_write':can_write,'can_reply_web':bool(can_write and channel=='web'),'can_reply_email':bool(can_write and channel in ('email','note','phone',None) and email_from and customer.get('email')),'can_reply_whatsapp':bool(messenger and messenger['kind']=='whatsapp' and messenger['ready']),'can_reply_channel':bool(messenger and messenger['ready']),'channel_reply':messenger,'email_from':email_from,'attachment_uploads':scanner_configured(request),'attachment_scanner':scanner_status(request)}
 
 
 HISTORY_FIELDS={'state':'Status','owner':'Owner','priority':'Priority','group':'Department','customer':'Customer','title':'Subject'}
@@ -615,7 +728,7 @@ def ticket_history(id:int,user=Depends(identity)):
 
 
 @router.get('/tickets/{id}/attachments')
-def list_ticket_attachments(id:int,user=Depends(identity)):
+def list_ticket_attachments(id:int,request:Request,user=Depends(identity)):
     """Every file on the ticket, across all conversation entries, with
     the article each file belongs to. Download still goes through the
     scan-gated attachment endpoint; this list never returns bytes."""
@@ -628,9 +741,12 @@ def list_ticket_attachments(id:int,user=Depends(identity)):
             items.append({'id':attachment['id'],'article_id':article.get('id'),
                           'filename':attachment.get('filename','Attachment'),
                           'size':attachment.get('size'),
+                          'visibility':'private' if article.get('internal') else 'public',
                           'created_at':article.get('created_at'),
                           'download_url':'/priyo/cx/desk/tickets/%d/articles/%d/attachments/%d'%(id,article.get('id'),attachment['id'])})
     return {'items':items,'count':len(items),
+            'attachment_uploads':scanner_configured(request),
+            'attachment_scanner':scanner_status(request),
             'cloud_attach':'unavailable',
             'cloud_note':'No cloud storage is connected yet. Attach files from your computer instead.'}
 
@@ -644,6 +760,54 @@ def download_attachment(id: int, article_id: int, attachment_id: int, request: R
     if attachment is None:
         raise HTTPException(404, 'The attachment is unavailable.')
     return native_attachment_download(user,id,article_id,attachment_id,attachment,request)
+
+
+@router.post('/tickets/{id}/articles/{article_id}/attachments/{attachment_id}/delete',dependencies=[Depends(mutation)])
+def remove_attachment(id:int,article_id:int,attachment_id:int,request:Request,user=Depends(identity)):
+    """Remove an already-sent attachment (agent with change access).
+
+    Local core only. Scan-state safe: removal never releases bytes, so a
+    pending/blocked file can be removed exactly like a clean one, and no
+    scan is run (or bypassed) to delete. The file content row goes only
+    when no other attachment references the same SHA-256. Audited in the
+    ticket history and the workspace audit log. Portal customers have no
+    such route: they can never remove an agent's (or their own sent)
+    attachment through the portal.
+    """
+    ticket=checked(user,id,write=True)
+    if request.app.state.config.core_backend!='local':
+        raise HTTPException(409,'Removing a sent attachment needs the Priyo core. The file has not been changed.')
+    import secrets as _secrets
+    from sqlalchemy import func,select
+    from .core.models import CoreAttachment,CoreFile,CoreMessage,CoreTicketEvent
+    from .workspace import audit as _audit
+    with request.app.state.sessions() as db:
+        message=db.get(CoreMessage,article_id)
+        attachment=db.get(CoreAttachment,attachment_id)
+        if message is None or message.ticket_id!=id or attachment is None or attachment.message_id!=article_id:
+            raise HTTPException(404,'The attachment is unavailable.')
+        detail={'ticket_id':id,'article_id':article_id,'attachment_id':attachment_id,
+                'filename':attachment.filename,'size':attachment.size,
+                'scan_state':attachment.scan_state,'removed_by':user.id}
+        sha256=attachment.sha256
+        db.delete(attachment)
+        db.flush()
+        others=db.scalar(select(func.count(CoreAttachment.id)).where(CoreAttachment.sha256==sha256)) or 0
+        if not others:
+            stored=db.get(CoreFile,sha256)
+            if stored is not None:
+                db.delete(stored)
+        db.add(CoreTicketEvent(ticket_id=id,actor_id=user.id,action='attachment_removed',
+                               field='attachment',old_value=detail['filename'],
+                               new_value=detail['scan_state']))
+        row=WorkspaceRecord(id=_secrets.token_hex(16),kind='attachment_removals',
+                            group_id=ticket.get('group_id') or 0,ticket_id=id,
+                            author_id=user.id,data=detail)
+        db.add(row)
+        db.flush()
+        _audit(db,row,user,'ticket.attachment_removed',detail)
+        db.commit()
+    return {'removed':True,**detail}
 
 
 def native_attachment_download(user,id,article_id,attachment_id,attachment,request):
@@ -748,7 +912,7 @@ def message(id:int,payload:Message,request:Request,user=Depends(identity)):
     data={'ticket_id':id,'body':body,'content_type':content_type,'type':'note','sender':'Agent','internal':True}
     if payload.mode=='email':
         context=detail(id,request,user)
-        if not context['can_reply_email']:raise HTTPException(409,'Email replies need a connected email group and an email conversation. Use the native channel composer for other channels.')
+        if not context['can_reply_email']:raise HTTPException(409,'Internal notes only — no sending channel connected. Connect a sending mailbox for this department (Setup › Channels) and make sure the customer has an email address.')
         data.update(type='email',internal=False,to=context['customer']['email'],**{'from':context['email_from']},subject='Re: '+ticket['title'])
         if payload.cc:data['cc']=payload.cc
         if payload.bcc:data['bcc']=payload.bcc
@@ -763,7 +927,7 @@ def message(id:int,payload:Message,request:Request,user=Depends(identity)):
         data.update(type=context['channel_reply']['type'],internal=False)
         if payload.attachments:raise HTTPException(422,'Files cannot be sent on messengers yet. Send the text, or reply by email with the file.')
     if payload.mode=='forward':
-        sender=group_email(user,ticket['group_id'])
+        sender=group_email(user,ticket['group_id']) or connection_email_from(request,ticket['group_id'])
         if not sender:raise HTTPException(422,'Forwarding needs an active native email address for this department.')
         if not payload.to or not single_email(payload.to):raise HTTPException(422,'Enter a single valid email address to forward to.')
         data.update(type='email',internal=False,to=payload.to,**{'from':sender},subject='Fwd: '+ticket['title'])
@@ -842,6 +1006,47 @@ class Change(StrictModel):
     pending_time:str|None=Field(default=None,max_length=40)
 
 
+
+def _stale_change_info(request, ticket_id, expected_updated_at, actor_id, attempted_fields):
+    """(exempt, info) for a stale snapshot on the local core (D36).
+
+    Reads the ticket events recorded after the caller's snapshot. On a
+    non-local backend there is no event log to consult, so nothing is
+    exempt there beyond the idempotent-desired-state check.
+    """
+    if request.app.state.config.core_backend != 'local':
+        return False, {}
+    try:
+        since = datetime.fromisoformat(str(expected_updated_at).replace('Z', '+00:00'))
+    except ValueError:
+        return False, {}
+    if since.tzinfo is None:
+        since = since.replace(tzinfo=timezone.utc)
+    from sqlalchemy import select as _select
+    from .core.models import CoreTicketEvent, CoreUser
+    from .core.service_account import SERVICE_EMAIL
+    with request.app.state.sessions() as db:
+        events = [{'actor_id': e.actor_id, 'field': e.field,
+                   'created_at': e.created_at.isoformat() if e.created_at else None}
+                  for e in db.scalars(_select(CoreTicketEvent)
+                                      .where(CoreTicketEvent.ticket_id == ticket_id)
+                                      .order_by(CoreTicketEvent.id))
+                  if e.created_at and (e.created_at if e.created_at.tzinfo
+                                       else e.created_at.replace(tzinfo=timezone.utc)) > since]
+        service_ids = [row.id for row in db.scalars(
+            _select(CoreUser).where(CoreUser.email == SERVICE_EMAIL))]
+        exempt, info = assess_stale_change(events, actor_id=actor_id,
+                                           attempted_fields=attempted_fields,
+                                           system_actor_ids=service_ids)
+        if info.get('changed_by_id'):
+            person = db.get(CoreUser, info['changed_by_id'])
+            if person is not None:
+                info['changed_by'] = (' '.join(part for part in
+                                               (person.firstname, person.lastname) if part)
+                                      or person.email or f"Agent #{person.id}")
+    return exempt, info
+
+
 @router.put('/tickets/{id}',dependencies=[Depends(mutation)])
 def change(id:int,payload:Change,request:Request,user=Depends(identity)):
     # Increment 1: Zammad 7.3.0 has no observed compare-and-swap on the
@@ -851,6 +1056,12 @@ def change(id:int,payload:Change,request:Request,user=Depends(identity)):
     # that receives 409 must refresh and decide explicitly.
     from .ticket_fields import get_ticket_fields, upsert_ticket_fields, validate_overlay_fields
     ticket=checked(user,id,True)
+    # A2-F-2: unknown status/priority ids are a client error with a
+    # field error, not a 503 from the native write.
+    if payload.state_id is not None and payload.state_id not in (1,2,3,4,7,8):
+        _create_field_error('state_id','Choose a status: New, Open, Pending, Pending reminder, Pending close or Closed.')
+    if payload.priority_id is not None and payload.priority_id not in (1,2,3,4):
+        _create_field_error('priority_id','Choose a priority: Low, Normal, High or Urgent.')
     raw=payload.model_dump(exclude_none=True);raw.pop('updated_at')
     if not raw:raise HTTPException(422,'Choose a field to update.')
     native_data={k:v for k,v in raw.items() if k in NATIVE_CHANGE_FIELDS}
@@ -868,7 +1079,16 @@ def change(id:int,payload:Change,request:Request,user=Depends(identity)):
     elif payload.state_id in (3,7) and not ticket.get('pending_time'):
         raise HTTPException(422,'Choose when the snoozed ticket should come back.')
     if not same_instant(payload.updated_at,ticket.get('updated_at')):
-        raise_conflict(request.app.state.sessions,ticket_id=id,actor_id=user.id,expected_updated_at=payload.updated_at,current=ticket,attempted=raw,outcome='precheck_conflict')
+        # D36: a change that already landed, or a stale snapshot caused
+        # only by the caller's own/system writes or unrelated fields, is
+        # not a conflict. Only another person's overlapping edit is.
+        with request.app.state.sessions() as _db:
+            _overlay_now=get_ticket_fields(_db,id)
+        if already_in_desired_state(native_data,ticket,overlay,_overlay_now):
+            return {**ticket_summary(ticket),'fields':_overlay_now}
+        _exempt,_info=_stale_change_info(request,id,payload.updated_at,user.id,set(native_data)|set(overlay))
+        if not _exempt:
+            raise_conflict(request.app.state.sessions,ticket_id=id,actor_id=user.id,expected_updated_at=payload.updated_at,current=ticket,attempted=raw,outcome='precheck_conflict',info=_info)
     if payload.group_id:user.group(payload.group_id,True)
     with ticket_write_lock(id):
         with request.app.state.sessions() as db:
@@ -880,7 +1100,9 @@ def change(id:int,payload:Change,request:Request,user=Depends(identity)):
                 fresh=user.fresh_ticket(id)
                 user.group(fresh['group_id'],True)
                 if not same_instant(payload.updated_at,fresh.get('updated_at')):
-                    raise_conflict(request.app.state.sessions,ticket_id=id,actor_id=user.id,expected_updated_at=payload.updated_at,current=fresh,attempted=raw,outcome='precheck_conflict')
+                    _exempt,_info=_stale_change_info(request,id,payload.updated_at,user.id,set(native_data)|set(overlay))
+                    if not _exempt and not already_in_desired_state(native_data,fresh,overlay,get_ticket_fields(db,id)):
+                        raise_conflict(request.app.state.sessions,ticket_id=id,actor_id=user.id,expected_updated_at=payload.updated_at,current=fresh,attempted=raw,outcome='precheck_conflict',info=_info)
                 # Phase 5: approval-gated transitions are enforced here,
                 # server-side, before the native PUT — never only in the UI.
                 # Returns the approved approval to consume after a
@@ -972,21 +1194,78 @@ def reports(user=Depends(identity)):
     return {'counts':counts,'scope':'Tickets visible to your account','as_of':utcnow()}
 
 
-@router.get('/reports/channels')
-def channel_reports(user=Depends(identity)):
+# One channel-workload definition for HQ and Reports (A2-B-1): every
+# ticket that is not closed/merged, counted once by its effective
+# creation channel — the channel an agent chose on the new-ticket form
+# (overlay fields.channel) wins, then the widget source, then the first
+# article type; agent/note-created tickets land in "team" instead of
+# vanishing. Rows therefore always sum to the header total.
+CHANNEL_WORKLOAD_KEYS=('email','whatsapp','facebook','messenger','instagram',
+                       'telegram','sms','phone','web','widget','x','chat','api','team','other')
+_ARTICLE_TYPE_CHANNEL={name:key for key,names in TICKET_SOURCES.items() for name in names}
+_WORKLOAD_STATES=('new','open','pending','pending reminder','pending close')
+
+
+def channel_workload(request,user,owner_id=None):
+    channels={key:0 for key in CHANNEL_WORKLOAD_KEYS}
+    readable={gid for gid,rights in user.groups.items()
+              if {'full','change','read'}.intersection(rights)}
+    if request is not None and request.app.state.config.core_backend=='local':
+        from sqlalchemy import select
+        from .core.models import CoreTicket
+        with request.app.state.sessions() as db:
+            query=select(CoreTicket.id,CoreTicket.channel,CoreTicket.fields).where(
+                CoreTicket.state.in_(_WORKLOAD_STATES),
+                CoreTicket.deleted_at.is_(None),
+                CoreTicket.group_id.in_(readable or {0}))
+            if owner_id is not None:
+                query=query.where(CoreTicket.owner_id==owner_id)
+            rows=db.execute(query).all()
+            chosen={}
+            if rows:
+                for ticket_id,data in db.execute(select(
+                        WorkspaceRecord.ticket_id,WorkspaceRecord.data).where(
+                        WorkspaceRecord.kind=='ticket_fields',
+                        WorkspaceRecord.ticket_id.in_([r[0] for r in rows]))):
+                    channel=(data or {}).get('channel')
+                    if channel in channels:
+                        chosen[ticket_id]=channel
+        for ticket_id,article_type,fields in rows:
+            key=chosen.get(ticket_id)
+            if key is None and isinstance(fields,dict) and fields.get('source')=='widget':
+                key='widget'
+            if key is None:
+                key=_ARTICLE_TYPE_CHANNEL.get(article_type,'other')
+            channels[key]+=1
+        return channels
+    # Native (Zammad) fallback: article-type counts over the same states.
+    # The chosen-channel overlay and widget source cannot be expressed in
+    # native search, so those tickets count under their article type.
     assets=ticket_filter_assets(user)
-    channels={}
-    for source_key in ('email','whatsapp','facebook','telegram','sms','phone','web','x','chat','api'):
-        params=queue_parameters(user,view='open',source=source_key,assets=assets)
-        if params is None:
-            channels[source_key]=0
+    for source_key in CHANNEL_WORKLOAD_KEYS:
+        if source_key in ('widget','other'):
             continue
-        params['only_total_count']='true'
-        data=result(user.client.get('/api/v1/tickets/search',params=params))
-        if not isinstance(data,dict) or type(data.get('total_count')) is not int or data['total_count']<0:raise HTTPException(503,'Native ticket counts are unavailable.')
-        channels[source_key]=data['total_count']
+        total=0
+        for view in ('open','pending'):
+            params=queue_parameters(user,view=view,source=source_key,assets=assets)
+            if params is None:
+                continue
+            if owner_id is not None:
+                params['condition[ticket.owner_id][operator]']='is'
+                params['condition[ticket.owner_id][value][]']=[str(owner_id)]
+            params['only_total_count']='true'
+            data=result(user.client.get('/api/v1/tickets/search',params=params))
+            if not isinstance(data,dict) or type(data.get('total_count')) is not int or data['total_count']<0:raise HTTPException(503,'Native ticket counts are unavailable.')
+            total+=data['total_count']
+        channels[source_key]=total
+    return channels
+
+
+@router.get('/reports/channels')
+def channel_reports(request:Request,user=Depends(identity)):
     from .db import utcnow
-    return {'channels':channels,'as_of':utcnow()}
+    return {'channels':channel_workload(request,user),'as_of':utcnow(),
+            'scope':'Tickets not closed or merged (new, open and pending), by creation channel'}
 
 
 def asset_rows(assets,name):

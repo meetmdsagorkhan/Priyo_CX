@@ -81,8 +81,10 @@ def test_agent_creates_lists_reads_and_updates_a_ticket(desk):
     assert changed.status_code == 200, changed.text
     closed = client.get('/cx/desk/tickets', params={'view': 'closed'}).json()['items']
     assert [(row['id'], row['state'], row['priority']) for row in closed] == [(ticket['id'], 'closed', '3 high')]
+    # D36: a stale snapshot caused only by the caller's own earlier edit
+    # is not a conflict; the same person's latest intent applies.
     stale = client.put(f'/cx/desk/tickets/{ticket["id"]}', json={'updated_at': current['updated_at'], 'priority_id': 1}, headers=WRITE)
-    assert stale.status_code == 409  # the bridge's conflict check works on the local core
+    assert stale.status_code == 200 and stale.json()['priority_id'] == 1
     with sessions() as db:
         actions = [e.field for e in db.scalars(select(CoreTicketEvent).where(CoreTicketEvent.ticket_id == ticket['id']))]
     assert 'state' in actions and 'priority_id' in actions  # history is recorded

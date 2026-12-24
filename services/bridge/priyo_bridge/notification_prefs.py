@@ -25,14 +25,24 @@ KINDS = {
     'customer_reply': 'A customer writes on a ticket I own',
     'snooze_ended': 'A snoozed ticket I own wakes up',
     'new_ticket': 'A new ticket nobody owns arrives in my department',
+    'status_changed': 'Someone changes the status of a ticket I own',
+    'email_failed': 'An email on a ticket I own fails to send',
+    'sla_warning': 'A ticket I own is about to miss its SLA',
+    'sla_breach': 'A ticket I own has missed its SLA',
 }
 WAYS = ('bell', 'email', 'browser')
 DEFAULTS = {
     'assigned': {'bell': True, 'email': True, 'browser': True},
     'mention': {'bell': True, 'email': True, 'browser': True},
     'customer_reply': {'bell': True, 'email': False, 'browser': True},
-    'snooze_ended': {'bell': True, 'email': False, 'browser': False},
-    'new_ticket': {'bell': False, 'email': False, 'browser': False},
+    'snooze_ended': {'bell': True, 'email': False, 'browser': True},
+    # Fresh-workspace defaults (D41): the bell is on, so a new team is
+    # never silent; email stays opt-in.
+    'new_ticket': {'bell': True, 'email': False, 'browser': True},
+    'status_changed': {'bell': True, 'email': False, 'browser': True},
+    'email_failed': {'bell': True, 'email': False, 'browser': True},
+    'sla_warning': {'bell': True, 'email': False, 'browser': True},
+    'sla_breach': {'bell': True, 'email': True, 'browser': True},
 }
 
 
@@ -80,7 +90,7 @@ def ticket_link(db, ticket_id):
 
 def queue_email(db, *, record_id, recipient_id, ticket_id, group_id, kind, title):
     """Queue one notification email when the agent wants it and the helpdesk allows it. Returns the reason if not."""
-    from .core.mail import sender_account
+    from .core.mail import has_sender
     from .core.models import CoreOutbox, CoreUser
     if kind == 'assigned':
         return 'assignment emails are sent by the ticket change itself'
@@ -92,7 +102,7 @@ def queue_email(db, *, record_id, recipient_id, ticket_id, group_id, kind, title
     person = db.get(CoreUser, recipient_id)
     if person is None or not person.active or not person.email:
         return 'agent has no email address'
-    if sender_account(db, group_id) is None:
+    if not has_sender(db, group_id):
         return 'department has no sending mailbox'
     request_id = f'notify:{record_id}'
     if db.query(CoreOutbox.id).filter(CoreOutbox.request_id == request_id).first() is not None:

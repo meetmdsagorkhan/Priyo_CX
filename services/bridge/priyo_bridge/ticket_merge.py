@@ -8,12 +8,15 @@ moves article rows between tickets. Copying articles would fabricate
 authorship and timestamps, so both operations preserve provenance
 instead:
 
-* Merge: the surviving ticket keeps its own thread. The merged ticket
-  is linked to it as ``duplicate`` (the existing case-link store),
-  gets a private note on the survivor recording what was merged, and
-  is moved to the native ``merged`` state when one exists in the
-  session assets, otherwise to ``closed`` — the response says which.
-  The merged ticket's own thread stays readable through the link.
+* Merge: on the local core the merged ticket's conversation is copied
+  onto the survivor with authorship, privacy, channel and original
+  times preserved (each copy marked ``merged_from``), the merged
+  ticket is linked as ``duplicate``, moved to the ``merged`` state and
+  points at its survivor (``merged_into`` in the detail response, which
+  is read-only). The originals stay readable on the merged ticket.
+  On a non-local backend articles cannot be copied faithfully, so the
+  merge is link-and-close there and the response says
+  ``messages_carried: 0``.
 * Split: a new native ticket is created from the selected articles'
   subjects and ids (not their bodies), with a private note recording
   the source ticket, the article ids and the agent. The new ticket is
@@ -133,25 +136,36 @@ def merge_ticket(id: int, payload: MergePayload, request: Request, user=Depends(
     try:
         with ticket_write_lock(first):
             with ticket_write_lock(second):
-                note = (
-                    f"Ticket #{target.get('number')} "
-                    f"({target.get('title') or 'Untitled'}) was merged into this ticket "
-                    f"by {user.name}. The merged ticket is linked as a duplicate; "
-                    f"its own conversation stays on ticket #{target.get('number')}."
-                )
                 local = request.app.state.config.core_backend == 'local'
+                messages_carried = 0
                 if local:
                     # Priyo's own core refuses "merged" in a plain update; it is set here, after the checks above
-                    # (both tickets read with write rights), in one transaction with nothing else.
+                    # (both tickets read with write rights), in one transaction with the conversation carry-over.
                     from .core.directory import DirectoryError
-                    from .core.tickets import mark_merged
-                    _post_note(user, id, note)
+                    from .core.tickets import carry_merged_messages, mark_merged
                     try:
                         with request.app.state.sessions.begin() as core_db:
+                            messages_carried = carry_merged_messages(
+                                core_db, payload.target_ticket_id, id, user.id)
                             mark_merged(core_db, payload.target_ticket_id, id, user.id)
                     except DirectoryError as exc:
                         raise HTTPException(exc.status, exc.message) from None
+                    note = (
+                        f"Ticket #{target.get('number')} "
+                        f"({target.get('title') or 'Untitled'}) was merged into this ticket "
+                        f"by {user.name}. Its {messages_carried} conversation "
+                        f"{'entry was' if messages_carried == 1 else 'entries were'} carried over above "
+                        f"with the original authors and times; ticket #{target.get('number')} is "
+                        f"linked as a duplicate and now redirects here."
+                    )
+                    _post_note(user, id, note)
                 else:
+                    note = (
+                        f"Ticket #{target.get('number')} "
+                        f"({target.get('title') or 'Untitled'}) was merged into this ticket "
+                        f"by {user.name}. The merged ticket is linked as a duplicate; "
+                        f"its own conversation stays on ticket #{target.get('number')}."
+                    )
                     _post_note(user, id, note)
                     response = user.client.put(
                         f'/api/v1/tickets/{payload.target_ticket_id}',
@@ -171,6 +185,7 @@ def merge_ticket(id: int, payload: MergePayload, request: Request, user=Depends(
             'merged_state_id': state_id,
             'merged_state': state_name,
             'actor_id': user.id,
+            'messages_carried': messages_carried,
         }
         row = WorkspaceRecord(
             id=record_id, kind='ticket_merges',

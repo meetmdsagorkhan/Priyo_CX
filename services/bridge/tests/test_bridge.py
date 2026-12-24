@@ -31,9 +31,12 @@ def ops(config):
 def test_health_and_explicit_migration(system):
     client, _, engine, _ = system
     assert client.get('/health/live').status_code == 200
-    assert client.get('/health/ready').json()['schema_revision'] == 10
+    # Revision 11 (Wave 1): token scopes/expiry, ticket recycle bin,
+    # plain Pending and Urgent priority.
+    assert client.get('/health/ready').json()['schema_revision'] == 11
     migrate(engine)  # Repeating migration preserves the existing data.
-    assert client.get('/health/ready').status_code == 200
+    ready = client.get('/health/ready')
+    assert ready.status_code == 200 and ready.json()['schema_revision'] == 11
 
 
 def test_signature_required_and_tampering_rejected(system):

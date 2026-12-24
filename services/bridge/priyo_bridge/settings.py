@@ -42,6 +42,11 @@ class Settings(BaseSettings):
     # 'local' answers the same calls in-process from Priyo's own tables
     # (priyo_bridge.core). There is no mixed mode.
     core_backend: Literal['zammad', 'local'] = 'zammad'
+    # D-T4: only believe X-Real-IP / X-Forwarded-For for rate limits
+    # when a trusted proxy that overwrites them sits in front of the
+    # bridge (BRIDGE_TRUSTED_PROXY=true; the shipped Caddy + compose
+    # set it). Default off: the socket peer is the rate-limit identity.
+    trusted_proxy: bool = False
     # Local core: run background work (routing, rules, SLA, snooze, notifications) in the bridge.
     # Always on in deployments; the test suite turns it off and runs ticks itself.
     background_work: bool = True
@@ -52,6 +57,30 @@ class Settings(BaseSettings):
     # sign-in secrets, later mail passwords). At least 32 random
     # characters; losing it means everyone sets up two-step sign-in again.
     core_secret_key: SecretStr | None = None
+    # Channel platform email OAuth (core/email_oauth.py): Priyo's own
+    # Google/Microsoft OAuth apps. Client credentials come from the
+    # environment only; empty = that Connect button states plainly that
+    # sign-in is not set up on this server yet.
+    google_oauth_client_id: str = ''
+    google_oauth_client_secret: SecretStr | None = None
+    google_pubsub_topic: str = ''  # projects/<project>/topics/<topic> for Gmail push
+    google_pubsub_audience: str = ''  # defaults to <public_origin>/cx/channel-platform/hooks/google-pubsub
+    google_pubsub_service_account: str = ''  # optional: pin the push JWT email claim
+    microsoft_oauth_client_id: str = ''
+    microsoft_oauth_client_secret: SecretStr | None = None
+    microsoft_oauth_tenant: str = 'common'
+    channel_forwarding_domain: str = ''  # helpdesk+<token>@<domain>; empty = forwarding not set up (stated plainly, no fake address)
+    channel_fake_transports: bool = False  # local demo/tests only: fake Google/Microsoft/forwarding
+    # WhatsApp Embedded Signup (core/whatsapp.py): Priyo's own Meta app.
+    # App id + Embedded Signup configuration id are shown to the browser
+    # to open Meta's popup; the app secret and webhook verify token stay
+    # server-side. Empty = WhatsApp sign-up not set up (stated plainly
+    # in Setup); no value is ever invented here.
+    meta_app_id: str = ''
+    meta_app_secret: SecretStr | None = None
+    meta_embedded_signup_config_id: str = ''
+    meta_login_config_id: str = ''  # Login for Business config (Messenger/Instagram Page picker)
+    meta_webhook_verify_token: SecretStr | None = None
 
     @field_validator('organization_timezone')
     @classmethod

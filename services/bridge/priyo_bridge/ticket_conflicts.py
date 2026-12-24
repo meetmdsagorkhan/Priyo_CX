@@ -94,7 +94,76 @@ def current_values(ticket):
     }
 
 
-def conflict_payload(expected_updated_at, current, attempted, outcome):
+def human_time(value):
+    """A readable UTC time for a conflict panel, or '' when unparseable."""
+    try:
+        parsed = datetime.fromisoformat(str(value).replace('Z', '+00:00'))
+    except (TypeError, ValueError):
+        return ''
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed.astimezone(timezone.utc).strftime('%d %b %Y, %H:%M UTC')
+
+
+# Ticket-event field names -> the change-payload field they touch.
+EVENT_FIELD = {'state': 'state_id', 'priority_id': 'priority_id', 'owner_id': 'owner_id',
+               'group_id': 'group_id', 'customer_id': 'customer_id', 'title': 'title'}
+
+
+def assess_stale_change(events, *, actor_id, attempted_fields, system_actor_ids=()):
+    """Decide whether a stale ``updated_at`` is a real conflict (D36).
+
+    ``events`` are the ticket events recorded after the caller's
+    snapshot: dicts with ``actor_id``, ``field`` and ``created_at``.
+    Returns ``(exempt, info)``. Exempt when every intervening change
+    was the caller's own (or the system's/automation's), or when none
+    of them touched a field the caller is now changing — a note, a
+    customer reply or an unrelated field edit must never produce the
+    "someone else changed this ticket" banner. Otherwise ``info``
+    names who changed which of the attempted fields, and when.
+    """
+    attempted = set(attempted_fields or ())
+    system = {None, 1, *system_actor_ids}
+    blockers = []
+    for event in events or ():
+        field = EVENT_FIELD.get(event.get('field'))
+        if field is None or field not in attempted:
+            continue
+        if event.get('actor_id') == actor_id or event.get('actor_id') in system:
+            continue
+        blockers.append((field, event))
+    if not blockers:
+        return True, {}
+    fields = sorted({field for field, _ in blockers})
+    latest = max((event for _, event in blockers),
+                 key=lambda event: str(event.get('created_at') or ''))
+    return False, {'changed_by_id': latest.get('actor_id'), 'changed_fields': fields,
+                   'changed_at': str(latest.get('created_at') or '') or None}
+
+
+def already_in_desired_state(attempted, current, overlay=None, current_overlay=None):
+    """True when every attempted value already equals the current one.
+
+    Re-sending a change that already landed (own earlier write, double
+    click, retry after a lost response) is a success, not a conflict.
+    """
+    if not attempted and not overlay:
+        return False
+    for field, value in (attempted or {}).items():
+        if field == 'pending_time':
+            if not same_instant(str(value), str((current or {}).get('pending_time') or '')):
+                return False
+        elif (current or {}).get(field) != value:
+            return False
+    for field, value in (overlay or {}).items():
+        if (current_overlay or {}).get(field) != value:
+            return False
+    return True
+
+
+def conflict_payload(expected_updated_at, current, attempted, outcome, info=None):
+    info = info or {}
+    changed_at = info.get('changed_at') or (current or {}).get('updated_at')
     return {
         'code': 'ticket_conflict',
         'message': (
@@ -108,6 +177,11 @@ def conflict_payload(expected_updated_at, current, attempted, outcome):
         'current': current_values(current),
         'attempted': dict(attempted or {}),
         'outcome': outcome,
+        'changed_by': info.get('changed_by'),
+        'changed_by_id': info.get('changed_by_id'),
+        'changed_fields': info.get('changed_fields') or sorted(attempted or {}),
+        'changed_at': changed_at,
+        'changed_at_human': human_time(changed_at),
     }
 
 
@@ -129,7 +203,7 @@ def record_conflict(sessions, *, ticket_id, actor_id, expected_updated_at,
 
 
 def raise_conflict(sessions, *, ticket_id, actor_id, expected_updated_at,
-                   current, attempted, outcome):
+                   current, attempted, outcome, info=None):
     """Record the conflict, then raise the structured 409.
 
     Recording happens before raising so the audit row survives the
@@ -147,7 +221,7 @@ def raise_conflict(sessions, *, ticket_id, actor_id, expected_updated_at,
         pass
     raise HTTPException(
         409,
-        conflict_payload(expected_updated_at, current, attempted, outcome),
+        conflict_payload(expected_updated_at, current, attempted, outcome, info),
     )
 
 

@@ -150,8 +150,8 @@ def test_dashboard_data_workspace_and_mine(desk):
         db.add(CustomerSatisfaction(ticket_id=102, customer_id=30, group_id=1, rating=3, comment='Slow'))
         db.add(WorkspaceRecord(id='d' * 32, kind='knowledge_drafts', group_id=1, ticket_id=None, author_id=3, data={'title': 'Draft', 'status': 'draft'}))
     data = c.get('/cx/hq/dashboards/prebuilt:overview/data?scope=workspace', headers=h).json()
-    assert data['counts'] == {'total': 5, 'open': 5, 'unassigned': 5, 'high_priority': 5, 'closed': 5, 'pending': None}
-    assert data['channels']['channels'] == {key: 5 for key in ('email', 'whatsapp', 'facebook', 'telegram', 'sms', 'phone', 'web', 'x', 'chat')} | {'api': 0}  # the fake has no API channel type
+    assert data['counts'] == {'total': 5, 'open': 5, 'unassigned': 5, 'high_priority': 5, 'closed': 5, 'pending': 5}  # real pending count, never null (wave1 gap-fix)
+    assert data['channels']['channels'] == {key: 10 for key in ('email', 'whatsapp', 'facebook', 'messenger', 'telegram', 'sms', 'phone', 'web', 'x', 'chat')} | {'api': 0, 'instagram': 0, 'team': 0, 'widget': 0, 'other': 0}  # open+pending; the fake has no API channel type
     assert data['csat']['total_responses'] == 2
     assert data['csat']['satisfied_percent'] == 50.0
     assert data['knowledge']['published'] == 1

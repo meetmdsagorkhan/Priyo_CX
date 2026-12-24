@@ -244,6 +244,15 @@ def compute_ticket_sla(*, policy, holidays, pause_windows, ticket, articles, now
     if update_block is not None and update_block['status'] != 'waiting_customer':
         statuses.append(update_block['status'])
     breached = 'breached' in statuses
+    # One indicator for lists/badges (Wave 3): breached > at-risk > on-track (met when done in time).
+    if breached:
+        indicator = 'breached'
+    elif 'near_breach' in statuses:
+        indicator = 'at-risk'
+    elif statuses and all(status == 'met' for status in statuses):
+        indicator = 'met'
+    else:
+        indicator = 'on-track'
 
     timers = ['first_response', 'solution']
     if data.get('update_minutes') is not None:
@@ -255,14 +264,14 @@ def compute_ticket_sla(*, policy, holidays, pause_windows, ticket, articles, now
             'first_response': {
                 'target_minutes': fr_target,
                 'elapsed_minutes': fr_elapsed,
-                'status': statuses[0],
+                'status': statuses[0], 'indicator': {'near_breach': 'at-risk', 'on_track': 'on-track'}.get(statuses[0], statuses[0]),
                 'deadline': fr_deadline.astimezone(timezone.utc).isoformat().replace('+00:00', 'Z'),
             },
             'update': update_block,
             'resolution': {
                 'target_minutes': res_target,
                 'elapsed_minutes': res_elapsed,
-                'status': statuses[1],
+                'status': statuses[1], 'indicator': {'near_breach': 'at-risk', 'on_track': 'on-track'}.get(statuses[1], statuses[1]),
                 'deadline': res_deadline.astimezone(timezone.utc).isoformat().replace('+00:00', 'Z'),
             },
             'calendar': {
@@ -282,6 +291,7 @@ def compute_ticket_sla(*, policy, holidays, pause_windows, ticket, articles, now
             # not automatically reassign or move a breached ticket.
             # Increment 28 records that flag as an sla_escalations row
             # (see sla_enforcement); this on-read shape is unchanged.
+            'indicator': indicator,
             'escalation': {
                 'breached': breached,
                 'due': breached,
@@ -386,6 +396,57 @@ class RoutingRulePayload(StrictModel):
         return self
 
 
+# Priyo SLA model (first response / resolution): Urgent 15m/6h,
+# High 30m/12h, Normal 1h/24h, Low 2h/48h. Priority 4 (Urgent) is
+# seeded ahead of the priority landing so its clock works the day it does.
+DEFAULT_SLA_POLICIES = [
+    {'name': 'Urgent — Priyo default', 'priority_id': 4,
+     'first_response_minutes': 15, 'resolution_minutes': 360},
+    {'name': 'High — Priyo default', 'priority_id': 3,
+     'first_response_minutes': 30, 'resolution_minutes': 720},
+    {'name': 'Normal — Priyo default', 'priority_id': 2,
+     'first_response_minutes': 60, 'resolution_minutes': 1440},
+    {'name': 'Low — Priyo default', 'priority_id': 1,
+     'first_response_minutes': 120, 'resolution_minutes': 2880},
+]
+
+
+def ensure_default_sla_policies(db, group_ids):
+    """Seed the Priyo defaults once per department with no policy yet.
+
+    A marker record makes this once-only: deleting every policy later
+    does not resurrect them. Departments that already have policies are
+    marked seeded and left alone. Returns how many policies were added.
+    """
+    added = 0
+    for group_id in group_ids:
+        if not isinstance(group_id, int) or group_id <= 0:
+            continue
+        marker_id = f'sla-defaults-seeded-{group_id}'
+        if db.get(WorkspaceRecord, marker_id) is not None:
+            continue
+        existing = db.scalars(select(WorkspaceRecord.id).where(
+            WorkspaceRecord.kind == 'sla_policies',
+            WorkspaceRecord.group_id == group_id).limit(1)).first()
+        db.add(WorkspaceRecord(id=marker_id, kind='sla_defaults_seeded',
+                               group_id=group_id, ticket_id=None, author_id=1,
+                               data={'seeded': existing is None}))
+        if existing is not None:
+            continue
+        for policy in DEFAULT_SLA_POLICIES:
+            db.add(WorkspaceRecord(
+                id=f"default-sla-{group_id}-{policy['priority_id']}",
+                kind='sla_policies', group_id=group_id, ticket_id=None, author_id=1,
+                data={**policy, 'warn_percent': 80, 'update_minutes': None,
+                      'update_mode': 'between_agent_updates', 'timezone': 'Asia/Dhaka',
+                      'business_days': [6, 0, 1, 2, 3], 'business_start_hour': 9,
+                      'business_end_hour': 18, 'pause_states': list(DEFAULT_PAUSE_STATES),
+                      'default': True}))
+            added += 1
+    db.flush()
+    return added
+
+
 @router.get('/sla-policies')
 def list_sla_policies(request: Request, group_id: int | None = Query(default=None, gt=0), user=Depends(identity)):
     readable = {gid for gid, rights in user.groups.items() if {'full', 'change', 'read'}.intersection(rights)}
@@ -396,13 +457,15 @@ def list_sla_policies(request: Request, group_id: int | None = Query(default=Non
         allowed = readable
     if not allowed:
         return {'items': []}
-    with request.app.state.sessions() as db:
+    with request.app.state.sessions.begin() as db:
+        ensure_default_sla_policies(db, sorted(allowed))
         rows = list(db.scalars(
             select(WorkspaceRecord)
             .where(WorkspaceRecord.kind == 'sla_policies', WorkspaceRecord.group_id.in_(allowed))
             .order_by(WorkspaceRecord.created_at.desc())
         ))
-    return {'items': [{'id': r.id, 'group_id': r.group_id, **r.data, 'created_at': timestamp(r.created_at)} for r in rows]}
+        items = [{'id': r.id, 'group_id': r.group_id, **r.data, 'created_at': timestamp(r.created_at)} for r in rows]
+    return {'items': items}
 
 
 @router.post('/sla-policies', status_code=201, dependencies=[Depends(mutation)])
@@ -515,7 +578,8 @@ def delete_sla_holiday(holiday_id: str, request: Request, user=Depends(manager))
 def ticket_sla(id: int, request: Request, user=Depends(identity)):
     ticket = checked(user, id)
     group_id = ticket.get('group_id')
-    with request.app.state.sessions() as db:
+    with request.app.state.sessions.begin() as db:
+        ensure_default_sla_policies(db, [group_id])
         policies = list(db.scalars(
             select(WorkspaceRecord)
             .where(WorkspaceRecord.kind == 'sla_policies', WorkspaceRecord.group_id == group_id)
@@ -627,7 +691,7 @@ def _open_counts(user, group_id):
     return counts
 
 
-def _routing_candidates(db, user, group_id, required_skills):
+def _routing_candidates(db, user, group_id, required_skills, mode=None):
     """Capacity profiles that can take a ticket now.
 
     Skill match (every required skill), availability flag, not on
@@ -654,6 +718,22 @@ def _routing_candidates(db, user, group_id, required_skills):
     counts = _open_counts(user, group_id)
     required = {s.strip().casefold() for s in (required_skills or []) if s.strip()}
     candidates = []
+    if mode == 'round_robin' and not required:
+        # Round robin over everyone who can own tickets in the department;
+        # a capacity profile, when one exists, still caps / excludes its agent.
+        profiles = {(c.data or {}).get('agent_id'): (c.data or {}) for c in capacities}
+        for aid in _eligible_owners(user, group_id):
+            if not isinstance(aid, int) or aid <= 1 or aid in on_leave:
+                continue
+            profile = profiles.get(aid) or {}
+            if not profile.get('available_for_routing', True):
+                continue
+            cap = profile.get('max_open_tickets')
+            if isinstance(cap, int) and counts.get(aid, 0) >= cap:
+                continue
+            candidates.append({'agent_id': aid, 'open_tickets': counts.get(aid, 0)})
+        candidates.sort(key=lambda c: c['agent_id'])
+        return candidates
     for cap in capacities:
         data = cap.data or {}
         aid = data.get('agent_id')
@@ -812,7 +892,10 @@ def route_ticket_for(sessions, user, ticket_id, *, trigger='manual'):
     mode = rule_data.get('mode') or 'direct'
 
     with ticket_write_lock(ticket_id):
-        with sessions.begin() as db:
+        # Explicit commits (not sessions.begin): SQLite commits the pending
+        # allocation before the native PUT below; PostgreSQL's advisory lock
+        # is transaction-scoped and spans until the final commit.
+        with sessions() as db:
             acquire_bridge_lock(db, ticket_id)
             fresh = user.fresh_ticket(ticket_id)
             user.group(fresh['group_id'], True)
@@ -844,7 +927,7 @@ def route_ticket_for(sessions, user, ticket_id, *, trigger='manual'):
                     updates['owner_id'] = target_owner
             else:
                 candidates = _routing_candidates(
-                    db, user, group_id, rule_data.get('required_skills') or [])
+                    db, user, group_id, rule_data.get('required_skills') or [], mode=mode)
                 if candidates:
                     if mode == 'round_robin':
                         index = _advance_round_robin(db, group_id, matched.id, len(candidates))
@@ -884,10 +967,12 @@ def route_ticket_for(sessions, user, ticket_id, *, trigger='manual'):
                             reason='no_available_agent', trigger=trigger)
                         _audit_allocation(db, allocation, user, 'routing.fallback',
                                           {'rule_id': matched.id, 'reason': 'no_available_agent'})
+                    allocation_id = allocation.id
+                    db.commit()
                     return {'matched': rule_data['name'], 'applied': False,
                             'fallback': True, 'queue': 'unassigned',
                             'reason': 'no_available_agent',
-                            'allocation_id': allocation.id}
+                            'allocation_id': allocation_id}
 
             if not updates:
                 return {'matched': rule_data['name'], 'applied': False, 'fallback': False}
@@ -897,12 +982,22 @@ def route_ticket_for(sessions, user, ticket_id, *, trigger='manual'):
                 mode=mode, outcome='pending', owner_id=owner_id,
                 ticket_updated_at=fresh.get('updated_at'), reason=reason,
                 trigger=trigger)
+            allocation_id = allocation.id
+            if db.bind.dialect.name != 'postgresql':
+                # SQLite: the process-local ticket lock is the serialisation;
+                # holding the write transaction across the native PUT would
+                # lock the whole database against the ticket write itself.
+                # (PostgreSQL keeps the transaction: the advisory lock is
+                # transaction-scoped and must span the PUT.)
+                db.commit()
+                allocation = db.get(WorkspaceRecord, allocation_id)
             try:
                 result(user.client.put(f'/api/v1/tickets/{ticket_id}', params={'expand': 'true'}, json=updates))
             except HTTPException:
                 allocation.data = {**allocation.data, 'outcome': 'failed'}
                 _audit_allocation(db, allocation, user, 'routing.failed',
                                   {'rule_id': matched.id, 'updates': updates})
+                db.commit()
                 raise
             after = user.fresh_ticket(ticket_id)
             allocation.data = {**allocation.data, 'outcome': outcome,
@@ -911,10 +1006,11 @@ def route_ticket_for(sessions, user, ticket_id, *, trigger='manual'):
                               'routing.assigned' if outcome == 'assigned' else 'routing.fallback',
                               {'rule_id': matched.id, 'updates': updates,
                                'owner_id': owner_id})
+            db.commit()
             return {'matched': rule_data['name'], 'applied': True,
                     'fallback': outcome == 'fallback_owner',
                     'owner_id': owner_id, 'updates': updates,
-                    'allocation_id': allocation.id}
+                    'allocation_id': allocation_id}
 
 
 @router.post('/tickets/{id}/route', dependencies=[Depends(mutation)])

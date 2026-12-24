@@ -93,11 +93,30 @@ def desk(core):
     ch.http_transport = None
 
 
+def _seed_tests_passed(client, account_id, channel):
+    # Wave 2 gate: WhatsApp/Messenger/Instagram switch on only after the
+    # inbound + outbound tests pass on their panel card.
+    if channel not in ('whatsapp', 'messenger', 'instagram'):
+        return
+    with client.app.state.sessions() as db:
+        row = db.get(CoreChannelAccount, account_id)
+        settings = dict(row.settings or {})
+        if channel == 'whatsapp':
+            settings['wa_tests'] = {'inbound': True, 'outbound': True}
+        else:
+            settings['connection'] = {**(settings.get('connection') or {}),
+                                      'test': {'inbound_at': '2026-12-23T00:00:00Z',
+                                               'outbound_at': '2026-12-23T00:00:00Z'}}
+        row.settings = settings
+        db.commit()
+
+
 def _connect(client, body=WA, active=True):
     created = client.post('/cx/core/channels', json=body, headers=WRITE)
     assert created.status_code == 201, created.text
     account = created.json()
     if active:
+        _seed_tests_passed(client, account['id'], body['channel'])
         switched = client.put(f'/cx/core/channels/{account["id"]}', json={'active': True}, headers=WRITE)
         assert switched.status_code == 200, switched.text
         account = switched.json()
@@ -151,8 +170,11 @@ def test_connections_are_configured_in_setup_with_encrypted_secrets(desk):
     half = client.post('/cx/core/channels', json={**WA, 'secrets': {}}, headers=WRITE).json()
     assert half['active'] is False and set(half['missing']) == {'Access token', 'App secret'}
     refused = client.put(f'/cx/core/channels/{half["id"]}', json={'active': True}, headers=WRITE)
-    assert refused.status_code == 422 and 'Access token' in refused.json()['detail']
+    assert refused.status_code == 422 and 'inbound test' in refused.json()['detail']  # Wave 2 gate first; card lists missing secrets
 
+    gated = client.put(f'/cx/core/channels/{half["id"]}', json={'secrets': WA['secrets'], 'active': True}, headers=WRITE)
+    assert gated.status_code == 422 and 'inbound test' in gated.json()['detail']  # Wave 2 test gate
+    _seed_tests_passed(client, half['id'], 'whatsapp')
     account = client.put(f'/cx/core/channels/{half["id"]}', json={'secrets': WA['secrets'], 'active': True}, headers=WRITE).json()
     assert account['active'] is True and account['secrets_set'] == {'access_token': True, 'app_secret': True}
     text = json.dumps(account)
