@@ -90,7 +90,7 @@ def main(argv=None):
             print(f'Set-password link for {user.email} (48 hours, once):\n{config.public_origin}/priyo/workspace/#reset={token}')
         elif args.command == 'service-token':
             token = new_token()
-            db.add(CoreApiToken(token_hash=token_hash(token), user_id=user.id, name=args.name[:100]))
+            db.add(CoreApiToken(token_hash=token_hash(token), user_id=user.id, name=args.name[:100], scopes=['read', 'write', 'admin']))
             db.commit()
             print('Store this token now as BRIDGE_SERVICE_API_TOKEN; it is not shown again:')
             print(token)

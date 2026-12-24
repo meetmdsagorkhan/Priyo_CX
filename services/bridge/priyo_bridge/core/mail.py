@@ -122,6 +122,34 @@ def _our_addresses(db):
     return {a.lower() for a in db.scalars(select(CoreMailAccount.email))}
 
 
+def _suppression_id(address):
+    return hashlib.sha256(f'email-suppression:{address.strip().lower()}'.encode()).hexdigest()[:32]
+
+
+def suppress_address(db, address, reason='bounced'):
+    """Never email this address again (bounce / spam report). Idempotent."""
+    from ..db import WorkspaceRecord
+    address = (address or '').strip().lower()
+    if '@' not in address:
+        return None
+    row = db.get(WorkspaceRecord, _suppression_id(address))
+    if row is None:
+        row = WorkspaceRecord(id=_suppression_id(address), kind='email_suppressions', group_id=1,
+                              ticket_id=None, author_id=1,
+                              data={'address': address, 'reason': reason})
+        db.add(row)
+        db.flush()
+    return row
+
+
+def is_suppressed(db, address):
+    from ..db import WorkspaceRecord
+    if not address or '@' not in address:
+        return False
+    row = db.get(WorkspaceRecord, _suppression_id(address))
+    return row is not None and row.kind == 'email_suppressions'
+
+
 def sender_account(db, group_id=None):
     """The mailbox to send from: the department's own, else the first live sending mailbox."""
     rows = list(db.scalars(select(CoreMailAccount).where(CoreMailAccount.active.is_(True), CoreMailAccount.smtp_host != '',
@@ -133,6 +161,14 @@ def sender_account(db, group_id=None):
             if row.group_id == group_id or (group is not None and group.email_address and row.email.lower() == group.email_address.lower()):
                 return row
     return rows[0] if rows else None
+
+
+def has_sender(db, group_id=None):
+    """Any way to send email: a legacy mailbox or a live channel connection."""
+    if sender_account(db, group_id) is not None:
+        return True
+    from . import channel_integration
+    return channel_integration.live_email_connection(db, group_id) is not None
 
 
 def _domain(address):
@@ -310,6 +346,11 @@ def recover_stale(sessions, now=None):
 
 
 def _claim(sessions, now, limit):
+    """Claim due rows. A live channel connection (Google/Microsoft/
+    SendGrid/SMTP) for the department sends simple replies; the legacy
+    mailbox keeps attachments/cc/bcc and is the fallback. Returns
+    [(row_id, mailbox_id|None, connection_id|None)]."""
+    from . import channel_integration
     with sessions() as db:
         statement = (select(CoreOutbox).where(CoreOutbox.channel == 'email', CoreOutbox.state == 'queued', CoreOutbox.next_attempt_at <= now)
                      .order_by(CoreOutbox.id).limit(limit))
@@ -319,19 +360,34 @@ def _claim(sessions, now, limit):
         held = timedelta(minutes=config.get(db, 'delivery_held_minutes'))
         claimed = []
         for row in rows:
+            if is_suppressed(db, row.recipient):
+                row.state, row.last_error = 'failed', 'recipient_suppressed'
+                message = db.get(CoreMessage, row.message_id) if row.message_id else None
+                if message is not None:
+                    message.delivery = 'failed'
+                    message.preferences = {**(message.preferences or {}),
+                                           'delivery_status': 'fail',
+                                           'delivery_status_message': 'recipient suppressed after a bounce'}
+                continue
             account = sender_account(db, _group_of(db, row))
-            if account is None or account.mode != 'live':
-                row.last_error = 'no_sending_mailbox'
+            message = db.get(CoreMessage, row.message_id) if row.message_id else None
+            simple = message is None or (not message.cc and not message.bcc and
+                                         db.scalar(select(CoreAttachment.id).where(
+                                             CoreAttachment.message_id == message.id).limit(1)) is None)
+            conn = channel_integration.live_email_connection(db, _group_of(db, row)) if simple else None
+            if conn is None and (account is None or account.mode != 'live'):
+                row.last_error = 'no_sending_mailbox' if simple else 'connection_cannot_send_attachments'
                 row.next_attempt_at = now + held  # held, not an attempt
                 continue
             row.state = 'sending'
             row.attempts += 1
             row.next_attempt_at = now
             if row.message_id:
-                message = db.get(CoreMessage, row.message_id)
-                if not message.mail_message_id:
-                    message.mail_message_id = new_message_id(account.email)
-            claimed.append((row.id, account.id))
+                if message is not None and not message.mail_message_id:
+                    sender = conn['identity'] if conn is not None else account.email
+                    message.mail_message_id = new_message_id(sender)
+            claimed.append((row.id, None if conn is not None else account.id,
+                            conn['id'] if conn is not None else None))
         db.commit()  # 'sending' is on disk before any connection opens
         return claimed
 
@@ -344,13 +400,56 @@ def _group_of(db, row):
     return ticket.group_id if ticket else None
 
 
-def send_due(sessions, master_key, *, connect=_smtp_connect, now=None, limit=20):
+
+def _send_via_connection(db, row, connection_id, master_key, channel_ctx):
+    """One outbox row through a live channel connection (Wave 2). The
+    subject keeps its ticket number; threading headers are kept. ``sent``
+    means the provider accepted it, never that it was delivered."""
+    from . import channel_integration, channel_platform as platform
+    conn = platform.get_connection(db, connection_id)
+    if conn is None or conn['status'] == 'disconnected':
+        return _Outcome.RETRY, 'connection_disconnected'
+    ctx = channel_ctx or channel_integration.make_ctx(None, master_key)
+    if not ctx.master_key:
+        ctx.master_key = master_key
+    message = db.get(CoreMessage, row.message_id) if row.message_id else None
+    if message is not None:
+        if message.kind == 'note':
+            return _Outcome.FAILED, 'private_note'
+        ticket = db.get(CoreTicket, message.ticket_id)
+        subject = _subject_with_number(message.subject, ticket) if ticket else (message.subject or 'Priyo Helpdesk')
+        body = message.body_text or ' '
+        thread = _thread_ids(db, message.ticket_id, exclude_id=message.id)
+        in_reply_to = message.in_reply_to or (thread[-1] if thread else '')
+        references = ' '.join(thread[-20:])
+        to = row.recipient or message.to
+    else:
+        payload = row.payload or {}
+        subject = payload.get('subject') or 'Priyo Helpdesk'
+        body = payload.get('body') or ' '
+        in_reply_to, references, to = '', '', row.recipient
+    outcome, code, _provider_id = channel_integration.send_via_connection(
+        db, ctx, conn, to=to, subject=subject, body=body,
+        in_reply_to=in_reply_to, references=references)
+    return {'sent': _Outcome.SENT, 'retry': _Outcome.RETRY,
+            'failed': _Outcome.FAILED, 'uncertain': _Outcome.UNCERTAIN}[outcome], code
+
+
+def send_due(sessions, master_key, *, connect=_smtp_connect, now=None, limit=20, channel_ctx=None):
     """Send what is due. Returns {'sent': n, 'retry': n, 'failed': n, 'uncertain': n}."""
     now = now or utcnow()
     counts = {'sent': 0, 'retry': 0, 'failed': 0, 'uncertain': 0}
-    for row_id, account_id in _claim(sessions, now, limit):
+    for row_id, account_id, connection_id in _claim(sessions, now, limit):
         with sessions() as db:
             row = db.get(CoreOutbox, row_id)
+            if connection_id is not None:
+                outcome, code = _send_via_connection(db, row, connection_id, master_key, channel_ctx)
+                _record(db, row, outcome, code)
+                db.commit()
+                counts['retry' if row.state == 'queued' else row.state] += 1
+                if code:
+                    log.info('core_mail_send outbox=%s outcome=%s code=%s', row_id, row.state, code)
+                continue
             account = db.get(CoreMailAccount, account_id)
             account.timeout_seconds = config.get(db, 'delivery_timeout_seconds')
             try:
@@ -645,6 +744,28 @@ def _customer(db, address, display_name):
     return user
 
 
+def _is_spam(mail):
+    """Provider spam verdict headers. Only a clear YES / high score counts."""
+    flag = (mail.get('X-Spam-Flag') or '').strip().lower()
+    if flag in ('yes', 'true'):
+        return True
+    status = (mail.get('X-Spam-Status') or '').strip().lower()
+    if status.startswith('yes'):
+        return True
+    score = mail.get('X-Spam-Score') or mail.get('X-Spam-Level') or ''
+    try:
+        return float(str(score).strip().strip('*')) >= 8 if str(score).strip() else False
+    except ValueError:
+        return len(str(score).strip()) >= 8 and set(str(score).strip()) == {'*'}
+
+
+FORWARD_PREFIX = re.compile(r'^\s*(fwd?|fw)\s*:\s*', re.I)
+
+
+def _forwarded(mail, subject):
+    return bool(FORWARD_PREFIX.match(subject or '')) or bool(mail.get('X-Forwarded-For'))
+
+
 def file_one(db, row):
     """Parse one stored email and file it. Sets row.state, row.reason and row.ticket_id."""
     from .tickets import plain_text
@@ -673,6 +794,22 @@ def file_one(db, row):
             message.preferences, message.delivery = preferences, 'failed'
             db.add(CoreTicketEvent(ticket_id=message.ticket_id, actor_id=None, action='delivery', field='message',
                                    old_value=str(message.id), new_value='bounced'))
+            recipient = ''
+            for part in mail.walk():
+                final = part.get('Final-Recipient') or ''
+                if ';' in final:
+                    recipient = final.split(';', 1)[1].strip().lower()
+                    break
+            recipient = recipient or (message.to or '').strip().lower()
+            if recipient:
+                suppress_address(db, recipient, 'bounced')
+            note = (f"Email to {recipient or 'the customer'} bounced and will not be retried. "
+                    "The address is suppressed, so no further automatic email goes to it; "
+                    "check the address with the customer another way.")
+            db.add(CoreMessage(ticket_id=message.ticket_id, kind='note', channel='email', author_id=None,
+                               subject='Email bounced', body=note, content_type='text/plain',
+                               body_text=note, sender='', to='', cc='', bcc='', delivery='none',
+                               preferences={'bounce_for_message': message.id, 'suppressed': recipient}))
             row.ticket_id = message.ticket_id
             failed += 1
         row.state, row.reason = ('filed', 'bounce') if failed else ('ignored', 'bounce for an unknown message')
@@ -687,16 +824,22 @@ def file_one(db, row):
     if ticket is not None and ticket.state == 'merged' and ticket.merged_into_id:
         ticket = db.get(CoreTicket, ticket.merged_into_id) or ticket
     automatic = _automatic(mail)
+    spam = _is_spam(mail)
+    if ticket is None and spam:
+        row.state, row.reason = 'ignored', 'spam (no ticket opened)'
+        return
     if ticket is None and automatic:
         row.state, row.reason = 'ignored', 'automatic message (no ticket opened)'
         return
     body, content_type = _body(mail)
     subject = (mail.get('Subject') or '').strip()[:250]
+    forwarded = _forwarded(mail, subject)
+    clean_subject = FORWARD_PREFIX.sub('', subject).strip()[:250] if forwarded else subject
     customer = _customer(db, sender, display)
     now = utcnow()
     new_ticket = ticket is None
     if ticket is None:
-        ticket = CoreTicket(number='pending-' + secrets.token_hex(10), title=subject or '(no subject)', group_id=account.group_id,
+        ticket = CoreTicket(number='pending-' + secrets.token_hex(10), title=clean_subject or '(no subject)', group_id=account.group_id,
                             owner_id=1, customer_id=customer.id, organization_id=customer.organization_id, state='new', priority=2,
                             channel='email', fields={}, search_text='')
         db.add(ticket)
@@ -709,9 +852,14 @@ def file_one(db, row):
     text = plain_text(body, content_type)
     message = CoreMessage(ticket_id=ticket.id, kind='customer', channel='email', author_id=customer.id, subject=subject, body=body,
                           content_type=content_type, body_text=text, sender=(mail.get('From') or '')[:254],
-                          to=(mail.get('To') or '')[:1000], cc=(mail.get('Cc') or '')[:1000], bcc='', delivery='none',
+                          to=(mail.get('To') or '')[:1000], cc=(mail.get('Cc') or '')[:1000],
+                          bcc=(mail.get('Bcc') or '')[:1000], delivery='none',
                           mail_message_id=message_id or None, in_reply_to=(mail.get('In-Reply-To') or '').strip()[:255],
-                          preferences={'automatic': True} if automatic else {})
+                          preferences={**({'automatic': True} if automatic else {}),
+                                       **({'forwarded': True} if forwarded else {}),
+                                       **({'spam_flagged': True} if spam else {}),
+                                       **({'cc': [a.lower() for _, a in getaddresses([mail.get('Cc') or '']) if a]}
+                                          if mail.get('Cc') else {})})
     db.add(message)
     db.flush()
     for part in mail.iter_attachments():
@@ -728,7 +876,7 @@ def file_one(db, row):
     ticket.updated_at = now
     ticket.last_contact_customer_at = now
     db.add(CoreTicketEvent(ticket_id=ticket.id, actor_id=None, action='message', field='kind', old_value='', new_value='customer'))
-    if new_ticket and not automatic:
+    if new_ticket and not automatic and not spam:
         from . import inboxes
         purpose, text = inboxes.now_text(db, 'mail', account.id, now)
         acknowledge(db, account, ticket, customer, message, text=text, purpose=purpose)
@@ -768,7 +916,7 @@ def notify_owner(db, ticket, owner, actor):
     from ..notification_prefs import wants
     if not wants(db, owner.id, 'assigned', 'email'):
         return None  # the agent turned assignment emails off (Setup › Personal › Notifications)
-    if sender_account(db, ticket.group_id) is None:
+    if not has_sender(db, ticket.group_id):
         return None
     values = {'actor_name': ' '.join(p for p in (actor.firstname, actor.lastname) if p) or actor.email or '',
               'number': ticket.number, 'title': ticket.title}
@@ -807,16 +955,19 @@ def file_pending(sessions, limit=50):
 class MailRound:
     """Called often by the worker; sends every few seconds and fetches every `fetch_every`."""
 
-    def __init__(self, sessions, master_key, *, fetch_every=None, smtp=_smtp_connect, imap=_imap_connect):
+    def __init__(self, sessions, master_key, *, fetch_every=None, smtp=_smtp_connect, imap=_imap_connect, config=None):
         # fetch_every: None = the "Check mailboxes every" setting, read each round.
         self.sessions, self.master_key, self.fetch_every = sessions, master_key, fetch_every
+        self.config = config
         self.smtp, self.imap = smtp, imap
         self.last_fetch = None
 
     def run(self, now=None):
         now = now or utcnow()
         recover_stale(self.sessions, now)
-        result = send_due(self.sessions, self.master_key, connect=self.smtp, now=now)
+        from . import channel_integration
+        ctx = channel_integration.make_ctx(self.config, self.master_key) if self.config is not None else None
+        result = send_due(self.sessions, self.master_key, connect=self.smtp, now=now, channel_ctx=ctx)
         every = self.fetch_every
         if every is None:
             with self.sessions() as db:

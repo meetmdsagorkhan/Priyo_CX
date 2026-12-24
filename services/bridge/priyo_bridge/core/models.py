@@ -102,6 +102,9 @@ class CoreApiToken(Base):
     token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey('core_users.id', ondelete='CASCADE'), nullable=False)
     name: Mapped[str] = mapped_column(String(100), nullable=False)
+    # Least privilege: 'read' (GET), 'write' (changes), 'admin' (staff administration).
+    scopes: Mapped[list] = mapped_column(JSON, default=lambda: ['read', 'write'], nullable=False)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = _now()
     last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
@@ -148,8 +151,8 @@ class CoreGroupMember(Base):
 class CoreTicket(Base):
     __tablename__ = 'core_tickets'
     __table_args__ = (
-        CheckConstraint("state IN ('new', 'open', 'pending reminder', 'pending close', 'closed', 'merged')", name='ck_core_ticket_state'),
-        CheckConstraint('priority BETWEEN 1 AND 3', name='ck_core_ticket_priority'),
+        CheckConstraint("state IN ('new', 'open', 'pending', 'pending reminder', 'pending close', 'closed', 'merged')", name='ck_core_ticket_state'),
+        CheckConstraint('priority BETWEEN 1 AND 4', name='ck_core_ticket_priority'),
         Index('ix_core_tickets_queue', 'group_id', 'state', 'updated_at'),
         Index('ix_core_tickets_owner', 'owner_id', 'state'),
         Index('ix_core_tickets_customer', 'customer_id', 'updated_at'),
@@ -173,6 +176,8 @@ class CoreTicket(Base):
     last_contact_agent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     escalation_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     merged_into_id: Mapped[int | None] = mapped_column(ForeignKey('core_tickets.id'), nullable=True)
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)  # recycle bin; None = live
+    deleted_by_id: Mapped[int | None] = mapped_column(ForeignKey('core_users.id'), nullable=True)
     fields: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)  # custom ticket fields
     search_text: Mapped[str] = mapped_column(Text, default='', nullable=False)  # title + message text, for search
     legacy_zammad_id: Mapped[int | None] = mapped_column(Integer, nullable=True, unique=True)

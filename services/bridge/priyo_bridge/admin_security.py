@@ -163,10 +163,10 @@ def get_sso_config(request: Request, group_id: int = Query(gt=0), user=Depends(i
         row = _read_record(db, 'sso_configs', _record_id('sso_config', group_id))
     if row is None:
         return {'group_id': group_id, 'provider': 'none', 'enabled': False,
-                'issuer_url': None, 'notes': '', 'enforcement': 'native',
+                'issuer_url': None, 'notes': '', 'enforcement': 'not_available', 'available': False,
                 'verified': False}
     return {'group_id': group_id, **(row.data or {}),
-            'enforcement': 'native', 'verified': False}
+            'enforcement': 'not_available', 'available': False, 'verified': False}
 
 
 @router.put('/sso-config', dependencies=[Depends(mutation)])
@@ -184,6 +184,14 @@ def put_sso_config(payload: SsoConfigPayload, request: Request, user=Depends(man
             raise HTTPException(422, 'issuer_url must be an HTTP(S) URL without embedded credentials.')
     if payload.provider == 'none' and payload.enabled:
         raise HTTPException(422, 'Enable SSO only with a provider selected.')
+    if payload.enabled:
+        # Honesty gate (Wave 3): there is no SSO sign-in flow in the
+        # local core yet — no Google/Microsoft/SAML login exists to
+        # enable. Recording provider intent is fine; claiming it is
+        # on would mislead staff into thinking passwords are bypassed.
+        raise HTTPException(422, 'SSO sign-in is not available yet, so it cannot be enabled. '
+                                 'Save the provider with SSO off to record the plan; staff keep signing in '
+                                 'with email, password and two-step sign-in.')
     rid = _record_id('sso_config', payload.group_id)
     data = {'provider': payload.provider, 'enabled': payload.enabled,
             'issuer_url': payload.issuer_url, 'notes': payload.notes}
@@ -202,9 +210,10 @@ def put_sso_config(payload: SsoConfigPayload, request: Request, user=Depends(man
             row.updated_at = now
             row.version += 1
         audit(db, row, user, 'admin.sso_configured', {'provider': payload.provider})
-    return {'group_id': payload.group_id, **data, 'enforcement': 'native',
-            'verified': False,
-            'note': 'Credentials live in Priyo Helpdesk admin. This record only names the provider; enforcement is native.'}
+    return {'group_id': payload.group_id, **data, 'enforcement': 'not_available',
+            'available': False, 'verified': False,
+            'note': 'SSO sign-in is not available yet. This record only names the planned provider; '
+                    'staff sign in with email, password and two-step sign-in.'}
 
 
 # --------------------------------------------------------------------- MFA
@@ -274,8 +283,11 @@ def get_session_policy(request: Request, group_id: int = Query(gt=0), user=Depen
     with request.app.state.sessions() as db:
         policy = read_session_policy(db, group_id)
     return {'group_id': group_id, **policy,
-            'enforcement': 'native_session_lifetime',
-            'note': 'Session lifetime is enforced by Priyo Helpdesk. sensitive_reauth is the bridge-enforceable part: when on, erasure execution requires an explicit reauth confirmation.'}
+            'enforcement': 'core_session_limits',
+            'actual': {'idle_timeout_hours': 8, 'absolute_timeout_days': 7},
+            'note': 'Sign-in sessions end after 8 idle hours or 7 days (core limits, shown under actual). '
+                    'The per-department numbers above are a policy record and do not change session lifetime yet; '
+                    'sensitive_reauth is enforced: when on, erasure execution requires an explicit reauth confirmation.'}
 
 
 @router.put('/session-policy', dependencies=[Depends(mutation)])
@@ -374,14 +386,16 @@ def security_status(request: Request, group_id: int = Query(gt=0), user=Depends(
         'group_id': group_id,
         'sso': {'provider': (sso.data or {}).get('provider', 'none') if sso else 'none',
                 'enabled': (sso.data or {}).get('enabled', False) if sso else False,
-                'enforcement': 'native', 'verified': False},
+                'enforcement': 'not_available', 'available': False, 'verified': False},
         'mfa_policy': mfa,
-        'session_policy': {**session, 'enforcement': 'native_session_lifetime'},
+        'session_policy': {**session, 'enforcement': 'core_session_limits', 'actual': {'idle_timeout_hours': 8, 'absolute_timeout_days': 7}},
         'masking_policy': masking,
         'audit_chain': {'status': chain['status'], 'total': chain['total'],
                         'chained': chain['chained'], 'legacy': chain['legacy'],
                         'broken_links': len(chain['broken_links']),
                         'erasure_gaps': len(chain['erasure_gaps'])},
         'erasure_requests': {'pending': pending, 'executed': executed,
-                             'note': 'Executed erasures cover bridge-held data only; Priyo Helpdesk identity/tickets remain a native-admin action.'},
+                             'note': ('Executed erasures remove the core account, its tickets and bridge records, verified by absence.'
+                                      if request.app.state.config.core_backend == 'local' else
+                                      'Executed erasures cover bridge-held data only; Priyo Helpdesk identity/tickets remain a native-admin action.')},
     }

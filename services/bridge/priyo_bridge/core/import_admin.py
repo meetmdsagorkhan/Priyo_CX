@@ -181,3 +181,47 @@ def failures(source_id: int, request: Request):
         return {'items': [{'kind': r.kind, 'zendesk_id': r.external_id,
                            'subject': str(((r.detail or {}).get('ticket') or {}).get('subject') or '')[:200],
                            'reason': (r.detail or {}).get('reason', ''), 'attempts': r.attempts} for r in rows]}
+
+
+class CrispDryRunIn(BaseModel):
+    model_config = {'extra': 'forbid'}
+    conversations: list[dict] = Field(default_factory=list, max_length=1000)
+    people: list[dict] = Field(default_factory=list, max_length=1000)
+    users: list[dict] = Field(default_factory=list, max_length=1000)
+
+
+@router.post('/crisp/dry-run', dependencies=[Depends(mutation)])
+def crisp_dry_run(body: CrispDryRunIn, request: Request):
+    """Mapping preview for a Crisp export; writes nothing."""
+    _admin(request)
+    return zendesk.crisp_dry_run(body.model_dump())
+
+
+@router.post('/{source_id}/dry-run', dependencies=[Depends(mutation)])
+def dry_run(source_id: int, request: Request):
+    """Mapping preview with reconciling counts; writes nothing anywhere."""
+    config = _admin(request)
+    with request.app.state.sessions() as db:
+        source = _source(db, source_id)
+        gaps = zendesk.missing(source)
+        if gaps:
+            raise HTTPException(422, 'Enter these first: ' + ', '.join(gaps) + '.')
+        try:
+            return zendesk.dry_run(db, source, _key(config))
+        except zendesk.ImportError_ as error:
+            raise HTTPException(422, str(error)) from None
+
+
+@router.post('/{source_id}/rollback', dependencies=[Depends(mutation)])
+def rollback(source_id: int, request: Request):
+    """Remove everything this import created locally (pause first)."""
+    _admin(request)
+    with request.app.state.sessions() as db:
+        source = _source(db, source_id)
+        try:
+            removed = zendesk.rollback(db, source)
+        except zendesk.ImportError_ as error:
+            raise HTTPException(409, str(error)) from None
+        db.commit()
+        return {'removed': removed, **zendesk.source_json(db, source)}
+

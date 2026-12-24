@@ -8,18 +8,29 @@ from sqlalchemy import select
 
 from .models import CoreGroup, CoreKbCategory, CoreKbLocale, CoreRole, CoreSetting, CoreUser
 
-ROLE_ADMIN, ROLE_AGENT, ROLE_CUSTOMER = 1, 2, 3
+ROLE_ADMIN, ROLE_AGENT, ROLE_CUSTOMER, ROLE_LEAD, ROLE_VIEWER = 1, 2, 3, 4, 5
 SYSTEM_USER_ID = 1
-PRIORITIES = [(1, '1 low'), (2, '2 normal'), (3, '3 high')]
+PRIORITIES = [(1, '1 low'), (2, '2 normal'), (3, '3 high'), (4, '4 urgent')]
 
 BUILTIN_ROLES = [
     {'id': ROLE_ADMIN, 'name': 'Admin', 'permissions': ['admin', 'user_preferences', 'report', 'knowledge_base.editor']},
     {'id': ROLE_AGENT, 'name': 'Agent', 'permissions': ['ticket.agent', 'chat.agent', 'user_preferences', 'knowledge_base.reader']},
     {'id': ROLE_CUSTOMER, 'name': 'Customer', 'permissions': ['ticket.customer', 'user_preferences'], 'default_at_signup': True},
+    # Lead: a working agent who is also a supervisor (manager gate via
+    # admin.role) without full administrator rights (no admin.user).
+    {'id': ROLE_LEAD, 'name': 'Lead', 'permissions': ['ticket.agent', 'chat.agent', 'admin.role', 'report',
+                                                      'user_preferences', 'knowledge_base.reader']},
+    # Viewer: read-only desk access. ticket.agent opens the desk;
+    # ticket.viewer makes every write path refuse server-side
+    # (native.identity, core.accounts endpoint gate, core tickets).
+    {'id': ROLE_VIEWER, 'name': 'Viewer', 'permissions': ['ticket.agent', 'ticket.viewer',
+                                                          'user_preferences', 'knowledge_base.reader']},
 ]
 
 # (id, name) — the state type has the same id and name.
-TICKET_STATES = [(1, 'new'), (2, 'open'), (3, 'pending reminder'), (4, 'closed'), (5, 'merged'), (7, 'pending close')]
+# 'pending' (8) is the plain selectable Pending status (waiting on the customer, no timer);
+# 'pending reminder'/'pending close' stay the snooze states with a wake-up time.
+TICKET_STATES = [(1, 'new'), (2, 'open'), (3, 'pending reminder'), (4, 'closed'), (5, 'merged'), (7, 'pending close'), (8, 'pending')]
 
 ARTICLE_TYPES = ['email', 'sms', 'chat', 'fax', 'phone', 'twitter status', 'twitter direct-message', 'facebook feed post',
                  'facebook feed comment', 'note', 'web', 'telegram personal-message', 'facebook direct-message',

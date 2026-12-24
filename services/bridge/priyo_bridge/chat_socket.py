@@ -233,7 +233,12 @@ def set_presence(db, user, active):
     from .chat_ops import _audit
     row = _presence(db, user.id)
     status = 'available' if active else 'offline'
-    data = {'status': status, 'note': '', 'socket_seen_at': _iso(datetime.now(timezone.utc))}
+    # One record (D25): keep the other keys (note, heartbeat/activity
+    # times, auto-away state) and mark the choice as set, exactly as the
+    # REST presence/status writes do.
+    data = {**((row.data or {}) if row is not None else {}), 'status': status,
+            'status_set': True, 'socket_seen_at': _iso(datetime.now(timezone.utc))}
+    data.setdefault('note', '')
     if row is None:
         row = WorkspaceRecord(id=secrets.token_hex(16), kind='chat_presence', group_id=0, ticket_id=None,
                               author_id=user.id, data=data)

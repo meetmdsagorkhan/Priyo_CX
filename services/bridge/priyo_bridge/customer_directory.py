@@ -49,7 +49,7 @@ from .customers import _verified_customer, creation_access, customer_roles
 from .db import CustomerCreation, CustomerSatisfaction, WorkspaceAudit, WorkspaceRecord, utcnow
 from .domain import StrictModel
 from .inbox import PlainText, person_name, queue_parameters, result, ticket_articles, ticket_filter_assets, ticket_summary
-from .native import identity, mutation
+from .native import identity, manager, mutation
 from .workspace import audit, timestamp
 
 router = APIRouter(prefix='/cx/desk')
@@ -923,29 +923,59 @@ def _parse_import_csv(content):
 
 
 @router.get('/customer-directory/export')
-def export_customers(request: Request, user=Depends(identity)):
-    """Bulk CSV export of the directory (data-admin surface).
+def export_customers(request: Request, format: str = 'csv', user=Depends(manager)):
+    """Bulk export of the directory (data-admin surface).
 
+    Manager/Lead/Admin only, enforced here on the server — a plain
+    agent calling this URL directly gets 403, not a customer list.
     Only the fields the directory already shows — name, email,
     phone, organisation — never notes, consent or internal flags.
-    Writable-department access, like creating a customer.
+
+    A2-F-5: scoped like the ticket export. An administrator exports
+    the whole directory; a department Lead exports only customers
+    with a ticket in a department they can read. On a non-local
+    backend that scoping cannot be proven, so only administrators
+    may bulk-export there.
     """
-    creation_access(user)
+    if format not in ('csv', 'json'):
+        raise HTTPException(422, 'Use format=csv or format=json.')
+    is_admin = 'admin' in (user.permissions or set())
+    if not is_admin and request.app.state.config.core_backend != 'local':
+        raise HTTPException(403, 'Bulk customer export needs an administrator on this backend.')
     rows = _list_native_users(user, '', MAX_DIRECTORY_PAGES)
+    if not is_admin:
+        readable = {gid for gid, rights in user.groups.items()
+                    if {'full', 'change', 'read'}.intersection(rights)}
+        from .core.models import CoreTicket
+        with request.app.state.sessions() as db:
+            in_scope = set(db.scalars(select(CoreTicket.customer_id).where(
+                CoreTicket.group_id.in_(readable or {-1}),
+                CoreTicket.deleted_at.is_(None)).distinct()))
+        rows = [row for row in rows if row.get('id') in in_scope]
     role_ids = _customer_role_ids(user)
     if role_ids:
         rows = [row for row in rows if set(row.get('role_ids') or []).intersection(role_ids)]
     rows = [row for row in rows if row.get('active', True)]
     rows.sort(key=lambda row: person_name(row).casefold())
+    with request.app.state.sessions.begin() as db:
+        from .db import Operation
+        db.add(Operation(id=secrets.token_hex(16), action='customers.exported',
+                         event_id=f'user:{user.id}'))
+    if format == 'json':
+        return {'items': [{'firstname': r.get('firstname') or '', 'lastname': r.get('lastname') or '',
+                           'email': r.get('email') or '', 'phone': r.get('phone') or '',
+                           'organization': r.get('organization') or ''} for r in rows],
+                'count': len(rows)}
     buffer = io.StringIO()
     writer = csv.writer(buffer)
+    from .csv_safe import safe_csv_row
     writer.writerow(['firstname', 'lastname', 'email', 'phone', 'organization'])
     for row in rows:
-        writer.writerow([
+        writer.writerow(safe_csv_row([
             row.get('firstname') or '', row.get('lastname') or '',
             row.get('email') or '', row.get('phone') or '',
             row.get('organization') or '',
-        ])
+        ]))
     from fastapi import Response
     today = utcnow().date().isoformat()
     return Response(

@@ -11,6 +11,7 @@ prints a one-time link to choose its password. The bridge listens on
 Synthetic local data only; never point this at a production database.
 """
 import argparse
+import os
 import secrets
 import sys
 import tempfile
@@ -56,6 +57,10 @@ def main():
     parser.add_argument('--admin', default='admin@priyo.example', help='administrator email to create')
     parser.add_argument('--port', type=int, default=8200)
     parser.add_argument('--sample', action='store_true', help='add a synthetic customer and tickets (example.invalid addresses)')
+    parser.add_argument('--clamd-host', default=os.environ.get('BRIDGE_CLAMD_HOST', ''),
+                        help='ClamAV scanner host for attachments (default: BRIDGE_CLAMD_HOST; empty = uploads unavailable, fail-closed)')
+    parser.add_argument('--clamd-port', type=int, default=int(os.environ.get('BRIDGE_CLAMD_PORT', '3310')),
+                        help='ClamAV scanner port (default 3310)')
     args = parser.parse_args()
     origin = f'http://127.0.0.1:{args.port}'
     folder = Path(args.data) if args.data else Path(tempfile.mkdtemp(prefix='priyo-core-'))
@@ -66,6 +71,7 @@ def main():
         key_file.chmod(0o600)
     config = Settings(database_url=f'sqlite:///{folder}/core.db', webhook_secret=secrets.token_hex(32),
                       operator_token=secrets.token_hex(32), public_origin=origin, core_backend='local',
+                      clamd_host=args.clamd_host, clamd_port=args.clamd_port,
                       core_secret_key=key_file.read_text().strip())
     engine, sessions = connect(config.database_url.get_secret_value())
     migrate(engine)
@@ -73,6 +79,8 @@ def main():
         user, token = create_admin(db, args.admin, 'Priyo Admin', agent=True, public_origin=origin)
         db.commit()
     print(f'Local core data: {folder}')
+    print('Attachments: malware scanner at %s:%d.' % (args.clamd_host, args.clamd_port) if args.clamd_host
+          else 'Attachments: unavailable locally (no scanner). Start clamd and pass --clamd-host to enable uploads; files are never accepted unscanned.')
     print(f'Choose the password for {user.email}: {origin}/priyo/workspace/#reset={token}', flush=True)
     app = create_app(config, engine, sessions)
     if args.sample:

@@ -46,8 +46,8 @@ FILE_HOSTS = re.compile(r'(^|\.)(zendesk\.com|zdusercontent\.com|zdassets\.com)$
 EMAIL = re.compile(r'^[^@\s]{1,64}@[^@\s]{1,189}$')
 PHASES = ('organizations', 'users', 'tickets')
 MAX_BODY = 1_000_000
-STATE = {'new': 'new', 'open': 'open', 'pending': 'open', 'hold': 'open', 'solved': 'closed', 'closed': 'closed'}
-PRIORITY = {'low': 1, 'normal': 2, 'high': 3, 'urgent': 3}
+STATE = {'new': 'new', 'open': 'open', 'pending': 'pending', 'hold': 'pending', 'solved': 'closed', 'closed': 'closed'}
+PRIORITY = {'low': 1, 'normal': 2, 'high': 3, 'urgent': 4}
 CHANNEL = {'email': 'email', 'web': 'web', 'web_form': 'web', 'web_widget': 'web', 'chat': 'chat', 'native_messaging': 'chat',
            'voice': 'phone', 'phone': 'phone'}
 
@@ -846,3 +846,203 @@ def run_round(sessions, key, now=None, beat=None):
             db.commit()
     outcome['error'] = error
     return outcome
+
+
+# ------------------------------------------------------------------ dry run + rollback (Wave 3)
+
+def dry_run(db, source, key, *, max_pages=20):
+    """Mapping preview with counts that reconcile, writing nothing.
+
+    Reads the same incremental exports the import reads (GET only, bounded
+    pages) and reports, per kind, how many records would be created,
+    updated (already linked), skipped (deleted / before the start date)
+    or left unmapped — plus the group → department mapping as it stands.
+    Local state is only read; the caller must not commit anything this
+    touched (it touches nothing).
+    """
+    settings = source.settings or {}
+    group_map = settings.get('group_map') or {}
+    default_group = settings.get('default_group_id')
+    departments = {g.id: g.name for g in db.scalars(select(CoreGroup))}
+    zd = client_for(db, source, key)
+    try:
+        def pages(path, params, key_name):
+            cursor, seen_pages = None, 0
+            while seen_pages < max_pages:
+                page_params = {'cursor': cursor} if cursor else dict(params)
+                page = zd.get(path, page_params) or {}
+                rows = [r for r in page.get(key_name) or [] if isinstance(r, dict)]
+                yield rows
+                seen_pages += 1
+                cursor = page.get('after_cursor')
+                if page.get('end_of_stream') or not cursor:
+                    return
+            return
+
+        orgs = {'seen': 0, 'create': 0, 'already': 0, 'skipped': 0}
+        org_pages, start_time = [], 0
+        for _ in range(max_pages):
+            page = zd.get('/api/v2/incremental/organizations.json', {'start_time': start_time}) or {}
+            rows = [r for r in page.get('organizations') or [] if isinstance(r, dict)]
+            org_pages.append(rows)
+            if page.get('end_of_stream') or not rows or not page.get('end_time'):
+                break
+            start_time = page['end_time']
+        for rows in org_pages:
+            for org in rows:
+                orgs['seen'] += 1
+                if org.get('deleted_at') or not str(org.get('name') or '').strip():
+                    orgs['skipped'] += 1
+                elif _link(db, source, 'organization', org.get('id')) is not None:
+                    orgs['already'] += 1
+                else:
+                    orgs['create'] += 1
+        users = {'seen': 0, 'customers_create': 0, 'staff_matched': 0, 'staff_unmatched': 0, 'already': 0}
+        staff = _staff_ids(db)
+        for rows in pages('/api/v2/incremental/users/cursor.json', {'start_time': 0}, 'users'):
+            for person in rows:
+                users['seen'] += 1
+                if _link(db, source, 'user', person.get('id')) is not None:
+                    users['already'] += 1
+                elif person.get('role') in ('agent', 'admin'):
+                    email = str(person.get('email') or '').strip().lower()
+                    local = db.scalars(select(CoreUser).where(CoreUser.email == email)).first() if email else None
+                    users['staff_matched' if local is not None and local.id in staff else 'staff_unmatched'] += 1
+                else:
+                    users['customers_create'] += 1
+        tickets = {'seen': 0, 'create': 0, 'update': 0, 'skipped': 0, 'custom_fields': 0,
+                   'by_status': {}, 'by_priority': {}}
+        mapping = {}
+        for rows in pages('/api/v2/incremental/tickets/cursor.json',
+                          {'start_time': _start_epoch(source), 'exclude_deleted': 'true'}, 'tickets'):
+            for ticket in rows:
+                tickets['seen'] += 1
+                status = str(ticket.get('status') or 'unknown')
+                priority = str(ticket.get('priority') or 'normal')
+                tickets['by_status'][status] = tickets['by_status'].get(status, 0) + 1
+                tickets['by_priority'][priority] = tickets['by_priority'].get(priority, 0) + 1
+                tickets['custom_fields'] += len(ticket.get('custom_fields') or [])
+                gid = ticket.get('group_id')
+                target = group_map.get(str(gid)) if gid is not None else None
+                entry = mapping.setdefault(str(gid), {
+                    'zendesk_group_id': gid, 'tickets': 0,
+                    'department_id': target or default_group,
+                    'department': departments.get(target or default_group),
+                    'mapped': bool(target)})
+                entry['tickets'] += 1
+                if status == 'deleted' or _created_too_early(source, ticket):
+                    tickets['skipped'] += 1
+                elif _link(db, source, 'ticket', ticket.get('id')) is not None:
+                    tickets['update'] += 1
+                else:
+                    tickets['create'] += 1
+        reconciled = (
+            orgs['seen'] == orgs['create'] + orgs['already'] + orgs['skipped']
+            and users['seen'] == users['customers_create'] + users['staff_matched']
+            + users['staff_unmatched'] + users['already']
+            and tickets['seen'] == tickets['create'] + tickets['update'] + tickets['skipped'])
+        return {'dry_run': True, 'writes': 0, 'reconciled': reconciled,
+                'organizations': orgs, 'users': users, 'tickets': tickets,
+                'group_mapping': sorted(mapping.values(), key=lambda e: -e['tickets']),
+                'default_department': departments.get(default_group),
+                'note': ('Nothing was written. Attachments are counted during the real import, '
+                         'when each ticket\'s comments are read.')}
+    finally:
+        zd.close()
+
+
+def rollback(db, source):
+    """Remove everything this import created locally; the caller commits.
+
+    Imported tickets go with their messages/events/tags. A customer or
+    organization the import created goes only when nothing else references
+    it; people matched to existing accounts are never deleted. Links and
+    cursors are cleared so a fresh import can start clean. Refused while
+    the import is running.
+    """
+    if source.state == 'running' and source.locked_until is not None:
+        raise ImportError_('Pause the import before rolling it back.')
+    from .models import CoreMessage, CoreTicket, CoreTicketEvent, CoreTicketTag, CoreUserRole
+    links = list(db.scalars(select(CoreImportLink).where(CoreImportLink.source_id == source.id)))
+    removed = {'tickets': 0, 'customers': 0, 'organizations': 0, 'links': len(links)}
+    ticket_ids = [link.local_id for link in links if link.kind == 'ticket' and link.local_id]
+    for ticket_id in ticket_ids:
+        ticket = db.get(CoreTicket, ticket_id)
+        if ticket is None:
+            continue
+        from sqlalchemy import delete as sa_delete
+        for model in (CoreTicketTag, CoreTicketEvent, CoreMessage):
+            db.execute(sa_delete(model).where(model.ticket_id == ticket_id)
+                       .execution_options(synchronize_session=False))
+        db.flush()
+        db.delete(ticket)
+        removed['tickets'] += 1
+    db.flush()
+    for link in links:
+        if link.kind != 'user' or not link.local_id:
+            continue
+        user = db.get(CoreUser, link.local_id)
+        if user is None or (user.extra or {}).get('zendesk_id') is None:
+            continue  # matched to an existing account: never delete
+        referenced = (db.scalar(select(CoreTicket.id).where(
+            (CoreTicket.customer_id == user.id) | (CoreTicket.owner_id == user.id)).limit(1))
+            or db.scalar(select(CoreMessage.id).where(CoreMessage.author_id == user.id).limit(1)))
+        if referenced:
+            continue
+        from sqlalchemy import delete as sa_delete
+        db.execute(sa_delete(CoreUserRole).where(CoreUserRole.user_id == user.id)
+                   .execution_options(synchronize_session=False))
+        db.delete(user)
+        removed['customers'] += 1
+    db.flush()
+    for link in links:
+        if link.kind != 'organization' or not link.local_id:
+            continue
+        org = db.get(CoreOrganization, link.local_id)
+        if org is None:
+            continue
+        referenced = (db.scalar(select(CoreUser.id).where(CoreUser.organization_id == org.id).limit(1))
+                      or db.scalar(select(CoreTicket.id).where(CoreTicket.organization_id == org.id).limit(1)))
+        if referenced:
+            continue
+        db.delete(org)
+        removed['organizations'] += 1
+    for link in links:
+        db.delete(link)
+    source.state, source.phase, source.cursors, source.counts = 'draft', '', {}, {}
+    source.next_run_at, source.locked_until, source.last_error = None, None, ''
+    source.started_at = source.finished_at = None
+    source.updated_at = utcnow()
+    return removed
+
+
+def crisp_dry_run(payload):
+    """Mapping preview for a Crisp export (conversations + people), no writes.
+
+    Crisp has no import source here yet; this previews exactly how an
+    export would map (state → ticket state, visitor → customer) with
+    reconciling counts, so the mapping is agreed before anything is built
+    on it.
+    """
+    conversations = [c for c in (payload.get('conversations') or []) if isinstance(c, dict)]
+    people = [p for p in (payload.get('people') or payload.get('users') or []) if isinstance(p, dict)]
+    state_map = {'unresolved': 'open', 'resolved': 'closed', 'pending': 'pending'}
+    by_state, visitors, skipped = {}, set(), 0
+    for conversation in conversations:
+        state = state_map.get(str(conversation.get('state') or '').lower())
+        if state is None or not conversation.get('session_id'):
+            skipped += 1
+            continue
+        by_state[state] = by_state.get(state, 0) + 1
+        visitor = ((conversation.get('meta') or {}).get('email')
+                   or (conversation.get('visitor') or {}).get('email'))
+        if visitor:
+            visitors.add(str(visitor).lower())
+    mapped = sum(by_state.values())
+    return {'dry_run': True, 'writes': 0, 'source': 'crisp',
+            'conversations': {'seen': len(conversations), 'create': mapped, 'skipped': skipped,
+                              'by_ticket_state': by_state},
+            'people': {'seen': len(people), 'visitors_on_conversations': len(visitors)},
+            'mapping': [{'crisp_state': k, 'ticket_state': v} for k, v in sorted(state_map.items())],
+            'reconciled': len(conversations) == mapped + skipped,
+            'note': 'Nothing was written. Crisp import itself is not switched on; this is the mapping preview.'}

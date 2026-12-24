@@ -87,7 +87,14 @@ def create_channel(body: ConnectionIn, request: Request):
     with request.app.state.sessions() as db:
         if db.get(CoreGroup, body.group_id) is None:
             raise HTTPException(422, 'Unknown department.')
-        account = ch.new_account(body.channel, body.name.strip(), body.group_id)
+        # Idempotent save (D59): retrying the same connection (same
+        # channel, name and department) updates it instead of duplicating.
+        account = db.scalars(select(CoreChannelAccount).where(
+            CoreChannelAccount.channel == body.channel,
+            CoreChannelAccount.name == body.name.strip(),
+            CoreChannelAccount.group_id == body.group_id)).first()
+        if account is None:
+            account = ch.new_account(body.channel, body.name.strip(), body.group_id)
         given = dict(body.secrets)
         made = None
         if body.channel == 'api' and not given.get('signing_secret') and _key(config):
@@ -104,11 +111,54 @@ def create_channel(body: ConnectionIn, request: Request):
         return {**out, 'generated_secret': made} if made else out
 
 
+@router.post('/channels/check', dependencies=[Depends(mutation)])
+def check_unsaved_channel(body: ConnectionIn, request: Request):
+    """Pre-save test connection (D57): ask the provider with the form's
+    settings and secrets; save nothing."""
+    config = _admin(request)
+    with request.app.state.sessions() as db:
+        if db.get(CoreGroup, body.group_id) is None:
+            raise HTTPException(422, 'Unknown department.')
+        account = ch.new_account(body.channel, body.name.strip(), body.group_id)
+        try:
+            account.settings = ch.clean_settings(body.channel, body.settings,
+                                                 existing=account.settings, partial=True)
+            ch.write_secrets(account, _key(config), dict(body.secrets))
+            return ch.check(db, account, _key(config))
+        except ch.ChannelError as error:
+            raise HTTPException(422, str(error)) from None
+
+
+
+def _missing_tests(account):
+    """Wave 2 gate: WhatsApp/Messenger/Instagram cannot be switched on
+    through the legacy route until inbound + outbound tests pass (the
+    panels own those tests). Returns the missing test names."""
+    settings = account.settings or {}
+    if account.channel == 'whatsapp':
+        tests = settings.get('wa_tests') or {}
+        inbound = bool(tests.get('inbound')) or bool(
+            account.last_inbound_at and settings.get('connected_at')
+            and account.last_inbound_at.isoformat().replace('+00:00', 'Z') >= settings['connected_at'])
+        return [name for name, done in (('inbound test', inbound),
+                                        ('outbound test', bool(tests.get('outbound')))) if not done]
+    if account.channel in ('messenger', 'instagram'):
+        test = (settings.get('connection') or {}).get('test') or {}
+        return [name for name, done in (('inbound test', bool(test.get('inbound_at'))),
+                                        ('outbound test', bool(test.get('outbound_at')))) if not done]
+    return []
+
 @router.put('/channels/{account_id}', dependencies=[Depends(mutation)])
 def update_channel(account_id: int, body: ConnectionUpdate, request: Request):
     config = _admin(request)
     with request.app.state.sessions() as db:
         account = _get(db, account_id)
+        if body.active and not account.active:
+            # Gate before mutating anything: a refused switch-on saves nothing.
+            missing = _missing_tests(account)
+            if missing:
+                raise HTTPException(422, 'Not live yet — still needed: ' + ', '.join(missing) +
+                                    '. Finish the tests on its card in Setup › Channels, then switch it on.')
         try:
             if body.settings is not None:
                 account.settings = ch.clean_settings(account.channel, body.settings, existing=account.settings, partial=True)

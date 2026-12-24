@@ -64,6 +64,16 @@ def bulk_update(payload: BulkUpdate, request: Request, user=Depends(identity)):
             raise HTTPException(422, str(error)) from None
     if not data and not tags_add and not tags_remove and not spam:
         raise HTTPException(422, 'Choose at least one field to update.')
+    # A2-F-2: unknown enum values are a client error with a field
+    # error, never a 503 from the native write.
+    if payload.state_id is not None and payload.state_id not in (1, 2, 3, 4, 7, 8):
+        raise HTTPException(422, detail=[{'loc': ['body', 'state_id'],
+                                          'msg': 'Choose a status: New, Open, Pending, Pending reminder, Pending close or Closed.',
+                                          'type': 'value_error'}])
+    if payload.priority_id is not None and payload.priority_id not in (1, 2, 3, 4):
+        raise HTTPException(422, detail=[{'loc': ['body', 'priority_id'],
+                                          'msg': 'Choose a priority: Low, Normal, High or Urgent.',
+                                          'type': 'value_error'}])
     if payload.group_id:
         user.group(payload.group_id, True)
 
@@ -78,22 +88,80 @@ def bulk_update(payload: BulkUpdate, request: Request, user=Depends(identity)):
         except (KeyError, TypeError, ValueError):
             raise HTTPException(503, 'Could not verify department assignees. Refresh before assigning.') from None
 
-    updated = []
-    failed = []
-    for ticket_id in ticket_ids:
-        try:
-            with ticket_write_lock(ticket_id):
-                ticket = checked(user, ticket_id, True)
+    # D-T5 all-or-nothing: phase 1 prechecks EVERY ticket (access,
+    # department write right, approval gate, expected-version
+    # freshness, assignee eligibility) under all per-ticket locks
+    # before phase 2 writes anything. A mixed fresh+stale batch
+    # writes nothing: blockers carry their per-ticket reason, the
+    # rest are reported as bulk_aborted. Only a failure during the
+    # write phase itself (native PUT error / post-write mismatch,
+    # which no precheck can foresee) can leave earlier tickets
+    # written; writing then stops and the rest are bulk_aborted.
+    from contextlib import ExitStack
+
+    def failure(ticket_id, error):
+        detail = error.detail
+        if isinstance(detail, dict) and detail.get('code') == 'ticket_conflict':
+            return {'ticket_id': ticket_id, 'code': 'ticket_conflict',
+                    'detail': detail.get('message', 'Ticket conflict.'),
+                    'current': detail.get('current', {})}
+        if isinstance(detail, dict) and detail.get('code') == 'approval_required':
+            return {'ticket_id': ticket_id, 'code': 'approval_required',
+                    'detail': detail.get('message', 'This transition requires an approved approval.'),
+                    'approval_id': detail.get('approval_id')}
+        if isinstance(detail, str):
+            return {'ticket_id': ticket_id, 'detail': detail}
+        return {'ticket_id': ticket_id, 'detail': 'The ticket could not be updated.'}
+
+    def aborted(ticket_id):
+        return {'ticket_id': ticket_id, 'code': 'bulk_aborted',
+                'detail': 'Not updated: bulk changes are all-or-nothing and another '
+                          'ticket in this batch could not be updated. Refresh and apply again.'}
+
+    updated, failed = [], []
+    with ExitStack() as locks:
+        for ticket_id in sorted(ticket_ids):  # sorted: no lock-order deadlock
+            locks.enter_context(ticket_write_lock(ticket_id))
+
+        # ---- phase 1: precheck all, write nothing
+        plans = {}
+        for ticket_id in ticket_ids:
+            try:
+                # R-4: a binned ticket 404s in checked() before the
+                # deleted_at check below can name the bin, so the user
+                # got a generic access message. Name the bin first —
+                # but only to someone with access to its department, so
+                # existence is not leaked to outsiders.
+                if request.app.state.config.core_backend == 'local':
+                    from .core.models import CoreTicket
+                    with request.app.state.sessions() as bin_db:
+                        row = bin_db.get(CoreTicket, ticket_id)
+                        if row is not None and row.deleted_at is not None:
+                            if {'full', 'change', 'read'}.intersection(
+                                    user.groups.get(row.group_id, [])):
+                                raise HTTPException(
+                                    422, 'This ticket is in the recycle bin. '
+                                         'Restore it before updating.')
+                            raise HTTPException(
+                                403, 'You do not have access to the linked ticket.')
+                checked(user, ticket_id, True)
                 # Fresh re-read: the cached read cannot see a change
                 # that landed after the queue was loaded.
                 fresh = user.fresh_ticket(ticket_id)
                 user.group(fresh['group_id'], True)
+                # A2-A-4: a merged (or binned) ticket can be read but
+                # never written; without this precheck its write failed
+                # in phase 2 after earlier tickets were already updated,
+                # breaking all-or-nothing while claiming it.
+                if fresh.get('state') == 'merged' or fresh.get('state_id') == 5:
+                    raise HTTPException(422, 'This ticket was merged into another one. Work on the surviving ticket.')
+                if fresh.get('deleted_at'):
+                    raise HTTPException(422, 'This ticket is in the recycle bin. Restore it before updating.')
                 # Phase 5: approval-gated transitions are refused
-                # server-side per ticket; a refused ticket is reported
-                # in `failed`, never written.
+                # server-side per ticket, before any write.
                 approved_gate = None
                 if payload.state_id is not None:
-                    from .approval_gates import consume_approval, enforce_transition
+                    from .approval_gates import enforce_transition
                     with request.app.state.sessions() as gate_db:
                         approved_gate = enforce_transition(
                             gate_db, ticket_id=ticket_id,
@@ -117,11 +185,25 @@ def bulk_update(payload: BulkUpdate, request: Request, user=Depends(identity)):
                     eligible = (deps.get(target_group) or {}).get('owner_id')
                     if not isinstance(eligible, list) or payload.owner_id not in eligible:
                         raise HTTPException(422, 'Choose an active agent with full access to the ticket department.')
+                plans[ticket_id] = (fresh, approved_gate)
+            except HTTPException as error:
+                failed.append(failure(ticket_id, error))
+
+        if failed:
+            blocked = {f['ticket_id'] for f in failed}
+            failed.extend(aborted(t) for t in ticket_ids if t not in blocked)
+            order = {t: n for n, t in enumerate(ticket_ids)}
+            failed.sort(key=lambda f: order[f['ticket_id']])
+            return {'updated': [], 'failed': failed, 'all_or_nothing': True}
+
+        # ---- phase 2: write all (locks still held)
+        for ticket_id in ticket_ids:
+            fresh, approved_gate = plans[ticket_id]
+            try:
                 if data:
                     result(user.client.put(f'/api/v1/tickets/{ticket_id}', params={'expand': 'true'}, json=data))
                     after = user.fresh_ticket(ticket_id)
-                    mismatched = post_write_mismatches(data, after)
-                    if mismatched:
+                    if post_write_mismatches(data, after):
                         record_conflict(
                             request.app.state.sessions,
                             ticket_id=ticket_id, actor_id=user.id,
@@ -134,7 +216,7 @@ def bulk_update(payload: BulkUpdate, request: Request, user=Depends(identity)):
                             'detail': 'The ticket changed while your update was being saved. Check the current values before trying again.',
                             'current': {k: after.get(k) for k in ('id', 'number', 'title', 'group_id', 'owner_id', 'state_id', 'priority_id', 'updated_at')},
                         })
-                        continue
+                        break
                 if tags_add is not None or tags_remove is not None:
                     with request.app.state.sessions.begin() as db:
                         fields = get_ticket_fields(db, ticket_id)
@@ -156,23 +238,31 @@ def bulk_update(payload: BulkUpdate, request: Request, user=Depends(identity)):
                         gate_row = gate_db.get(WorkspaceRecord, approved_gate.id)
                         if gate_row is not None:
                             consume_approval(gate_db, gate_row, user)
-            # Spam flags + closes through mark_ticket_spam, which takes
-            # the per-ticket write lock itself: it must run after this
-            # block releases the lock, or the same thread deadlocks on
-            # the non-reentrant lock. A spam refusal is reported per
-            # ticket by the shared except below.
-            if spam:
-                from .ticket_actions import mark_ticket_spam
+                if not spam:
+                    updated.append(ticket_id)
+            except HTTPException as error:
+                failed.append(failure(ticket_id, error))
+                break
+        if failed:
+            done = set(updated) | {f['ticket_id'] for f in failed}
+            failed.extend(aborted(t) for t in ticket_ids if t not in done)
+            # Honest state (A2-A-4): a write-phase failure after some
+            # tickets landed is NOT all-or-nothing, and must not claim it.
+            return {'updated': updated, 'failed': failed, 'all_or_nothing': not updated}
+
+    # Spam flags + closes through mark_ticket_spam, which takes the
+    # per-ticket write lock itself: it runs after the locks above are
+    # released, or the same thread deadlocks on the non-reentrant
+    # lock. Every ticket already passed the phase-1 precheck.
+    if spam:
+        from .ticket_actions import mark_ticket_spam
+        for ticket_id in ticket_ids:
+            try:
                 mark_ticket_spam(user, ticket_id, user.id, request.app.state.sessions)
-            updated.append(ticket_id)
-        except HTTPException as error:
-            detail = error.detail
-            if isinstance(detail, dict) and detail.get('code') == 'ticket_conflict':
-                failed.append({'ticket_id': ticket_id, 'code': 'ticket_conflict', 'detail': detail.get('message', 'Ticket conflict.'), 'current': detail.get('current', {})})
-            elif isinstance(detail, dict) and detail.get('code') == 'approval_required':
-                failed.append({'ticket_id': ticket_id, 'code': 'approval_required', 'detail': detail.get('message', 'This transition requires an approved approval.'), 'approval_id': detail.get('approval_id')})
-            elif isinstance(detail, str):
-                failed.append({'ticket_id': ticket_id, 'detail': detail})
-            else:
-                failed.append({'ticket_id': ticket_id, 'detail': 'The ticket could not be updated.'})
-    return {'updated': updated, 'failed': failed}
+                updated.append(ticket_id)
+            except HTTPException as error:
+                failed.append(failure(ticket_id, error))
+                done = set(updated) | {f['ticket_id'] for f in failed}
+                failed.extend(aborted(t) for t in ticket_ids if t not in done)
+                break
+    return {'updated': updated, 'failed': failed, 'all_or_nothing': not (updated and failed)}

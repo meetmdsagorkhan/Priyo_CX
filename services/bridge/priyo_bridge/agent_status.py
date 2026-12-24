@@ -59,9 +59,14 @@ def _tunable(db, key):
 
 
 def view(row) -> dict:
+    """One availability truth (D25): never-set reads Available everywhere
+    (status menu, chat accept, widget) with ``set`` False until the agent
+    actually chooses a status. A heartbeat row alone is not a choice."""
     data = (row.data or {}) if row is not None else {}
-    status = data.get('status', 'offline') if row is not None else None
-    return {'status': status or 'available', 'set': row is not None, 'auto_away': bool(data.get('auto_away')),
+    status = data.get('status') if row is not None else None
+    return {'status': status or 'available',
+            'set': bool(data.get('status_set')) if row is not None else False,
+            'auto_away': bool(data.get('auto_away')),
             'note': data.get('note', ''), 'last_active_at': data.get('last_active_at'),
             'since': timestamp(row.updated_at) if row is not None else None}
 
@@ -83,8 +88,10 @@ def _write(db, row, user_id, data, actor=None, action='agent.status_set', detail
 def set_status(db, user, status: str, note: str | None = None):
     row = _row(db, user.id)
     data = dict((row.data or {}) if row is not None else {})
-    data.update(status=status, auto_away=False, last_active_at=_iso(datetime.now(timezone.utc)))
+    data.update(status=status, status_set=True, auto_away=False,
+                last_active_at=_iso(datetime.now(timezone.utc)))
     data.pop('before_away', None)
+    data.pop('away_since', None)
     if note is not None:
         data['note'] = note
     return _write(db, row, user.id, data, user)
@@ -101,17 +108,25 @@ def heartbeat(db, user, idle_seconds: int, now=None) -> dict:
     data['last_active_at'] = _iso(max(active_at, previous) if previous else active_at)
     data['tab_seen_at'] = _iso(now)
     changed = None
+    # Hysteresis (D45): Away needs the full idle period, returning needs
+    # activity within the last minute — a wide band, so hovering at the
+    # threshold cannot flap. Auto transitions write no audit row.
     if data.get('auto_away') and idle_seconds < 60:
         data.update(status=data.pop('before_away', 'available'), auto_away=False)
+        data.pop('away_since', None)
         changed = 'back'
-    elif minutes and data.get('status') == 'available' and idle_seconds >= minutes * 60:
-        data.update(before_away='available', status='offline', auto_away=True)
+    elif minutes and data.get('status', 'available') == 'available' and not data.get('auto_away') \
+            and idle_seconds >= minutes * 60:
+        data.update(before_away='available', status='offline', auto_away=True,
+                    away_since=_iso(active_at))
         changed = 'away'
     if row is None and changed is None:
         # Never-set agents stay "never set" (counted as Available); keep only the activity time.
-        data['status'] = 'available'
-    row = _write(db, row, user.id, data, user if changed else None,
-                 'agent.status_auto_away' if changed == 'away' else 'agent.status_back', {'via': 'heartbeat'})
+        data.setdefault('status', 'available')
+        data.setdefault('status_set', False)
+    # Auto transitions are presence noise, not business events: no audit
+    # row (manual status choices still audit via set_status).
+    row = _write(db, row, user.id, data)
     return {**view(row), 'changed': changed}
 
 
@@ -132,7 +147,8 @@ def sweep(sessions, now=None) -> dict:
                                 _parse(data.get('last_active_at'))) if t]
             if not seen or max(seen) > limit:
                 continue  # never seen through a heartbeat (older records), or still around
-            data.update(before_away='available', status='offline', auto_away=True)
+            data.update(before_away='available', status='offline', auto_away=True,
+                        away_since=_iso(max(seen)))
             row.data = data
             row.updated_at = utcnow()
             row.version += 1

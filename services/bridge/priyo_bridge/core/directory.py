@@ -93,9 +93,13 @@ def search_users(db, query):
     for word in text.split()[:8]:
         if word == '*':
             continue
-        like = f'%{word.casefold()}%'
-        statement = statement.where(or_(func.lower(CoreUser.firstname).like(like), func.lower(CoreUser.lastname).like(like),
-                                        func.lower(CoreUser.email).like(like), CoreUser.phone.like(like), CoreUser.mobile.like(like)))
+        from ..like_escape import like_contains
+        like = like_contains(word.casefold())
+        statement = statement.where(or_(func.lower(CoreUser.firstname).like(like, escape='\\'),
+                                        func.lower(CoreUser.lastname).like(like, escape='\\'),
+                                        func.lower(CoreUser.email).like(like, escape='\\'),
+                                        CoreUser.phone.like(like, escape='\\'),
+                                        CoreUser.mobile.like(like, escape='\\')))
     ids = [int(v) for v in query.getlist('ids[]') if str(v).isdigit()]
     if query.getlist('ids[]'):
         statement = statement.where(CoreUser.id.in_(ids or [-1]))

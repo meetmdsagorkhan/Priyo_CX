@@ -102,7 +102,7 @@ def connect_decision(channel, transport, account_label=None, secret_ref=None, we
         raise ValueError('Unknown channel: %r.' % (channel,))
     entry = CHANNELS[channel]
     if secret_ref is not None and not SECRET_REF_PATTERN.match(secret_ref):
-        raise ValueError('secret_ref must be the name of a secret in the operator secret store (e.g. WHATSAPP_ACCESS_TOKEN), never a secret value.')
+        raise ValueError('The secret name must be the name of a secret in the operator secret store (e.g. WHATSAPP_ACCESS_TOKEN), never a secret value.')
     if transport == 'live':
         raise LiveNotQualified(
             'Live %s is not connected: no live provider call exists and no live qualification has run. '

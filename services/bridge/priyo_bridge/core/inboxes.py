@@ -201,14 +201,18 @@ def open_counts(db, agent_ids):
                            .group_by(CoreTicket.owner_id)).all())
 
 
-def next_in_turn(db, turn_key, agent_ids, max_open=0):
+def next_in_turn(db, turn_key, agent_ids, max_open=0, caps=None):
     """Round robin: the first agent after the last one given a conversation under ``turn_key``.
 
-    Agents at ``max_open`` open tickets are skipped (0 = no limit). Returns None when nobody can
+    Agents at ``max_open`` open tickets are skipped (0 = no limit), as are agents at their own
+    capacity-profile cap in ``caps`` ({agent_id: max_open_tickets}). Returns None when nobody can
     take it; the conversation then stays unassigned and visible in the unassigned queue.
     """
-    counts = open_counts(db, agent_ids) if max_open else {}
-    pool = sorted(a for a in set(agent_ids) if not max_open or counts.get(a, 0) < max_open)
+    caps = caps or {}
+    counts = open_counts(db, agent_ids) if (max_open or caps) else {}
+    pool = sorted(a for a in set(agent_ids)
+                  if (not max_open or counts.get(a, 0) < max_open)
+                  and (not caps.get(a) or counts.get(a, 0) < caps[a]))
     if not pool:
         return None
     row = db.get(CoreSetting, 'rr:' + turn_key)

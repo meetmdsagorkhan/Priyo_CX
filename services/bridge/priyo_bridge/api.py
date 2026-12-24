@@ -7,7 +7,6 @@ import anyio.to_thread
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 from fastapi.exceptions import RequestValidationError
-from fastapi.exception_handlers import request_validation_exception_handler
 from .attachments import (
     ATTACHMENT_WRITE_PATH,
     get_quarantine,
@@ -103,14 +102,56 @@ def create_app(config=None, engine=None, session_factory=None):
                 app.state.engine.dispose()
 
     app = FastAPI(title='Priyo CX Bridge', version=__version__, lifespan=lifespan, docs_url=None, redoc_url=None)
+    if config is not None:
+        app.state.config = config  # middleware may run before lifespan
     _freeze_modules(app, config)
 
     from .body_limit import BodyLimitMiddleware
     app.add_middleware(BodyLimitMiddleware)
 
+    _export_hits = {}
+
+    # D-T4: only real export downloads count — exact routes, never a
+    # substring. Listing exports/schedules and refused (403) exports
+    # do not burn quota; only successful (200) downloads are counted.
+    import re as _re
+    _export_download = _re.compile(
+        r'^/cx/desk/(?:tickets/export|customer-directory/export'
+        r'|setup/privacy/audit-log/export|privacy/export/\d+'
+        r'|reports/exports/[^/]+\.csv)$')
+
     @app.middleware('http')
     async def security_headers(request, call_next):
+        import logging as _logging
+        import time as _time
+        request_id = secrets.token_hex(8)
+        # Bulk-export rate limit: 30 successful export downloads per
+        # minute per caller. The caller is the socket peer unless a
+        # trusted proxy is configured (client_ip.py) — forged
+        # X-Real-IP/X-Forwarded-For headers mint no fresh buckets.
+        export_ip = None
+        if request.method == 'GET' and _export_download.match(request.url.path):
+            from .client_ip import client_ip
+            export_ip = client_ip(request)
+            now = _time.monotonic()
+            hits = [t for t in _export_hits.get(export_ip, []) if t > now - 60]
+            _export_hits[export_ip] = hits
+            if len(hits) >= 30:
+                return JSONResponse({'detail': 'Too many exports. Wait a minute and try again.'},
+                                    status_code=429, headers={'Retry-After': '60',
+                                                              'X-Request-Id': request_id})
         response = await call_next(request)
+        if export_ip is not None and response.status_code == 200:
+            _export_hits.setdefault(export_ip, []).append(_time.monotonic())
+            if len(_export_hits) > 10000:
+                _export_hits.clear()
+        response.headers['X-Request-Id'] = request_id
+        if response.status_code >= 500:
+            _logging.getLogger('priyo.bridge').error(
+                'request_failed request_id=%s method=%s path=%s status=%s',
+                request_id, request.method, request.url.path, response.status_code)
+            from .platform_ops import record_error
+            record_error(request_id, request.method, request.url.path, response.status_code)
         if request.url.path.startswith('/workspace/assets/') and response.status_code == 200:
             # Vite names every built asset by its content hash, so a changed file is a new URL: cache it for good
             # instead of re-sending the whole bundle on every visit. HTML and API answers stay no-store.
@@ -140,7 +181,21 @@ def create_app(config=None, engine=None, session_factory=None):
         if request.method == 'POST' and ATTACHMENT_WRITE_PATH.fullmatch(request.url.path):
             # Validation errors can contain the raw message and base64 payload.
             return JSONResponse({'detail': 'Check the message and attachment limits.'}, status_code=422)
-        return await request_validation_exception_handler(request, error)
+        # R-6: never leak validator internals ("Value error, …" prefix,
+        # regex patterns) in the 422 copy; loc/type stay for clients.
+        from fastapi.encoders import jsonable_encoder
+        detail = []
+        for item in error.errors():
+            item = dict(item)
+            item.pop('ctx', None)  # validator internals (pattern, error object)
+            msg = str(item.get('msg') or '')
+            if item.get('type') == 'string_pattern_mismatch':
+                msg = 'Choose a valid value for this field.'
+            elif msg.startswith('Value error, '):
+                msg = msg[len('Value error, '):]
+            item['msg'] = msg
+            detail.append(item)
+        return JSONResponse({'detail': jsonable_encoder(detail)}, status_code=422)
 
     @app.exception_handler(SQLAlchemyError)
     async def db_error(request, error):
@@ -159,11 +214,25 @@ def create_app(config=None, engine=None, session_factory=None):
 
     @app.get('/health/ready')
     def ready(request: Request):
-        with request.app.state.sessions() as db:
-            revision = list(db.scalars(select(SchemaRevision.version)))
-            if revision != [REVISION]:
-                raise HTTPException(503, 'Database migration is required.')
-        return {'status': 'ready', 'schema_revision': REVISION, 'core_backend': request.app.state.config.core_backend}
+        checks = {'database': 'ok', 'schema': 'ok', 'worker': 'unknown'}
+        try:
+            with request.app.state.sessions() as db:
+                revision = list(db.scalars(select(SchemaRevision.version)))
+        except SQLAlchemyError:
+            raise HTTPException(503, 'Database is unavailable.') from None
+        if revision != [REVISION]:
+            raise HTTPException(503, 'Database migration is required.')
+        from .platform_ops import WORKER_STALE_SECONDS, in_process_tick_running, worker_heartbeat_age
+        age = worker_heartbeat_age()
+        # Worker state is reported, not gated: the web process can
+        # serve while the worker restarts, and /admin/reliability is
+        # where the alert lives. Local core ticks in-process (R-2).
+        checks['worker'] = ('in-process' if in_process_tick_running(request.app)
+                            else 'unknown' if age is None
+                            else 'stale' if age > WORKER_STALE_SECONDS else 'ok')
+        return {'status': 'ready', 'schema_revision': REVISION,
+                'core_backend': request.app.state.config.core_backend, 'checks': checks,
+                'worker_heartbeat_age_seconds': None if age is None else round(age, 1)}
 
     # Preview-only sample sessions (Vercel review deployments and the
     # local preview app). The frontend's "Open sample workspace" button
@@ -198,6 +267,9 @@ def create_app(config=None, engine=None, session_factory=None):
         raw = b''.join(parts)
         expected = 'sha256=' + hmac.new(config.webhook_secret.get_secret_value().encode(), raw, hashlib.sha256).hexdigest()
         if not hmac.compare_digest(request.headers.get('x-hub-signature-256', '').encode(), expected.encode()):
+            import logging as _logging
+            _logging.getLogger('priyo.bridge').warning(
+                'webhook_signature_rejected path=%s bytes=%s', request.url.path, size)
             raise HTTPException(401, 'Invalid webhook signature.')
         try:
             event_id, ticket = normalize(json.loads(raw))
@@ -317,6 +389,9 @@ def create_app(config=None, engine=None, session_factory=None):
             db.commit()
         return {'purged': purged, 'retention_days': 90}
 
+    # Wave 3 platform ops first: /tickets/export must win over /tickets/{id}.
+    from .platform_ops import router as platform_ops_router
+    app.include_router(platform_ops_router)
     from .workspace import router
     app.include_router(router)
     from .inbox import router as inbox_router
@@ -357,6 +432,8 @@ def create_app(config=None, engine=None, session_factory=None):
     app.include_router(knowledge_insert_router)
     from .portal import router as portal_router
     app.include_router(portal_router)
+    from .onboarding import router as onboarding_router
+    app.include_router(onboarding_router)
     from .portal_reply import router as portal_reply_router
     app.include_router(portal_reply_router)
     from .portal_create import router as portal_create_router
@@ -374,6 +451,8 @@ def create_app(config=None, engine=None, session_factory=None):
     app.include_router(ticket_fields_router)
     from .ticket_merge import router as ticket_merge_router
     app.include_router(ticket_merge_router)
+    from .ticket_duplicates import router as ticket_duplicates_router
+    app.include_router(ticket_duplicates_router)
     from .ticket_collaboration import router as ticket_collaboration_router
     app.include_router(ticket_collaboration_router)
     from .ticket_resolutions import router as ticket_resolutions_router
@@ -514,6 +593,14 @@ def create_app(config=None, engine=None, session_factory=None):
     app.include_router(core_auth_router)
     from .core.mail_admin import router as core_mail_router
     app.include_router(core_mail_router)
+    # Wave 2 E2: SendGrid API + Custom SMTP (Advanced) email connections.
+    from .core.sendgrid import hooks as core_sendgrid_hooks, router as core_sendgrid_router
+    app.include_router(core_sendgrid_router)
+    app.include_router(core_sendgrid_hooks)
+    from .core.smtp_advanced import router as core_smtp_advanced_router
+    app.include_router(core_smtp_advanced_router)
+    # Wave 2 integration: SendGrid/SMTP providers on the E1 platform.
+    from .core import channel_integration  # noqa: F401
     from .core.knowledge import router as core_help_router
     app.include_router(core_help_router)
     from .core.setup_admin import router as core_setup_router
@@ -521,6 +608,18 @@ def create_app(config=None, engine=None, session_factory=None):
     from .core.channels_admin import hooks as core_channel_hooks, router as core_channels_router
     app.include_router(core_channels_router)
     app.include_router(core_channel_hooks)
+    # Channel platform (Wave 2 E1): connection cards, token vault, webhook
+    # gateway, Google/Microsoft OAuth email + forwarding address.
+    from .core.channel_platform_admin import hooks as channel_platform_hooks, router as channel_platform_router
+    app.include_router(channel_platform_router)
+    app.include_router(channel_platform_hooks)
+    from .core.messenger import hooks as core_messenger_hooks, router as core_messenger_router
+    app.include_router(core_messenger_router)
+    app.include_router(core_messenger_hooks)
+    # WhatsApp Embedded Signup + shared Meta webhook (core/whatsapp.py).
+    from .core.whatsapp import hooks as whatsapp_hooks, router as whatsapp_router
+    app.include_router(whatsapp_router)
+    app.include_router(whatsapp_hooks)
     from .core.import_admin import router as core_import_router
     app.include_router(core_import_router)
     # Website live chat socket (/ws); answers only with BRIDGE_CORE_BACKEND=local.

@@ -365,12 +365,12 @@ CHANNELS = {
     },
 }
 
-# Business / productivity integrations named in the catalogue, plus every
-# Priyo-product-style and third-party integration from the Zoho audit
-# (§17b/§17d). These are not chat channels.
+# Business / productivity integrations. These are not chat channels.
+# Only outside services with a real test-transport adapter in this
+# product are listed (A2-B-5): no invented Priyo-branded products and
+# no competitor catalogue entries.
 #
-# ``family``: ``priyo_product`` = the Priyo equivalent of a Zoho product
-# (CRM, Projects, Flow, ...); ``third_party`` = an outside service.
+# ``family``: ``third_party`` = an outside service.
 # ``implementation`` is ``test_transport`` for every entry: each one has
 # a test-fake adapter in ``integration_adapters.py`` that runs declared
 # canned ``test_actions`` and never contacts a provider. Nothing here is
@@ -428,232 +428,6 @@ INTEGRATIONS = {
         'notes': 'Test-fake adapter only. Workflows run against the trigger/action catalogue; no live n8n workflow exists.',
         'test_actions': [{'id': 'list_triggers', 'label': 'List the triggers n8n can use',
                           'sample': {'sample': True, 'triggers': ['ticket.created', 'ticket.closed', 'webhook.received']}}],
-    },
-    # --- Priyo-product-style integrations (Zoho equivalents, audit §17b) ---
-    'crm': {
-        'label': 'Priyo CRM', 'family': 'priyo_product', 'implementation': 'test_transport',
-        'user_supply': ['The CRM workspace/account to sync with and the sync direction for tickets and contacts.',
-                         'Which contact fields map to Priyo customers, and who owns conflicts.'],
-        'notes': 'Priyo equivalent of Zoho CRM: two-way sync of tickets/contacts. Test-fake only; no CRM exists yet, so sync previews are samples.',
-        'test_actions': [{'id': 'sync_contact_preview', 'label': 'Preview syncing a contact to the CRM',
-                          'sample': {'sample': True, 'contact': 'Sample Customer', 'direction': 'priyo_to_crm'}},
-                         {'id': 'sync_ticket_preview', 'label': 'Preview syncing a ticket to the CRM',
-                          'sample': {'sample': True, 'ticket': '#100', 'direction': 'priyo_to_crm'}}],
-    },
-    'bigin': {
-        'label': 'Priyo Bigin', 'family': 'priyo_product', 'implementation': 'test_transport',
-        'user_supply': ['The small-business CRM workspace to sync with and the sync direction for tickets and contacts.'],
-        'notes': 'Priyo equivalent of Bigin: two-way sync for smaller sales pipelines. Test-fake only.',
-        'test_actions': [{'id': 'sync_contact_preview', 'label': 'Preview syncing a contact',
-                          'sample': {'sample': True, 'contact': 'Sample Customer', 'direction': 'priyo_to_bigin'}}],
-    },
-    'projects': {
-        'label': 'Priyo Projects', 'family': 'priyo_product', 'implementation': 'test_transport',
-        'user_supply': ['The project workspace to create projects/tasks in and the default project for ticket work.',
-                         'Which ticket fields map to a project task.'],
-        'notes': 'Priyo equivalent of Zoho Projects: create projects/tasks and submit issues from tickets. Test-fake only.',
-        'test_actions': [{'id': 'create_task_preview', 'label': 'Preview creating a project task from a ticket',
-                          'sample': {'sample': True, 'project': 'Sample project', 'task': 'Follow up ticket #100'}},
-                         {'id': 'submit_issue_preview', 'label': 'Preview submitting a ticket as a project issue',
-                          'sample': {'sample': True, 'project': 'Sample project', 'issue': 'Ticket #100'}}],
-    },
-    'analytics': {
-        'label': 'Priyo Analytics', 'family': 'priyo_product', 'implementation': 'test_transport',
-        'user_supply': ['The analytics workspace and the desk datasets to export (tickets, CSAT, time).',
-                         'Export schedule and who may see the dashboards.'],
-        'notes': 'Priyo equivalent of Zoho Analytics: export desk data for advanced reporting. Test-fake only; exports are previews.',
-        'test_actions': [{'id': 'export_preview', 'label': 'Preview an export of ticket counts',
-                          'sample': {'sample': True, 'dataset': 'tickets', 'rows': 2, 'columns': ['number', 'status', 'channel']}}],
-    },
-    'assist': {
-        'label': 'Priyo Assist', 'family': 'priyo_product', 'implementation': 'test_transport',
-        'user_supply': ['The remote-support tool account and the agent seats allowed to start a session from a ticket.',
-                         'Customer consent wording for a remote session.'],
-        'notes': 'Priyo equivalent of Zoho Assist: remote support from tickets. Was ENABLED in the audit org but returned "Access denied" when opened — treat as unqualified here.',
-        'test_actions': [{'id': 'start_session_preview', 'label': 'Preview starting a remote session',
-                          'sample': {'sample': True, 'ticket': '#100', 'session': 'sample-session'}}],
-    },
-    'lens': {
-        'label': 'Priyo Lens', 'family': 'priyo_product', 'implementation': 'test_transport',
-        'user_supply': ['The AR guidance workspace and the instruction sets to offer from tickets.',
-                         'Which devices/customers are eligible for AR help.'],
-        'notes': 'Priyo equivalent of Zoho Lens: AR work instructions from tickets. Was ENABLED in the audit org. Test-fake only here.',
-        'test_actions': [{'id': 'instruction_preview', 'label': 'Preview an AR instruction set for a ticket',
-                          'sample': {'sample': True, 'ticket': '#100', 'instructions': ['Step 1 (sample)', 'Step 2 (sample)']}}],
-    },
-    'invoice': {
-        'label': 'Priyo Invoice', 'family': 'priyo_product', 'implementation': 'test_transport',
-        'user_supply': ['The invoicing workspace and the default invoice template.',
-                         'Which ticket time/costs may become invoice lines.'],
-        'notes': 'Priyo equivalent of Zoho Invoice: create invoices from tickets. Test-fake only; no invoice is issued.',
-        'test_actions': [{'id': 'create_invoice_preview', 'label': 'Preview an invoice from ticket time entries',
-                          'sample': {'sample': True, 'ticket': '#100', 'lines': 1, 'total': 'BDT 0 (sample)'}}],
-    },
-    'books': {
-        'label': 'Priyo Books', 'family': 'priyo_product', 'implementation': 'test_transport',
-        'user_supply': ['The accounting workspace and the chart of accounts for support invoices.',
-                         'Tax/VAT treatment for invoiced support work.'],
-        'notes': 'Priyo equivalent of Zoho Books: accounting and invoices from tickets. Test-fake only.',
-        'test_actions': [{'id': 'create_invoice_preview', 'label': 'Preview an accounting entry for a ticket',
-                          'sample': {'sample': True, 'ticket': '#100', 'entry': 'sample journal'}}],
-    },
-    'inventory': {
-        'label': 'Priyo Inventory', 'family': 'priyo_product', 'implementation': 'test_transport',
-        'user_supply': ['The inventory workspace and the product catalogue to check stock against.',
-                         'Which warehouse/location answers stock questions.'],
-        'notes': 'Priyo equivalent of Zoho Inventory: inventory and orders from tickets. Test-fake only.',
-        'test_actions': [{'id': 'check_stock_preview', 'label': 'Preview a stock check for a product',
-                          'sample': {'sample': True, 'product': 'Sample product', 'on_hand': 3}}],
-    },
-    'billing': {
-        'label': 'Priyo Billing', 'family': 'priyo_product', 'implementation': 'test_transport',
-        'user_supply': ['The billing workspace and the subscription plans to look up from tickets.',
-                         'How billing disputes route back to support.'],
-        'notes': 'Priyo equivalent of Zoho Billing: subscription billing from tickets. Test-fake only.',
-        'test_actions': [{'id': 'lookup_subscription_preview', 'label': 'Preview a subscription lookup',
-                          'sample': {'sample': True, 'customer': 'Sample Customer', 'plan': 'Sample plan'}}],
-    },
-    'flow': {
-        'label': 'Priyo Flow', 'family': 'priyo_product', 'implementation': 'test_transport',
-        'user_supply': ['The Flow workspace and the flows to build (trigger/action, objects, direction).'],
-        'notes': 'Priyo equivalent of Zoho Flow: no-code automation connecting the desk to 350+ apps. Test-fake only; flows run against automation_catalogue.py.',
-        'test_actions': [{'id': 'list_triggers', 'label': 'List the triggers Flow can use',
-                          'sample': {'sample': True, 'triggers': ['ticket.created', 'ticket.closed', 'customer.created']}},
-                         {'id': 'test_trigger', 'label': 'Send a test ticket.created event',
-                          'sample': {'sample': True, 'event': 'ticket.created', 'ticket': '#100'}}],
-    },
-    'cliq': {
-        'label': 'Priyo Cliq', 'family': 'priyo_product', 'implementation': 'test_transport',
-        'user_supply': ['The team-chat workspace and the channels that should receive ticket alerts.',
-                         'Which agents may answer tickets from chat.'],
-        'notes': 'Priyo equivalent of Zoho Cliq: view and respond to tickets inside team chat. Test-fake only.',
-        'test_actions': [{'id': 'post_alert_preview', 'label': 'Preview a ticket alert in chat',
-                          'sample': {'sample': True, 'channel': '#support (sample)', 'ticket': '#100'}}],
-    },
-    'survey': {
-        'label': 'Priyo Survey', 'family': 'priyo_product', 'implementation': 'test_transport',
-        'user_supply': ['The survey workspace and the survey to send after a ticket closes.',
-                         'Who sees survey responses and where they are stored.'],
-        'notes': 'Priyo equivalent of Zoho Survey. Priyo already has its own surveys module (surveys.py) — this integration mirrors it for parity, it does not replace it.',
-        'test_actions': [{'id': 'send_survey_preview', 'label': 'Preview sending a survey for a closed ticket',
-                          'sample': {'sample': True, 'ticket': '#100', 'survey': 'Sample survey'}}],
-    },
-    'workdrive': {
-        'label': 'Priyo WorkDrive', 'family': 'priyo_product', 'implementation': 'test_transport',
-        'user_supply': ['The file workspace and the folders agents may attach from.',
-                         'Sharing rules for files attached to tickets.'],
-        'notes': 'Priyo equivalent of Zoho WorkDrive: attach files from WorkDrive in tickets. Test-fake only; "Attach From Cloud" is still missing in the composer.',
-        'test_actions': [{'id': 'attach_file_preview', 'label': 'Preview attaching a file from WorkDrive',
-                          'sample': {'sample': True, 'file': 'sample-guide.pdf', 'ticket': '#100'}}],
-    },
-    'bookings': {
-        'label': 'Priyo Bookings', 'family': 'priyo_product', 'implementation': 'test_transport',
-        'user_supply': ['The booking workspace, services offered, and staff calendars.',
-                         'Confirmation and reminder wording for bookings.'],
-        'notes': 'Priyo equivalent of Zoho Bookings: appointment scheduling from tickets. Test-fake only.',
-        'test_actions': [{'id': 'book_preview', 'label': 'Preview booking an appointment from a ticket',
-                          'sample': {'sample': True, 'ticket': '#100', 'slot': 'Sample slot'}}],
-    },
-    'campaigns': {
-        'label': 'Priyo Campaigns', 'family': 'priyo_product', 'implementation': 'test_transport',
-        'user_supply': ['The campaigns workspace and the audience lists to use.',
-                         'Consent rules for campaign mail (must match the consent ledger).'],
-        'notes': 'Priyo equivalent of Zoho Campaigns. Priyo already has its own campaigns module (campaigns.py, consent-gated) — this integration mirrors it for parity.',
-        'test_actions': [{'id': 'audience_preview', 'label': 'Preview an audience for a campaign',
-                          'sample': {'sample': True, 'audience': 'Sample audience', 'contacts': 2}}],
-    },
-    'sign': {
-        'label': 'Priyo Sign', 'family': 'priyo_product', 'implementation': 'test_transport',
-        'user_supply': ['The e-signature workspace and the document templates to send.',
-                         'Legal validity requirements for signed support documents.'],
-        'notes': 'Priyo equivalent of Zoho Sign: send documents for signature from tickets. Test-fake only; nothing is sent for signature.',
-        'test_actions': [{'id': 'send_envelope_preview', 'label': 'Preview sending a document for signature',
-                          'sample': {'sample': True, 'ticket': '#100', 'document': 'sample-agreement.pdf'}}],
-    },
-    'vault': {
-        'label': 'Priyo Vault', 'family': 'priyo_product', 'implementation': 'test_transport',
-        'user_supply': ['The vault workspace and the secrets the support team needs to share.',
-                         'Who may read vs administer shared secrets.'],
-        'notes': 'Priyo equivalent of Zoho Vault: shared passwords and secrets. Test-fake only; no real secret is stored here.',
-        'test_actions': [{'id': 'lookup_secret_preview', 'label': 'Preview looking up a shared secret name',
-                          'sample': {'sample': True, 'secret_ref': 'SAMPLE_SECRET_REF'}}],
-    },
-    'expenses': {
-        'label': 'Priyo Expenses', 'family': 'priyo_product', 'implementation': 'test_transport',
-        'user_supply': ['The expenses workspace and the approval chain for support expenses.',
-                         'Receipt and currency rules (BDT).'],
-        'notes': 'Priyo equivalent of Zoho Expenses (listed as Zoho Expense in the marketplace). Test-fake only.',
-        'test_actions': [{'id': 'file_expense_preview', 'label': 'Preview filing an expense from a ticket',
-                          'sample': {'sample': True, 'ticket': '#100', 'amount': 'BDT 0 (sample)'}}],
-    },
-    'translator': {
-        'label': 'Priyo Translator', 'family': 'priyo_product', 'implementation': 'test_transport',
-        'user_supply': ['The translation service account and the languages to support (EN/BN first).',
-                         'Whether machine translation may run without human review.'],
-        'notes': 'Priyo equivalent of Zoho Translator. KB already ships EN/BN translations; this integration covers ticket/reply translation. Test-fake only.',
-        'test_actions': [{'id': 'translate_preview', 'label': 'Preview translating a ticket reply',
-                          'sample': {'sample': True, 'from': 'en', 'to': 'bn', 'text': 'Sample reply'}}],
-    },
-    'fsm': {
-        'label': 'Priyo FSM', 'family': 'priyo_product', 'implementation': 'test_transport',
-        'user_supply': ['The field-service workspace and the technicians/territories to dispatch.',
-                         'How a field visit closes its ticket.'],
-        'notes': 'Priyo equivalent of Zoho FSM (field service management). Test-fake only.',
-        'test_actions': [{'id': 'dispatch_preview', 'label': 'Preview dispatching a field visit from a ticket',
-                          'sample': {'sample': True, 'ticket': '#100', 'technician': 'Sample technician'}}],
-    },
-    'calendar': {
-        'label': 'Priyo Calendar', 'family': 'priyo_product', 'implementation': 'test_transport',
-        'user_supply': ['The calendar workspace and the calendars agents share.',
-                         'Which ticket dates create calendar events.'],
-        'notes': 'Priyo equivalent of Zoho Calendar (spelled "Calender" in Zoho\u2019s UI). Test-fake only.',
-        'test_actions': [{'id': 'create_event_preview', 'label': 'Preview creating a calendar event from a ticket',
-                          'sample': {'sample': True, 'ticket': '#100', 'event': 'Sample event'}}],
-    },
-    'qntrl': {
-        'label': 'Priyo Qntrl', 'family': 'priyo_product', 'implementation': 'test_transport',
-        'user_supply': ['The workflow-orchestration workspace and the processes to run from tickets.',
-                         'Escalation paths when a process stalls.'],
-        'notes': 'Priyo equivalent of Qntrl (workflow orchestration). Test-fake only.',
-        'test_actions': [{'id': 'start_process_preview', 'label': 'Preview starting a process from a ticket',
-                          'sample': {'sample': True, 'ticket': '#100', 'process': 'Sample process'}}],
-    },
-    'sprints': {
-        'label': 'Priyo Sprints', 'family': 'priyo_product', 'implementation': 'test_transport',
-        'user_supply': ['The sprints workspace and the team/board for ticket-driven work.'],
-        'notes': 'Priyo equivalent of Zoho Sprints. Test-fake only.',
-        'test_actions': [{'id': 'add_to_sprint_preview', 'label': 'Preview adding ticket work to a sprint',
-                          'sample': {'sample': True, 'ticket': '#100', 'sprint': 'Sample sprint'}}],
-    },
-    'meeting': {
-        'label': 'Priyo Meeting', 'family': 'priyo_product', 'implementation': 'test_transport',
-        'user_supply': ['The meeting workspace and the hosts allowed to start meetings from tickets.'],
-        'notes': 'Priyo equivalent of Zoho Meeting. Test-fake only.',
-        'test_actions': [{'id': 'start_meeting_preview', 'label': 'Preview starting a meeting from a ticket',
-                          'sample': {'sample': True, 'ticket': '#100', 'room': 'sample-room'}}],
-    },
-    'salesiq': {
-        'label': 'Priyo SalesIQ', 'family': 'priyo_product', 'implementation': 'test_transport',
-        'user_supply': ['The live-chat product workspace and the chat widget settings to use.',
-                         'Chat-to-ticket conversion rules and the enabler account.'],
-        'notes': 'Priyo equivalent of Zoho SalesIQ (live chat). Priyo already runs its own live chat on Priyo Helpdesk + the bridge queue — this integration mirrors SalesIQ for parity, it does not replace live chat. Supplement (2026-12-05): SalesIQ has NO manual chat-to-ticket button anywhere in its UI — a real Zoho gap Priyo should beat; Priyo\u2019s link-ticket flow is the better path.',
-        'test_actions': [{'id': 'chat_preview', 'label': 'Preview a chat-to-ticket conversion',
-                          'sample': {'sample': True, 'session': 'sample-session', 'ticket': '#100 (preview)'}}],
-    },
-    'voice': {
-        'label': 'Priyo Voice', 'family': 'priyo_product', 'implementation': 'test_transport',
-        'user_supply': ['The voice provider account and number, or a SIP/PBX trunk (see the phone channel supply list).'],
-        'notes': 'Priyo equivalent of Zoho Voice (telephony). Phone in Priyo is call-log-only today; the full provider list is the telephony registry in extension_registry.py. Supplement (2026-12-05): Setup > Channels > Phone is NOT a settings page — it is a Telephony Marketplace (~180 providers); no native phone settings exist. Zoho Voice reference feature set (opened, not installed): cloud PBX, call recording, IVR, voicemail.',
-        'test_actions': [{'id': 'call_log_preview', 'label': 'Preview a call log for a ticket',
-                          'sample': {'sample': True, 'ticket': '#100', 'duration': '00:00 (sample)'}}],
-    },
-    'social': {
-        'label': 'Priyo Social', 'family': 'priyo_product', 'implementation': 'test_transport',
-        'user_supply': ['The social workspace and the brands/pages to manage.',
-                         'Which social accounts may post or reply as Priyo.'],
-        'notes': 'Priyo equivalent of Zoho Social. Priyo already has its own Social module (increment 23: brands, keyword capture, posts, convert) — this integration mirrors it for parity.',
-        'test_actions': [{'id': 'brand_preview', 'label': 'Preview a brand stream summary',
-                          'sample': {'sample': True, 'brand': 'Sample brand', 'posts': 0}}],
     },
     # --- Third-party integrations (audit §17d) ---
     'google_calendar': {
@@ -905,13 +679,6 @@ INTEGRATIONS = {
         'test_actions': [{'id': 'usage_preview', 'label': 'Preview license usage',
                           'sample': {'sample': True, 'licenses': 2}}],
     },
-    'servicedesk_plus': {
-        'label': 'ServiceDesk Plus Cloud', 'family': 'third_party', 'implementation': 'test_transport',
-        'user_supply': ['A ServiceDesk Plus Cloud account and API credentials.'],
-        'notes': 'Test-fake only. Returns a sample ITSM ticket preview; no ticket is created.',
-        'test_actions': [{'id': 'create_ticket_preview', 'label': 'Preview creating an ITSM ticket',
-                          'sample': {'sample': True, 'ticket': '#100', 'itsm': 'sample-ticket'}}],
-    },
     'channelreply': {
         'label': 'ChannelReply', 'family': 'third_party', 'implementation': 'test_transport',
         'user_supply': ['A ChannelReply account and the marketplaces (Amazon, eBay, Walmart) to connect.',
@@ -993,13 +760,6 @@ INTEGRATIONS = {
         'user_supply': ['A Pipedream account and the workflows to build (trigger/action, objects, direction).'],
         'notes': 'Test-fake only. Workflows run against the trigger/action catalogue; no live workflow exists.',
         'test_actions': [{'id': 'list_triggers', 'label': 'List the triggers Pipedream can use',
-                          'sample': {'sample': True, 'triggers': ['ticket.created', 'ticket.closed', 'webhook.received']}}],
-    },
-    'integromat': {
-        'label': 'Integromat', 'family': 'third_party', 'implementation': 'test_transport',
-        'user_supply': ['An Integromat (Make) account and the scenarios to build.'],
-        'notes': 'Test-fake only. Integromat is now Make; both names point at the same catalogue.',
-        'test_actions': [{'id': 'list_triggers', 'label': 'List the triggers Integromat can use',
                           'sample': {'sample': True, 'triggers': ['ticket.created', 'ticket.closed', 'webhook.received']}}],
     },
     'netomi': {

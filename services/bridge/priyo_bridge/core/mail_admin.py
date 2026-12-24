@@ -44,6 +44,9 @@ class Mailbox(BaseModel):
     clear_smtp_password: bool = False
     mode: Literal['live', 'import_only'] = 'live'
     active: bool = False
+    # Editing an existing mailbox: lets the pre-save check reuse the
+    # stored password when the form leaves it empty (gap-fix F1).
+    account_id: int | None = Field(default=None, gt=0, strict=True)
 
 
 class Decision(BaseModel):
@@ -76,21 +79,93 @@ def accounts(request: Request):
                 'secret_key_configured': bool(_key(request.app.state.config))}
 
 
+def _handshake(request, body, stored=None):
+    """Sign in with the form's exact settings (IMAP select + SMTP
+    connect/auth), saving and sending nothing. ``stored`` is the
+    existing row whose saved passwords a blank password field reuses.
+    Returns {'imap': ..., 'smtp': ...} with 'ok' / 'not_used' / a plain
+    failure code per side."""
+    config = _admin(request)
+    smtp_connect, imap_connect = _connectors(request)
+    account = CoreMailAccount(
+        email=body.email.lower(), display_name=body.display_name, group_id=body.group_id,
+        username=body.username, imap_host=body.imap_host, imap_port=body.imap_port,
+        imap_folder=body.imap_folder, smtp_host=body.smtp_host, smtp_port=body.smtp_port,
+        smtp_security=body.smtp_security, smtp_username=body.smtp_username,
+        mode=body.mode, active=body.active)
+    account.timeout_seconds = 15
+    key = _key(config)
+    if body.password:
+        if not key:
+            raise HTTPException(503, 'Set BRIDGE_CORE_SECRET_KEY on the server before storing a mailbox password.')
+        core_mail.set_password(account, key, body.password)
+    elif stored is not None:
+        account.secret = stored.secret
+    if body.smtp_password:
+        if not key:
+            raise HTTPException(503, 'Set BRIDGE_CORE_SECRET_KEY on the server before storing a mailbox password.')
+        core_mail.set_smtp_password(account, key, body.smtp_password)
+    elif stored is not None and not body.clear_smtp_password:
+        account.smtp_secret = stored.smtp_secret
+    result = {'imap': 'not_used', 'smtp': 'not_used'}
+    if account.imap_host:
+        result['imap'] = _check_imap(account, imap_connect, key)
+    if account.smtp_host:
+        try:
+            smtp_connect(account, core_mail._smtp_password(account, key)).quit()
+            result['smtp'] = 'ok'
+        except core_mail.MailConfigError as error:
+            result['smtp'] = str(error)
+        except smtplib.SMTPAuthenticationError:
+            result['smtp'] = 'sign_in_refused'
+        except (OSError, smtplib.SMTPException):
+            result['smtp'] = 'cannot_connect'
+    return result
+
+
 def _save(request, account, body):
     config = _admin(request)
     if body.password and not _key(config):
         raise HTTPException(503, 'Set BRIDGE_CORE_SECRET_KEY on the server before storing a mailbox password.')
+    # Server-side test-lock (gap-fix final): the UI unlocks Save only
+    # after a successful test with these exact settings, and the save
+    # endpoint now re-runs that handshake itself before saving — a
+    # direct API save can no longer store settings that do not sign
+    # in. Nothing is mutated until the handshake passes. A mailbox
+    # with no server entered yet stays a saveable inactive draft
+    # (turning it on without a server is still refused below).
+    if body.imap_host or body.smtp_host:
+        with request.app.state.sessions() as db:
+            clash = db.scalar(select(CoreMailAccount.id).where(CoreMailAccount.email == body.email.lower()))
+            stored_id = account if account is not None else clash
+            stored = db.get(CoreMailAccount, stored_id) if stored_id else None
+            if account is not None and stored is None:
+                raise HTTPException(404, 'Not found')
+            if stored is not None:
+                db.expunge(stored)
+        result = _handshake(request, body, stored)
+        failed = [('%s (%s)' % (label, result[side]))
+                  for side, label in (('imap', 'reading'), ('smtp', 'sending'))
+                  if result[side] not in ('ok', 'not_used')]
+        if failed:
+            raise HTTPException(422, 'The connection test failed for %s, so nothing was saved. '
+                                     'Fix the settings, test the connection, then save again.'
+                                     % ' and '.join(failed))
     with request.app.state.sessions() as db:
         if db.get(CoreGroup, body.group_id) is None:
             raise HTTPException(422, 'Unknown department.')
         clash = db.scalar(select(CoreMailAccount.id).where(CoreMailAccount.email == body.email.lower()))
-        if clash is not None and (account is None or clash != account):
+        if clash is not None and account is not None and clash != account:
             raise HTTPException(409, 'This address is already set up.')
+        if clash is not None and account is None:
+            # Idempotent save (D59): a retry after a lost response updates
+            # the mailbox that was already saved, instead of failing.
+            account = clash
         row = db.get(CoreMailAccount, account) if account else CoreMailAccount()
         if row is None:
             raise HTTPException(404, 'Not found')
         folder = (row.imap_host, row.username, row.imap_folder)
-        for field, value in body.model_dump(exclude={'password', 'smtp_password', 'clear_smtp_password'}).items():
+        for field, value in body.model_dump(exclude={'password', 'smtp_password', 'clear_smtp_password', 'account_id'}).items():
             setattr(row, field, value.lower() if field == 'email' else value)
         if account and folder != (row.imap_host, row.username, row.imap_folder):
             row.uid_validity, row.last_uid, row.last_fetch_at = None, 0, None  # another folder: start afresh there
@@ -130,6 +205,21 @@ def create(body: Mailbox, request: Request):
 @router.put('/accounts/{account_id}', dependencies=[Depends(mutation)])
 def update(account_id: int, body: Mailbox, request: Request):
     return _save(request, account_id, body)
+
+
+@router.post('/accounts/check', dependencies=[Depends(mutation)])
+def check_unsaved(body: Mailbox, request: Request):
+    """Pre-save test connection (D57): sign in with the form's settings,
+    save nothing, send nothing. Editing (account_id + blank password)
+    reuses the stored password, which is never returned."""
+    _admin(request)
+    stored = None
+    if body.account_id:
+        with request.app.state.sessions() as db:
+            stored = db.get(CoreMailAccount, body.account_id)
+            if stored is not None:
+                db.expunge(stored)
+    return _handshake(request, body, stored)
 
 
 @router.post('/accounts/{account_id}/check', dependencies=[Depends(mutation)])

@@ -14,6 +14,8 @@ Safety rules:
 * an account with two-step sign-in needs a current code, and one code
   cannot be used twice.
 """
+import hashlib
+import secrets
 import threading
 import time
 from collections import deque
@@ -23,7 +25,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
-from ..db import utcnow
+from ..db import Operation, WorkspaceRecord, utcnow
 from ..native import forget_sessions, mutation
 from . import sessions as core_sessions
 from .directory import has_permission, permissions_of
@@ -91,14 +93,13 @@ def _mfa_secret(key, credential):
 
 
 def _client_ip(request):
-    # The edge (Caddy) always sets X-Real-IP to the visitor's address, worked out from trusted proxies only (see
-    # deploy/Caddyfile); the bridge port is not published, so the header is the edge's. Without it (local runs),
-    # fall back to the last X-Forwarded-For entry, then the connecting address.
-    real = request.headers.get('x-real-ip', '').strip()
-    if real:
-        return real[:64]
-    forwarded = request.headers.get('x-forwarded-for', '')
-    return (forwarded.split(',')[-1].strip() if forwarded else (request.client.host if request.client else ''))[:64]
+    # D-T4: X-Real-IP/X-Forwarded-For are believed only when a trusted
+    # proxy is configured (BRIDGE_TRUSTED_PROXY=true — the shipped
+    # Caddy overwrites X-Real-IP and compose sets the flag). Otherwise
+    # the socket peer is the identity, so forged headers cannot dodge
+    # sign-in rate limits either.
+    from ..client_ip import client_ip
+    return client_ip(request)[:64]
 
 
 def _find_user(db, email):
@@ -118,6 +119,62 @@ def _credential(db, user_id):
     return row
 
 
+RECOVERY_CODE_COUNT = 8
+
+
+def _recovery_record_id(user_id):
+    return hashlib.sha256(f'mfa_recovery:{user_id}'.encode()).hexdigest()[:32]
+
+
+def _recovery_hash(code):
+    return hashlib.sha256(('mfa-recovery:' + code.strip().casefold().replace('-', '').replace(' ', '')).encode()).hexdigest()
+
+
+def issue_recovery_codes(db, user_id):
+    """Eight one-time recovery codes; only hashes are stored. Shown once."""
+    codes = [f'{secrets.token_hex(2)}-{secrets.token_hex(2)}' for _ in range(RECOVERY_CODE_COUNT)]
+    row = db.get(WorkspaceRecord, _recovery_record_id(user_id))
+    data = {'hashes': [_recovery_hash(c) for c in codes]}
+    if row is None:
+        db.add(WorkspaceRecord(id=_recovery_record_id(user_id), kind='mfa_recovery_codes', group_id=0,
+                               ticket_id=None, author_id=user_id, data=data))
+    else:
+        row.data, row.updated_at, row.version = data, utcnow(), row.version + 1
+    return codes
+
+
+def clear_recovery_codes(db, user_id):
+    row = db.get(WorkspaceRecord, _recovery_record_id(user_id))
+    if row is not None:
+        db.delete(row)
+
+
+def _consume_recovery_code(db, user_id, code):
+    if not code or len(code.replace('-', '').replace(' ', '')) != 8:
+        return False
+    row = db.get(WorkspaceRecord, _recovery_record_id(user_id))
+    if row is None or row.kind != 'mfa_recovery_codes':
+        return False
+    hashes = list((row.data or {}).get('hashes') or [])
+    digest = _recovery_hash(code)
+    if digest not in hashes:
+        return False
+    hashes.remove(digest)  # one-time: a used code can never sign in again
+    row.data, row.updated_at, row.version = {'hashes': hashes}, utcnow(), row.version + 1
+    return True
+
+
+def recovery_codes_left(db, user_id):
+    row = db.get(WorkspaceRecord, _recovery_record_id(user_id))
+    return len((row.data or {}).get('hashes') or []) if row is not None else 0
+
+
+def audit_login(db, action, user_id=None, email=''):
+    """Login audit (operations table). Never stores a password or code."""
+    subject = f'user:{user_id}' if user_id else 'email:' + hashlib.sha256((email or '').strip().casefold().encode()).hexdigest()[:24]
+    db.add(Operation(id=secrets.token_hex(16), action=action, event_id=subject[:64]))
+
+
 def check_password_login(db, email, password, code, secret_key):
     """Return the user for a correct sign-in or raise AuthError. Commits failure counts."""
     wrong = AuthError(401, 'The email address or password is not correct.')
@@ -126,6 +183,8 @@ def check_password_login(db, email, password, code, secret_key):
     now = utcnow()
     if credential and credential.locked_until and _aware(credential.locked_until) > now:
         verify_password(password, None)  # same work either way
+        audit_login(db, 'auth.login_locked', user.id if user else None, email)
+        db.commit()
         raise AuthError(429, 'Too many wrong passwords. Try again in 15 minutes or reset your password.')
     ok = verify_password(password, credential.password_hash if credential else None)
     if not ok or user is None or not user.active:
@@ -134,10 +193,17 @@ def check_password_login(db, email, password, code, secret_key):
             if credential.failed_logins >= MAX_FAILURES:
                 credential.failed_logins, credential.locked_until = 0, now + LOCK
             db.commit()
+        audit_login(db, 'auth.login_failed', user.id if user else None, email)
+        db.commit()
         raise wrong
     if credential.mfa_enabled:
         if not code:
-            raise AuthError(401, 'Enter the 6-digit code from your authenticator app.', mfa_required=True)
+            raise AuthError(401, 'Enter the 6-digit code from your authenticator app, or a recovery code.',
+                            mfa_required=True)
+        if _consume_recovery_code(db, user.id, code):
+            audit_login(db, 'auth.recovery_code_used', user.id, email)
+            credential.failed_logins, credential.locked_until = 0, None
+            return user, True
         try:
             secret = decrypt(secret_key, credential.mfa_secret, MFA_PURPOSE)
         except ValueError:  # no key, or a different key: the code cannot be checked
@@ -148,10 +214,12 @@ def check_password_login(db, email, password, code, secret_key):
             credential.failed_logins += 1
             if credential.failed_logins >= MAX_FAILURES:
                 credential.failed_logins, credential.locked_until = 0, now + LOCK
+            audit_login(db, 'auth.mfa_failed', user.id, email)
             db.commit()
             raise AuthError(401, 'That code is not correct or was already used. Wait for a new code.', mfa_required=True)
         credential.mfa_last_counter = counter
     credential.failed_logins, credential.locked_until = 0, None
+    audit_login(db, 'auth.login_succeeded', user.id, email)
     if needs_rehash(credential.password_hash):
         credential.password_hash = hash_password(password)
     return user, credential.mfa_enabled
@@ -219,7 +287,7 @@ def complete_reset(db, token, password):
 class LoginBody(BaseModel):
     email: str = Field(min_length=3, max_length=254)
     password: str = Field(min_length=1, max_length=256)
-    code: str | None = Field(default=None, max_length=10)
+    code: str | None = Field(default=None, max_length=20)
 
 
 class EmailBody(BaseModel):
@@ -256,6 +324,28 @@ def _signed_in(request, db):
     return user, session
 
 
+def _agent_ticket(request, db, ticket_id, write=False):
+    """Thread actions (WhatsApp template, Messenger private reply): a
+    signed-in agent with access to the ticket's department. Admins pass.
+    Returns (user, ticket); 404 hides tickets outside the agent's groups."""
+    _local(request)
+    user, _ = _signed_in(request, db)
+    permissions = permissions_of(db, user.id)
+    if not (has_permission(permissions, 'ticket.agent') or has_permission(permissions, 'admin')):
+        raise HTTPException(403, 'Only agents can reply in a conversation.')
+    from .directory import user_groups
+    from .models import CoreTicket
+    ticket = db.get(CoreTicket, ticket_id)
+    if ticket is None or ticket.deleted_at is not None:
+        raise HTTPException(404, 'Ticket not found.')
+    if not has_permission(permissions, 'admin'):
+        rights = set(user_groups(db, [user.id])[user.id].get(str(ticket.group_id), []))
+        needed = {'change', 'full'} if write else {'read', 'change', 'full'}
+        if not rights & needed:
+            raise HTTPException(404, 'Ticket not found.')
+    return user, ticket
+
+
 @router.post('/login', dependencies=[Depends(mutation)])
 def login(body: LoginBody, request: Request, response: Response):
     config = _local(request)
@@ -269,6 +359,21 @@ def login(body: LoginBody, request: Request, response: Response):
             _fail(error)
         token = core_sessions.create_session(db, user.id, mfa_verified=mfa, ip=_client_ip(request),
                                              user_agent=request.headers.get('user-agent', ''))
+        # Portal registration confirmation is enforced when it was
+        # required (a confirmation email was actually sent): sign-in
+        # waits for the link. Accounts created without mail, and all
+        # staff/agent accounts, are never gated here (A2-D-11). The
+        # session just started is ended again so no cookie escapes.
+        from ..db import WorkspaceRecord
+        from sqlalchemy import select as _select
+        for row in db.scalars(_select(WorkspaceRecord).where(
+                WorkspaceRecord.kind == 'portal_registrations',
+                WorkspaceRecord.author_id == user.id)):
+            data = row.data or {}
+            if data.get('confirmation_required') and data.get('status') != 'verified':
+                core_sessions.end_session(db, token)
+                db.commit()
+                raise HTTPException(403, 'Confirm your email first: open the confirmation link we emailed you, then sign in.')
         permissions = permissions_of(db, user.id)
         db.commit()
     _set_cookie(response, config, token)
@@ -294,8 +399,8 @@ def forgot(body: EmailBody, request: Request):
     if _rate_limited(_client_ip(request)):
         raise HTTPException(429, 'Too many requests. Wait a minute and try again.')
     with request.app.state.sessions() as db:
-        from .mail import sender_account
-        if sender_account(db) is None:
+        from .mail import has_sender
+        if not has_sender(db):
             # Said to everyone alike (it does not tell whether the account exists): no email can go out, so do
             # not promise one. Nothing is queued; an administrator can make a set-password link instead.
             raise HTTPException(503, 'Password emails cannot be sent yet: no mailbox is set up for sending. Ask an '
@@ -377,9 +482,12 @@ def mfa_confirm(body: CodeBody, request: Request):
             raise HTTPException(422, 'That code is not correct. Check the time on your phone and try the next code.')
         credential.mfa_enabled, credential.mfa_last_counter = True, counter
         session.mfa_verified = True
+        codes = issue_recovery_codes(db, user.id)
+        audit_login(db, 'auth.mfa_enrolled', user.id, user.email or '')
         db.commit()
     forget_sessions()
-    return {'mfa_enabled': True}
+    return {'mfa_enabled': True, 'recovery_codes': codes,
+            'recovery_note': 'Save these one-time recovery codes somewhere safe. Each works once if you lose your authenticator. They are shown only now.'}
 
 
 @router.post('/mfa/disable', dependencies=[Depends(mutation)])
@@ -394,7 +502,79 @@ def mfa_disable(body: CodeBody, request: Request):
         if verify_totp(_mfa_secret(key, credential), body.code, last_counter=credential.mfa_last_counter) is None:
             raise HTTPException(422, 'That code is not correct.')
         credential.mfa_enabled, credential.mfa_secret, credential.mfa_last_counter = False, None, None
+        clear_recovery_codes(db, user.id)
         session.mfa_verified = False
+        audit_login(db, 'auth.mfa_disabled', user.id, user.email or '')
         db.commit()
     forget_sessions()
     return {'mfa_enabled': False}
+
+
+@router.post('/mfa/recovery/regenerate', dependencies=[Depends(mutation)])
+def mfa_recovery_regenerate(body: CodeBody, request: Request):
+    """New recovery codes (old ones stop working); needs a current TOTP code."""
+    config = _local(request)
+    key = _secret_key(config)
+    with request.app.state.sessions() as db:
+        user, _ = _signed_in(request, db)
+        credential = _credential(db, user.id)
+        if not credential.mfa_enabled:
+            raise HTTPException(409, 'Two-step sign-in is not on.')
+        if verify_totp(_mfa_secret(key, credential), body.code, last_counter=credential.mfa_last_counter) is None:
+            raise HTTPException(422, 'That code is not correct.')
+        codes = issue_recovery_codes(db, user.id)
+        db.commit()
+    return {'recovery_codes': codes, 'recovery_codes_left': len(codes)}
+
+
+@router.get('/sessions')
+def list_own_sessions(request: Request):
+    """Own sign-in sessions (timeout state included); revoke any of them."""
+    _local(request)
+    token = core_sessions.cookie_token(request.headers.get('cookie', ''))
+    with request.app.state.sessions() as db:
+        user, _ = _signed_in(request, db)
+        rows = core_sessions.user_sessions(db, user.id)
+        now = utcnow()
+        items = [{'id': row.token_hash[:12], 'created_at': row.created_at, 'last_seen_at': row.last_seen_at,
+                  'expires_at': row.expires_at, 'idle_expires_at': _aware(row.last_seen_at) + core_sessions.IDLE,
+                  'ip': row.ip, 'user_agent': row.user_agent, 'mfa_verified': row.mfa_verified,
+                  'current': bool(token) and row.token_hash == token_hash(token),
+                  'expired': _aware(row.expires_at) <= now or _aware(row.last_seen_at) + core_sessions.IDLE <= now}
+                 for row in rows]
+        credential = db.get(CoreCredential, user.id)
+        return {'items': items, 'idle_timeout_hours': core_sessions.IDLE.total_seconds() / 3600,
+                'absolute_timeout_days': core_sessions.ABSOLUTE.total_seconds() / 86400,
+                'mfa_enabled': bool(credential and credential.mfa_enabled),
+                'recovery_codes_left': recovery_codes_left(db, user.id)}
+
+
+@router.delete('/sessions/{session_id}', dependencies=[Depends(mutation)])
+def revoke_own_session(session_id: str, request: Request):
+    _local(request)
+    with request.app.state.sessions() as db:
+        user, _ = _signed_in(request, db)
+        match = [row for row in core_sessions.user_sessions(db, user.id)
+                 if row.token_hash.startswith(session_id) and len(session_id) >= 12]
+        if len(match) != 1:
+            raise HTTPException(404, 'Session not found.')
+        db.delete(match[0])
+        audit_login(db, 'auth.session_revoked', user.id, user.email or '')
+        db.commit()
+    forget_sessions()
+    return {'revoked': True}
+
+
+@router.post('/sessions/revoke-others', dependencies=[Depends(mutation)])
+def revoke_other_sessions(request: Request):
+    _local(request)
+    token = core_sessions.cookie_token(request.headers.get('cookie', ''))
+    with request.app.state.sessions() as db:
+        user, _ = _signed_in(request, db)
+        before = len(core_sessions.user_sessions(db, user.id))
+        core_sessions.end_all_sessions(db, user.id, keep_token=token)
+        audit_login(db, 'auth.other_sessions_revoked', user.id, user.email or '')
+        db.commit()
+        after = len(core_sessions.user_sessions(db, user.id))
+    forget_sessions()
+    return {'revoked': before - after}

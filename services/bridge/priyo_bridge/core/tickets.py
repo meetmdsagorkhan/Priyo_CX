@@ -50,19 +50,43 @@ def _aware(value):
 
 
 class _Text(HTMLParser):
+    """HTML to display text, keeping paragraph breaks and list structure.
+
+    Numbered items keep their numbers and bullets keep a bullet, so the
+    timeline (which renders this text with preserved line breaks) shows
+    the list the author wrote, in Bangla or English alike.
+    """
+
     def __init__(self):
         super().__init__()
-        self.parts, self.skip = [], 0
+        self.parts, self.skip, self.lists = [], 0, []  # lists: [kind, counter] stack
 
     def handle_starttag(self, tag, attrs):
         if tag in ('script', 'style'):
             self.skip += 1
-        elif tag in ('br', 'p', 'div', 'li', 'blockquote'):
+        elif tag in ('ol', 'ul'):
+            self.lists.append([tag, 0])
             self.parts.append('\n')
+        elif tag == 'li':
+            self.parts.append('\n')
+            if self.lists and self.lists[-1][0] == 'ol':
+                self.lists[-1][1] += 1
+                self.parts.append(f"{self.lists[-1][1]}. ")
+            elif self.lists:
+                self.parts.append('• ')
+        elif tag in ('br', 'blockquote'):
+            self.parts.append('\n')
+        elif tag in ('p', 'div'):
+            self.parts.append('\n\n')
 
     def handle_endtag(self, tag):
         if tag in ('script', 'style') and self.skip:
             self.skip -= 1
+        elif tag in ('ol', 'ul') and self.lists:
+            self.lists.pop()
+            self.parts.append('\n')
+        elif tag in ('p', 'div', 'blockquote'):
+            self.parts.append('\n\n')
 
     def handle_data(self, data):
         if not self.skip:
@@ -94,6 +118,8 @@ def _readable_groups(ctx):
 
 
 def _can_change(ctx, group_id):
+    if 'ticket.viewer' in ctx.permissions and 'admin' not in ctx.permissions:
+        return False  # Viewer role: read-only whatever the department access says
     return bool(_rights(ctx).get(group_id, set()) & {'change', 'full'})
 
 
@@ -124,7 +150,7 @@ def _ticket_or_error(ctx, ticket_id, *, write=False, lock=False):
     if lock and ctx.db.bind.dialect.name == 'postgresql':
         statement = statement.with_for_update()
     ticket = ctx.db.scalar(statement)
-    if ticket is None:
+    if ticket is None or ticket.deleted_at is not None:
         raise DirectoryError(404, 'Not found')
     if not _visible(ctx, ticket):
         raise DirectoryError(403, 'Not authorized')
@@ -163,6 +189,7 @@ def tickets_json(ctx, tickets):
                'first_response_at': t.first_response_at, 'close_at': t.closed_at, 'last_close_at': t.last_close_at,
                'last_contact_at': max(filter(None, (_aware(t.last_contact_customer_at), _aware(t.last_contact_agent_at))), default=None),
                'last_contact_customer_at': t.last_contact_customer_at, 'last_contact_agent_at': t.last_contact_agent_at,
+               'merged_into_id': t.merged_into_id, 'deleted_at': t.deleted_at,
                'created_at': t.created_at, 'updated_at': t.updated_at}
         rows.append(row)
     return rows
@@ -186,7 +213,8 @@ def messages_json(ctx, messages):
              'internal': m.kind == 'note', 'from': m.sender, 'to': m.to, 'cc': m.cc, 'subject': m.subject, 'body': m.body,
              'content_type': m.content_type, 'message_id': m.mail_message_id, 'in_reply_to': m.in_reply_to,
              'preferences': dict(m.preferences or {}), 'created_by_id': m.author_id or SYSTEM_USER_ID,
-             'created_at': m.created_at, 'updated_at': m.created_at, 'attachments': files.get(m.id, [])}
+             'created_at': m.created_at, 'updated_at': m.created_at, 'attachments': files.get(m.id, []),
+             'merged_from': (m.preferences or {}).get('merged_from')}
             for m in messages]
 
 
@@ -238,7 +266,7 @@ def _query_clauses(text):
                     clauses.append(clause)
                 continue
             if field in ('state', 'state.name', 'state_type', 'state_type.name'):
-                wanted = {'open': ['new', 'open'], 'pending': ['pending reminder', 'pending close']}.get(value, [value])
+                wanted = {'open': ['new', 'open'], 'pending': ['pending', 'pending reminder', 'pending close']}.get(value, [value])
                 clauses.append(CoreTicket.state.in_(wanted))
                 continue
             if field in ('owner_id', 'customer_id', 'group_id', 'priority_id', 'id', 'organization_id') and value.isdigit():
@@ -255,17 +283,22 @@ def _query_clauses(text):
         term = (phrase or word).casefold()
         if not term:
             continue
-        like = f'%{term}%'
-        clauses.append(or_(func.lower(CoreTicket.title).like(like), CoreTicket.number == term,
-                           func.lower(CoreTicket.search_text).like(like),
+        # D-T8: %/_/\ in the query are literal text, never wildcards
+        # (desk and portal search share this path).
+        from ..like_escape import like_contains
+        like = like_contains(term)
+        clauses.append(or_(func.lower(CoreTicket.title).like(like, escape='\\'),
+                           CoreTicket.number == term,
+                           func.lower(CoreTicket.search_text).like(like, escape='\\'),
                            CoreTicket.customer_id.in_(select(CoreUser.id).where(or_(
-                               func.lower(CoreUser.firstname).like(like), func.lower(CoreUser.lastname).like(like),
-                               func.lower(CoreUser.email).like(like))))))
+                               func.lower(CoreUser.firstname).like(like, escape='\\'),
+                               func.lower(CoreUser.lastname).like(like, escape='\\'),
+                               func.lower(CoreUser.email).like(like, escape='\\'))))))
     return clauses
 
 
 def search(ctx, query, *, with_text):
-    statement = select(CoreTicket)
+    statement = select(CoreTicket).where(CoreTicket.deleted_at.is_(None))  # recycle bin is not a queue
     if _is_agent(ctx):
         statement = statement.where(CoreTicket.group_id.in_(_readable_groups(ctx) or [-1]))
     else:
@@ -424,12 +457,11 @@ def _set_state(ctx, ticket, state, data):
     if state == 'closed':
         ticket.closed_at = ticket.closed_at or now
         ticket.last_close_at = now
-    if state.startswith('pending'):
+    if state in ('pending reminder', 'pending close'):
         pending = data.get('pending_time')
         if pending is not None:
-            when = _when(str(pending))
-            ticket.pending_until = when
-    else:
+            ticket.pending_until = _when(str(pending))
+    else:  # plain 'pending' is a status, not a snooze: no wake-up time
         ticket.pending_until = None
 
 
@@ -447,11 +479,98 @@ def mark_merged(db, ticket_id, into_id, actor_id):
     db.add(CoreTicketEvent(ticket_id=ticket.id, actor_id=actor_id, action='merged', field='ticket_id', old_value='',
                            new_value=str(into_id)))
     ticket.state = 'merged'
+    ticket.merged_into_id = into_id
     ticket.pending_until = None
     ticket.closed_at = ticket.closed_at or now
     ticket.last_close_at = now
     ticket.updated_at = now
     return old
+
+
+def carry_merged_messages(db, source_id, survivor_id, actor_id):
+    """Copy the merged ticket's conversation onto the survivor (D50).
+
+    Authorship, kind (private stays private), channel, body and the
+    original time are preserved; each copy records where it came from
+    in ``preferences.merged_from``. The originals stay on the merged
+    ticket, which remains readable through its link. Attachments are
+    copied as new rows over the same stored files. Returns how many
+    messages were carried. Safe to call once per merge: a ticket can
+    only be merged once (``mark_merged`` refuses a second merge).
+    """
+    source = db.get(CoreTicket, source_id)
+    survivor = db.get(CoreTicket, survivor_id)
+    if source is None or survivor is None:
+        raise DirectoryError(404, 'Ticket not found.')
+    messages = list(db.scalars(select(CoreMessage).where(CoreMessage.ticket_id == source_id)
+                               .order_by(CoreMessage.created_at, CoreMessage.id)))
+    carried = 0
+    for message in messages:
+        preferences = dict(message.preferences or {})
+        preferences['merged_from'] = {'ticket_id': source.id, 'number': source.number,
+                                      'message_id': message.id}
+        copy = CoreMessage(
+            ticket_id=survivor_id, kind=message.kind, channel=message.channel,
+            author_id=message.author_id, subject=message.subject, body=message.body,
+            content_type=message.content_type, body_text=message.body_text,
+            sender=message.sender, to=message.to, cc=message.cc, bcc=message.bcc,
+            preferences=preferences, delivery='none', in_reply_to=message.in_reply_to,
+            created_at=message.created_at)
+        db.add(copy)
+        db.flush()
+        for attachment in db.scalars(select(CoreAttachment)
+                                     .where(CoreAttachment.message_id == message.id)):
+            db.add(CoreAttachment(message_id=copy.id, sha256=attachment.sha256,
+                                  filename=attachment.filename,
+                                  content_type=attachment.content_type, size=attachment.size,
+                                  scan_state=attachment.scan_state))
+        carried += 1
+    if carried:
+        survivor.search_text = (survivor.search_text + '\n' + source.search_text)[-200_000:]
+    survivor.updated_at = utcnow()
+    db.add(CoreTicketEvent(ticket_id=survivor_id, actor_id=actor_id, action='merged_from',
+                           field='ticket_id', old_value=str(source_id),
+                           new_value=f'{carried} messages'))
+    return carried
+
+
+def soft_delete_ticket(db, ticket_id, actor_id):
+    """Move a ticket to the recycle bin (D51). Nothing is destroyed."""
+    ticket = db.get(CoreTicket, ticket_id)
+    if ticket is None or ticket.deleted_at is not None:
+        raise DirectoryError(404, 'Ticket not found.')
+    ticket.deleted_at = utcnow()
+    ticket.deleted_by_id = actor_id
+    ticket.updated_at = ticket.deleted_at
+    db.add(CoreTicketEvent(ticket_id=ticket.id, actor_id=actor_id, action='deleted',
+                           field='state', old_value=ticket.state, new_value='recycle bin'))
+    return ticket
+
+
+def restore_ticket(db, ticket_id, actor_id):
+    ticket = db.get(CoreTicket, ticket_id)
+    if ticket is None or ticket.deleted_at is None:
+        raise DirectoryError(404, 'This ticket is not in the recycle bin.')
+    ticket.deleted_at = None
+    ticket.deleted_by_id = None
+    ticket.updated_at = utcnow()
+    db.add(CoreTicketEvent(ticket_id=ticket.id, actor_id=actor_id, action='restored',
+                           field='state', old_value='recycle bin', new_value=ticket.state))
+    return ticket
+
+
+def purge_ticket(db, ticket_id):
+    """Hard-delete a ticket. Only ever from the recycle bin."""
+    ticket = db.get(CoreTicket, ticket_id)
+    if ticket is None:
+        raise DirectoryError(404, 'Ticket not found.')
+    if ticket.deleted_at is None:
+        raise DirectoryError(409, 'Move the ticket to the recycle bin first; only binned tickets can be deleted for good.')
+    message_ids = select(CoreMessage.id).where(CoreMessage.ticket_id == ticket.id).scalar_subquery()
+    db.execute(update(CoreOutbox).where(CoreOutbox.message_id.in_(message_ids)).values(message_id=None))
+    # Tickets merged into this one keep their history; only the pointer goes.
+    db.execute(update(CoreTicket).where(CoreTicket.merged_into_id == ticket.id).values(merged_into_id=None))
+    db.delete(ticket)
 
 
 def _store_file(ctx, attachment):
@@ -525,7 +644,7 @@ def add_message(ctx, ticket, data, *, first=False):
         message.delivery = 'queued'
     ctx.db.add(message)
     ctx.db.flush()
-    if customer_session and not internal and ticket.state in ('closed', 'pending close', 'pending reminder'):
+    if customer_session and not internal and ticket.state in ('closed', 'pending', 'pending close', 'pending reminder'):
         # A customer writing again on a closed request reopens it, so it shows up in the open views (as for email).
         ctx.db.add(CoreTicketEvent(ticket_id=ticket.id, actor_id=ctx.user.id, action='state', field='state',
                                    old_value=ticket.state, new_value='open'))
@@ -595,6 +714,11 @@ def ticket_create(ctx, path):
     ctx.db.flush()
     ticket.number = str(10000 + ticket.id)  # Zammad-style increasing numbers; the id makes them unique
     _event(ctx, ticket, 'created')
+    if owner_id != SYSTEM_USER_ID:
+        # Owner chosen at creation is an assignment like any other: audited,
+        # and core_events tells the owner from this event (its created-ticket
+        # handler sees this later owner event and does not notify twice).
+        _event(ctx, ticket, 'update', 'owner_id', SYSTEM_USER_ID, owner_id)
     _set_state(ctx, ticket, state, data)
     add_message(ctx, ticket, article, first=True)
     ctx.db.flush()
@@ -606,6 +730,8 @@ def ticket_update(ctx, path):
     if not _is_agent(ctx):
         raise DirectoryError(403, 'Not authorized')
     ticket = _ticket_or_error(ctx, _id(path), write=True, lock=True)
+    if ticket.state == 'merged':
+        raise DirectoryError(422, 'This ticket was merged into another one. Work on the surviving ticket.')
     data = ctx.body
     if 'title' in data:
         title = data['title']
@@ -649,7 +775,7 @@ def ticket_update(ctx, path):
     state = _state(data)
     if state is not None:
         _set_state(ctx, ticket, state, data)
-    elif 'pending_time' in data and ticket.state.startswith('pending'):
+    elif 'pending_time' in data and ticket.state in ('pending reminder', 'pending close'):
         ticket.pending_until = _when(str(data['pending_time'])) if data['pending_time'] else None
     if isinstance(data.get('article'), dict):
         add_message(ctx, ticket, data['article'])
@@ -660,18 +786,19 @@ def ticket_update(ctx, path):
 
 @endpoint('DELETE', '/api/v1/tickets/{id}')
 def ticket_delete(ctx, path):
+    """Delete means recycle bin first (D51); deleting a binned ticket purges it for good."""
     if not _is_agent(ctx):
         raise DirectoryError(403, 'Not authorized')
-    ticket = _ticket_or_error(ctx, _id(path), lock=True)
+    ticket = ctx.db.get(CoreTicket, _id(path))
+    if ticket is None or not _visible(ctx, ticket):
+        raise DirectoryError(404, 'Not found')
     if 'full' not in _rights(ctx).get(ticket.group_id, set()) and not has_permission(ctx.permissions, 'admin'):
         raise DirectoryError(403, 'Deleting a ticket needs full access to its department.')
-    # Keep the delivery log of its emails and messenger replies, detached from the deleted messages (the outbox
-    # references a message without ON DELETE, so the delete would otherwise be refused).
-    from .models import CoreOutbox
-    message_ids = select(CoreMessage.id).where(CoreMessage.ticket_id == ticket.id).scalar_subquery()
-    ctx.db.execute(update(CoreOutbox).where(CoreOutbox.message_id.in_(message_ids)).values(message_id=None))
-    ctx.db.delete(ticket)
-    return 200, {}
+    if ticket.deleted_at is None:
+        soft_delete_ticket(ctx.db, ticket.id, ctx.user.id)
+        return 200, {'status': 'recycled', 'clear_selection': True}
+    purge_ticket(ctx.db, ticket.id)
+    return 200, {'status': 'purged'}
 
 
 # ------------------------------------------------------------------ messages and files

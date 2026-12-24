@@ -51,6 +51,8 @@ def upload_mime(filename, content):
 
 
 def prepare_uploads(uploads, max_file_bytes=MAX_FILE_BYTES, max_total_bytes=MAX_TOTAL_BYTES):
+    if len(uploads) > MAX_FILES:
+        raise HTTPException(413, 'Choose up to %d files.' % MAX_FILES)
     files, total = [], 0
     for upload in uploads:
         if not safe_filename(upload.filename):
@@ -206,6 +208,25 @@ def retention_policy(channel):
 
 def scanner_configured(request):
     return bool(request.app.state.config.clamd_host or getattr(request.app.state, 'attachment_scanner', None))
+
+
+def scanner_status(request):
+    """Truthful malware-scan state for the UI (Wave 3, G3).
+
+    ``configured`` only means a scanner is wired up; every upload and
+    download is still scanned at that moment and fails closed (424)
+    when the scanner or its signatures are unavailable/stale, and a
+    blocked file is refused (422). When no scanner is configured the
+    UI must say uploads are unavailable — never imply files are
+    scanned or safe.
+    """
+    if scanner_configured(request):
+        return {'configured': True, 'state': 'ready',
+                'detail': 'Files are checked by the malware scanner when uploaded and again before download. '
+                          'A file that cannot be checked is not accepted or released.'}
+    return {'configured': False, 'state': 'unavailable',
+            'detail': 'File uploads are unavailable because malware scanning is not configured. '
+                      'Files are never accepted unscanned.'}
 
 
 def parse_database_timestamp(version):

@@ -87,7 +87,7 @@ router = APIRouter(prefix='/cx/desk')
 # ---------------------------------------------------------------- constants
 
 TRIGGERS = ('ticket_created', 'ticket_updated', 'ticket_field_changed',
-            'sla_breach', 'ticket_unassigned')
+            'sla_breach', 'sla_warning', 'ticket_unassigned')
 HOOK_EVENTS = TRIGGERS + ('schedule.due', 'contract.expiry_due')
 
 CONDITION_FIELDS = ('status', 'priority_id', 'owner_id', 'channel',
@@ -901,7 +901,20 @@ def apply_assignment(db, user, *, ticket, actor_id):
         if owner_id not in eligible:
             raise HTTPException(422, 'The assigned agent does not have full access to this department.')
     else:
-        candidates = _eligible_owners(user, group_id)
+        # Round robin over available agents only (Wave 3): leave / unavailable /
+        # not-Available status and capacity-profile open-ticket caps all skip.
+        from .inbox_assignment import unavailable_agents
+        from .sla_routing import _open_counts
+        away = unavailable_agents(db, group_id)
+        caps = {}
+        for row in db.scalars(select(WorkspaceRecord).where(
+                WorkspaceRecord.kind == 'agent_capacity', WorkspaceRecord.group_id == group_id)):
+            data_cap = row.data or {}
+            if isinstance(data_cap.get('agent_id'), int) and isinstance(data_cap.get('max_open_tickets'), int):
+                caps[data_cap['agent_id']] = data_cap['max_open_tickets']
+        counts = _open_counts(user, group_id) if caps else {}
+        candidates = [a for a in _eligible_owners(user, group_id)
+                      if a not in away and (a not in caps or counts.get(a, 0) < caps[a])]
         if candidates:
             candidates.sort()
             index = _advance_round_robin(db, group_id, matched.id, len(candidates))
@@ -1335,18 +1348,15 @@ def run_schedule_now(schedule_id: str, request: Request, user=Depends(manager)):
         return run_schedule(db, user, schedule, actor_id=user.id)
 
 
-@router.post('/automation/schedules/run-due', dependencies=[Depends(mutation)])
-def run_due_schedules(request: Request, user=Depends(manager)):
-    """The schedule worker hook (inc-28 registration point).
+def run_due(sessions, user, actor_id=None):
+    """Run every due schedule unattended (P0-12 background tick + manual).
 
-    Runs every active schedule whose next run has passed, advances
-    each to its next run, and returns per-schedule outcomes. A
-    schedule whose function reports ``skipped`` (e.g. contracts
-    expiry before increment 22 lands) still advances — the skip is
-    recorded in the log, not retried.
+    Advances each schedule to its next run and logs the run (run_schedule
+    writes the automation log + audit). A ``skipped`` function still
+    advances — the skip is recorded, not retried.
     """
     now = utcnow()
-    with request.app.state.sessions.begin() as db:
+    with sessions.begin() as db:
         schedules = list(db.scalars(select(WorkspaceRecord).where(
             WorkspaceRecord.kind == 'schedules')))
         results = []
@@ -1357,8 +1367,15 @@ def run_due_schedules(request: Request, user=Depends(manager)):
             due_at = _parse_utc(data.get('next_run_at'))
             if due_at is None or due_at > now:
                 continue
-            results.append(run_schedule(db, user, schedule, actor_id=user.id))
+            results.append(run_schedule(db, user, schedule,
+                                        actor_id=actor_id if actor_id is not None else user.id))
     return {'ran': len(results), 'results': results}
+
+
+@router.post('/automation/schedules/run-due', dependencies=[Depends(mutation)])
+def run_due_schedules(request: Request, user=Depends(manager)):
+    """Manual extra: due schedules also run in the background tick."""
+    return run_due(request.app.state.sessions, user)
 
 
 @router.get('/automation/alerts')

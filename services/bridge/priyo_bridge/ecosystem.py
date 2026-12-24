@@ -10,8 +10,8 @@ connection framework. Four parts, one router (``/cx/ecosystem``):
    ``buy`` / ``visit`` extension is never "installed" here — the
    endpoint refuses with 409 and says the purchase happens on the
    provider's site. No price is ever shown (audit §19.10).
-2. **Integrations** — every Priyo-product-style and third-party
-   connector from the audit as a connection entry on the test-fake
+2. **Integrations** — every third-party connector with a real
+   test-transport adapter, as a connection entry on the test-fake
    transport (``integration_adapters.IntegrationAdapter``). A ``live``
    connect is stored as ``pending_live`` (disabled) and refused with
    501 — the same rule as ``connections.connect_decision``. Each
@@ -345,7 +345,7 @@ def uninstall_extension(extension_id: str, request: Request, user=Depends(manage
 # ---------------------------------------------------------------------------
 @router.get('/integrations')
 def list_integrations(request: Request, family: str | None = None, user=Depends(identity)):
-    if family is not None and family not in ('priyo_product', 'third_party'):
+    if family is not None and family != 'third_party':
         raise HTTPException(404, 'Unknown family: %s.' % family)
     with request.app.state.sessions() as db:
         stored = _connection_rows(db)
@@ -373,7 +373,7 @@ def connect_integration(integration_id: str, payload: IntegrationConnect, reques
     if integration_id not in INTEGRATIONS:
         raise HTTPException(404, 'Unknown integration: %s.' % integration_id)
     if payload.secret_ref is not None and not SECRET_REF_PATTERN.match(payload.secret_ref):
-        raise HTTPException(422, 'secret_ref must be the name of a secret in the operator secret store (e.g. SLACK_BOT_TOKEN), never a secret value.')
+        raise HTTPException(422, 'The secret name must be the name of a secret in the operator secret store (e.g. SLACK_BOT_TOKEN), never a secret value.')
     entry = INTEGRATIONS[integration_id]
     if payload.transport == 'live':
         record = {**_default_integration(integration_id), 'status': 'pending_live', 'health': 'unknown',
@@ -447,16 +447,9 @@ def run_test_action(integration_id: str, payload: IntegrationTestAction, request
 
 
 # ---------------------------------------------------------------------------
-# Telephony providers registry (~180, supplement-confirmed).
-#
-# Provider cards with Install, like Zoho's Telephony Marketplace
-# (search + source filters + Install). Installing a provider records
-# the choice in the same install records extensions use — it does NOT
-# create a provider account, contact a provider, or claim a live
-# connection. The provider account itself still needs live
-# qualification. Zoho Voice was opened in the audit but NOT installed,
-# for exactly this reason (installing would create a real external
-# telephony account/billing).
+# Telephony: no voice provider is connected or listed (A2-B-5).
+# Phone support is call logging only, so the registry is honestly
+# empty; these endpoints stay for API shape and return no providers.
 # ---------------------------------------------------------------------------
 @router.get('/telephony')
 def list_telephony(request: Request, q: str | None = None, source: str | None = None,
@@ -472,7 +465,7 @@ def list_telephony(request: Request, q: str | None = None, source: str | None = 
              for p in rows[offset:offset + limit]]
     return {'items': items, 'total': len(rows),
             'audit_named': sum(1 for p in TELEPHONY_PROVIDERS.values() if p['source'] == 'audit'),
-            'note': 'Registry entries only — installing a provider records your choice; the provider account still needs live qualification and no provider is contacted.'}
+            'note': 'No voice provider is connected or listed. Phone support is call logging only.'}
 
 
 @router.get('/telephony/{provider_id}')

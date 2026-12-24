@@ -1,14 +1,21 @@
 """Round 2.9 — personal API tokens from the screen instead of the server command line (local core only).
 
-A token acts as the person who made it, with exactly their rights, on Priyo's own API
-(``Authorization: Token token=<token>``). It is shown once; only its SHA-256 is stored. Each agent sees and
-revokes their own tokens (at most ``MAX_PER_PERSON``); administrators see and revoke everyone's. The built-in
-automation account's tokens are never listed or revocable here.
+A token acts as the person who made it, on Priyo's own API
+(``Authorization: Token token=<token>``), but only within its scopes
+(``read`` / ``write`` / ``admin``; least privilege — the screen defaults
+to read-only) and until its optional expiry. It is shown once; only its
+SHA-256 is stored. Each agent sees and revokes their own tokens (at most
+``MAX_PER_PERSON``); administrators see and revoke everyone's, and only
+administrators may grant the ``admin`` scope. Revoking deletes the row,
+so the token stops working at once, and writes an audit entry. The
+built-in automation account's tokens are never listed or revocable here.
 
 A token's public id is the first 16 characters of its hash: enough to name it, useless to sign in.
 """
 from fastapi import APIRouter, Depends, HTTPException, Request
-from pydantic import Field
+from datetime import timedelta, timezone
+
+from pydantic import Field, field_validator
 from sqlalchemy import select
 
 from .db import utcnow
@@ -68,11 +75,26 @@ def _json(token, person):
     def iso(v):
         return v.isoformat() if v else None
     return {'id': token.token_hash[:16], 'name': token.name, 'created_at': iso(token.created_at), 'last_used_at': iso(token.last_used_at),
+            'scopes': list(token.scopes or []), 'expires_at': iso(token.expires_at),
+            'expired': bool(token.expires_at and (token.expires_at if token.expires_at.tzinfo else token.expires_at.replace(tzinfo=timezone.utc)) <= utcnow()),
             'user_id': person.id, 'user_name': ' '.join(p for p in (person.firstname, person.lastname) if p) or person.email or ''}
 
 
 class TokenIn(StrictModel):
     name: str = Field(min_length=2, max_length=100)
+    scopes: list[str] = Field(default_factory=lambda: ['read', 'write'], max_length=3)
+    expires_in_days: int | None = Field(default=None, ge=1, le=3650)
+
+    @field_validator('scopes')
+    @classmethod
+    def _known_scopes(cls, value):
+        from .core.sessions import TOKEN_SCOPES
+        wanted = {str(scope).strip().lower() for scope in value if str(scope).strip()} if value else set()
+        # A2-F-8: check membership before sorting by TOKEN_SCOPES.index,
+        # whose ValueError leaked "tuple.index(x): x not in tuple".
+        if not wanted or not wanted <= set(TOKEN_SCOPES):
+            raise ValueError('Choose at least one scope: read, write or admin.')
+        return sorted(wanted, key=TOKEN_SCOPES.index)
 
 
 @router.get('/me/api-tokens')
@@ -98,11 +120,18 @@ def create_token(payload: TokenIn, request: Request, user=Depends(identity)):
             raise HTTPException(403, 'Only agents can make API tokens.')
         if len(_rows(db, user.id)) >= MAX_PER_PERSON:
             raise HTTPException(409, f'You already have {MAX_PER_PERSON} tokens. Revoke one you no longer use first.')
+        if 'admin' in payload.scopes and not _is_admin(db, user.id):
+            raise HTTPException(403, 'Only an administrator can make a token with the admin scope.')
         token = new_token()
-        row = CoreApiToken(token_hash=token_hash(token), user_id=user.id, name=payload.name.strip()[:100], created_at=utcnow())
+        now = utcnow()
+        row = CoreApiToken(token_hash=token_hash(token), user_id=user.id, name=payload.name.strip()[:100],
+                           scopes=payload.scopes, created_at=now,
+                           expires_at=now + timedelta(days=payload.expires_in_days) if payload.expires_in_days else None)
         db.add(row)
         db.flush()
-        audit(db, _anchor(db, user.id), user, 'api_token.created', {'id': row.token_hash[:16], 'name': row.name})
+        audit(db, _anchor(db, user.id), user, 'api_token.created',
+              {'id': row.token_hash[:16], 'name': row.name, 'scopes': row.scopes,
+               'expires_at': row.expires_at.isoformat() if row.expires_at else None})
         db.commit()
         out = _json(row, person)
     return {**out, 'token': token}  # shown this once

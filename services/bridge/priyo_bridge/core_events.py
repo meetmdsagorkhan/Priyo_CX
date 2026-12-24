@@ -18,8 +18,12 @@ What each agent hears about, and where (bell, email, browser), is their own choi
 
 Staff notifications are bridge records (``agent_notifications``) shown in the bell. Every step is
 safe to repeat: notifications have fixed ids, routing and rules are idempotent, and the position
-only moves past an event once it was handled. Imported history (``imported``) and changes made
-before this ran for the first time are never acted on.
+only moves past an event once it was handled. Imported history (``imported``) is never acted on.
+The first run does not skip to the newest event (D41): it starts a bounded lookback back
+(``BACKLOG_DAYS`` / ``BACKLOG_MAX_EVENTS``), so assignments made before the first tick — or
+while the background work was down and its saved position was lost — still notify, while
+ancient history is not replayed. With a saved position, downtime backlog is simply the
+events after it, delivered on the next tick; fixed notification ids make re-ticks no-ops.
 """
 import hashlib
 import logging
@@ -33,7 +37,18 @@ log = logging.getLogger('priyo.core_events')
 
 CURSOR_ID = 'core-event-cursor'
 BATCH = 200
+# A2-F-1: one bad event must never stall the pipeline for everyone.
+# Events for deleted/merged/missing tickets are skipped outright; any
+# other failure is retried on later ticks and dead-lettered after this
+# many attempts (permanent-looking 403/404/410/422 failures at once),
+# recorded on the cursor record and surfaced via event_pipeline_status.
+MAX_EVENT_ATTEMPTS = 3
+DEAD_LETTER_KEEP = 50
+_PERMANENT_STATUSES = (403, 404, 410, 422)
 NOTIFICATION_DAYS = 30
+# First-run backlog bound (D41): process at most this much recent history.
+BACKLOG_DAYS = 7
+BACKLOG_MAX_EVENTS = 2000
 
 
 def _aware(value):
@@ -65,14 +80,30 @@ def notify(db, *, recipient_id, ticket_id, group_id, kind, title, key):
     return row if bell else None
 
 
+def _initial_last_id(db, *, now=None):
+    """Where the first run starts: a bounded lookback, not the newest event.
+
+    Events older than BACKLOG_DAYS are history and are skipped; within the
+    window at most BACKLOG_MAX_EVENTS are replayed (the batch limit then
+    drains them over successive ticks). Everything is idempotent, so
+    replaying recent events cannot duplicate a notification.
+    """
+    from .core.models import CoreTicketEvent
+    from sqlalchemy import func
+    newest = db.scalar(select(func.max(CoreTicketEvent.id))) or 0
+    if not newest:
+        return 0
+    cutoff = (now or utcnow()) - timedelta(days=BACKLOG_DAYS)
+    older = db.scalar(select(func.max(CoreTicketEvent.id))
+                      .where(CoreTicketEvent.created_at < cutoff)) or 0
+    return max(older, newest - BACKLOG_MAX_EVENTS, 0)
+
+
 def _cursor(db):
     row = db.get(WorkspaceRecord, CURSOR_ID)
     if row is None:
-        from .core.models import CoreTicketEvent
-        from sqlalchemy import func
-        start = db.scalar(select(func.max(CoreTicketEvent.id))) or 0  # never replay what happened before
         row = WorkspaceRecord(id=CURSOR_ID, kind='core_event_cursor', group_id=1, ticket_id=None, author_id=1,
-                              data={'last_id': start})
+                              data={'last_id': _initial_last_id(db)})
         db.add(row)
         db.commit()
     return row
@@ -103,6 +134,26 @@ def _handle(sessions, user, event, ticket, service_id):
         with sessions() as db:
             outcome['rules'] = dispatch_event(db, user, event='ticket_created', ticket=user.fresh_ticket(ticket.id), actor_id=service_id)
             db.commit()
+        with sessions() as db:
+            # D41: colleagues hear about a new ticket; the creator does not
+            # notify themselves. An owner chosen at creation is told instead.
+            if ticket.owner_id and ticket.owner_id > 1 and ticket.owner_id != event.actor_id:
+                # If a later assignment event exists it notifies on its own;
+                # only notify here when the owner was chosen at creation.
+                from .core.models import CoreTicketEvent
+                later = db.scalars(select(CoreTicketEvent.id).where(
+                    CoreTicketEvent.ticket_id == ticket.id,
+                    CoreTicketEvent.id > event.id,
+                    CoreTicketEvent.action == 'update',
+                    CoreTicketEvent.field == 'owner_id',
+                    CoreTicketEvent.new_value == str(ticket.owner_id)).limit(1)).first()
+                if later is None:
+                    notify(db, recipient_id=ticket.owner_id, ticket_id=ticket.id, group_id=ticket.group_id,
+                           kind='assigned', title=f'Assigned to you: {_ticket_title(ticket)}', key=f'created:{event.id}')
+                outcome['new_ticket'] = 1
+            else:
+                outcome['new_ticket'] = tell_new_ticket(db, ticket.id, exclude_id=event.actor_id)
+            db.commit()
     elif event.action == 'message' and event.new_value == 'customer' and event.actor_id in (None, ticket.customer_id):
         with sessions() as db:
             outcome['rules'] = dispatch_event(db, user, event='ticket_updated', ticket=user.fresh_ticket(ticket.id), actor_id=service_id)
@@ -123,6 +174,43 @@ def _handle(sessions, user, event, ticket, service_id):
                 notify(db, recipient_id=owner, ticket_id=ticket.id, group_id=ticket.group_id, kind='assigned',
                        title=f'Assigned to you: {_ticket_title(ticket)}', key=event.id)
                 db.commit()
+    if event.action == 'state' and event.actor_id not in (None, service_id):
+        # D41: status change tells the owner (never the actor themselves).
+        # A status chosen at creation (before the first message) is covered
+        # by the assigned/new-ticket notice; do not notify twice for it.
+        from .core.models import CoreTicketEvent
+        with sessions() as db:
+            creation_time = db.scalars(select(CoreTicketEvent.id).where(
+                CoreTicketEvent.ticket_id == ticket.id,
+                CoreTicketEvent.id < event.id,
+                CoreTicketEvent.action == 'message').limit(1)).first() is None
+        if not creation_time and ticket.owner_id and ticket.owner_id > 1 and ticket.owner_id != event.actor_id:
+            with sessions() as db:
+                notify(db, recipient_id=ticket.owner_id, ticket_id=ticket.id, group_id=ticket.group_id,
+                       kind='status_changed',
+                       title=f"Status is now {event.new_value}: {_ticket_title(ticket)}", key=event.id)
+                db.commit()
+    if event.action == 'delivery' and event.new_value in ('failed', 'uncertain', 'bounced'):
+        # D41: a failed/uncertain email tells the owner and the sender.
+        recipients = set()
+        if ticket.owner_id and ticket.owner_id > 1:
+            recipients.add(ticket.owner_id)
+        try:
+            message_id = int(event.old_value)
+        except (TypeError, ValueError):
+            message_id = None
+        with sessions() as db:
+            if message_id:
+                from .core.models import CoreMessage
+                message = db.get(CoreMessage, message_id)
+                if message is not None and message.author_id and message.author_id > 1:
+                    recipients.add(message.author_id)
+            for recipient_id in recipients:
+                notify(db, recipient_id=recipient_id, ticket_id=ticket.id, group_id=ticket.group_id,
+                       kind='email_failed',
+                       title=f"Email {'failed to send' if event.new_value == 'failed' else 'delivery is uncertain'}: {_ticket_title(ticket)}",
+                       key=event.id)
+            db.commit()
     if event.action in ('update', 'state') and event.actor_id not in (None, service_id):
         # A person changed a field: "When a ticket field changes", and "When a ticket is left unassigned" if the owner
         # was removed. Changes the automation account makes are never fed back in, so rules cannot loop. A rule runs
@@ -139,8 +227,8 @@ def _handle(sessions, user, event, ticket, service_id):
     return outcome
 
 
-def tell_new_ticket(db, ticket_id):
-    """A ticket still without an owner: tell the department's agents who chose to hear about new tickets."""
+def tell_new_ticket(db, ticket_id, exclude_id=None):
+    """A ticket still without an owner: tell the department's agents (never the creator)."""
     from .core.inboxes import department_agents
     from .core.models import CoreTicket
     ticket = db.get(CoreTicket, ticket_id)
@@ -148,24 +236,45 @@ def tell_new_ticket(db, ticket_id):
         return 0
     told = 0
     for agent_id, _, _ in department_agents(db, ticket.group_id):
+        if agent_id == exclude_id:
+            continue
         if notify(db, recipient_id=agent_id, ticket_id=ticket.id, group_id=ticket.group_id, kind='new_ticket',
                   title=f'New ticket: {_ticket_title(ticket)}', key=ticket.id) is not None:
             told += 1
     return told
 
 
+def _is_permanent(error):
+    status = getattr(error, 'status_code', None) or getattr(error, 'status', None)
+    return status in _PERMANENT_STATUSES
+
+
 def process_events(sessions, user, *, limit=BATCH):
-    """Handle events after the saved position. Returns counts; a failing event is retried next time."""
+    """Handle events after the saved position. Returns counts.
+
+    A2-F-1: an event whose ticket was deleted (recycle bin), merged or
+    purged before the tick is skipped — follow-up work for a ticket
+    nobody can open must not poison automation/notifications for every
+    later ticket. Any other failure is retried on the next ticks and
+    dead-lettered after MAX_EVENT_ATTEMPTS (immediately when the error
+    is permanent-looking), so the cursor always moves again and the
+    failure stays visible on the cursor record / reliability surface
+    instead of silently stalling (A2-F-4).
+    """
     from .core.models import CoreTicket, CoreTicketEvent
     from .core.service_account import SERVICE_EMAIL
     from .core.models import CoreUser
     with sessions() as db:
         cursor = _cursor(db)
-        last = (cursor.data or {}).get('last_id', 0)
+        state = dict(cursor.data or {})
+        last = state.get('last_id', 0)
         events = list(db.scalars(select(CoreTicketEvent).where(CoreTicketEvent.id > last).order_by(CoreTicketEvent.id).limit(limit)))
         service = db.scalars(select(CoreUser.id).where(CoreUser.email == SERVICE_EMAIL)).first()
         db.expunge_all()
-    handled = failed = 0
+    attempts = dict(state.get('attempts') or {})
+    dead_lettered = list(state.get('dead_lettered') or [])
+    last_error = state.get('last_error')
+    handled = failed = skipped = newly_dead = 0
     for event in events:
         if event.action == 'imported':
             last = event.id
@@ -173,27 +282,82 @@ def process_events(sessions, user, *, limit=BATCH):
         with sessions() as db:
             ticket = db.get(CoreTicket, event.ticket_id)
             if ticket is not None:
+                # Outgoing webhooks still hear about the change (incl.
+                # the deletion itself); only follow-up work is skipped.
                 from .webhooks_out import enqueue_for_event
                 enqueue_for_event(db, event, ticket)  # fixed delivery ids: a repeated event queues nothing new
                 db.commit()
             db.expunge_all()
-        if ticket is None or (service and event.actor_id == service and event.action != 'update'):
+        if (ticket is None or ticket.deleted_at is not None or ticket.state == 'merged'
+                or (service and event.actor_id == service and event.action != 'update')):
+            # Deleted/merged/missing ticket: nothing honest to route,
+            # notify or automate. Skip and keep the pipeline moving.
+            skipped += 1
+            attempts.pop(str(event.id), None)
             last = event.id
             continue
         try:
             _handle(sessions, user, event, ticket, service)
             handled += 1
-        except Exception:  # noqa: BLE001 - stop here; the same event is tried again on the next tick
+            attempts.pop(str(event.id), None)
+            if last_error and last_error.get('event_id') == event.id:
+                last_error = None
+        except Exception as error:  # noqa: BLE001 - recorded, retried, then dead-lettered; never a silent stall
             log.exception('core_event_failed event=%s action=%s', event.id, event.action)
             failed += 1
-            break
+            count = int(attempts.get(str(event.id), 0)) + 1
+            last_error = {'event_id': event.id, 'action': event.action, 'ticket_id': event.ticket_id,
+                          'attempts': count, 'error': f'{type(error).__name__}: {error}'[:300],
+                          'at': utcnow().isoformat()}
+            if _is_permanent(error) or count >= MAX_EVENT_ATTEMPTS:
+                log.error('core_event_dead_lettered event=%s action=%s attempts=%s',
+                          event.id, event.action, count)
+                dead_lettered = (dead_lettered + [last_error])[-DEAD_LETTER_KEEP:]
+                attempts.pop(str(event.id), None)
+                newly_dead += 1
+                last = event.id
+                continue
+            attempts[str(event.id)] = count
+            break  # preserve order while a retry is still owed; backlog is visible meanwhile
         last = event.id
     with sessions() as db:
         cursor = db.get(WorkspaceRecord, CURSOR_ID)
-        cursor.data = {'last_id': last}
+        cursor.data = {'last_id': last, 'attempts': attempts,
+                       'dead_lettered': dead_lettered, 'last_error': last_error}
         cursor.updated_at = utcnow()
         db.commit()
-    return {'events': len(events), 'handled': handled, 'failed': failed, 'last_id': last}
+        from sqlalchemy import func
+        backlog = db.scalar(select(func.count()).select_from(CoreTicketEvent)
+                            .where(CoreTicketEvent.id > last)) or 0
+    return {'events': len(events), 'handled': handled, 'failed': failed, 'skipped': skipped,
+            'dead_lettered': newly_dead, 'backlog': backlog, 'last_id': last}
+
+
+def event_pipeline_status(db):
+    """Honest pipeline state for the reliability surface (A2-F-4).
+
+    Backlog = events after the saved cursor; a non-empty backlog with a
+    recorded error (or an old oldest event) means automation and
+    notifications are behind, which a Lead must be able to see.
+    """
+    from sqlalchemy import func
+    from .core.models import CoreTicketEvent
+    row = db.get(WorkspaceRecord, CURSOR_ID)
+    state = dict(row.data or {}) if row is not None else {}
+    last = state.get('last_id', 0)
+    backlog = db.scalar(select(func.count()).select_from(CoreTicketEvent)
+                        .where(CoreTicketEvent.id > last)) or 0
+    oldest = db.scalars(select(CoreTicketEvent).where(CoreTicketEvent.id > last)
+                        .order_by(CoreTicketEvent.id).limit(1)).first()
+    oldest_age = None
+    if oldest is not None and oldest.created_at is not None:
+        oldest_age = max(0.0, (utcnow() - _aware(oldest.created_at)).total_seconds())
+    dead = list(state.get('dead_lettered') or [])
+    stalled = bool(backlog and (state.get('last_error') or (oldest_age or 0) > 300))
+    return {'cursor_last_id': last, 'backlog': backlog,
+            'oldest_backlog_age_seconds': None if oldest_age is None else round(oldest_age, 1),
+            'stalled': stalled, 'last_error': state.get('last_error'),
+            'dead_lettered_count': len(dead), 'dead_lettered': dead[-10:]}
 
 
 def wake_snoozed(sessions, user, *, now=None, limit=100):

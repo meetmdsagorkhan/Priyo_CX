@@ -55,7 +55,8 @@ def mint_token(sessions, role):
         user = ensure_account(db)
         name = TOKEN_PREFIX + role
         db.execute(delete(CoreApiToken).where(CoreApiToken.user_id == user.id, CoreApiToken.name == name))
-        db.add(CoreApiToken(token_hash=token_hash(token), user_id=user.id, name=name, created_at=utcnow()))
+        db.add(CoreApiToken(token_hash=token_hash(token), user_id=user.id, name=name, created_at=utcnow(),
+                            scopes=['read', 'write', 'admin']))  # in-process automation only; never listed
         db.commit()
     return token
 

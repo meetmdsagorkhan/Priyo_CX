@@ -67,20 +67,46 @@ def session_actor(db, token):
     return user, row
 
 
-def api_token_actor(db, authorization):
+TOKEN_SCOPES = ('read', 'write', 'admin')
+
+
+def api_token(db, authorization):
+    """(user, token row) for a live API token, or (None, None).
+
+    Expired tokens are refused exactly like revoked ones; the row stays
+    listed so its owner can see it expired instead of wondering.
+    """
     if not authorization or not authorization.startswith('Token token='):
-        return None
+        return None, None
     row = db.get(CoreApiToken, token_hash(authorization[len('Token token='):].strip()))
     if row is None:
-        return None
+        return None, None
+    now = utcnow()
+    if row.expires_at is not None and _aware(row.expires_at) <= now:
+        return None, None
     user = db.get(CoreUser, row.user_id)
     if user is None or not user.active:
-        return None
-    now = utcnow()
+        return None, None
     if row.last_used_at is None or _aware(row.last_used_at) + TOUCH_EVERY <= now:
         row.last_used_at = now
         db.commit()
-    return user
+    return user, row
+
+
+def api_token_actor(db, authorization):
+    return api_token(db, authorization)[0]
+
+
+def token_allows(scopes, method, *, admin=False):
+    """Scope check for one API call. Session sign-ins pass scopes=None and are not scope-limited."""
+    if scopes is None:
+        return True
+    granted = set(scopes or [])
+    if admin and 'admin' not in granted:
+        return False
+    if (method or 'GET').upper() in ('GET', 'HEAD', 'OPTIONS'):
+        return bool(granted & {'read', 'write', 'admin'})
+    return bool(granted & {'write', 'admin'})
 
 
 def end_session(db, token):

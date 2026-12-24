@@ -19,8 +19,8 @@ from ..native import mutation
 from . import sessions as core_sessions
 from .auth import _local, _signed_in, issue_reset
 from .directory import has_permission, permissions_of
-from .models import CoreCredential, CoreGroup, CoreGroupMember, CoreSetting, CoreTextModule, CoreUser, CoreUserRole
-from .reference import ROLE_ADMIN, ROLE_AGENT, ROLE_CUSTOMER, SYSTEM_USER_ID
+from .models import CoreCredential, CoreGroup, CoreGroupMember, CoreRole, CoreSetting, CoreTextModule, CoreUser, CoreUserRole
+from .reference import ROLE_ADMIN, ROLE_AGENT, ROLE_CUSTOMER, ROLE_LEAD, ROLE_VIEWER, SYSTEM_USER_ID
 
 router = APIRouter(prefix='/cx/core')
 
@@ -43,6 +43,7 @@ class Staff(BaseModel):
     lastname: str = Field(default='', max_length=100)
     admin: bool = False
     agent: bool = True
+    role_ids: list[int] = Field(default_factory=list, max_length=20)
     departments: dict[str, Access] = Field(default_factory=dict, max_length=200)
 
 
@@ -52,6 +53,7 @@ class StaffChange(BaseModel):
     lastname: str | None = Field(default=None, max_length=100)
     admin: bool | None = None
     agent: bool | None = None
+    role_ids: list[int] | None = None
     active: bool | None = None
     departments: dict[str, Access] | None = Field(default=None, max_length=200)
 
@@ -87,19 +89,31 @@ def _staff_json(db, user):
     roles = _roles(db, user.id)
     credential = db.get(CoreCredential, user.id)
     locked = credential is not None and credential.locked_until is not None and core_sessions._aware(credential.locked_until) > utcnow()
+    role_rows = {r.id: r for r in db.scalars(select(CoreRole).where(CoreRole.id.in_(roles or {-1})))}
     return {'id': user.id, 'email': user.email, 'firstname': user.firstname, 'lastname': user.lastname, 'active': user.active,
             'admin': ROLE_ADMIN in roles, 'agent': ROLE_AGENT in roles,
+            'lead': ROLE_LEAD in roles, 'viewer': ROLE_VIEWER in roles,
+            'roles': [{'id': rid, 'name': role_rows[rid].name} for rid in sorted(roles) if rid in role_rows],
             'departments': {str(m.group_id): m.access for m in db.scalars(select(CoreGroupMember).where(CoreGroupMember.user_id == user.id))},
             'password_set': bool(credential and credential.password_hash), 'two_step': bool(credential and credential.mfa_enabled),
             'locked': locked}
 
 
-def _set_roles(db, user, admin, agent):
-    wanted = ({ROLE_ADMIN} if admin else set()) | ({ROLE_AGENT} if agent else set())
+def _set_roles(db, user, admin, agent, extra_role_ids=()):
+    extra = set(extra_role_ids or ())
+    if extra:
+        known = {r.id for r in db.scalars(select(CoreRole).where(CoreRole.id.in_(extra)))}
+        if known != extra or ROLE_CUSTOMER in extra:
+            raise HTTPException(422, 'Unknown staff role.')
+    wanted = ({ROLE_ADMIN} if admin else set()) | ({ROLE_AGENT} if agent else set()) | extra
     if not wanted:
-        raise HTTPException(422, 'A staff member is an agent, an administrator or both.')
-    db.execute(delete(CoreUserRole).where(CoreUserRole.user_id == user.id, CoreUserRole.role_id.in_([ROLE_ADMIN, ROLE_AGENT, ROLE_CUSTOMER])))
-    for role in wanted:
+        raise HTTPException(422, 'A staff member needs at least one staff role.')
+    # Exact set: removing Admin/Agent also removes Lead/Viewer/custom
+    # roles that are not named again, so a demotion cannot leave a
+    # powerful custom role behind.
+    db.execute(delete(CoreUserRole).where(CoreUserRole.user_id == user.id))
+    db.flush()
+    for role in sorted(wanted):
         db.add(CoreUserRole(user_id=user.id, role_id=role))
 
 
@@ -136,7 +150,8 @@ def _link(request, token):
 def staff(request: Request):
     with request.app.state.sessions() as db:
         _admin(request, db)
-        ids = set(db.scalars(select(CoreUserRole.user_id).where(CoreUserRole.role_id.in_([ROLE_ADMIN, ROLE_AGENT]))))
+        staff_roles = {r.id for r in db.scalars(select(CoreRole)) if r.id != ROLE_CUSTOMER}
+        ids = set(db.scalars(select(CoreUserRole.user_id).where(CoreUserRole.role_id.in_(staff_roles or {-1}))))
         from .service_account import SERVICE_EMAIL
         users = db.scalars(select(CoreUser).where(CoreUser.id.in_(ids or {-1}), CoreUser.id != SYSTEM_USER_ID,
                                                   CoreUser.email != SERVICE_EMAIL).order_by(CoreUser.id))
@@ -160,7 +175,7 @@ def invite(body: Staff, request: Request):
             db.add(user)
             db.flush()
         user.firstname, user.lastname, user.active = body.firstname.strip(), body.lastname.strip(), True
-        _set_roles(db, user, body.admin, body.agent)
+        _set_roles(db, user, body.admin, body.agent, body.role_ids)
         _set_departments(db, user, body.departments)
         token = issue_reset(db, user, request.app.state.config.public_origin, purpose='invite')
         db.commit()
@@ -172,7 +187,7 @@ def change(user_id: int, body: StaffChange, request: Request):
     with request.app.state.sessions() as db:
         actor = _admin(request, db)
         user = db.get(CoreUser, user_id)
-        if user is None or user.id == SYSTEM_USER_ID or _service(user) or not _roles(db, user.id) & {ROLE_ADMIN, ROLE_AGENT}:
+        if user is None or user.id == SYSTEM_USER_ID or _service(user) or not (_roles(db, user.id) - {ROLE_CUSTOMER}):
             raise HTTPException(404, 'Not found')
         roles = _roles(db, user.id)
         admin = ROLE_ADMIN in roles if body.admin is None else body.admin
@@ -186,7 +201,9 @@ def change(user_id: int, body: StaffChange, request: Request):
             user.firstname = body.firstname.strip()
         if body.lastname is not None:
             user.lastname = body.lastname.strip()
-        _set_roles(db, user, admin, agent)
+        extra = body.role_ids if body.role_ids is not None else sorted(
+            _roles(db, user.id) - {ROLE_ADMIN, ROLE_AGENT, ROLE_CUSTOMER})
+        _set_roles(db, user, admin, agent, extra)
         if body.departments is not None:
             _set_departments(db, user, body.departments)
         if not active and user.active:
@@ -349,3 +366,163 @@ def settings_change(key: str, body: Switch, request: Request):
             row.value = {'value': body.value}
         db.commit()
         return {'key': key, 'value': body.value}
+
+
+# ------------------------------------------------------------ custom roles
+# Permissions a custom role may carry. Full 'admin' and 'admin.user'
+# are refused on purpose (D-T7): use the Admin role itself, so a
+# custom role can never be a stealth superuser — 'admin.user' is the
+# user-administration permission in directory/accounts logic (it can
+# edit staff and their roles), which is exactly that. Audited rest:
+# 'admin.role' is the Lead-level supervisor permission (manager gate,
+# no user administration, no full admin) and stays, matching the
+# built-in Lead role; the remainder are desk/report/knowledge scopes.
+CUSTOM_ROLE_PERMISSIONS = {
+    'ticket.agent', 'ticket.viewer', 'chat.agent', 'admin.role',
+    'report', 'knowledge_base.reader', 'knowledge_base.editor', 'user_preferences',
+}
+
+
+class RoleBody(BaseModel):
+    model_config = {'extra': 'forbid'}
+    name: str = Field(min_length=2, max_length=80)
+    permissions: list[str] = Field(min_length=1, max_length=20)
+    active: bool = True
+
+
+def _role_json(db, role):
+    members = db.scalar(select(func.count()).select_from(CoreUserRole)
+                        .where(CoreUserRole.role_id == role.id)) or 0
+    return {'id': role.id, 'name': role.name, 'permissions': list(role.permissions or []),
+            'active': role.active, 'builtin': role.builtin, 'members': members}
+
+
+def _clean_role(db, body, exclude_id=None):
+    name = body.name.strip()
+    clash = db.scalar(select(CoreRole.id).where(func.lower(CoreRole.name) == name.casefold(),
+                                                CoreRole.id != (exclude_id or -1)))
+    if clash:
+        raise HTTPException(409, 'A role with this name exists.')
+    permissions = sorted(set(body.permissions))
+    unknown = [perm for perm in permissions if perm not in CUSTOM_ROLE_PERMISSIONS]
+    if unknown:
+        raise HTTPException(422, f"These permissions cannot go on a custom role: {', '.join(unknown)}. "
+                                 'Use the Admin role for full administration.')
+    return name, permissions
+
+
+@router.get('/roles')
+def list_roles(request: Request):
+    with request.app.state.sessions() as db:
+        _admin(request, db)
+        return {'items': [_role_json(db, r) for r in db.scalars(select(CoreRole).order_by(CoreRole.id))],
+                'custom_permissions': sorted(CUSTOM_ROLE_PERMISSIONS)}
+
+
+@router.post('/roles', status_code=201, dependencies=[Depends(mutation)])
+def create_role(body: RoleBody, request: Request):
+    with request.app.state.sessions() as db:
+        _admin(request, db)
+        name, permissions = _clean_role(db, body)
+        role = CoreRole(name=name, permissions=permissions, active=body.active, builtin=False)
+        db.add(role)
+        db.flush()
+        answer = _role_json(db, role)
+        db.commit()
+        return answer
+
+
+@router.put('/roles/{role_id}', dependencies=[Depends(mutation)])
+def change_role(role_id: int, body: RoleBody, request: Request):
+    with request.app.state.sessions() as db:
+        _admin(request, db)
+        role = db.get(CoreRole, role_id)
+        if role is None:
+            raise HTTPException(404, 'Not found')
+        if role.builtin:
+            raise HTTPException(409, 'Built-in roles (Admin, Agent, Customer, Lead, Viewer) cannot be edited. '
+                                     'Create a custom role instead.')
+        role.name, role.permissions = _clean_role(db, body, exclude_id=role_id)
+        role.active = body.active
+        db.flush()
+        answer = _role_json(db, role)
+        db.commit()
+        from ..native import forget_sessions
+        forget_sessions()  # a permission change takes effect at once
+        return answer
+
+
+@router.post('/roles/{role_id}/delete', dependencies=[Depends(mutation)])
+def delete_role(role_id: int, request: Request):
+    with request.app.state.sessions() as db:
+        _admin(request, db)
+        role = db.get(CoreRole, role_id)
+        if role is None:
+            raise HTTPException(404, 'Not found')
+        if role.builtin:
+            raise HTTPException(409, 'Built-in roles cannot be deleted.')
+        members = db.scalar(select(func.count()).select_from(CoreUserRole)
+                            .where(CoreUserRole.role_id == role_id)) or 0
+        if members:
+            raise HTTPException(409, f'{members} staff member(s) still have this role. Remove it from them first.')
+        db.delete(role)
+        db.commit()
+        return {'deleted': True}
+
+
+@router.post('/staff/{user_id}/sessions/revoke', dependencies=[Depends(mutation)])
+def revoke_staff_sessions(user_id: int, request: Request):
+    """Administrator sign-out-everywhere for one staff member."""
+    with request.app.state.sessions() as db:
+        _admin(request, db)
+        user = db.get(CoreUser, user_id)
+        if user is None or user.id == SYSTEM_USER_ID:
+            raise HTTPException(404, 'Not found')
+        core_sessions.end_all_sessions(db, user_id)
+        from .auth import audit_login
+        audit_login(db, 'auth.sessions_revoked_by_admin', user_id, user.email or '')
+        db.commit()
+    from ..native import forget_sessions
+    forget_sessions()
+    return {'revoked': True}
+
+
+@router.post('/staff/{user_id}/two-step/reset', dependencies=[Depends(mutation)])
+def reset_staff_two_step(user_id: int, request: Request):
+    """Recovery path when a staff member loses their authenticator and
+    recovery codes: an administrator turns two-step off, ends their
+    sessions, and they enrol again at next sign-in."""
+    with request.app.state.sessions() as db:
+        _admin(request, db)
+        user = db.get(CoreUser, user_id)
+        if user is None or user.id == SYSTEM_USER_ID:
+            raise HTTPException(404, 'Not found')
+        credential = db.get(CoreCredential, user_id)
+        if credential is not None:
+            credential.mfa_enabled, credential.mfa_secret, credential.mfa_last_counter = False, None, None
+        from .auth import audit_login, clear_recovery_codes
+        clear_recovery_codes(db, user_id)
+        core_sessions.end_all_sessions(db, user_id)
+        audit_login(db, 'auth.mfa_reset_by_admin', user_id, user.email or '')
+        db.commit()
+    from ..native import forget_sessions
+    forget_sessions()
+    return {'two_step': False}
+
+
+@router.get('/login-audit')
+def login_audit(request: Request, user_id: int | None = None, action: str = '', limit: int = 100):
+    """Sign-in audit trail (success, failure, lock, MFA, recovery)."""
+    if limit < 1 or limit > 500:
+        raise HTTPException(422, 'Use a limit between 1 and 500.')
+    from ..db import Operation
+    with request.app.state.sessions() as db:
+        _admin(request, db)
+        query = select(Operation).where(Operation.action.like('auth.%')).order_by(Operation.created_at.desc())
+        if user_id is not None:
+            query = query.where(Operation.event_id == f'user:{user_id}')
+        if action:
+            query = query.where(Operation.action == action)
+        rows = list(db.scalars(query.limit(limit)))
+        return {'items': [{'id': r.id, 'action': r.action, 'subject': r.event_id,
+                           'created_at': r.created_at} for r in rows]}

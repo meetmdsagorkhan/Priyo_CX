@@ -80,14 +80,14 @@ TRIGGERS = {
     'ticket.sla_first_response_due': {
         'label': 'First response due soon', 'source': 'ticket', 'event': 'ticket.sla_first_response_due',
         'fields': ['ticket_id', 'number', 'due_in_minutes'],
-        'status': 'pending', 'provided_by': 'Increment 28 (SLA enforcement worker)',
-        'note': 'SLA clocks are computed on read today; no worker fires this yet.',
+        'status': 'available', 'provided_by': 'sla_enforcement sweep (background tick)',
+        'note': 'Fires as the sla_warning workflow trigger when a clock nears its target.',
     },
     'ticket.sla_breached': {
         'label': 'SLA breached', 'source': 'ticket', 'event': 'ticket.sla_breached',
         'fields': ['ticket_id', 'number', 'clock', 'breach_minutes'],
-        'status': 'pending', 'provided_by': 'Increment 28 (SLA enforcement worker)',
-        'note': 'Breach is a flag on read today, never an executed action.',
+        'status': 'available', 'provided_by': 'sla_enforcement sweep (background tick)',
+        'note': 'Fires as the sla_breach workflow trigger; owner is notified.',
     },
     'customer.created': {
         'label': 'Customer created', 'source': 'customer', 'event': 'customer.created',

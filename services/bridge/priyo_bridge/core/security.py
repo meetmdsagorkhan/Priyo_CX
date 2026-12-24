@@ -69,6 +69,13 @@ def needs_rehash(stored: str) -> bool:
         return True
 
 
+_COMMON_PASSWORDS = {
+    'password123', 'password1234', '1234567890', '12345678901', 'qwerty12345', 'qwertyuiop1',
+    'letmein1234', 'admin123456', 'welcome1234', 'iloveyou123', 'priyo123456', 'bangladesh1',
+    'dhaka123456', 'changeme123', 'secret12345', 'football123', 'baseball123', 'sunshine123',
+}
+
+
 def password_problem(password: str, email: str = '') -> str | None:
     """A plain-language reason the password is not acceptable, or None."""
     if len(password) < MIN_PASSWORD_LENGTH:
@@ -77,6 +84,11 @@ def password_problem(password: str, email: str = '') -> str | None:
         return f'Use at most {MAX_PASSWORD_LENGTH} characters.'
     if len(set(password)) < 4:
         return 'Use a less repetitive password.'
+    lowered = password.casefold()
+    if lowered in _COMMON_PASSWORDS or lowered.rstrip('0123456789!@#') in {'password', 'qwerty', 'letmein', 'welcome', 'admin'}:
+        return 'That password is too common. Choose something less guessable.'
+    if lowered in 'abcdefghijklmnopqrstuvwxyz0123456789' or lowered in '9876543210zyxwvutsrqponmlkjihgfedcba':
+        return 'Do not use a straight sequence as your password.'
     local = email.split('@', 1)[0].casefold()
     if local and len(local) >= 4 and local in password.casefold():
         return 'Do not include your email name in the password.'

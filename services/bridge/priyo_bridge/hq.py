@@ -34,7 +34,7 @@ from sqlalchemy import select
 
 from .db import WorkspaceRecord, utcnow
 from .domain import StrictModel
-from .inbox import knowledge_assets, knowledge_rows, person_name, queue_parameters, result, ticket_filter_assets, ticket_summary
+from .inbox import channel_workload, knowledge_assets, knowledge_rows, person_name, queue_parameters, result, ticket_filter_assets, ticket_summary
 from .native import identity, mutation
 from .workspace import timestamp
 
@@ -376,26 +376,13 @@ def dashboard_data(dashboard_id: str, scope: Literal['mine', 'workspace'] = 'wor
             'unassigned': _native_count(user, assets, 'unassigned'),
             'high_priority': _native_count(user, assets, 'high_priority'),
             'closed': _native_count(user, assets, 'closed'),
-            'pending': None,
+            'pending': _native_count(user, assets, 'pending'),
         }
 
     def channels():
-        assets = ticket_filter_assets(user)
-        out = {}
-        for source_key in ('email', 'whatsapp', 'facebook', 'telegram', 'sms', 'phone', 'web', 'x', 'chat', 'api'):
-            params = queue_parameters(user, view='open', source=source_key, assets=assets)
-            if params is None:
-                out[source_key] = 0
-                continue
-            if owner_id is not None:
-                params['condition[ticket.owner_id][operator]'] = 'is'
-                params['condition[ticket.owner_id][value][]'] = [str(owner_id)]
-            params['only_total_count'] = 'true'
-            data = result(user.client.get('/api/v1/tickets/search', params=params))
-            if not isinstance(data, dict) or type(data.get('total_count')) is not int or data['total_count'] < 0:
-                raise HTTPException(503, 'Native ticket counts are unavailable.')
-            out[source_key] = data['total_count']
-        return {'channels': out, 'as_of': now}
+        # Same definition as Reports (inbox.channel_workload): not
+        # closed/merged, effective creation channel, rows sum to total.
+        return {'channels': channel_workload(request, user, owner_id), 'as_of': now}
 
     def csat():
         from .portal_csat import csat_report

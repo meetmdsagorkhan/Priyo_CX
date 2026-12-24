@@ -45,12 +45,13 @@ class _Query:
 
 def _context(request, app, db):
     session = None
-    user = core_sessions.api_token_actor(db, request.headers.get('authorization', ''))
+    user, token_row = core_sessions.api_token(db, request.headers.get('authorization', ''))
     if user is None:
         user, session = core_sessions.session_actor(db, core_sessions.cookie_token(request.headers.get('cookie', '')))
     permissions = permissions_of(db, user.id) if user is not None else set()
     return SimpleNamespace(user=user, session=session, permissions=permissions, query=_Query(request.url.params),
-                           body=_body(request), app=app, db=db)
+                           body=_body(request), app=app, db=db,
+                           token_scopes=list(token_row.scopes or []) if token_row is not None else None)
 
 
 def _body(request):
@@ -75,6 +76,17 @@ def endpoint(method, pattern, *, signed_in=True, agent=False, admin=False):
                     return json_response(403, {'error': 'Not authorized'})
                 if admin and not has_permission(ctx.permissions, 'admin.user'):
                     return json_response(403, {'error': 'Not authorized'})
+                if ('ticket.viewer' in ctx.permissions and 'admin' not in ctx.permissions
+                        and request.method not in ('GET', 'HEAD', 'OPTIONS')):
+                    # Viewer is read-only even on the direct core API;
+                    # editing your own profile name/phone stays allowed.
+                    own_profile = (request.method == 'PUT' and ctx.user is not None
+                                   and request.url.path.rstrip('/').endswith(f'/users/{ctx.user.id}'))
+                    if not own_profile:
+                        return json_response(403, {'error': 'The Viewer role is read-only.'})
+                if not core_sessions.token_allows(ctx.token_scopes, request.method, admin=admin):
+                    return json_response(403, {'error': 'This API token does not have the scope for that call. '
+                                                       'Make a token with the scope it needs.'})
                 if ctx.body is None:
                     return json_response(422, {'error': 'Invalid JSON'})
                 try:
@@ -102,6 +114,16 @@ def endpoint(method, pattern, *, signed_in=True, agent=False, admin=False):
 
 def _id(path):
     return int(path.rstrip('/').rsplit('/', 1)[1])
+
+
+def _require_admin_scope(ctx):
+    """A2-C-3: user/organization administration on an API token needs
+    the admin scope. A read-and-write token acts for tickets, not for
+    staff administration; session sign-ins (token_scopes None) keep
+    their existing permission checks."""
+    if ctx.token_scopes is not None and 'admin' not in ctx.token_scopes:
+        raise DirectoryError(403, 'This API token does not have the admin scope needed to '
+                                  'administer users. Make a token with the admin scope.')
 
 
 def _me_json(ctx):
@@ -215,6 +237,7 @@ def post_user(ctx, path):
         return 201, users_json(ctx.db, [user])[0]
     if not (has_permission(ctx.permissions, 'ticket.agent') or has_permission(ctx.permissions, 'admin.user')):
         return 403, {'error': 'Not authorized'}
+    _require_admin_scope(ctx)  # creating a user is administration (A2-C-3)
     password = data.pop('password', None) if isinstance(data, dict) else None
     user = create_user(ctx.db, data, ctx.permissions)
     if password:
@@ -236,11 +259,18 @@ def put_user(ctx, path):
     data = dict(ctx.body)
     if 'password' in data:
         return 422, {'error': 'Change passwords with the password page, not a profile edit.'}
-    if own and not has_permission(ctx.permissions, 'admin.user'):
+    profile_fields = ('firstname', 'lastname', 'phone', 'mobile', 'preferences')
+    if own and set(data) <= set(profile_fields):
         # Everyone may edit their own name, phone and timezone, never their own roles, access or status.
-        data = {k: v for k, v in data.items() if k in ('firstname', 'lastname', 'phone', 'mobile', 'preferences')}
+        update_user(ctx.db, target, data, {'admin.user'})
+    elif own and not has_permission(ctx.permissions, 'admin.user'):
+        data = {k: v for k, v in data.items() if k in profile_fields}
         update_user(ctx.db, target, data, {'admin.user'})
     else:
+        # Editing someone else — deactivating them, changing roles or
+        # department access included — is administration (A2-C-3), as
+        # is changing your own roles/status through a token.
+        _require_admin_scope(ctx)
         update_user(ctx.db, target, data, ctx.permissions)
     return 200, users_json(ctx.db, [target])[0]
 
@@ -281,13 +311,16 @@ def organization_search(ctx, path):
     page, per_page = page_args(ctx.query, default=20)
     statement = select(CoreOrganization)
     for word in (ctx.query.get('query') or '').split()[:8]:
-        statement = statement.where(func.lower(CoreOrganization.name).like(f'%{word.casefold()}%'))
+        from ..like_escape import like_contains
+        statement = statement.where(func.lower(CoreOrganization.name).like(
+            like_contains(word.casefold()), escape='\\'))
     rows = ctx.db.scalars(statement.order_by(CoreOrganization.name).offset((page - 1) * per_page).limit(per_page))
     return 200, [organization_json(org) for org in rows]
 
 
 @endpoint('POST', '/api/v1/organizations', agent=True)
 def create_organization(ctx, path):
+    _require_admin_scope(ctx)  # directory administration, like user create (A2-C-3)
     name = ctx.body.get('name')
     if not isinstance(name, str) or not name.strip() or len(name.strip()) > 200:
         return 422, {'error': 'Give the organization a name.'}

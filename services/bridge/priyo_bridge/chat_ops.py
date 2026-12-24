@@ -215,8 +215,10 @@ def _presence_rows(db):
 
 
 def _presence_view(row):
+    from .agent_status import view as status_view
     data = dict(row.data or {})
-    return {'agent_id': row.author_id, 'status': data.get('status', 'offline'),
+    return {'agent_id': row.author_id, 'status': status_view(row)['status'],
+            'set': status_view(row)['set'],
             'note': data.get('note', ''),
             'updated_at': timestamp(row.updated_at)}
 
@@ -241,13 +243,13 @@ def set_presence(payload: PresencePayload, request: Request, user=Depends(identi
         if row is None:
             row = WorkspaceRecord(id=secrets.token_hex(16), kind='chat_presence',
                                   group_id=0, ticket_id=None, author_id=user.id,
-                                  data={'status': payload.status, 'note': payload.note})
+                                  data={'status': payload.status, 'status_set': True, 'note': payload.note})
             db.add(row)
             db.flush()
             _audit(db, row, user, 'chat.presence_set', {'status': payload.status})
         else:
             # Keep other keys (the live-chat socket's "screen open" time) so a status change never hides the agent.
-            row.data = {**(row.data or {}), 'status': payload.status, 'note': payload.note}
+            row.data = {**(row.data or {}), 'status': payload.status, 'status_set': True, 'note': payload.note}
             row.updated_at = utcnow()
             row.version += 1
     return _presence_view(row)
@@ -278,7 +280,8 @@ def my_presence(request: Request, user=Depends(identity)):
     with request.app.state.sessions() as db:
         row = next((r for r in _presence_rows(db) if r.author_id == user.id), None)
     if row is None:
-        return {'agent_id': user.id, 'status': 'offline', 'note': '',
+        # Never-set is Available, exactly as the status menu shows (D25).
+        return {'agent_id': user.id, 'status': 'available', 'set': False, 'note': '',
                 'updated_at': None}
     return _presence_view(row)
 

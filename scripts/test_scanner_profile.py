@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise the rendered opt-in scanner service in an isolated Compose project.
+"""Exercise the rendered scanner service (default stack) in an isolated Compose project.
 
 No host ports or production configuration are used. Signature CDN availability
 is reported separately from daemon readiness and never inferred from PING.
@@ -26,7 +26,7 @@ def main():
         folder = Path(folder)
         env = folder / 'test.env'
         env.write_text((ROOT / '.env.example').read_text().replace('GENERATE_WITH_PRIYO_INIT', 'testonly' * 8))
-        config = json.loads(subprocess.check_output(['docker', 'compose', '--profile', 'attachment-scan', '--project-directory', str(ROOT), '--env-file', str(env), '-f', str(ROOT / 'deploy/compose.priyo.yml'), 'config', '--format', 'json']))
+        config = json.loads(subprocess.check_output(['docker', 'compose', '--project-directory', str(ROOT), '--env-file', str(env), '-f', str(ROOT / 'deploy/compose.priyo.yml'), 'config', '--format', 'json']))
         scanner = config['services']['priyo-clamd']
         assert not scanner.get('ports'), 'Scanner socket must not be published.'
         # Phase 3 — the 27 November FreshClam fix must be present in the
@@ -44,14 +44,14 @@ def main():
         test = {'services': {'priyo-clamd': scanner}, 'volumes': {'priyo-clamav-data': {}}, 'networks': {'default': {}}}
         path = folder / 'compose.json'
         path.write_text(json.dumps(test))
-        cmd = ['docker', 'compose', '--project-name', project, '--profile', 'attachment-scan', '-f', str(path)]
+        cmd = ['docker', 'compose', '--project-name', project, '-f', str(path)]
 
         def run(*args, **kwargs):
             return subprocess.run([*cmd, *args], check=True, capture_output=True, **kwargs)
 
         try:
             run('up', '--detach')
-            print('Started only isolated scanner profile ' + project + '.', flush=True)
+            print('Started only isolated scanner ' + project + '.', flush=True)
             deadline = time.monotonic() + 180
             while time.monotonic() < deadline:
                 check = subprocess.run([*cmd, 'exec', '-T', 'priyo-clamd', 'clamdcheck.sh'], capture_output=True)

@@ -11,6 +11,9 @@ travels on the stream, so a hint can never show something the agent may not read
 
 The stream ends after a few minutes; the browser's EventSource reconnects at once, which signs the
 agent in again (so a removed department or a signed-out session takes effect within minutes).
+Ticket frames carry ``id: <last event id>``; on reconnect the browser
+sends it back as ``Last-Event-ID`` and the stream resumes after it, so
+changes during a disconnect are hinted, not lost (capped lookback).
 Answers 404 unless BRIDGE_CORE_BACKEND=local.
 """
 import asyncio
@@ -53,8 +56,28 @@ def _changes(sessions, after, readable, user_id, since):
     return last, ids, notes
 
 
-def _frame(event, data):
-    return f'event: {event}\ndata: {json.dumps(data, separators=(",", ":"))}\n\n'
+def _frame(event, data, event_id=None):
+    head = f'id: {event_id}\n' if event_id is not None else ''
+    return f'{head}event: {event}\ndata: {json.dumps(data, separators=(",", ":"))}\n\n'
+
+
+MAX_RESUME_LOOKBACK = 5000
+
+
+def _resume_after(sessions, last_event_id):
+    """Start position: the client's Last-Event-ID when sane, else now.
+
+    A forged or ancient id cannot replay unbounded history: lookback
+    is capped, and an id ahead of the table starts from now.
+    """
+    current = _start(sessions)
+    try:
+        wanted = int(last_event_id)
+    except (TypeError, ValueError):
+        return current
+    if wanted < 0 or wanted > current:
+        return current
+    return max(wanted, current - MAX_RESUME_LOOKBACK)
 
 
 @router.get('/stream')
@@ -66,8 +89,9 @@ async def stream(request: Request, user=Depends(identity)):
     poll = POLL_SECONDS
     lifetime = LIFETIME_SECONDS
 
+    resume = request.headers.get('last-event-id')
     async def events():
-        last = await asyncio.to_thread(_start, sessions)
+        last = await asyncio.to_thread(_resume_after, sessions, resume)
         since = utcnow()
         started = quiet = time.monotonic()
         yield 'retry: 3000\n\n'
@@ -79,7 +103,7 @@ async def stream(request: Request, user=Depends(identity)):
             last, ids, notes = await asyncio.to_thread(_changes, sessions, last, readable, user.id, since)
             since = checked_at
             if ids:
-                yield _frame('ticket', {'ids': ids})
+                yield _frame('ticket', {'ids': ids}, event_id=last)
                 quiet = time.monotonic()
             if notes:
                 yield _frame('notification', {'count': notes})

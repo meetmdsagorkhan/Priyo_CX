@@ -41,6 +41,7 @@ from .reference import ROLE_CUSTOMER, setting
 from .security import decrypt, encrypt
 
 log = logging.getLogger('priyo.core.channels')
+logging.getLogger('httpx').setLevel(logging.WARNING)  # request URLs can carry tokens; never log them
 
 SECRET_PURPOSE = 'core.channel_secret'
 HOOK_PATH = '/priyo/cx/channels/hooks/'
@@ -82,7 +83,7 @@ KINDS = {
     },
     'messenger': {
         'label': 'Facebook Messenger', 'provider': 'Meta Messenger Platform', 'type': 'facebook direct-message', 'max_text': 2000,
-        'webhook': 'meta', 'meta_object': 'page', 'meta_fields': ['messages', 'message_deliveries', 'message_echoes'],
+        'webhook': 'meta', 'meta_object': 'page', 'meta_fields': ['messages', 'messaging_postbacks', 'message_deliveries', 'message_reads', 'feed'],
         'guide': 'Meta for Developers › your app › Messenger › Messenger API settings. Use a Page access token with '
                  'pages_messaging and pages_manage_metadata.',
         'fields': [
@@ -99,7 +100,7 @@ KINDS = {
     },
     'instagram': {
         'label': 'Instagram', 'provider': 'Meta Messenger Platform (Instagram)', 'type': 'instagram direct-message', 'max_text': 1000,
-        'webhook': 'meta', 'meta_object': 'instagram', 'meta_fields': ['messages'],
+        'webhook': 'meta', 'meta_object': 'instagram', 'meta_fields': ['messages', 'messaging_postbacks', 'message_deliveries', 'message_reads', 'comments'],
         'guide': 'The Instagram professional account must be linked to a Facebook Page. Use that Page\'s access token with '
                  'instagram_basic, instagram_manage_messages and pages_manage_metadata.',
         'fields': [
@@ -205,7 +206,7 @@ def read_secrets(account, master_key):
 
 def write_secrets(account, master_key, given):
     """Store secret fields. A missing or empty value keeps the stored one."""
-    allowed = set(secret_keys(account.channel)) | {'webhook_secret'}
+    allowed = set(secret_keys(account.channel)) | {'webhook_secret', 'register_pin'}
     unknown = set(given) - allowed
     if unknown:
         raise ChannelError('Unknown field: ' + ', '.join(sorted(unknown)) + '.')
@@ -396,24 +397,50 @@ def _transmit_api(account, creds, recipient, text, timeout, message):
     return FAILED, f'api_{status}', None
 
 
-def transmit(db, account, creds, recipient, text, timeout, message=None):
-    """Send one text. Returns (outcome, code, provider_message_id)."""
+def transmit(db, account, creds, recipient, text, timeout, message=None, payload=None):
+    """Send one text (or a WhatsApp template/media from the outbox payload).
+
+    Returns (outcome, code, provider_message_id). Template sends are the
+    only WhatsApp sends allowed outside the 24-hour window; the window
+    decision is made when queueing (core/whatsapp.py), never here.
+    """
     kind, s = account.channel, account.settings
     if kind == 'api':
         return _transmit_api(account, creds, recipient, text, timeout, message)
     try:
         if kind == 'whatsapp':
+            payload = payload or {}
+            if payload.get('whatsapp_template'):
+                from .whatsapp import _template_body
+                spec = payload['whatsapp_template']
+                body = _template_body(recipient, spec['name'], spec.get('language', 'en_US'),
+                                      spec.get('parameters') or ())
+            elif payload.get('whatsapp_media'):
+                media = payload['whatsapp_media']
+                part = {'link': media['link']}
+                if media.get('caption'):
+                    part['caption'] = media['caption']
+                body = {'messaging_product': 'whatsapp', 'recipient_type': 'individual', 'to': recipient,
+                        'type': media['type'], media['type']: part}
+            else:
+                body = {'messaging_product': 'whatsapp', 'recipient_type': 'individual', 'to': recipient, 'type': 'text',
+                        'text': {'preview_url': False, 'body': text}}
             response = _request('POST', f'{_graph(db)}/{s["phone_number_id"]}/messages', timeout=timeout,
-                                headers={'Authorization': f'Bearer {creds["access_token"]}'},
-                                json={'messaging_product': 'whatsapp', 'recipient_type': 'individual', 'to': recipient, 'type': 'text',
-                                      'text': {'preview_url': False, 'body': text}})
+                                headers={'Authorization': f'Bearer {creds["access_token"]}'}, json=body)
             messages = _json(response).get('messages') or [{}]
             provider_id = messages[0].get('id') if isinstance(messages[0], dict) else None
         elif kind in ('messenger', 'instagram'):
             body = {'recipient': {'id': recipient}, 'message': {'text': text}}
             if kind == 'messenger':
-                body.update({'messaging_type': 'MESSAGE_TAG', 'tag': 'HUMAN_AGENT'} if s.get('human_agent_tag')
-                            else {'messaging_type': 'RESPONSE'})
+                # 24h window: RESPONSE. Outside it, only the tag queue_reply recorded
+                # (HUMAN_AGENT, up to 7 days, when enabled) may be used — never tag in-window.
+                tag = (message.preferences or {}).get('messenger_tag') if message is not None else None
+                if tag:
+                    body.update({'messaging_type': 'MESSAGE_TAG', 'tag': tag})
+                elif message is None and s.get('human_agent_tag'):
+                    body.update({'messaging_type': 'MESSAGE_TAG', 'tag': 'HUMAN_AGENT'})
+                else:
+                    body.update({'messaging_type': 'RESPONSE'})
             target = 'me' if kind == 'messenger' else s['page_id']
             response = _request('POST', f'{_graph(db)}/{target}/messages', timeout=timeout,
                                 headers={'Authorization': f'Bearer {creds["page_access_token"]}'}, json=body)
@@ -456,11 +483,35 @@ def conversation_of(db, ticket):
     return account, contact
 
 
+def channel_live(account):
+    """Panel connections send only when live (inbound + outbound tests
+    passed). Legacy connections with no panel record keep the old
+    active-switch meaning."""
+    settings = account.settings or {}
+    if account.channel in ('messenger', 'instagram'):
+        status = (settings.get('connection') or {}).get('status')
+        if status:
+            return status == 'live' and bool(account.active)
+    if account.channel == 'whatsapp' and settings.get('wa_status'):
+        return settings['wa_status'] == 'live' and bool(account.active)
+    return bool(account.active)
+
+
 def reply_check(db, ticket):
     """Why a messenger reply cannot be sent now, or None. Shown to the agent before anything is queued."""
     account, contact = conversation_of(db, ticket)
     if account is None:
         return 'This conversation has no messenger contact to reply to.'
+    settings = account.settings or {}
+    panel_status = (settings.get('connection') or {}).get('status') \
+        if account.channel in ('messenger', 'instagram') else settings.get('wa_status')
+    if panel_status in ('connected_not_live', 'not_live') and (
+            account.active or account.channel in ('messenger', 'instagram')):
+        return (f'The {KINDS[account.channel]["label"]} connection "{account.name}" is not live yet. '
+                'Finish its inbound and outbound tests in Setup › Channels first.')
+    if account.active and not channel_live(account):
+        return (f'The {KINDS[account.channel]["label"]} connection "{account.name}" is not live yet. '
+                'Finish its inbound and outbound tests in Setup › Channels first.')
     if not account.active:
         return f'The {KINDS[account.channel]["label"]} connection "{account.name}" is switched off in Setup › Channels.'
     if account.channel == 'api' and not account.settings.get('callback_url'):
@@ -486,6 +537,10 @@ def queue_reply(db, message, ticket):
     message.to = contact.display_name or contact.external_id
     message.preferences = {**(message.preferences or {}), 'channel_account_id': account.id, 'channel_contact_id': contact.id,
                            f'{account.channel}_delivery_status': 'queued'}
+    if account.channel == 'messenger' and account.settings.get('human_agent_tag') and contact.last_inbound_at is not None:
+        last = contact.last_inbound_at if contact.last_inbound_at.tzinfo else contact.last_inbound_at.replace(tzinfo=timezone.utc)
+        if utcnow() - last >= timedelta(hours=24):  # outside the window: the reply needs the tag
+            message.preferences = {**message.preferences, 'messenger_tag': 'HUMAN_AGENT'}
     db.add(CoreOutbox(request_id=f'message:{message.id}', message_id=message.id, purpose='reply', recipient=contact.external_id,
                       payload={'account_id': account.id}, state='queued', channel=account.channel))
 
@@ -551,8 +606,9 @@ def _claim(sessions, now, limit):
         claimed = []
         for row in db.scalars(statement):
             account = db.get(CoreChannelAccount, (row.payload or {}).get('account_id'))
-            if account is None or not account.active:
-                row.last_error = 'channel_switched_off'
+            if account is None or not channel_live(account):
+                row.last_error = 'channel_not_live' if account is not None and account.active \
+                    else 'channel_switched_off'
                 row.next_attempt_at = now + held  # held, not an attempt
                 continue
             row.state, row.next_attempt_at = 'sending', now
@@ -580,7 +636,8 @@ def send_due(sessions, master_key, now=None, limit=20):
                     outcome, code = RETRY, str(error)
                 else:
                     outcome, code, provider_id = transmit(db, account, creds, row.recipient, message.body_text,
-                                                          config.get(db, 'delivery_timeout_seconds'), message=message)
+                                                          config.get(db, 'delivery_timeout_seconds'), message=message,
+                                                          payload=row.payload or {})
             _record(db, row, outcome, code, provider_id)
             if code == 'credentials_rejected':
                 account.last_error = 'The provider rejected the saved token. Enter a new one in Setup › Channels.'
@@ -635,52 +692,67 @@ def parse(account, payload):
         return out
     kind = account.channel
     if kind == 'whatsapp':
-        for entry in payload.get('entry') or []:
-            for change in (entry or {}).get('changes') or []:
-                value = (change or {}).get('value') or {}
-                if str((value.get('metadata') or {}).get('phone_number_id', '')) != str(account.settings.get('phone_number_id')):
+        # Shape-tolerant (sibling audit): malformed entries/changes are
+        # skipped, never an AttributeError 500 on a signed delivery.
+        for entry in (payload.get('entry') if isinstance(payload.get('entry'), list) else []):
+            if not isinstance(entry, dict):
+                continue
+            for change in (entry.get('changes') if isinstance(entry.get('changes'), list) else []):
+                value = change.get('value') if isinstance(change, dict) else None
+                if not isinstance(value, dict):
                     continue
-                names = {c.get('wa_id'): ((c.get('profile') or {}).get('name') or '') for c in value.get('contacts') or [] if isinstance(c, dict)}
-                for m in value.get('messages') or []:
+                metadata = value.get('metadata') if isinstance(value.get('metadata'), dict) else {}
+                if str(metadata.get('phone_number_id', '')) != str(account.settings.get('phone_number_id')):
+                    continue
+                names = {c.get('wa_id'): ((c.get('profile') if isinstance(c.get('profile'), dict) else {}).get('name') or '')
+                         for c in (value.get('contacts') if isinstance(value.get('contacts'), list) else [])
+                         if isinstance(c, dict)}
+                for m in (value.get('messages') if isinstance(value.get('messages'), list) else []):
                     if not isinstance(m, dict) or not m.get('id') or not m.get('from'):
                         continue
                     mtype = m.get('type') or 'unknown'
                     part = m.get(mtype) if isinstance(m.get(mtype), dict) else {}
                     data = {'from': str(m['from']), 'name': names.get(m['from'], ''), 'id': m['id'], 'at': _ts(m.get('timestamp')),
-                            'type': mtype, 'text': (m.get('text') or {}).get('body') if mtype == 'text' else part.get('caption') or '',
+                            'type': mtype, 'text': (m.get('text') if isinstance(m.get('text'), dict) else {}).get('body') if mtype == 'text' else part.get('caption') or '',
                             'phone': '+' + str(m['from'])}
                     if mtype in ('image', 'document', 'audio', 'video', 'sticker') and part.get('id'):
                         data['media'] = {'id': part['id'], 'mime_type': part.get('mime_type') or '', 'filename': part.get('filename') or ''}
                     elif mtype in ('button', 'interactive'):
-                        data['text'] = (part.get('text') or (part.get('button_reply') or {}).get('title')
-                                        or (part.get('list_reply') or {}).get('title') or '')
+                        data['text'] = (part.get('text')
+                                        or (part.get('button_reply') if isinstance(part.get('button_reply'), dict) else {}).get('title')
+                                        or (part.get('list_reply') if isinstance(part.get('list_reply'), dict) else {}).get('title') or '')
                     elif mtype == 'location':
                         data['text'] = f'Location: {part.get("latitude")}, {part.get("longitude")} {part.get("name") or ""}'.strip()
-                    out.append(('m:' + m['id'], 'message', data))
-                for s in value.get('statuses') or []:
+                    out.append(('m:' + str(m['id']), 'message', data))
+                for s in (value.get('statuses') if isinstance(value.get('statuses'), list) else []):
                     if isinstance(s, dict) and s.get('id') and s.get('status'):
-                        errors = [str((e or {}).get('code', '')) + ' ' + str((e or {}).get('title', '')) for e in s.get('errors') or []]
+                        errors = [str(e.get('code', '')) + ' ' + str(e.get('title', ''))
+                                  for e in (s.get('errors') if isinstance(s.get('errors'), list) else [])
+                                  if isinstance(e, dict)]
                         out.append((f's:{s["id"]}:{s["status"]}', 'status', {'id': s['id'], 'status': s['status'], 'at': _ts(s.get('timestamp')),
                                                                              'error': '; '.join(errors)[:200]}))
     elif kind in ('messenger', 'instagram'):
         own = str(account.settings.get('page_id' if kind == 'messenger' else 'instagram_account_id'))
-        for entry in payload.get('entry') or []:
-            if str((entry or {}).get('id', '')) != own:
+        for entry in (payload.get('entry') if isinstance(payload.get('entry'), list) else []):
+            if not isinstance(entry, dict) or str(entry.get('id', '')) != own:
                 continue
-            for ev in (entry or {}).get('messaging') or []:
+            for ev in (entry.get('messaging') if isinstance(entry.get('messaging'), list) else []):
                 if not isinstance(ev, dict):
                     continue
-                sender = str((ev.get('sender') or {}).get('id', ''))
+                sender = str((ev.get('sender') if isinstance(ev.get('sender'), dict) else {}).get('id', ''))
                 message = ev.get('message') if isinstance(ev.get('message'), dict) else None
                 if message and message.get('mid') and not message.get('is_echo') and sender and sender != own:
-                    attachments = [{'type': a.get('type'), 'url': (a.get('payload') or {}).get('url')}
-                                   for a in message.get('attachments') or [] if isinstance(a, dict)]
-                    out.append(('m:' + message['mid'], 'message', {'from': sender, 'name': '', 'id': message['mid'], 'at': _ts(ev.get('timestamp')),
+                    attachments = [{'type': a.get('type'),
+                                    'url': (a.get('payload') if isinstance(a.get('payload'), dict) else {}).get('url')}
+                                   for a in (message.get('attachments') if isinstance(message.get('attachments'), list) else [])
+                                   if isinstance(a, dict)]
+                    out.append(('m:' + str(message['mid']), 'message', {'from': sender, 'name': '', 'id': message['mid'], 'at': _ts(ev.get('timestamp')),
                                                                     'type': 'text' if message.get('text') else (attachments[0]['type'] if attachments else 'unknown'),
                                                                     'text': message.get('text') or '', 'attachments': attachments}))
-                for mid in (ev.get('delivery') or {}).get('mids') or []:
+                delivery = ev.get('delivery') if isinstance(ev.get('delivery'), dict) else {}
+                for mid in (delivery.get('mids') if isinstance(delivery.get('mids'), list) else []):
                     out.append((f's:{mid}:delivered', 'status', {'id': mid, 'status': 'delivered', 'at': _ts(ev.get('timestamp')), 'error': ''}))
-                read_mid = (ev.get('read') or {}).get('mid')
+                read_mid = (ev.get('read') if isinstance(ev.get('read'), dict) else {}).get('mid')
                 if read_mid:
                     out.append((f's:{read_mid}:read', 'status', {'id': read_mid, 'status': 'read', 'at': _ts(ev.get('timestamp')), 'error': ''}))
     elif kind == 'api':
@@ -702,10 +774,10 @@ def parse(account, payload):
                                             'phone': text_of('phone', 40)}))
     else:
         message = payload.get('message')
-        if isinstance(message, dict) and (message.get('chat') or {}).get('type') == 'private' and message.get('message_id'):
+        if isinstance(message, dict) and isinstance(message.get('chat'), dict) and message['chat'].get('type') == 'private' and message.get('message_id'):
             chat = str(message['chat']['id'])
-            person = message.get('from') or {}
-            name = ' '.join(p for p in (person.get('first_name'), person.get('last_name')) if p) or person.get('username') or ''
+            person = message.get('from') if isinstance(message.get('from'), dict) else {}
+            name = ' '.join(p for p in (person.get('first_name'), person.get('last_name')) if isinstance(p, str) and p) or person.get('username') or ''
             data = {'from': chat, 'name': name, 'id': f'{chat}:{message["message_id"]}', 'at': _ts(message.get('date')),
                     'type': 'text', 'text': message.get('text') or message.get('caption') or '', 'username': person.get('username') or ''}
             for mtype in ('photo', 'document', 'audio', 'voice', 'video', 'video_note', 'sticker'):
@@ -717,7 +789,7 @@ def parse(account, payload):
                         data['media'] = {'id': item['file_id'], 'mime_type': item.get('mime_type') or ('image/jpeg' if mtype == 'photo' else ''),
                                          'filename': item.get('file_name') or ''}
                     break
-            if message.get('location'):
+            if isinstance(message.get('location'), dict):
                 data['type'] = 'location'
                 data['text'] = f'Location: {message["location"].get("latitude")}, {message["location"].get("longitude")}'
             out.append(('m:' + data['id'], 'message', data))
@@ -1070,7 +1142,7 @@ def register_webhook(db, account, master_key, webhook_url):
     spec = KINDS[account.channel]
     if s.get('app_id') and creds.get('app_secret'):
         call('Set the app\'s callback address', 'POST', f'{graph}/{s["app_id"]}/subscriptions',
-             params={'access_token': f'{s["app_id"]}|{creds["app_secret"]}'},
+             headers={'Authorization': f'Bearer {s["app_id"]}|{creds["app_secret"]}'},
              data={'object': spec['meta_object'], 'callback_url': webhook_url, 'verify_token': s['verify_token'],
                    'fields': ','.join(spec['meta_fields']), 'include_values': 'true'})
     else:
@@ -1080,7 +1152,7 @@ def register_webhook(db, account, master_key, webhook_url):
         call('Subscribe the app to the WhatsApp Business Account', 'POST', f'{graph}/{s["business_account_id"]}/subscribed_apps',
              headers={'Authorization': f'Bearer {creds.get("access_token", "")}'})
     else:
-        fields_ = 'messages,message_deliveries,message_echoes' if account.channel == 'messenger' else 'messages'
+        fields_ = ','.join(spec['meta_fields'])
         call('Subscribe the app to the Page', 'POST', f'{graph}/{s["page_id"]}/subscribed_apps',
              params={'subscribed_fields': fields_}, headers={'Authorization': f'Bearer {creds.get("page_access_token", "")}'})
     return steps

@@ -1240,6 +1240,37 @@ def _moderation_view(row: WorkspaceRecord) -> dict:
             'created_at': timestamp(row.created_at)}
 
 
+def _user_names(db, user, ids) -> dict:
+    """{user id: display name} for moderation/recycle rows (D22: the UI
+    shows names, never raw ids). Best-effort: core table first, then the
+    native directory; a missing name stays missing and the UI says so."""
+    wanted = {i for i in ids if isinstance(i, int) and i > 1}
+    names = {}
+    if not wanted:
+        return names
+    try:
+        from .core.models import CoreUser
+        for row in db.scalars(select(CoreUser).where(CoreUser.id.in_(wanted))):
+            name = ' '.join(part for part in (row.firstname, row.lastname) if part).strip()
+            if name:
+                names[row.id] = name
+    except Exception:  # noqa: BLE001 - native backend has no core users
+        pass
+    missing = wanted - set(names)
+    if missing and user is not None:
+        try:
+            response = user.client.get('/api/v1/users/search',
+                                       params={'ids[]': sorted(missing), 'per_page': 100, 'page': 1})
+            if response.status_code == 200 and isinstance(response.json(), list):
+                for row in response.json():
+                    name = ' '.join(filter(None, [row.get('firstname'), row.get('lastname')])).strip()
+                    if name and row.get('id') in missing:
+                        names[row['id']] = name
+        except Exception:  # noqa: BLE001 - names are display-only
+            pass
+    return names
+
+
 def _report_target(db, target: str, target_id: str) -> WorkspaceRecord:
     kind = 'community_topics' if target == 'topic' else 'community_replies'
     row = db.get(WorkspaceRecord, target_id)
@@ -1456,16 +1487,32 @@ def moderation_queue(request: Request, user=Depends(manager)):
             WorkspaceRecord.kind == 'community_replies')))
         blocks = list(db.scalars(select(WorkspaceRecord).where(
             WorkspaceRecord.kind == 'community_blocks')))
+        names = _user_names(db, user,
+                            [(r.data or {}).get('reporter_id') for r in reports]
+                            + [(r.data or {}).get('target_author_id') for r in reports]
+                            + [(b.data or {}).get('user_id') for b in blocks])
+    targets = {t.id: (t.data or {}).get('title') for t in topics}
+    targets.update({r.id: ((r.data or {}).get('body') or '')[:120] for r in replies})
+
+    def report_view(row):
+        data = row.data or {}
+        return {**_moderation_view(row),
+                'reporter_name': names.get(data.get('reporter_id')),
+                'target_author_name': names.get(data.get('target_author_id')),
+                'target_title': targets.get(data.get('target_id')) or None}
+
     return {
-        'open_reports': [_moderation_view(r) for r in reports
+        'open_reports': [report_view(r) for r in reports
                          if (r.data or {}).get('status') == 'open'],
-        'resolved_reports': [_moderation_view(r) for r in reports
+        'resolved_reports': [report_view(r) for r in reports
                              if (r.data or {}).get('status') == 'resolved'],
         'suppressed_topics': [_moderation_view(t) for t in topics
                               if (t.data or {}).get('moderation') == 'suppressed'],
         'suppressed_replies': [_moderation_view(r) for r in replies
                                if (r.data or {}).get('moderation') == 'suppressed'],
-        'active_blocks': [_moderation_view(b) for b in blocks
+        'active_blocks': [{**_moderation_view(b),
+                           'user_name': names.get((b.data or {}).get('user_id'))}
+                          for b in blocks
                           if (b.data or {}).get('status') == 'active'],
     }
 
@@ -1520,12 +1567,17 @@ def recycle_bin(request: Request, user=Depends(manager)):
             WorkspaceRecord.kind == 'community_topics')))
         replies = list(db.scalars(select(WorkspaceRecord).where(
             WorkspaceRecord.kind == 'community_replies')))
+        names = _user_names(db, user,
+                            [(t.data or {}).get('deleted_by') for t in topics]
+                            + [(r.data or {}).get('deleted_by') for r in replies])
     return {
         'topics': [{**_moderation_view(t),
+                    'deleted_by_name': names.get((t.data or {}).get('deleted_by')),
                     'replies': sum(1 for r in replies
                                    if (r.data or {}).get('topic_id') == t.id)}
                    for t in topics if _is_deleted(t.data or {})],
         'replies': [{**_moderation_view(r),
+                     'deleted_by_name': names.get((r.data or {}).get('deleted_by')),
                      'topic_title': next(((t.data or {}).get('title', '')
                                           for t in topics if t.id == (r.data or {}).get('topic_id')),
                                          '')}
